@@ -1,0 +1,16 @@
+.vscode/
+__pycache__/
+sources/
+
+~*.xlsx
+*.xlsx
+
+.remote-sync.json
+
+*.csv
+.DS_Store
+Pipfile.lock
+
+# sensitive
+client_secret.json
+cookies.pkl
