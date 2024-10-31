@@ -8,7 +8,8 @@ class EtrService:
     COOKIE_FILE = "cookies.pkl"
     COOKIE_EXPIRATION = 24 * 60 * 60  # 24 hours in seconds
 
-    def __init__(self, username, password):
+    def __init__(self, username, password, logger=None):
+        self.logger = logger
         self.session = requests.Session()
         self.login_url = "https://establishtherun.com/wp-login.php"
         self.account_url = "https://establishtherun.com/my-account/"
@@ -19,7 +20,8 @@ class EtrService:
     def login(self):
         # Attempt to load cookies from file if available
         if self.load_cookies() and self.is_logged_in:
-            print("Session loaded from cookies.")
+            if self.logger:
+                self.logger.info("Session loaded from cookies.")
             return
 
         # Payload for the login form
