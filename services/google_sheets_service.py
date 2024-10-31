@@ -64,7 +64,10 @@ class Sheet:
             .execute()
         )
         self.logger.info(
-            "%s cells updated for %d row(s)", cell_range, result.get("updatedCells")
+            "%s cells updated for %s (%d row(s))",
+            cell_range,
+            result.get("updatedRange"),
+            result.get("updatedCells"),
         )
 
     def clear_sheet_range(self, cell_range):
