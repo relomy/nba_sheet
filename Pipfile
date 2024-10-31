@@ -11,6 +11,7 @@ requests = "*"
 urllib3 = "*"
 google-auth = "*"
 google-api-python-client = "*"
+pulp = "*"
 
 [dev-packages]
 black = "*"
