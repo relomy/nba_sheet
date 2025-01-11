@@ -1,7 +1,7 @@
+from datetime import datetime
 from os import path
 import logging
 import logging.config
-
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
 
@@ -14,11 +14,14 @@ class Sheet:
     def __init__(self, spreadsheet_id: str, logger: logging.Logger = None) -> None:
         self.logger = logger or logging.getLogger(__name__)
 
-        # authorize class to use sheets API
+        # Authorize class to use Sheets API
         self.service = self.setup_service()
 
-        # unique ID for NFL DK spreadsheet
+        # Unique ID for the spreadsheet
         self.spreadsheet_id = spreadsheet_id
+
+        # Store the name of the first sheet in the workbook
+        self.default_sheet_name = self.get_first_sheet_name()
 
     def setup_service(self) -> None:
         """Sets up the service for the spreadsheet."""
@@ -35,21 +38,36 @@ class Sheet:
 
         return build("sheets", "v4", credentials=credentials, cache_discovery=False)
 
-    def find_sheet_id(self, title: str) -> str:
-        """Find the spreadsheet ID based on title."""
+    def add_last_updated_timestamp(self, sheet_name=None, cell="A1"):
+        """Add a 'Last Updated' timestamp to the Google Sheet."""
+
+        # Get the current timestamp
+        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+        if not sheet_name:
+            sheet_name = self.default_sheet_name
+
+        # Prepare the values for the timestamp
+        values = [["Last Updated", timestamp]]
+
+        # Specify the full range for the timestamp
+        # full_range = f"{sheet_name}!{cell}"
+
+        # Write the timestamp to the specified cell in the Google Sheet
+        self.write_values_to_sheet_range(values, cell, sheet_name=sheet_name)
+
+    def get_first_sheet_name(self):
+        """Fetch the name of the first sheet in the spreadsheet."""
         sheet_metadata = (
             self.service.spreadsheets().get(spreadsheetId=self.spreadsheet_id).execute()
         )
-        sheets = sheet_metadata.get("sheets", "")
-        for sheet in sheets:
-            if title in sheet["properties"]["title"]:
-                # logger.debug("Sheet ID for %s is %s", title, sheet["properties"]["sheetId"])
-                return sheet["properties"]["sheetId"]
+        first_sheet_name = sheet_metadata.get("sheets", [])[0]["properties"]["title"]
+        return first_sheet_name
 
-        return None
-
-    def write_values_to_sheet_range(self, values, cell_range):
-        """Write a set of values to a column in a spreadsheet."""
+    def write_values_to_sheet_range(self, values, cell_range, sheet_name=None):
+        """Write a set of values to a specific sheet and range in a spreadsheet."""
+        # Use provided sheet_name or default to the first sheet
+        full_range = f"{sheet_name or self.default_sheet_name}!{cell_range}"
         body = {"values": values}
         value_input_option = "USER_ENTERED"
         result = (
@@ -57,7 +75,7 @@ class Sheet:
             .values()
             .update(
                 spreadsheetId=self.spreadsheet_id,
-                range=cell_range,
+                range=full_range,
                 valueInputOption=value_input_option,
                 body=body,
             )
@@ -65,47 +83,35 @@ class Sheet:
         )
         self.logger.info(
             "%s cells updated for %s (%d row(s))",
-            cell_range,
+            full_range,
             result.get("updatedRange"),
             result.get("updatedCells"),
         )
 
-    def clear_sheet_range(self, cell_range):
-        """Clears (values only) a given cell_range."""
+    def clear_sheet_range(self, cell_range, sheet_name=None):
+        """Clears (values only) a given cell range in a specific sheet."""
+        # Use provided sheet_name or default to the first sheet
+        full_range = f"{sheet_name or self.default_sheet_name}!{cell_range}"
         result = (
             self.service.spreadsheets()
             .values()
             .clear(
                 spreadsheetId=self.spreadsheet_id,
-                range=cell_range,
-                body={},  # must be empty
+                range=full_range,
+                body={},  # Must be empty
             )
             .execute()
         )
         self.logger.info("Range %s cleared.", result.get("clearedRange"))
 
-    # def get_values_from_self_range(self):
-    #     result = (
-    #         self.service.spreadsheets()
-    #         .values()
-    #         .get(spreadsheetId=self.spreadsheet_id, range=self.cell_range)
-    #         .execute()
-    #     )
-    #     return result.get("values", [])
-
-    def get_values_from_range(self, cell_range):
+    def get_values_from_range(self, cell_range, sheet_name=None):
+        """Fetch values from a specific sheet and range."""
+        # Use provided sheet_name or default to the first sheet
+        full_range = f"{sheet_name or self.default_sheet_name}!{cell_range}"
         result = (
             self.service.spreadsheets()
             .values()
-            .get(spreadsheetId=self.spreadsheet_id, range=cell_range)
+            .get(spreadsheetId=self.spreadsheet_id, range=full_range)
             .execute()
         )
         return result.get("values", [])
-
-    # def sheet_letter_to_index(self, letter):
-    #     """1-indexed"""
-    #     return ord(letter.lower()) - 96
-
-    # def header_index_to_letter(self, header):
-    #     """1-indexed"""
-    #     return chr(self.columns.index(header) + 97).upper()
