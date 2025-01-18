@@ -1,11 +1,8 @@
 from datetime import datetime
 from os import path
 import logging
-import logging.config
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
-
-logging.config.fileConfig("logging.ini")
 
 
 class Sheet:
@@ -81,7 +78,7 @@ class Sheet:
             )
             .execute()
         )
-        self.logger.info(
+        self.logger.debug(
             "%s cells updated for %s (%d row(s))",
             full_range,
             result.get("updatedRange"),
@@ -102,7 +99,7 @@ class Sheet:
             )
             .execute()
         )
-        self.logger.info("Range %s cleared.", result.get("clearedRange"))
+        self.logger.debug("Range %s cleared.", result.get("clearedRange"))
 
     def get_values_from_range(self, cell_range, sheet_name=None):
         """Fetch values from a specific sheet and range."""
