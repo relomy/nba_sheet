@@ -6,9 +6,6 @@ import time
 import requests
 
 
-logging.config.fileConfig("logging.ini")
-
-
 class EtrService:
     COOKIE_FILE = "cookies.pkl"
     COOKIE_EXPIRATION = 24 * 60 * 60  # 24 hours in seconds
