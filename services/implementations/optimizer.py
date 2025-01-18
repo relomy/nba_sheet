@@ -10,6 +10,8 @@ class Optimizer:
         players_data,
         positions_constraints,
         scoring_metric="DK Points",
+        ignored_players=None,
+        required_players=None,
         logger=None,
     ):
         self.logger = logger or logging.getLogger(__name__)
@@ -19,7 +21,25 @@ class Optimizer:
         self.prob = pl.LpProblem("DraftKings Lineup Optimization", pl.LpMaximize)
 
         # Store player data and positional constraints
-        self.players = players_data
+        # Filter out ignored players and log each ignored player
+        self.players = {}
+        for name, data in players_data.items():
+            if ignored_players and name in ignored_players:
+                self.logger.debug(f"Ignoring player: {name}")
+            else:
+                self.players[name] = data
+
+        # Validate required players
+        self.required_players = []
+        for player in required_players or []:
+            if player in self.players:
+                self.required_players.append(player)
+            else:
+                self.logger.warning(
+                    "Required player '%s' is not in players_data and will be skipped.",
+                    player,
+                )
+
         self.positions_constraints = positions_constraints
 
     def get_optimal_lineup(self) -> dict:
@@ -28,6 +48,7 @@ class Optimizer:
         self.define_budget_constraint(selected_players)
         self.define_player_count_constraint(selected_players)
         self.define_position_constraints(selected_players)
+        self.define_required_players_constraint(selected_players)  # New constraint
 
         self.solve_problem()
 
@@ -63,6 +84,20 @@ class Optimizer:
                 f"{player}_UTIL", 0, 1, pl.LpInteger
             )
         return selected_players
+
+    def define_required_players_constraint(self, selected_players):
+        """Ensure that required players are included in the lineup."""
+        for player in self.required_players:
+            self.prob += (
+                sum(
+                    selected_players[(player, pos)]
+                    for pos in self.players[player]["DK Position"].split("/")
+                    + ["UTIL", "G", "F"]
+                    if (player, pos) in selected_players
+                )
+                >= 1,
+                f"Required player {player} must be in the lineup",
+            )
 
     def define_budget_constraint(self, selected_players):
         budget = 50000
@@ -231,7 +266,7 @@ class Optimizer:
         )
 
     def solve_problem(self):
-        self.prob.solve(pl.PULP_CBC_CMD(msg=True))
+        self.prob.solve(pl.PULP_CBC_CMD(msg=False))
 
     def extract_optimal_lineup(self, selected_players):
         optimal_players = []
