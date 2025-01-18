@@ -8,9 +8,13 @@ sources/
 .remote-sync.json
 
 *.csv
+*.log
+*.txt
+*.json
 .DS_Store
 Pipfile.lock
 
 # sensitive
 client_secret.json
 cookies.pkl
+config.json
