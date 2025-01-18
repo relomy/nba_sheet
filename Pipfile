@@ -12,6 +12,7 @@ urllib3 = "*"
 google-auth = "*"
 google-api-python-client = "*"
 pulp = "*"
+apscheduler = "3.*"
 
 [dev-packages]
 black = "*"
