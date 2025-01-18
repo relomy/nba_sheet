@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Dict, List, Optional
 import logging
 
@@ -89,6 +90,27 @@ class EtrParser:
             players_dict[player_name] = dict(zip(headers[1:], player_data[1:]))
 
         return players_dict
+
+    def parse_projections_last_updated(self, html_content: str) -> Optional[datetime]:
+        """Extract the 'Projections Last Updated' timestamp from ETR HTML."""
+        try:
+            soup = parse_html(html_content)
+            table = soup.find("table", {"data-footable_id": "347929"})
+            if not table:
+                self.logger.error("Projections Last Updated table not found.")
+                return None
+
+            # Locate the timestamp row
+            for row in table.find_all("tr"):
+                cols = row.find_all("td")
+                if cols and "Projections Last Updated" in cols[0].text:
+                    timestamp_str = cols[1].text.strip()
+                    return datetime.strptime(timestamp_str, "%m/%d/%Y, %H:%M:%S")
+
+            self.logger.error("Projections Last Updated timestamp not found.")
+        except Exception as ex:
+            self.logger.error(f"Error parsing 'Projections Last Updated': {ex}")
+        return None
 
     # Combine header and row data into a dictionary
     @staticmethod
