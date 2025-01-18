@@ -1,8 +1,6 @@
 import logging
 import pulp as pl
 
-logging.config.fileConfig("logging.ini")
-
 
 class Optimizer:
     """Take a dictionary of players and solve for the optimal lineup."""
