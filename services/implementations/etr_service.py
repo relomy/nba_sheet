@@ -37,16 +37,16 @@ class EtrService:
         }
 
         # Send the login request
-        response = self.session.post(self.login_url, data=payload, allow_redirects=True)
+        _ = self.session.post(self.login_url, data=payload, allow_redirects=True)
         account_response = self.session.get(self.account_url)
 
         # Check if login was successful by inspecting the response
         if "You are logged in to" in account_response.text:
             self.is_logged_in = True
             self.save_cookies()  # Save cookies after successful login
-            print("Logged in successfully.")
+            self.logger.info("Logged in successfully.")
         else:
-            print("Login failed.")
+            self.logger.warning("Login failed.")
 
     def save_cookies(self):
         try:
