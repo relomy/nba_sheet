@@ -1,14 +1,17 @@
 import json
 import logging
+import argparse
 from datetime import datetime, timezone
 
+from bot.discord import Discord
 from services.implementations.etr_service import EtrService
 from services.implementations.etr_html_parser import EtrParser
 from services.implementations.dfs_dk_sheet import DfsDkSheet
 from services.implementations.optimizer import Optimizer
-
 from services.logging_config import setup_logging
 from services.file_handler import read_last_updated, write_last_updated
+from services.lineup_handler import process_lineups
+from services.lineup_comparison_handler import generate_change_summary
 
 LAST_UPDATED_FILE = "last_updated.json"
 
@@ -18,13 +21,31 @@ def load_config():
         return json.load(file)
 
 
-def main():
+def parse_arguments():
+    """Parse command-line arguments."""
+    parser = argparse.ArgumentParser(description="Run the ETR lineup updater.")
+    parser.add_argument(
+        "-f",
+        "--force-update",
+        action="store_true",
+        help="Force an update even if ETR last updated is the same.",
+    )
+    return parser.parse_args()
+
+
+def main(force_update=False):
     logger = logging.getLogger(__name__)
     config = load_config()
     logger.info("Starting main function.")
+
+    # config stuff
     username = config["username"]
     password = config["password"]
     spreadsheet_id = config["spreadsheet_id"]
+
+    # discord bot
+    webhook = config["discord_webhook"]
+    bot = Discord(webhook)
 
     # Instantiate the service
     etr_service = EtrService(username, password)
@@ -48,9 +69,19 @@ def main():
     last_updated_stored = read_last_updated(LAST_UPDATED_FILE)
     logger.debug("Last updated time: %s", last_updated_stored)
     logger.debug("Last updated on ETR: %s", last_updated_on_etr)
-    if last_updated_stored and last_updated_on_etr <= last_updated_stored:
+
+    if (
+        not force_update
+        and last_updated_stored
+        and last_updated_on_etr <= last_updated_stored
+    ):
         logger.info("No new updates detected from ETR. Skipping update.")
         return
+
+    if force_update:
+        logger.info(
+            "Force update triggered. Processing update regardless of ETR timestamp."
+        )
 
     # Continue with processing as the data is updated
     logger.info("New ETR updates detected. Proceeding with processing.")
@@ -121,10 +152,7 @@ def main():
             )
 
         # Write to Google Sheet
-        # no parameter = prod, REDACTED_SPREADSHEET_ID = dev
-        sheet = DfsDkSheet(
-            spreadsheet_id="REDACTED_SPREADSHEET_ID"
-        )
+        sheet = DfsDkSheet(spreadsheet_id=spreadsheet_id)
         sheet.clear_sheet_range("A3:Z999")
         sheet.write_values_to_sheet_range(values, "A3:Z999")
         sheet.add_last_updated_timestamp(cell="A1")
@@ -143,8 +171,6 @@ def main():
         scoring_metrics = ["DK Points", "DKFloor", "DK Ceiling"]
         ignored_players = sheet.get_ignored_players()
         required_players = sheet.get_required_players()
-        # scoring_metrics = ["DK Points"]
-        lineups = []
 
         # Store lineups by scoring metric
         optimal_lineups = {}
@@ -158,7 +184,23 @@ def main():
             )
             optimal_lineups[metric] = optimizer.get_optimal_lineup()
 
-        # Write all lineups starting from A3
+        # Process lineups and detect changes
+        changes = process_lineups(optimal_lineups)
+
+        # Filter changes for "DK Points"
+        dk_points_changes = [
+            change for change in changes if change["metric"] == "DK Points"
+        ]
+
+        # Generate a notification if there are changes for "DK Points"
+        if dk_points_changes:
+            notification = generate_change_summary(dk_points_changes)
+            logger.info(notification)
+            bot.send_message(notification)
+        else:
+            logger.info("No changes detected in the optimized lineups for DK Points.")
+
+        # Write all lineups to Google Sheets
         sheet.write_lineups(optimal_lineups, sheet_name="AdamOpto", starting_cell="A3")
 
         # Write the ignored players to a specified range
@@ -167,31 +209,8 @@ def main():
 
         sheet.add_last_updated_timestamp(sheet_name="AdamOpto", cell="A1")
 
-        for lineup in lineups:
-            print_lineup(lineup)
-
-
-def print_lineup(optimal_lineup):
-    # Define the position order for sorting
-    position_order = ["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]
-
-    # Extract and sort the lineup based on the defined position order
-    sorted_lineup = sorted(
-        optimal_lineup["Lineup"], key=lambda x: position_order.index(x["Position"])
-    )
-
-    # Print the lineup in the specified order
-    print("Optimal Lineup:")
-    for player in sorted_lineup:
-        player_info = ", ".join(f"{key}: {value}" for key, value in player.items())
-        print(player_info)
-
-    # Print the total points and salary
-    for key, value in optimal_lineup.items():
-        if key != "Lineup":  # Exclude the actual lineup list
-            print(f"{key}: {value}")
-
 
 if __name__ == "__main__":
     setup_logging()
-    main()
+    args = parse_arguments()
+    main(force_update=args.force_update)
