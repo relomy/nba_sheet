@@ -47,8 +47,15 @@ def setup_logging(log_dir="logs", log_level=logging.DEBUG):
     root_logger.addHandler(console_handler)
     root_logger.addHandler(file_handler)
 
-    # Suppress overly verbose loggers if necessary
+    # Set DEBUG level for specific loggers
+    script_loggers = ["__main__", "services", "services.implementations"]
+    for logger_name in script_loggers:
+        logging.getLogger(logger_name).setLevel(logging.DEBUG)
+
+    # Suppress overly verbose loggers
     logging.getLogger("apscheduler").setLevel(logging.WARNING)
     logging.getLogger("urllib3").setLevel(logging.WARNING)
+    logging.getLogger("tzlocal").setLevel(logging.WARNING)
+    logging.getLogger("googleapiclient").setLevel(logging.WARNING)
 
     logging.info("Logging setup complete. Logs will be written to %s", log_dir)
