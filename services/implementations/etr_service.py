@@ -50,7 +50,7 @@ class EtrService:
 
     def save_cookies(self):
         try:
-            with open(self.COOKIE_FILE, "wb") as fp:
+            with open(self.COOKIE_FILE, "wb", encoding="utf-8") as fp:
                 pickle.dump((self.session.cookies, time.time()), fp)
             if self.logger:
                 self.logger.info("Cookies saved successfully.")
@@ -68,7 +68,7 @@ class EtrService:
                 return False
 
             try:
-                with open(self.COOKIE_FILE, "rb") as fp:
+                with open(self.COOKIE_FILE, "rb", encoding="utf-8") as fp:
                     cookies, timestamp = pickle.load(fp)
 
                     # Validate the loaded data
