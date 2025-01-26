@@ -15,9 +15,7 @@ pulp = "*"
 apscheduler = "3.*"
 
 [dev-packages]
-black = "*"
-rope = "*"
-pylint = "*"
+ruff = "*"
 
 [pipenv]
 allow_prereleases = true
