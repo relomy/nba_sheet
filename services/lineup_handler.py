@@ -9,7 +9,7 @@ logger = logging.getLogger(__name__)
 def load_lineups() -> Dict[str, dict]:
     """Load the previous lineups from the JSON file."""
     try:
-        with open(LINEUP_FILE, "r") as file:
+        with open(LINEUP_FILE, "r", encoding="utf-8") as file:
             return json.load(file)
     except (FileNotFoundError, json.JSONDecodeError):
         logger.warning("No valid lineups file found. Treating as first run.")
@@ -19,7 +19,7 @@ def load_lineups() -> Dict[str, dict]:
 def save_lineups(lineups: Dict[str, dict]) -> None:
     """Save the current lineups to the JSON file."""
     try:
-        with open(LINEUP_FILE, "w") as file:
+        with open(LINEUP_FILE, "w", encoding="utf-8") as file:
             json.dump(lineups, file, indent=4)
         logger.info("Lineups successfully saved to %s.", LINEUP_FILE)
     except Exception as e:
@@ -57,6 +57,7 @@ def compare_lineups(
                     "metric": metric,
                     "added": added,
                     "removed": removed,
+                    "new_lineup": new_lineup.get("Lineup", []),  # Add full new lineup
                 }
             )
             logger.info("Lineup changed for '%s'.", metric)
