@@ -1,17 +1,17 @@
+import argparse
 import json
 import logging
-import argparse
 from datetime import datetime, timezone
 
 from bot.discord import Discord
-from services.implementations.etr_service import EtrService
-from services.implementations.etr_html_parser import EtrParser
-from services.implementations.dfs_dk_sheet import DfsDkSheet
-from services.implementations.optimizer import Optimizer
-from services.logging_config import setup_logging
 from services.file_handler import read_last_updated, write_last_updated
-from services.lineup_handler import process_lineups
+from services.implementations.dfs_dk_sheet import DfsDkSheet
+from services.implementations.etr_html_parser import EtrParser
+from services.implementations.etr_service import EtrService
+from services.implementations.optimizer import Optimizer
 from services.lineup_comparison_handler import generate_change_summary
+from services.lineup_handler import process_lineups
+from services.logging_config import setup_logging
 
 LAST_UPDATED_FILE = "last_updated.json"
 
@@ -112,13 +112,15 @@ def main(force_update=False):
             ]
         ]
 
+        # Filter out players not in the "MAIN" slate
+        data_dict = {
+            name: player_data
+            for name, player_data in data_dict.items()
+            if player_data.get("DK Slate", "") == "MAIN"
+        }
+
         # Populate values from data_dict
         for name, player_data in data_dict.items():
-            slate = player_data.get("DK Slate", "")
-
-            if slate != "MAIN":
-                continue
-
             team = player_data.get("Team", "")
             position = player_data.get("DK Position", "")
             salary_str = player_data.get("DK Salary", "0").replace(",", "")
