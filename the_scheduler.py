@@ -1,8 +1,9 @@
 import logging
-from datetime import datetime
+
 from apscheduler.schedulers.blocking import BlockingScheduler
-from services.logging_config import setup_logging
+
 from main import main  # Assuming your script's main function is named `main`
+from services.logging_config import setup_logging
 
 logger = logging.getLogger(__name__)
 
@@ -21,10 +22,6 @@ def run_main_script():
         logger.error("An error occurred during script execution: %s", ex)
     else:
         logger.info("Task completed successfully.")
-
-    # Log the next execution time (APS handles scheduling, so no need to calculate manually)
-    now = datetime.now()
-    logger.info("Task completed at %s", now.strftime("%Y-%m-%d %H:%M:%S"))
 
 
 def schedule_tasks(scheduler):
