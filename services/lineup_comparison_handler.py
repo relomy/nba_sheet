@@ -4,15 +4,16 @@ from typing import Dict, List
 logger = logging.getLogger(__name__)
 
 
-def generate_change_summary(changes: List[Dict]) -> str:
+def generate_change_summary(changes: List[Dict], required_players=None):
     """
-    Generate a summary of changes in a Discord-friendly format, including full lineup and position changes.
+    Generate a summary of lineup changes, including position changes and required players.
 
     Args:
-        changes (List[Dict]): A list of changes, each with 'metric', 'added', 'removed', and 'new_lineup'.
+        changes (List[Dict]): A list of detected changes in the lineup.
+        required_players (List[str]): A list of required players, if any.
 
     Returns:
-        str: A formatted summary of changes with emojis and Discord Markdown.
+        str: A formatted notification message.
     """
     position_order = ["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]
     summary = []
@@ -22,25 +23,29 @@ def generate_change_summary(changes: List[Dict]) -> str:
         added = change["added"]
         removed = change["removed"]
         new_lineup = change.get("new_lineup", [])  # Ensure new lineup is included
+        old_lineup = change.get("old_lineup", [])  # Get the old lineup
 
         summary.append("**🚨 Opto changed! 🚨**\n")
 
-        # Detect position changes
+        # create dictionaries of added and removed players
         removed_dict = {player["Name"]: player for player in removed}
         added_dict = {player["Name"]: player for player in added}
         position_changes = []
 
-        for player_name, removed_player in removed_dict.items():
-            if player_name in added_dict:
-                new_position = added_dict[player_name]["Position"]
-                old_position = removed_player["Position"]
-                if new_position != old_position:
-                    position_changes.append((player_name, old_position, new_position))
-                    # Remove from added/removed to avoid duplicate reporting
-                    del added_dict[player_name]
-                    del removed_dict[player_name]
+        # create dictionaries of previous and new lineup positions
+        old_positions = {player["Name"]: player["Position"] for player in old_lineup}
+        new_positions = {player["Name"]: player["Position"] for player in new_lineup}
 
-        # Group remaining changes by position
+        # compare old lineup vs new lineup to detect position changes
+        for player_name, new_position in new_positions.items():
+            if player_name in old_positions:
+                old_position = old_positions[player_name]
+
+                # flag all position changes, including UTIL moves
+                if old_position != new_position:
+                    position_changes.append((player_name, old_position, new_position))
+
+        # group remaining added and removed players by position
         grouped_changes = {}
         for player in added_dict.values():
             position = player["Position"]
@@ -55,7 +60,7 @@ def generate_change_summary(changes: List[Dict]) -> str:
         # Sort by predefined position order
         sorted_positions = sorted(grouped_changes.keys(), key=position_order.index)
 
-        # Format changes for each position
+        # display added and removed players by position
         for position in sorted_positions:
             changes_for_position = grouped_changes[position]
             added_players = changes_for_position["added"]
@@ -76,15 +81,13 @@ def generate_change_summary(changes: List[Dict]) -> str:
                             f"(*Points: {player[metric]:.1f}, Salary: ${player['Salary']}*)"
                         )
 
-        # Format position changes
+        # display position changes
         if position_changes:
-            summary.append("**🔄 Position Changes:**")
+            summary.append("\n**🔄 Position Changes:**")
             for player_name, old_pos, new_pos in position_changes:
-                summary.append(
-                    f"  🔄 **Moved:** {player_name} (*{old_pos} → {new_pos}*)"
-                )
+                summary.append(f"   **Moved:** {player_name} (*{old_pos} → {new_pos}*)")
 
-        # Add a formatted full lineup display
+        # display updated Full Lineup
         summary.append("\n**📝 Updated Full Lineup:**")
         sorted_lineup = sorted(
             new_lineup, key=lambda x: position_order.index(x["Position"])
@@ -101,12 +104,15 @@ def generate_change_summary(changes: List[Dict]) -> str:
                 f"(*{metric}: {player[metric]:.1f}, Salary: ${player['Salary']}*)"
             )
 
-        # Append totals at the bottom of the lineup
         summary.append("\n**🏀 Lineup Summary:**")
         summary.append(f"- **Total {metric}: {total_points:.1f}**")
         summary.append(f"- **Total Salary: ${total_salary:,}**")
 
-        # Add a blank line for separation between metrics
-        summary.append("")
+    # include Required Players (if any)
+    if required_players:
+        summary.append("\n**🔹 Required Players:**")
+        for player in required_players:
+            summary.append(f"- **{player}** ✅ (User-specified requirement)")
 
+    summary.append("")  # blank line for separation
     return "\n".join(summary)

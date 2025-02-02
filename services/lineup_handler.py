@@ -43,21 +43,35 @@ def compare_lineups(
     for metric, new_lineup in new_lineups.items():
         old_lineup = old_lineups.get(metric, {})
 
-        # Compare lineups at the player level
-        old_players = {p["Name"]: p for p in old_lineup.get("Lineup", [])}
-        new_players = {p["Name"]: p for p in new_lineup.get("Lineup", [])}
+        # Extract lineup lists
+        old_lineup_players = old_lineup.get("Lineup", [])
+        new_lineup_players = new_lineup.get("Lineup", [])
+
+        # Convert to dictionaries for easy lookup
+        old_players_dict = {p["Name"]: p for p in old_lineup_players}
+        new_players_dict = {p["Name"]: p for p in new_lineup_players}
 
         # Determine added and removed players
-        added = [new_players[name] for name in new_players if name not in old_players]
-        removed = [old_players[name] for name in old_players if name not in new_players]
+        added = [
+            new_players_dict[name]
+            for name in new_players_dict
+            if name not in old_players_dict
+        ]
+        removed = [
+            old_players_dict[name]
+            for name in old_players_dict
+            if name not in new_players_dict
+        ]
 
+        # **Now we add old_lineup to the changes dict**
         if added or removed:
             changes.append(
                 {
                     "metric": metric,
                     "added": added,
                     "removed": removed,
-                    "new_lineup": new_lineup.get("Lineup", []),  # Add full new lineup
+                    "new_lineup": new_lineup_players,  # Store the new lineup
+                    "old_lineup": old_lineup_players,  # Store the old lineup ✅
                 }
             )
             logger.info("Lineup changed for '%s'.", metric)
