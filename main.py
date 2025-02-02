@@ -47,9 +47,10 @@ def main(force_update=False):
     webhook = config["discord_webhook"]
     bot = Discord(webhook)
 
-    # Instantiate the service
+    # instantiate services
     etr_service = EtrService(username, password)
     etr_service.login()
+    sheet = DfsDkSheet(spreadsheet_id=spreadsheet_id)
 
     # Fetch the ETR page
     response = etr_service.get(
@@ -65,23 +66,30 @@ def main(force_update=False):
         logger.warning("Could not determine ETR update time. Proceeding with update.")
         last_updated_on_etr = datetime.now(timezone.utc)
 
-    # Compare with the stored last update time
-    last_updated_stored = read_last_updated(LAST_UPDATED_FILE)
-    logger.debug("Last updated time: %s", last_updated_stored)
-    logger.debug("Last updated on ETR: %s", last_updated_on_etr)
-
-    if (
-        not force_update
-        and last_updated_stored
-        and last_updated_on_etr <= last_updated_stored
-    ):
-        logger.info("No new updates detected from ETR. Skipping update.")
-        return
-
+    # Force update check: Always proceed if force_update is True
     if force_update:
         logger.info(
             "Force update triggered. Processing update regardless of ETR timestamp."
         )
+    else:
+        # Fetch required players from the Google Sheet
+        required_players = sheet.get_required_players()
+
+        # Compare with the stored last update time
+        last_updated_stored = read_last_updated(LAST_UPDATED_FILE)
+        logger.debug("Last updated time: %s", last_updated_stored)
+        logger.debug("Last updated on ETR: %s", last_updated_on_etr)
+
+        # Exit early ONLY if there is NO new ETR update AND no new required players
+        if (
+            last_updated_stored
+            and last_updated_on_etr <= last_updated_stored
+            and not required_players
+        ):
+            logger.info(
+                "No new updates detected from ETR and no required players specified. Exiting."
+            )
+            return
 
     # Continue with processing as the data is updated
     logger.info("New ETR updates detected. Proceeding with processing.")
@@ -154,7 +162,6 @@ def main(force_update=False):
             )
 
         # Write to Google Sheet
-        sheet = DfsDkSheet(spreadsheet_id=spreadsheet_id)
         sheet.clear_sheet_range("A3:Z999")
         sheet.write_values_to_sheet_range(values, "A3:Z999")
         sheet.add_last_updated_timestamp(cell="A1")
@@ -196,7 +203,9 @@ def main(force_update=False):
 
         # Generate a notification if there are changes for "DK Points"
         if dk_points_changes:
-            notification = generate_change_summary(dk_points_changes)
+            notification = generate_change_summary(
+                dk_points_changes, required_players=required_players
+            )
             logger.info(notification)
             bot.send_message(notification)
         else:
