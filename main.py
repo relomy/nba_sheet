@@ -161,9 +161,15 @@ def main(force_update=False):
                 ]
             )
 
+        # Sort by dk_own descending
+        dk_own_index = values[0].index("DK Own")
+        values = [values[0]] + sorted(
+            values[1:], key=lambda x: x[dk_own_index], reverse=True
+        )
+
         # Write to Google Sheet
-        sheet.clear_sheet_range("A3:Z999")
-        sheet.write_values_to_sheet_range(values, "A3:Z999")
+        sheet.clear_sheet_range("A3:K999")
+        sheet.write_values_to_sheet_range(values, "A3:K999")
         sheet.add_last_updated_timestamp(cell="A1")
 
         constraints = {
