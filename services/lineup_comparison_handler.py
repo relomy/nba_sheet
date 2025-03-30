@@ -70,15 +70,17 @@ def generate_change_summary(changes: List[Dict], required_players=None):
                 summary.append(f"**📌 {position}:**")
                 if added_players:
                     for player in added_players:
+                        minutes = player.get("Minutes", 0)
                         summary.append(
                             f"  ➕ **Added:** {player['Name']} "
-                            f"(*Points: {player[metric]:.1f}, Salary: ${player['Salary']}*)"
+                            f"(*Pts: {player[metric]:.1f}, Sal: ${player['Salary']}, Mins: ${minutes}*)"
                         )
                 if removed_players:
                     for player in removed_players:
+                        minutes = player.get("Minutes", 0)
                         summary.append(
                             f"  ➖ **Removed:** {player['Name']} "
-                            f"(*Points: {player[metric]:.1f}, Salary: ${player['Salary']}*)"
+                            f"(*Pts: {player[metric]:.1f}, Sal: ${player['Salary']}, Mins: {minutes}*)"
                         )
 
         # display position changes
@@ -101,7 +103,7 @@ def generate_change_summary(changes: List[Dict], required_players=None):
             total_salary += player["Salary"]
             summary.append(
                 f"- **{player['Position']}: {player['Name']}** "
-                f"(*{metric}: {player[metric]:.1f}, Salary: ${player['Salary']}*)"
+                f"(*{metric}: {player[metric]:.1f}, Sal: ${player['Salary']}, Mins: ${player['Minutes']}*)"
             )
 
         summary.append("\n**🏀 Lineup Summary:**")
@@ -112,7 +114,7 @@ def generate_change_summary(changes: List[Dict], required_players=None):
     if required_players:
         summary.append("\n**🔹 Required Players:**")
         for player in required_players:
-            summary.append(f"- **{player}** ✅ (User-specified requirement)")
+            summary.append(f"- **{player}** ✅ (specified in sheet)")
 
     summary.append("")  # blank line for separation
     return "\n".join(summary)
