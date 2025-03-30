@@ -1,4 +1,5 @@
 import logging
+
 import pulp as pl
 
 
@@ -273,9 +274,15 @@ class Optimizer:
         if self.prob.status == pl.LpStatusOptimal:
             total_points = 0
             total_salary = 0
+
             for (player, pos), var in selected_players.items():
                 if var.value() == 1:
                     player_data = self.players[player]
+                    minutes = float(player_data.get("Minutes", 0.0))
+                    if minutes == 0.0:
+                        self.logger.warning(
+                            f"Player '{player}' has 0 projected minutes."
+                        )
                     # Only include player if scoring metric > 0
                     metric_value = float(player_data.get(self.scoring_metric, 0))
                     if metric_value > 0:
@@ -288,6 +295,7 @@ class Optimizer:
                                     player_data["DK Salary"].replace(",", "")
                                 ),
                                 self.scoring_metric: metric_value,  # Use scoring metric as key
+                                "Minutes": minutes,
                             }
                         )
                         total_points += metric_value
