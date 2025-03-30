@@ -1,6 +1,7 @@
 import logging
-from services.lineup_handler import process_lineups
+
 from services.lineup_comparison_handler import generate_change_summary
+from services.lineup_handler import process_lineups
 
 # Configure logging for the test script
 logging.basicConfig(
@@ -11,7 +12,7 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
-# Mock data for testing
+# Mock data for testing (with Minutes added)
 mock_old_lineups = {
     "DK Points": {
         "Lineup": [
@@ -21,6 +22,7 @@ mock_old_lineups = {
                 "Team": "Team1",
                 "Salary": 5000,
                 "DK Points": 30.0,
+                "Minutes": 34.0,
             },
             {
                 "Name": "Player C",
@@ -28,6 +30,7 @@ mock_old_lineups = {
                 "Team": "Team3",
                 "Salary": 6000,
                 "DK Points": 32.0,
+                "Minutes": 36.0,
             },
         ],
         "Total Salary": 11000,
@@ -41,6 +44,7 @@ mock_old_lineups = {
                 "Team": "Team4",
                 "Salary": 7000,
                 "DKFloor": 25.0,
+                "Minutes": 30.0,
             }
         ],
         "Total Salary": 7000,
@@ -54,6 +58,7 @@ mock_old_lineups = {
                 "Team": "Team5",
                 "Salary": 8000,
                 "DK Ceiling": 45.0,
+                "Minutes": 33.0,
             }
         ],
         "Total Salary": 8000,
@@ -70,6 +75,7 @@ mock_new_lineups = {
                 "Team": "Team1",
                 "Salary": 5000,
                 "DK Points": 30.0,
+                "Minutes": 34.0,
             },
             {
                 "Name": "Player B",
@@ -77,6 +83,7 @@ mock_new_lineups = {
                 "Team": "Team2",
                 "Salary": 5500,
                 "DK Points": 28.0,
+                "Minutes": 35.5,
             },
         ],
         "Total Salary": 10500,
@@ -90,6 +97,7 @@ mock_new_lineups = {
                 "Team": "Team4",
                 "Salary": 7000,
                 "DKFloor": 25.0,
+                "Minutes": 30.0,
             }
         ],
         "Total Salary": 7000,
@@ -103,6 +111,7 @@ mock_new_lineups = {
                 "Team": "Team6",
                 "Salary": 9000,
                 "DK Ceiling": 50.0,
+                "Minutes": 38.0,
             }
         ],
         "Total Salary": 9000,
@@ -111,11 +120,12 @@ mock_new_lineups = {
 }
 
 if __name__ == "__main__":
-    # Save old lineups to simulate existing state
     logger.info("Testing lineup comparison and notification generation.")
-    process_lineups(mock_old_lineups)  # Save old data first
 
-    # Process new lineups and generate changes
+    # Save old data first
+    process_lineups(mock_old_lineups)
+
+    # Process new data and compare
     changes = process_lineups(mock_new_lineups)
     if changes:
         notification = generate_change_summary(changes)
