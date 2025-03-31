@@ -1,6 +1,6 @@
+import logging
 from datetime import datetime
 from typing import Dict, List, Optional
-import logging
 
 from services.html_parser import parse_html
 

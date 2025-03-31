@@ -2,6 +2,8 @@ import json
 import logging
 from typing import Dict, List
 
+from services.player_deltas_service import update_and_get_player_deltas
+
 LINEUP_FILE = "optimized_lineups.json"
 logger = logging.getLogger(__name__)
 
@@ -63,15 +65,14 @@ def compare_lineups(
             if name not in new_players_dict
         ]
 
-        # **Now we add old_lineup to the changes dict**
         if added or removed:
             changes.append(
                 {
                     "metric": metric,
                     "added": added,
                     "removed": removed,
-                    "new_lineup": new_lineup_players,  # Store the new lineup
-                    "old_lineup": old_lineup_players,  # Store the old lineup ✅
+                    "new_lineup": new_lineup_players,
+                    "old_lineup": old_lineup_players,
                 }
             )
             logger.info("Lineup changed for '%s'.", metric)
@@ -79,6 +80,22 @@ def compare_lineups(
             logger.debug("Removed: %s", removed)
 
     return changes
+
+
+def inject_deltas(new_lineups: Dict[str, dict]) -> None:
+    """
+    Add delta_points and delta_minutes to each player in the new lineups using historical ETR data.
+    """
+    for metric, lineup_data in new_lineups.items():
+        players = lineup_data.get("Lineup", [])
+        if players:
+            delta_info = update_and_get_player_deltas(players, metric)
+            for player in players:
+                name = player["Name"]
+                deltas = delta_info.get(name)
+                if deltas:
+                    player["delta_points"] = deltas.points
+                    player["delta_minutes"] = deltas.minutes
 
 
 def process_lineups(new_lineups: Dict[str, dict]) -> List[Dict]:
@@ -91,13 +108,12 @@ def process_lineups(new_lineups: Dict[str, dict]) -> List[Dict]:
     Returns:
         List[Dict]: A list of detected changes.
     """
-    # Load previous lineups
-    old_lineups = load_lineups()
 
-    # Compare lineups
+    # load previous lineups
+    old_lineups = load_lineups()
+    inject_deltas(new_lineups)
     changes = compare_lineups(old_lineups, new_lineups)
 
-    # Save the new lineups after processing
+    # save new lineups
     save_lineups(new_lineups)
-
     return changes
