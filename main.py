@@ -3,15 +3,17 @@ import json
 import logging
 from datetime import datetime, timezone
 
+from services.implementations.etr.parser import EtrParser
+
 from bot.discord import Discord
 from services.file_handler import read_last_updated, write_last_updated
 from services.implementations.dfs_dk_sheet import DfsDkSheet
-from services.implementations.etr_html_parser import EtrParser
 from services.implementations.etr_service import EtrService
 from services.implementations.optimizer import Optimizer
 from services.lineup_comparison_handler import generate_change_summary
 from services.lineup_handler import process_lineups
 from services.logging_config import setup_logging
+from utils import to_float, to_int
 
 LAST_UPDATED_FILE = "last_updated.json"
 
@@ -91,9 +93,7 @@ def main(force_update=False):
             )
             return
 
-    # Continue with processing as the data is updated
     logger.info("New ETR updates detected. Proceeding with processing.")
-    write_last_updated(LAST_UPDATED_FILE, last_updated_on_etr)
 
     data_dict = {}
     injury_data_dict = {}
@@ -101,7 +101,7 @@ def main(force_update=False):
         data = etr_parser.parse_etr_data(response.text)
         injury_data_dict = etr_parser.parse_injury_table(response.text)
 
-        data_dict = etr_parser.list_to_dict(data)
+        data_dict = EtrParser.list_to_dict(data)
 
         # Set up output values with headers
         values = [
@@ -114,18 +114,13 @@ def main(force_update=False):
                 "Minutes",
                 "DK Pts",
                 "PTS/$1k",
-                "DK Floor",
                 "DK Ceiling",
                 "DK Own",
             ]
         ]
 
         # Filter out players not in the "MAIN" slate
-        data_dict = {
-            name: player_data
-            for name, player_data in data_dict.items()
-            if player_data.get("DK Slate", "") == "MAIN"
-        }
+        data_dict = {name: player_data for name, player_data in data_dict.items()}
 
         # Populate values from data_dict
         for name, player_data in data_dict.items():
@@ -137,10 +132,9 @@ def main(force_update=False):
             if salary == 0:
                 continue
 
-            mins = player_data.get("Minutes", 0)
-            dk_points = float(player_data.get("DK Points", 0.0))
-            dk_floor = float(player_data.get("DKFloor", 0.0))
-            dk_ceiling = float(player_data.get("DK Ceiling", 0.0))
+            mins = to_int(player_data.get("Minutes", 0))
+            dk_points = to_float(player_data.get("DK Points", 0.0))
+            dk_ceiling = to_float(player_data.get("DK Ceiling", 0.0))
             dk_own = player_data.get("DK Own", "")
             eligible_positions = player_data.get("YPosition", "")
             pts_per_dollar = dk_points / (salary / 1000) if salary else 0.0
@@ -155,7 +149,6 @@ def main(force_update=False):
                     mins,
                     dk_points,
                     pts_per_dollar,
-                    dk_floor,
                     dk_ceiling,
                     dk_own,
                 ]
@@ -183,7 +176,7 @@ def main(force_update=False):
             "UTIL": 1,
         }
 
-        scoring_metrics = ["DK Points", "DKFloor", "DK Ceiling"]
+        scoring_metrics = ["DK Points", "DK Ceiling"]
         ignored_players = sheet.get_ignored_players()
         required_players = sheet.get_required_players()
 
@@ -224,7 +217,9 @@ def main(force_update=False):
         sheet.write_ignored_players(ignored_players)
         sheet.write_required_players(required_players)
 
+        # Write last updated time to sheet and file
         sheet.add_last_updated_timestamp(sheet_name="AdamOpto", cell="A1")
+        write_last_updated(LAST_UPDATED_FILE, last_updated_on_etr)
 
 
 if __name__ == "__main__":
