@@ -101,6 +101,14 @@ def main(force_update=False):
 
     data = etr_parser.parse_etr_data(response.text)
 
+    # If ETR returned a "not ready" message (JSON extractor handles this and returns []),
+    # bail out cleanly and mark the timestamp so we don't churn on the same payload.
+    if not data:
+        logger.info("ETR projections not available yet; marking timestamp and exiting.")
+
+        write_last_updated(LAST_UPDATED_FILE, last_updated_on_etr)
+        return
+
     data_dict = EtrParser.list_to_dict(data)
 
     # Set up output values with headers

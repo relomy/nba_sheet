@@ -7,7 +7,10 @@ from typing import Dict, List, Optional
 from services.html_parser import parse_html
 from services.implementations.etr.assemble import list_to_dict
 from services.implementations.etr.extract_html import extract_html_rows
-from services.implementations.etr.extract_json import extract_json_rows
+from services.implementations.etr.extract_json import (
+    ProjectionsNotAvailable,
+    extract_json_rows,
+)
 from services.implementations.etr.filters import filter_and_collapse
 from services.implementations.etr.normalizers import dbg, err
 
@@ -28,18 +31,21 @@ class EtrParser:
         soup = parse_html(html_content)
 
         # JSON first
-        rows = extract_json_rows(soup, logger=self.logger)
-        if rows:
-            try:
+        try:
+            rows = extract_json_rows(soup, logger=self.logger)
+            if rows:
                 pre = max(0, len(rows) - 1)
                 dbg(self.logger, "Parsed embedded JSON (pre-filter rows: %d).", pre)
                 header, body = rows[0], rows[1:]
                 rows = filter_and_collapse(header, body)  # [header, *filtered]
                 post = max(0, len(rows) - 1)
                 dbg(self.logger, "After DK/MAIN/default filter: %d rows.", post)
-            except Exception as ex:
-                err(self.logger, "Filter/normalize failed: %s", ex)
-            return rows
+                return rows
+        except ProjectionsNotAvailable as ex:
+            self.logger.info(f"ETR message-only payload: {ex}")
+            return []  # graceful early return
+        except Exception as ex:
+            err(self.logger, f"JSON parse failure: {ex}")
 
         # HTML fallback (if JSON absent)
         container = soup.find("div", {"class": "nba-dfs-projections"}) or soup
