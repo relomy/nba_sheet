@@ -1,6 +1,8 @@
 import logging
 from typing import Dict, List
 
+from services.player_deltas_service import PlayerDeltas, update_and_get_player_deltas
+
 logger = logging.getLogger(__name__)
 
 
@@ -22,8 +24,12 @@ def generate_change_summary(changes: List[Dict], required_players=None):
         metric = change["metric"]
         added = change["added"]
         removed = change["removed"]
-        new_lineup = change.get("new_lineup", [])  # Ensure new lineup is included
-        old_lineup = change.get("old_lineup", [])  # Get the old lineup
+        new_lineup = change.get("new_lineup", [])
+        old_lineup = change.get("old_lineup", [])
+
+        # Compute deltas for new + removed players
+        delta_input_players = new_lineup + removed
+        deltas_dict = update_and_get_player_deltas(delta_input_players, metric)
 
         summary.append("**🚨 Opto changed! 🚨**\n")
 
@@ -57,7 +63,7 @@ def generate_change_summary(changes: List[Dict], required_players=None):
             grouped_changes.setdefault(position, {"added": [], "removed": []})
             grouped_changes[position]["removed"].append(player)
 
-        # Sort by predefined position order
+        # sort by position order
         sorted_positions = sorted(grouped_changes.keys(), key=position_order.index)
 
         # display added and removed players by position
@@ -68,26 +74,22 @@ def generate_change_summary(changes: List[Dict], required_players=None):
 
             if added_players or removed_players:
                 summary.append(f"**📌 {position}:**")
-                if added_players:
-                    for player in added_players:
-                        summary.append(
-                            f"  ➕ **Added:** {player['Name']} "
-                            f"(*Points: {player[metric]:.1f}, Salary: ${player['Salary']}*)"
-                        )
-                if removed_players:
-                    for player in removed_players:
-                        summary.append(
-                            f"  ➖ **Removed:** {player['Name']} "
-                            f"(*Points: {player[metric]:.1f}, Salary: ${player['Salary']}*)"
-                        )
+                for player in added_players:
+                    delta = deltas_dict.get(player["Name"], PlayerDeltas())
+                    summary.append(
+                        f"  ➕ **Added:** {player['Name']} (*Sal: ${player['Salary']}, Pts: {player[metric]:.1f}{delta.points}, Mins: {player['Minutes']:.1f}{delta.minutes}*)"
+                    )
+                for player in removed_players:
+                    delta = deltas_dict.get(player["Name"], PlayerDeltas())
+                    summary.append(
+                        f"  ➖ **Removed:** {player['Name']} (*Sal: ${player['Salary']}, Pts: {player[metric]:.1f}{delta.points}, Mins: {player['Minutes']:.1f}{delta.minutes}*)"
+                    )
 
-        # display position changes
         if position_changes:
             summary.append("\n**🔄 Position Changes:**")
             for player_name, old_pos, new_pos in position_changes:
                 summary.append(f"   **Moved:** {player_name} (*{old_pos} → {new_pos}*)")
 
-        # display updated Full Lineup
         summary.append("\n**📝 Updated Full Lineup:**")
         sorted_lineup = sorted(
             new_lineup, key=lambda x: position_order.index(x["Position"])
@@ -99,20 +101,19 @@ def generate_change_summary(changes: List[Dict], required_players=None):
         for player in sorted_lineup:
             total_points += player[metric]
             total_salary += player["Salary"]
+            delta = deltas_dict.get(player["Name"], PlayerDeltas())
             summary.append(
-                f"- **{player['Position']}: {player['Name']}** "
-                f"(*{metric}: {player[metric]:.1f}, Salary: ${player['Salary']}*)"
+                f"- **{player['Position']}: {player['Name']}** (*Sal: ${player['Salary']}, {metric}: {player[metric]:.1f}{delta.points}, Mins: {player['Minutes']:.1f}{delta.minutes}*)"
             )
 
         summary.append("\n**🏀 Lineup Summary:**")
         summary.append(f"- **Total {metric}: {total_points:.1f}**")
         summary.append(f"- **Total Salary: ${total_salary:,}**")
 
-    # include Required Players (if any)
     if required_players:
         summary.append("\n**🔹 Required Players:**")
         for player in required_players:
-            summary.append(f"- **{player}** ✅ (User-specified requirement)")
+            summary.append(f"- **{player}** ✅ (specified in sheet)")
 
-    summary.append("")  # blank line for separation
+    summary.append("")
     return "\n".join(summary)

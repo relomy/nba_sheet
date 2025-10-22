@@ -3,16 +3,18 @@ import json
 import logging
 from datetime import datetime, timezone
 
-from services.implementations.etr.parser import EtrParser
-
 from bot.discord import Discord
 from services.file_handler import read_last_updated, write_last_updated
 from services.implementations.dfs_dk_sheet import DfsDkSheet
+from services.implementations.etr.parser import EtrParser
 from services.implementations.etr_service import EtrService
 from services.implementations.optimizer import Optimizer
 from services.lineup_comparison_handler import generate_change_summary
 from services.lineup_handler import process_lineups
 from services.logging_config import setup_logging
+from services.player_deltas_service import (
+    update_and_get_player_deltas,
+)
 from utils import to_float, to_int
 
 LAST_UPDATED_FILE = "last_updated.json"
@@ -40,7 +42,7 @@ def main(force_update=False):
     config = load_config()
     logger.info("Starting main function.")
 
-    # config stuff
+    # load configuration
     username = config["username"]
     password = config["password"]
     spreadsheet_id = config["spreadsheet_id"]
@@ -54,7 +56,7 @@ def main(force_update=False):
     etr_service.login()
     sheet = DfsDkSheet(spreadsheet_id=spreadsheet_id)
 
-    # Fetch the ETR page
+    # fetch ETR page
     response = etr_service.get(
         "https://establishtherun.com/draftkings-nba-projections/"
     )
@@ -64,7 +66,7 @@ def main(force_update=False):
     etr_parser = EtrParser()
     last_updated_on_etr = etr_parser.parse_projections_last_updated(response.text)
     if not last_updated_on_etr:
-        # Log and proceed with update if parsing fails
+        # log and proceed with update if parsing fails
         logger.warning("Could not determine ETR update time. Proceeding with update.")
         last_updated_on_etr = datetime.now(timezone.utc)
 
@@ -95,131 +97,132 @@ def main(force_update=False):
 
     logger.info("New ETR updates detected. Proceeding with processing.")
 
-    data_dict = {}
-    injury_data_dict = {}
-    if response:
-        data = etr_parser.parse_etr_data(response.text)
-        injury_data_dict = etr_parser.parse_injury_table(response.text)
+    if not response:
+        raise RuntimeError("Failed to retrieve ETR projections.")
 
-        data_dict = EtrParser.list_to_dict(data)
+    data = etr_parser.parse_etr_data(response.text)
+    injury_data_dict = etr_parser.parse_injury_table(response.text)
 
-        # Set up output values with headers
-        values = [
-            [
-                "Team",
-                "Name",
-                "Position",
-                "Salary",
-                "Eligible Pos",
-                "Minutes",
-                "DK Pts",
-                "PTS/$1k",
-                "DK Ceiling",
-                "DK Own",
-            ]
+    data_dict = EtrParser.list_to_dict(data)
+
+    # Set up output values with headers
+    values = [
+        [
+            "Team",
+            "Name",
+            "Position",
+            "Salary",
+            "Eligible Pos",
+            "Minutes",
+            "DK Pts",
+            "PTS/$1k",
+            "DK Ceiling",
+            "DK Own",
         ]
+    ]
 
-        # Filter out players not in the "MAIN" slate
-        data_dict = {name: player_data for name, player_data in data_dict.items()}
+    # Filter out players not in the "MAIN" slate
+    data_dict = {name: player_data for name, player_data in data_dict.items()}
 
-        # Populate values from data_dict
-        for name, player_data in data_dict.items():
-            team = player_data.get("Team", "")
-            position = player_data.get("DK Position", "")
-            salary_str = player_data.get("DK Salary", "0").replace(",", "")
-            salary = int(salary_str) if salary_str else 0
+    # Populate values from data_dict
+    for name, player_data in data_dict.items():
+        team = player_data.get("Team", "")
+        position = player_data.get("DK Position", "")
+        salary_str = player_data.get("DK Salary", "0").replace(",", "")
+        salary = int(salary_str) if salary_str else 0
 
-            if salary == 0:
-                continue
+        if salary == 0:
+            continue
 
-            mins = to_int(player_data.get("Minutes", 0))
-            dk_points = to_float(player_data.get("DK Points", 0.0))
-            dk_ceiling = to_float(player_data.get("DK Ceiling", 0.0))
-            dk_own = player_data.get("DK Own", "")
-            eligible_positions = player_data.get("YPosition", "")
-            pts_per_dollar = dk_points / (salary / 1000) if salary else 0.0
+        mins = to_int(player_data.get("Minutes", 0))
+        dk_points = to_float(player_data.get("DK Points", 0.0))
+        dk_ceiling = to_float(player_data.get("DK Ceiling", 0.0))
+        dk_own = player_data.get("DK Own", "")
+        eligible_positions = player_data.get("YPosition", "")
+        pts_per_dollar = dk_points / (salary / 1000) if salary else 0.0
 
-            values.append(
-                [
-                    team,
-                    name,
-                    position,
-                    salary,
-                    eligible_positions,
-                    mins,
-                    dk_points,
-                    pts_per_dollar,
-                    dk_ceiling,
-                    dk_own,
-                ]
-            )
-
-        # Sort by dk_own descending
-        dk_own_index = values[0].index("DK Own")
-        values = [values[0]] + sorted(
-            values[1:], key=lambda x: x[dk_own_index], reverse=True
+        values.append(
+            [
+                team,
+                name,
+                position,
+                salary,
+                eligible_positions,
+                mins,
+                dk_points,
+                pts_per_dollar,
+                dk_ceiling,
+                dk_own,
+            ]
         )
 
-        # Write to Google Sheet
-        sheet.clear_sheet_range("A3:K999")
-        sheet.write_values_to_sheet_range(values, "A3:K999")
-        sheet.add_last_updated_timestamp(cell="A1")
+    # sort by dk_own descending
+    own_idx = values[0].index("DK Own")
+    values = [values[0]] + sorted(values[1:], key=lambda x: x[own_idx], reverse=True)
 
-        constraints = {
-            "PG": 1,
-            "SG": 1,
-            "SF": 1,
-            "PF": 1,
-            "C": 1,
-            "G": 1,
-            "F": 1,
-            "UTIL": 1,
-        }
+    # write to google sheet
+    sheet.clear_sheet_range("A3:K999")
+    sheet.write_values_to_sheet_range(values, "A3:K999")
+    sheet.add_last_updated_timestamp(cell="A1")
 
-        scoring_metrics = ["DK Points", "DK Ceiling"]
-        ignored_players = sheet.get_ignored_players()
-        required_players = sheet.get_required_players()
+    constraints = {
+        "PG": 1,
+        "SG": 1,
+        "SF": 1,
+        "PF": 1,
+        "C": 1,
+        "G": 1,
+        "F": 1,
+        "UTIL": 1,
+    }
 
-        # Store lineups by scoring metric
-        optimal_lineups = {}
-        for metric in scoring_metrics:
-            optimizer = Optimizer(
-                data_dict,
-                constraints,
-                scoring_metric=metric,
-                ignored_players=ignored_players,
-                required_players=required_players,
-            )
-            optimal_lineups[metric] = optimizer.get_optimal_lineup()
+    scoring_metrics = ["DK Points", "DK Ceiling"]
+    ignored_players = sheet.get_ignored_players()
+    required_players = sheet.get_required_players()
 
-        # Process lineups and detect changes
-        changes = process_lineups(optimal_lineups)
+    # store lineups by scoring metric
+    optimal_lineups = {}
+    for metric in scoring_metrics:
+        optimizer = Optimizer(
+            data_dict,
+            constraints,
+            scoring_metric=metric,
+            ignored_players=ignored_players,
+            required_players=required_players,
+        )
+        lineup = optimizer.get_optimal_lineup()
 
-        # Filter changes for "DK Points"
-        dk_points_changes = [
-            change for change in changes if change["metric"] == "DK Points"
-        ]
+        # Compute and attach deltas
+        player_deltas = update_and_get_player_deltas(lineup["Lineup"], metric)
+        for player in lineup["Lineup"]:
+            delta = player_deltas.get(player["Name"])
+            player["delta_points"] = delta.points if delta else ""
+            player["delta_minutes"] = delta.minutes if delta else ""
 
-        # Generate a notification if there are changes for "DK Points"
-        if dk_points_changes:
-            notification = generate_change_summary(
-                dk_points_changes, required_players=required_players
-            )
-            logger.info(notification)
-            bot.send_message(notification)
-        else:
-            logger.info("No changes detected in the optimized lineups for DK Points.")
+        optimal_lineups[metric] = lineup
 
-        # Write all lineups to Google Sheets
-        sheet.write_lineups(optimal_lineups, sheet_name="AdamOpto", starting_cell="A3")
+    changes = process_lineups(optimal_lineups)
+    dk_points_changes = [c for c in changes if c["metric"] == "DK Points"]
 
-        # Write the ignored players to a specified range
-        sheet.write_ignored_players(ignored_players)
-        sheet.write_required_players(required_players)
+    if dk_points_changes:
+        notification = generate_change_summary(
+            dk_points_changes, required_players=required_players
+        )
+        logger.info(notification)
+        # bot.send_message(notification)
+    else:
+        logger.info("No changes detected in the optimized lineups for DK Points.")
 
-        # Write last updated time to sheet and file
-        sheet.add_last_updated_timestamp(sheet_name="AdamOpto", cell="A1")
-        write_last_updated(LAST_UPDATED_FILE, last_updated_on_etr)
+    # write lineups to sheets
+    sheet.write_lineups(optimal_lineups, sheet_name="AdamOpto", starting_cell="A3")
+
+    # write ignored/required players
+    sheet.write_ignored_players(ignored_players)
+    sheet.write_required_players(required_players)
+
+    # Write last updated time to sheet and file
+    sheet.add_last_updated_timestamp(sheet_name="AdamOpto", cell="A1")
+    write_last_updated(LAST_UPDATED_FILE, last_updated_on_etr)
 
 
 if __name__ == "__main__":
