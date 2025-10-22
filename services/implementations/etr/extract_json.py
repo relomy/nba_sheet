@@ -18,6 +18,12 @@ from services.implementations.etr.normalizers import (
 )
 
 
+class ProjectionsNotAvailable(Exception):
+    """ETR projections message-only payload (no data yet)."""
+
+    pass
+
+
 def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[str]]]:
     """
     JSON-first path:
@@ -42,6 +48,14 @@ def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[st
             continue
 
         players = blob.get("rows")
+
+        # early exit if ETR hasn't published projections yet
+        if isinstance(players, list) and len(players) == 1 and "message" in players[0]:
+            msg = players[0]["message"]
+            if logger:
+                logger.info(f"ETR projections not yet available: {msg}")
+            raise ProjectionsNotAvailable(msg)
+
         if (
             not isinstance(players, list)
             or not players
