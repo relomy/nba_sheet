@@ -1,6 +1,8 @@
 import logging
-from services.lineup_handler import process_lineups
+
 from services.lineup_comparison_handler import generate_change_summary
+from services.lineup_handler import process_lineups
+from services.player_deltas_service import update_and_get_player_deltas
 
 # Configure logging for the test script
 logging.basicConfig(
@@ -11,7 +13,7 @@ logging.basicConfig(
 
 logger = logging.getLogger(__name__)
 
-# Mock data for testing
+# Mock data for testing, including a case that will produce negative deltas
 mock_old_lineups = {
     "DK Points": {
         "Lineup": [
@@ -21,17 +23,19 @@ mock_old_lineups = {
                 "Team": "Team1",
                 "Salary": 5000,
                 "DK Points": 30.0,
+                "Minutes": 34.0,
             },
             {
-                "Name": "Player C",
+                "Name": "Player G",
                 "Position": "SG",
-                "Team": "Team3",
-                "Salary": 6000,
-                "DK Points": 32.0,
+                "Team": "Team2",
+                "Salary": 5800,
+                "DK Points": 31.0,
+                "Minutes": 36.0,
             },
         ],
-        "Total Salary": 11000,
-        "Total DK Points": 62.0,
+        "Total Salary": 10800,
+        "Total DK Points": 61.0,
     },
     "DKFloor": {
         "Lineup": [
@@ -41,19 +45,29 @@ mock_old_lineups = {
                 "Team": "Team4",
                 "Salary": 7000,
                 "DKFloor": 25.0,
-            }
+                "Minutes": 30.0,
+            },
+            {
+                "Name": "Player H",
+                "Position": "C",
+                "Team": "Team7",
+                "Salary": 6400,
+                "DKFloor": 24.5,
+                "Minutes": 32.0,
+            },
         ],
-        "Total Salary": 7000,
-        "Total DKFloor": 25.0,
+        "Total Salary": 13400,
+        "Total DKFloor": 49.5,
     },
     "DK Ceiling": {
         "Lineup": [
             {
                 "Name": "Player E",
-                "Position": "C",
+                "Position": "SF",
                 "Team": "Team5",
                 "Salary": 8000,
                 "DK Ceiling": 45.0,
+                "Minutes": 33.0,
             }
         ],
         "Total Salary": 8000,
@@ -70,17 +84,19 @@ mock_new_lineups = {
                 "Team": "Team1",
                 "Salary": 5000,
                 "DK Points": 30.0,
+                "Minutes": 34.0,
             },
             {
-                "Name": "Player B",
+                "Name": "Player G",
                 "Position": "SG",
                 "Team": "Team2",
-                "Salary": 5500,
-                "DK Points": 28.0,
+                "Salary": 5800,
+                "DK Points": 28.2,  # lower DK Points than old => 🔻
+                "Minutes": 33.5,  # lower Minutes => 🔻
             },
         ],
-        "Total Salary": 10500,
-        "Total DK Points": 58.0,
+        "Total Salary": 10800,
+        "Total DK Points": 58.2,
     },
     "DKFloor": {
         "Lineup": [
@@ -90,33 +106,59 @@ mock_new_lineups = {
                 "Team": "Team4",
                 "Salary": 7000,
                 "DKFloor": 25.0,
-            }
+                "Minutes": 30.0,
+            },
+            {
+                "Name": "Player H",
+                "Position": "C",
+                "Team": "Team7",
+                "Salary": 6400,
+                "DKFloor": 23.0,  # ↓
+                "Minutes": 30.0,  # ↓
+            },
         ],
-        "Total Salary": 7000,
-        "Total DKFloor": 25.0,
+        "Total Salary": 13400,
+        "Total DKFloor": 48.0,
     },
     "DK Ceiling": {
         "Lineup": [
             {
-                "Name": "Player F",
+                "Name": "Player E",
                 "Position": "SF",
-                "Team": "Team6",
-                "Salary": 9000,
-                "DK Ceiling": 50.0,
+                "Team": "Team5",
+                "Salary": 8000,
+                "DK Ceiling": 50.0,  # ↑
+                "Minutes": 38.0,  # ↑
             }
         ],
-        "Total Salary": 9000,
+        "Total Salary": 8000,
         "Total DK Ceiling": 50.0,
     },
 }
 
 if __name__ == "__main__":
-    # Save old lineups to simulate existing state
-    logger.info("Testing lineup comparison and notification generation.")
-    process_lineups(mock_old_lineups)  # Save old data first
+    logger.info("Testing lineup comparison and notification generation with deltas.")
 
-    # Process new lineups and generate changes
+    # Save the "old" lineup state
+    process_lineups(mock_old_lineups)
+
+    # Apply deltas to all metrics
+    for metric in mock_new_lineups:
+        players = mock_new_lineups[metric]["Lineup"]
+        deltas = update_and_get_player_deltas(players, metric)
+
+        for player in players:
+            delta_info = deltas.get(player["Name"])
+            if delta_info:
+                player["delta_points"] = delta_info.points
+                player["delta_minutes"] = delta_info.minutes
+            else:
+                player["delta_points"] = ""
+                player["delta_minutes"] = ""
+
+    # Save and compare new lineups
     changes = process_lineups(mock_new_lineups)
+
     if changes:
         notification = generate_change_summary(changes)
         logger.info("Generated notification: \n%s", notification)
