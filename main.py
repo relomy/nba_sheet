@@ -13,6 +13,7 @@ from services.lineup_comparison_handler import generate_change_summary
 from services.lineup_handler import process_lineups
 from services.logging_config import setup_logging
 from services.player_deltas_service import (
+    save_etr_player_data,
     update_and_get_player_deltas,
 )
 from utils import to_float, to_int
@@ -95,13 +96,10 @@ def main(force_update=False):
             )
             return
 
-    logger.info("New ETR updates detected. Proceeding with processing.")
-
     if not response:
         raise RuntimeError("Failed to retrieve ETR projections.")
 
     data = etr_parser.parse_etr_data(response.text)
-    injury_data_dict = etr_parser.parse_injury_table(response.text)
 
     data_dict = EtrParser.list_to_dict(data)
 
@@ -159,6 +157,9 @@ def main(force_update=False):
     # sort by dk_own descending
     own_idx = values[0].index("DK Own")
     values = [values[0]] + sorted(values[1:], key=lambda x: x[own_idx], reverse=True)
+
+    # write ETR data to file
+    save_etr_player_data(data_dict)
 
     # write to google sheet
     sheet.clear_sheet_range("A3:K999")
