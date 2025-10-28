@@ -13,6 +13,7 @@ google-auth = "*"
 google-api-python-client = "*"
 pulp = "*"
 apscheduler = "3.*"
+nba_api = "*"
 
 [dev-packages]
 ruff = "*"
