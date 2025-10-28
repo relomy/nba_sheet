@@ -1,0 +1,25 @@
+[project]
+name = ""
+version = "0.0.1"
+dependencies = [
+    "openpyxl",
+    "requests",
+    "bs4",
+    "html5lib",
+    "urllib3",
+    "google-auth",
+    "google-api-python-client",
+    "pulp",
+    "apscheduler==3.*",
+    "nba_api",
+]
+
+[dependency-groups]
+dev = ["ruff"]
+
+[tool.uv]
+package = false
+
+[[tool.uv.index]]
+name = "pypi"
+url = "https://pypi.org/simple"
