@@ -14,6 +14,7 @@ from services.implementations.schedule.nba_schedule_service import (
     get_team_matchups,
     get_team_tipoffs,
 )
+from services.late_swap import rebalance_for_late_swap
 from services.lineup_comparison_handler import generate_change_summary
 from services.lineup_handler import process_lineups
 from services.logging_config import setup_logging
@@ -110,7 +111,7 @@ def main(force_update=False):
 
     data = etr_parser.parse_etr_data(response.text)
 
-    # If ETR returned a "not ready" message (JSON extractor handles this and returns []),
+    # if ETR returned a "not ready" message (JSON extractor handles this and returns []),
     # bail out cleanly and mark the timestamp so we don't churn on the same payload.
     if not data:
         logger.info("ETR projections not available yet; marking timestamp and exiting.")
@@ -231,7 +232,7 @@ def main(force_update=False):
         )
         lineup = optimizer.get_optimal_lineup()
 
-        # Compute and attach deltas
+        # compute and attach deltas
         player_deltas = update_and_get_player_deltas(lineup["Lineup"], metric)
         for player in lineup["Lineup"]:
             delta = player_deltas.get(player["Name"])
@@ -245,6 +246,20 @@ def main(force_update=False):
             player["Tipoff (ET)"] = _fmt_et(tip) if tip else ""
             player["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
             player["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
+
+            # carry true eligibility into the lineup row for late swap
+            base = data_dict.get(player["Name"], {})
+            eligible = (
+                base.get("YPosition")
+                or base.get("DK Position")
+                or player.get("Position")
+                or ""
+            )
+            player["Eligible"] = eligible
+
+        lineup["Lineup"] = rebalance_for_late_swap(
+            lineup["Lineup"], team_tipoffs, logger=logger
+        )
 
         optimal_lineups[metric] = lineup
 
