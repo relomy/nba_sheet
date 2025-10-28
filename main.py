@@ -2,6 +2,7 @@ import argparse
 import json
 import logging
 from datetime import datetime, timezone
+from zoneinfo import ZoneInfo
 
 from bot.discord import Discord
 from services.file_handler import read_last_updated, write_last_updated
@@ -9,6 +10,10 @@ from services.implementations.dfs_dk_sheet import DfsDkSheet
 from services.implementations.etr.parser import EtrParser
 from services.implementations.etr_service import EtrService
 from services.implementations.optimizer import Optimizer
+from services.implementations.schedule.nba_schedule_service import (
+    get_team_matchups,
+    get_team_tipoffs,
+)
 from services.lineup_comparison_handler import generate_change_summary
 from services.lineup_handler import process_lineups
 from services.logging_config import setup_logging
@@ -71,21 +76,25 @@ def main(force_update=False):
         logger.warning("Could not determine ETR update time. Proceeding with update.")
         last_updated_on_etr = datetime.now(timezone.utc)
 
-    # Force update check: Always proceed if force_update is True
+    # get slate date in ET
+    eastern = ZoneInfo("America/New_York")
+    slate_date = last_updated_on_etr.astimezone(eastern).date()
+
+    # force update check: Always proceed if force_update is True
     if force_update:
         logger.info(
             "Force update triggered. Processing update regardless of ETR timestamp."
         )
     else:
-        # Fetch required players from the Google Sheet
+        # fetch required players from the Google Sheet
         required_players = sheet.get_required_players()
 
-        # Compare with the stored last update time
+        # compare with the stored last update time
         last_updated_stored = read_last_updated(LAST_UPDATED_FILE)
         logger.debug("Last updated time: %s", last_updated_stored)
         logger.debug("Last updated on ETR: %s", last_updated_on_etr)
 
-        # Exit early ONLY if there is NO new ETR update AND no new required players
+        # exit early if there is NO new ETR update AND no new required players
         if (
             last_updated_stored
             and last_updated_on_etr <= last_updated_stored
@@ -111,26 +120,45 @@ def main(force_update=False):
 
     data_dict = EtrParser.list_to_dict(data)
 
-    # Set up output values with headers
+    # schedule enrichment (tipoffs + matchups)
+    team_tipoffs = get_team_tipoffs(slate_date, logger=logger)  # {TEAM: datetime UTC}
+    team_matchups = get_team_matchups(slate_date, logger=logger)  # {TEAM: 'AWY@HOME'}
+
+    def _fmt_et(dt_utc):
+        try:
+            return dt_utc.astimezone(eastern).strftime("%Y-%m-%d %H:%M")
+        except Exception:
+            return ""
+
+    for rec in data_dict.values():
+        tm = (rec.get("Team") or "").upper()
+        tip = team_tipoffs.get(tm)
+        rec["Game"] = team_matchups.get(tm, "")
+        rec["Tipoff (ET)"] = _fmt_et(tip) if tip else ""
+        rec["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
+        rec["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
+
+    # set up output values with headers
     values = [
         [
             "Team",
             "Name",
             "Position",
             "Salary",
-            "Eligible Pos",
             "Minutes",
             "DK Pts",
             "PTS/$1k",
             "DK Ceiling",
             "DK Own",
+            "Game",
+            "Tipoff (ET)",
         ]
     ]
 
-    # Filter out players not in the "MAIN" slate
+    # filter out players not in the "MAIN" slate
     data_dict = {name: player_data for name, player_data in data_dict.items()}
 
-    # Populate values from data_dict
+    # populate values from data_dict
     for name, player_data in data_dict.items():
         team = player_data.get("Team", "")
         position = player_data.get("DK Position", "")
@@ -143,9 +171,10 @@ def main(force_update=False):
         mins = to_int(player_data.get("Minutes", 0))
         dk_points = to_float(player_data.get("DK Points", 0.0))
         dk_ceiling = to_float(player_data.get("DK Ceiling", 0.0))
-        dk_own = player_data.get("DK Own", "")
-        eligible_positions = player_data.get("YPosition", "")
+        dk_own = to_float(player_data.get("DK Own", 0.0))
         pts_per_dollar = dk_points / (salary / 1000) if salary else 0.0
+        game = player_data.get("Game", "")
+        tipoff_et = player_data.get("Tipoff (ET)", "")
 
         values.append(
             [
@@ -153,12 +182,13 @@ def main(force_update=False):
                 name,
                 position,
                 salary,
-                eligible_positions,
                 mins,
                 dk_points,
                 pts_per_dollar,
                 dk_ceiling,
                 dk_own,
+                game,
+                tipoff_et,
             ]
         )
 
@@ -208,6 +238,14 @@ def main(force_update=False):
             player["delta_points"] = delta.points if delta else ""
             player["delta_minutes"] = delta.minutes if delta else ""
 
+            # enrich lineup players with schedule info
+            tm = (player.get("Team") or "").upper()
+            tip = team_tipoffs.get(tm)
+            player["Game"] = team_matchups.get(tm, "")
+            player["Tipoff (ET)"] = _fmt_et(tip) if tip else ""
+            player["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
+            player["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
+
         optimal_lineups[metric] = lineup
 
     changes = process_lineups(optimal_lineups)
@@ -229,7 +267,7 @@ def main(force_update=False):
     sheet.write_ignored_players(ignored_players)
     sheet.write_required_players(required_players)
 
-    # Write last updated time to sheet and file
+    # write last updated time to sheet and file
     sheet.add_last_updated_timestamp(sheet_name="AdamOpto", cell="A1")
     write_last_updated(LAST_UPDATED_FILE, last_updated_on_etr)
 
