@@ -12,7 +12,7 @@ class DfsDkSheet(Sheet):
         self.spreadsheet_id = spreadsheet_id
         super().__init__(self.spreadsheet_id, logger)
 
-    def get_ignored_players(self, sheet_name="AdamOpto", cell_range="G4:G12"):
+    def get_ignored_players(self, sheet_name="AdamOpto", cell_range="I4:I12"):
         """Retrieve a list of player names to ignore from Google Sheets."""
 
         # Read values from the specified range
@@ -23,7 +23,7 @@ class DfsDkSheet(Sheet):
         # Flatten the list and return a one-dimensional list of player names
         return [row[0] for row in ignored_values if row]
 
-    def get_required_players(self, sheet_name="AdamOpto", cell_range="H4:H12"):
+    def get_required_players(self, sheet_name="AdamOpto", cell_range="J4:J12"):
         """Retrieve a list of player names to require from Google Sheets."""
 
         # Read values from the specified range
@@ -35,7 +35,7 @@ class DfsDkSheet(Sheet):
         return [row[0] for row in required_values if row]
 
     def write_ignored_players(
-        self, ignored_players_info, sheet_name="AdamOpto", starting_cell="G14"
+        self, ignored_players_info, sheet_name="AdamOpto", starting_cell="I14"
     ):
         """Write ignored players and their positions to a specified cell range in Google Sheets."""
 
@@ -52,7 +52,7 @@ class DfsDkSheet(Sheet):
         )
 
     def write_required_players(
-        self, required_players_info, sheet_name="AdamOpto", starting_cell="H14"
+        self, required_players_info, sheet_name="AdamOpto", starting_cell="J14"
     ):
         """Write ignored players and their positions to a specified cell range in Google Sheets."""
 
@@ -82,12 +82,12 @@ class DfsDkSheet(Sheet):
         self.clear_sheet_range(cell_range=cell_range, sheet_name=sheet_name)
 
     def clear_ignored_players(
-        self, num_rows, sheet_name="AdamOpto", starting_cell="G15"
+        self, num_rows, sheet_name="AdamOpto", starting_cell="I15"
     ):
         self.clear_players(num_rows, sheet_name, starting_cell)
 
     def clear_required_players(
-        self, num_rows, sheet_name="AdamOpto", starting_cell="H15"
+        self, num_rows, sheet_name="AdamOpto", starting_cell="J15"
     ):
         self.clear_players(num_rows, sheet_name, starting_cell)
 
@@ -101,7 +101,15 @@ class DfsDkSheet(Sheet):
         # Build lineup values for each optimal lineup
         for scoring_metric, optimal_lineup in optimal_lineups.items():
             # Define headers with the current scoring metric
-            headers = ["Name", "Position", "Team", "Salary", scoring_metric]
+            headers = [
+                "Name",
+                "Position",
+                "Team",
+                "Salary",
+                scoring_metric,
+                "Game",
+                "Tipoff (ET)",
+            ]
             values.append(headers)
 
             # Sort the lineup based on the defined position order
@@ -118,6 +126,8 @@ class DfsDkSheet(Sheet):
                     player["Team"],
                     player["Salary"],
                     player.get(scoring_metric, ""),  # Dynamic scoring metric
+                    player.get("Game", ""),
+                    player.get("Tipoff (ET)", ""),
                 ]
                 values.append(player_row)
 
@@ -134,6 +144,8 @@ class DfsDkSheet(Sheet):
                     "",
                     optimal_lineup["Total Salary"],
                     optimal_lineup["Total " + scoring_metric],
+                    "",
+                    "",
                 ]
             )
 
