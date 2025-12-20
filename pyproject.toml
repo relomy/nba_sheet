@@ -1,5 +1,5 @@
 [project]
-name = ""
+name = "nba_sheet"
 version = "0.0.1"
 dependencies = [
     "openpyxl",
