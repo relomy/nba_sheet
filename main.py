@@ -474,14 +474,21 @@ def main(force_update: bool = False) -> None:
                 "ETR Mins",
                 "Flabs DK Pts",
                 "Flabs Mins",
+                "ETR PTS/$1k",
+                "FLabs PTS/$1k",
                 "DK Own",
-                "PTS/$1k",
                 "Game",
                 "Tipoff (ET)",
             ]
         ]
         for name, etr_rec in data_dict.items():
             fl_rec = flabs_dict.get(name, {})
+            salary_str = etr_rec.get("DK Salary", "0")
+            salary = int(salary_str.replace(",", "")) if salary_str else 0
+            etr_points = to_float(etr_rec.get("DK Points", 0.0))
+            fl_points = to_float(fl_rec.get("DK Points", 0.0))
+            etr_pts_per_k = round(etr_points / (salary / 1000), 2) if salary else 0.0
+            fl_pts_per_k = round(fl_points / (salary / 1000), 2) if salary else 0.0
             combined_values.append(
                 [
                     etr_rec.get("Team", ""),
@@ -492,8 +499,9 @@ def main(force_update: bool = False) -> None:
                     etr_rec.get("Minutes", ""),
                     fl_rec.get("DK Points", ""),
                     fl_rec.get("Minutes", ""),
+                    etr_pts_per_k,
+                    fl_pts_per_k,
                     etr_rec.get("DK Own", ""),
-                    etr_rec.get("PTS/$1k", ""),
                     etr_rec.get("Game", ""),
                     etr_rec.get("Tipoff (ET)", ""),
                 ]
@@ -503,9 +511,9 @@ def main(force_update: bool = False) -> None:
             combined_values[1:], key=lambda x: float(x[4] or 0), reverse=True
         )
         # Write Combined sheet
-        sheet.clear_sheet_range("A3:L999", sheet_name="Combined Projections")
+        sheet.clear_sheet_range("A3:M999", sheet_name="Combined Projections")
         sheet.write_values_to_sheet_range(
-            combined_values, "A3:L999", sheet_name="Combined Projections"
+            combined_values, "A3:M999", sheet_name="Combined Projections"
         )
         sheet.add_last_updated_timestamp(sheet_name="Combined Projections", cell="A1")
         logger.info("Combined projections written to sheet 'Combined Projections'.")
