@@ -31,6 +31,8 @@ def compute_delta(current_value: float, previous_value: float, is_minutes=False)
     delta = round(current_value - previous_value, 1)
     if delta == 0:
         return ""
+    if abs(delta) == round(current_value, 1):
+        return ""
     emoji = "🟢" if delta > 0 else "🔻"
     sign = "+" if delta > 0 else ""
     label = "Min" if is_minutes else "Pts"
