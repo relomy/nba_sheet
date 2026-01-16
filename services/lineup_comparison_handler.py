@@ -28,12 +28,7 @@ def generate_change_summary(changes: List[Dict], required_players=None):
 
     for change in changes:
         metric = change["metric"]
-        delta_metric_map = {
-            "ETR DK Points": "DK Points",
-            "FL DK Points": "DK Points",
-            "Averaged DK Points": "Averaged DK Points",
-        }
-        delta_metric = delta_metric_map.get(metric, metric)
+        delta_metric = metric
         added = change["added"]
         removed = change["removed"]
         new_lineup = change.get("new_lineup", [])
