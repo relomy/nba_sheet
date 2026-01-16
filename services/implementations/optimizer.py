@@ -184,9 +184,8 @@ class Optimizer:
                     and float(self.players[player].get(self.scoring_metric, 0)) > 0
                 ]
                 if print_eligibility:
-                    print(
-                        f"Eligible {position} players with {self.scoring_metric}:",
-                        eligible_primary,
+                    self.logger.debug(
+                        f"Eligible {position} players with {self.scoring_metric}: {eligible_primary}"
                     )
 
                 position_constraint = sum(
@@ -210,7 +209,9 @@ class Optimizer:
             and float(self.players[player].get(self.scoring_metric, 0)) > 0
         ]
         if print_eligibility:
-            print("Eligible G players with", self.scoring_metric, ":", eligible_g)
+            self.logger.debug(
+                f"Eligible G players with {self.scoring_metric}: {eligible_g}"
+            )
 
         g_constraint = sum(
             selected_players[(player, "G")]
@@ -234,7 +235,9 @@ class Optimizer:
             and float(self.players[player].get(self.scoring_metric, 0)) > 0
         ]
         if print_eligibility:
-            print("Eligible F players with", self.scoring_metric, ":", eligible_f)
+            self.logger.debug(
+                f"Eligible F players with {self.scoring_metric}: {eligible_f}"
+            )
 
         f_constraint = sum(
             selected_players[(player, "F")]
@@ -254,7 +257,9 @@ class Optimizer:
             and float(self.players[player].get(self.scoring_metric, 0)) > 0
         ]
         if print_eligibility:
-            print("Eligible UTIL players with", self.scoring_metric, ":", eligible_util)
+            self.logger.debug(
+                f"Eligible UTIL players with {self.scoring_metric}: {eligible_util}"
+            )
 
         util_constraint = sum(
             selected_players[(player, "UTIL")]

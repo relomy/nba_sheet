@@ -127,10 +127,10 @@ def main(force_update: bool = False) -> None:
     flabs_service.login()
 
     if not flabs_service.is_logged_in:
-        print("❌ Login failed.")
+        logger.error("FantasyLabs Login failed.")
         return
 
-    print("✅ Logged into FantasyLabs")
+    logger.info("Successfully logged into FantasyLabs!")
 
     # 2) GET METADATA (contains CreatedDate + path)
     metadata_service: FlabsProjectionMetadataService = FlabsProjectionMetadataService(
@@ -138,14 +138,13 @@ def main(force_update: bool = False) -> None:
     )
     metadata: dict[str, Any] = metadata_service.fetch()
 
-    print("Metadata received:")
-    print(metadata)
+    logger.info(f"Metadata received: {metadata}")
 
     # 3) DOWNLOAD CSV
     downloader: FlabsCSVDownloader = FlabsCSVDownloader(flabs_service.session, logger)
     csv_bytes: bytes = downloader.download(metadata)
 
-    print(f"Downloaded CSV: {len(csv_bytes)} bytes")
+    logger.info(f"Downloaded CSV: {len(csv_bytes)} bytes")
 
     flabs_parser: FlabsParser = FlabsParser(logger)
     csv_rows: list[dict[str, str]] = flabs_parser.read_csv_bytes(
