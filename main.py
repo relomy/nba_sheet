@@ -401,8 +401,6 @@ def main(force_update: bool = False) -> None:
                     "DK Points": dk_points,
                     "DK Salary": salary_str,
                     "PTS/$1k": pts_per_k,
-                    "DK Ceiling": None,
-                    "DK Own": None,
                     "Game": game,
                     "Tipoff (ET)": tipoff_et,
                     "TipoffUtc": tipoff_utc,
@@ -431,8 +429,6 @@ def main(force_update: bool = False) -> None:
                 "Minutes",
                 "DK Pts",
                 "PTS/$1k",
-                "DK Ceiling",
-                "DK Own",
                 "Game",
                 "Tipoff (ET)",
             ]
@@ -451,8 +447,6 @@ def main(force_update: bool = False) -> None:
                     rec.get("Minutes", 0.0),
                     rec.get("DK Points", 0.0),
                     rec.get("PTS/$1k", 0.0),
-                    rec.get("DK Ceiling", None),
-                    rec.get("DK Own", None),
                     rec.get("Game", ""),
                     rec.get("Tipoff (ET)", ""),
                 ]
