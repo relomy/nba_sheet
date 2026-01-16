@@ -11,10 +11,12 @@ sources/
 *.log
 *.txt
 *.json
+*.html
+*.xml
 .DS_Store
 Pipfile.lock
 
 # sensitive
 client_secret.json
-cookies.pkl
+cookies*.pkl
 config.json
