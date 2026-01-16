@@ -49,6 +49,18 @@ def _tipoff_for_player(
     return team_tipoffs.get(team)
 
 
+def _primaries_for_player(player: Dict[str, object]) -> List[str]:
+    # Use true eligibility first; fall back to current slot as last resort.
+    elig_src = (
+        player.get("Eligible")
+        or player.get("DK Position")
+        or player.get("YPosition")
+        or player.get("Position")
+        or ""
+    )
+    return _eligible_positions(str(elig_src))
+
+
 def rebalance_for_late_swap(
     lineup: List[Dict[str, object]],
     team_tipoffs: Dict[str, datetime],
@@ -101,15 +113,7 @@ def rebalance_for_late_swap(
         for i, player in enumerate(players_sorted):
             if used[i]:
                 continue
-            # Use true eligibility first; fall back to current slot as last resort
-            elig_src = (
-                player.get("Eligible")
-                or player.get("DK Position")
-                or player.get("YPosition")
-                or player.get("Position")
-                or ""
-            )
-            primaries = _eligible_positions(str(elig_src))
+            primaries = _primaries_for_player(player)
             if not primaries:
                 continue
             if _can_fill(slot, primaries):
@@ -121,15 +125,58 @@ def rebalance_for_late_swap(
                 placed = True
                 break
         if not placed:
-            # Greedy could fail in rare eligibility corner cases; bail out safely.
             if logger.isEnabledFor(logging.WARNING):
                 logger.warning(
-                    "Late-swap greedy assignment failed at slot %s; returning original lineup. "
+                    "Late-swap greedy assignment failed at slot %s; attempting constrained fallback.",
+                    slot,
+                )
+            break
+    else:
+        # Greedy assignment succeeded; return assigned lineup.
+        return _finalize_late_swap(lineup, assigned, logger)
+
+    # Fallback: choose the most constrained eligible player per slot, tie-break by earliest tipoff.
+    assigned = []
+    used = [False] * len(players_sorted)
+    for slot in target_slots:
+        candidates = []
+        for i, player in enumerate(players_sorted):
+            if used[i]:
+                continue
+            primaries = _primaries_for_player(player)
+            if not primaries:
+                continue
+            if _can_fill(slot, primaries):
+                candidates.append((i, player, primaries))
+        if not candidates:
+            if logger.isEnabledFor(logging.WARNING):
+                logger.warning(
+                    "Late-swap constrained fallback failed at slot %s; returning original lineup. "
                     "Hint: ensure lineup rows include 'Eligible' or 'DK Position'/'YPosition'.",
                     slot,
                 )
             return lineup
+        i, player, primaries = min(
+            candidates,
+            key=lambda c: (
+                len(c[2]),
+                _tipoff_for_player(c[1], team_tipoffs)
+                or datetime.min.replace(tzinfo=None),
+            ),
+        )
+        new_p = dict(player)
+        new_p["Position"] = slot
+        assigned.append(new_p)
+        used[i] = True
 
+    return _finalize_late_swap(lineup, assigned, logger)
+
+
+def _finalize_late_swap(
+    lineup: List[Dict[str, object]],
+    assigned: List[Dict[str, object]],
+    logger: Optional[logging.Logger],
+) -> List[Dict[str, object]]:
     # Sanity check
     if len(assigned) != len(lineup):
         if logger:
