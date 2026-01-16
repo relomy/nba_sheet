@@ -20,8 +20,20 @@ def generate_change_summary(changes: List[Dict], required_players=None):
     position_order = ["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]
     summary = []
 
+    metric_display_map = {
+        "ETR DK Points": "ETR",
+        "FL DK Points": "FL",
+        "Averaged DK Points": "ETR/FL Averaged",
+    }
+
     for change in changes:
         metric = change["metric"]
+        delta_metric_map = {
+            "ETR DK Points": "DK Points",
+            "FL DK Points": "DK Points",
+            "Averaged DK Points": "DK Points",
+        }
+        delta_metric = delta_metric_map.get(metric, metric)
         added = change["added"]
         removed = change["removed"]
         new_lineup = change.get("new_lineup", [])
@@ -29,9 +41,10 @@ def generate_change_summary(changes: List[Dict], required_players=None):
 
         # Compute deltas for new + removed players
         delta_input_players = new_lineup + removed
-        deltas_dict = update_and_get_player_deltas(delta_input_players, metric)
+        deltas_dict = update_and_get_player_deltas(delta_input_players, delta_metric)
 
-        summary.append("**🚨 Opto changed! 🚨**\n")
+        display_name = metric_display_map.get(metric, metric)
+        summary.append(f"**🚨 {display_name} Opto changed! 🚨**\n")
 
         # create dictionaries of added and removed players
         removed_dict = {player["Name"]: player for player in removed}
