@@ -8,6 +8,7 @@ from datetime import date, datetime, timezone
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
+from bot.discord import Discord
 from services.file_handler import read_last_updated, write_last_updated
 from services.implementations.dfs_dk_sheet import DfsDkSheet
 from services.implementations.etr.parser import EtrParser
