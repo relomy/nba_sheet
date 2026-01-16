@@ -31,7 +31,7 @@ def generate_change_summary(changes: List[Dict], required_players=None):
         delta_metric_map = {
             "ETR DK Points": "DK Points",
             "FL DK Points": "DK Points",
-            "Averaged DK Points": "DK Points",
+            "Averaged DK Points": "Averaged DK Points",
         }
         delta_metric = delta_metric_map.get(metric, metric)
         added = change["added"]
