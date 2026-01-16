@@ -182,4 +182,3 @@ if __name__ == "__main__":
         logger.info("Generated notification: \n%s", notification)
     else:
         logger.info("No changes detected.")
-        print("No changes detected.")
