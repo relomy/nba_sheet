@@ -317,7 +317,7 @@ def main(force_update: bool = False) -> None:
             dk_points = to_float(player_data.get("DK Points", 0.0))
             dk_ceiling = to_float(player_data.get("DK Ceiling", 0.0))
             dk_own = to_float(player_data.get("DK Own", 0.0))
-            pts_per_dollar = dk_points / (salary / 1000) if salary else 0.0
+            pts_per_dollar = round(dk_points / (salary / 1000), 2) if salary else 0.0
             game = player_data.get("Game", "")
             tipoff_et = player_data.get("Tipoff (ET)", "")
 
@@ -388,7 +388,7 @@ def main(force_update: bool = False) -> None:
             tipoff_sort = str(int(tip.timestamp())) if tip else ""
 
             # Derived metric
-            pts_per_k = dk_points / (salary / 1000) if salary else 0.0
+            pts_per_k = round(dk_points / (salary / 1000), 2) if salary else 0.0
 
             # NOW UPDATE flabs_dict IN-PLACE
             flabs_dict[name].update(
