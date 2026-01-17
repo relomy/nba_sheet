@@ -35,12 +35,15 @@ from services.player_deltas_service import (
     save_projection_data,
     update_and_get_player_deltas,
 )
+from services.player_name_resolver import resolve_flabs_names
 from utils import to_float, to_int
 
 LAST_UPDATED_FILE = "last_updated.json"
 FLABS_CSV_CACHE = "flabs_projections.csv"
 ETR_CACHE_FILE = "etr_player_data.json"
 ETR_CACHE_MAX_AGE_SECONDS = 3600
+ALIAS_FILE = "player_aliases.json"
+UNMATCHED_FILE = "unmatched_players.json"
 
 Config = dict[str, Any]
 ProjectionRecord = dict[str, Any]
@@ -443,7 +446,27 @@ def process_flabs_projections(
 
     logger.info("Enriching FLabs projections...")
 
+    before = len(flabs_dict)
+    flabs_dict = {
+        name: rec
+        for name, rec in flabs_dict.items()
+        if to_float(rec.get("Minutes", 0.0)) > 0
+        and to_float(rec.get("DK Points", 0.0)) > 0
+    }
+    logger.info(
+        "FLabs: removed %d players with zero minutes/points before matching.",
+        before - len(flabs_dict),
+    )
+
     eastern = ZoneInfo("America/New_York")
+
+    flabs_dict = resolve_flabs_names(
+        flabs_dict,
+        data_dict,
+        alias_path=ALIAS_FILE,
+        unmatched_path=UNMATCHED_FILE,
+        logger=logger,
+    )
 
     for name, fl_player in flabs_dict.items():
         team = fl_player.get("Team", "").upper()
@@ -492,8 +515,10 @@ def process_flabs_projections(
         for name, rec in flabs_dict.items()
         if rec.get("DK Salary") not in ("0", 0, None, "")
     }
-    after = len(flabs_dict)
-    logger.info(f"FLabs: removed {before - after} players with no salary.")
+    logger.info(
+        "FLabs: removed %d players with no salary.",
+        before - len(flabs_dict),
+    )
 
     return flabs_dict
 
@@ -777,7 +802,7 @@ def handle_notifications_and_changes(
             etr_changes, required_players=required_players
         )
         logger.info(notification)
-        bot.send_message(notification)
+        # bot.send_message(notification)
     elif etr_data_available:
         logger.info("No changes detected in the optimized lineups for ETR DK Points.")
 
@@ -787,7 +812,7 @@ def handle_notifications_and_changes(
             averaged_changes, required_players=required_players
         )
         logger.info(notification)
-        bot.send_message(notification)
+        # bot.send_message(notification)
     elif combined_dict:
         logger.info(
             "No changes detected in the optimized lineups for Averaged DK Points."
