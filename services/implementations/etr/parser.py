@@ -23,7 +23,9 @@ class EtrParser:
         if not self.logger.handlers:
             self.logger.addHandler(logging.NullHandler())
 
-    def parse_etr_data(self, html_content: str) -> List[List[str]]:
+    def parse_etr_data(
+        self, html_content: str, filter_slates: bool = True
+    ) -> List[List[str]]:
         """
         JSON-first parser: try embedded PROJECTION_DATASET JSON, then generic JSON,
         then fall back to legacy HTML table. Returns [header, *rows].
@@ -37,7 +39,9 @@ class EtrParser:
                 pre = max(0, len(rows) - 1)
                 dbg(self.logger, "Parsed embedded JSON (pre-filter rows: %d).", pre)
                 header, body = rows[0], rows[1:]
-                rows = filter_and_collapse(header, body)  # [header, *filtered]
+                rows = filter_and_collapse(
+                    header, body, filter_slates=filter_slates
+                )  # [header, *filtered]
                 post = max(0, len(rows) - 1)
                 dbg(self.logger, "After DK/MAIN/default filter: %d rows.", post)
                 return rows

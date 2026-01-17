@@ -233,7 +233,9 @@ def check_update_conditions(setup_data: dict[str, Any]) -> bool:
     return True
 
 
-def fetch_etr_data(setup_data: dict[str, Any]) -> tuple[DictTable, bool, datetime]:
+def fetch_etr_data(
+    setup_data: dict[str, Any]
+) -> tuple[DictTable, DictTable, bool, datetime]:
     """Fetch or load cached ETR data."""
     logger = logging.getLogger(__name__)
     etr_changed = setup_data["etr_changed"]
@@ -242,10 +244,16 @@ def fetch_etr_data(setup_data: dict[str, Any]) -> tuple[DictTable, bool, datetim
     last_updated_on_etr = setup_data["last_updated_on_etr"]
     response = setup_data["etr_response"]
 
+    parser = EtrParser()
     data_dict: DictTable = {}
+    data_dict_all: DictTable = {}
     etr_data_available = False
+    data_all_rows = parser.parse_etr_data(response.text, filter_slates=False)
+    if data_all_rows:
+        data_dict_all = EtrParser.list_to_dict(data_all_rows)
+
     if etr_changed or force_update or required_players:
-        data: Table = EtrParser().parse_etr_data(response.text)
+        data: Table = parser.parse_etr_data(response.text, filter_slates=True)
         if not data:
             logger.info(
                 "ETR projections not available yet; continuing without ETR updates."
@@ -263,7 +271,7 @@ def fetch_etr_data(setup_data: dict[str, Any]) -> tuple[DictTable, bool, datetim
                 logger.info("Using cached ETR projections (age %.0fs).", cache_age)
         if not etr_data_available:
             logger.info("Cached ETR projections too old or missing; re-parsing ETR.")
-            data = EtrParser().parse_etr_data(response.text)
+            data = parser.parse_etr_data(response.text, filter_slates=True)
             if data:
                 data_dict = EtrParser.list_to_dict(data)
                 etr_data_available = True
@@ -273,7 +281,7 @@ def fetch_etr_data(setup_data: dict[str, Any]) -> tuple[DictTable, bool, datetim
                     "ETR projections not available yet; continuing without ETR updates."
                 )
 
-    return data_dict, etr_data_available, last_updated_on_etr
+    return data_dict, data_dict_all, etr_data_available, last_updated_on_etr
 
 
 def fetch_flabs_data(setup_data: dict[str, Any]) -> tuple[ProjectionTable, datetime]:
@@ -429,6 +437,7 @@ def write_etr_sheet(
 def process_flabs_projections(
     flabs_dict: ProjectionTable,
     data_dict: DictTable,
+    etr_all_dict: DictTable,
     etr_data_available: bool,
     team_tipoffs: dict[str, datetime],
     team_matchups: dict[str, str],
@@ -462,11 +471,13 @@ def process_flabs_projections(
 
     flabs_dict = resolve_flabs_names(
         flabs_dict,
-        data_dict,
+        etr_all_dict,
         alias_path=ALIAS_FILE,
         unmatched_path=UNMATCHED_FILE,
         logger=logger,
     )
+
+    main_teams = {str(rec.get("Team", "")).upper() for rec in data_dict.values()}
 
     for name, fl_player in flabs_dict.items():
         team = fl_player.get("Team", "").upper()
@@ -475,10 +486,17 @@ def process_flabs_projections(
 
         etr_rec = data_dict.get(name, {})
         if not etr_rec:
-            logger.warning(
-                f"Player '{name}' from FLabs not found in ETR data; "
-                "will be removed due to missing salary/position."
-            )
+            if team and team in main_teams:
+                logger.warning(
+                    "Player '%s' from FLabs not found in ETR MAIN data; "
+                    "will be removed due to missing salary/position.",
+                    name,
+                )
+            else:
+                logger.debug(
+                    "Player '%s' from FLabs not in ETR data; skipping for optimizer.",
+                    name,
+                )
         salary_str = etr_rec.get("DK Salary", "0") or "0"
         salary = int(str(salary_str).replace(",", "")) if salary_str else 0
         pos = etr_rec.get("DK Position", "")
@@ -844,7 +862,9 @@ def main(force_update: bool = False) -> None:
     if not check_update_conditions(setup_data):
         return
 
-    data_dict, etr_data_available, last_updated_on_etr = fetch_etr_data(setup_data)
+    data_dict, etr_all_dict, etr_data_available, last_updated_on_etr = fetch_etr_data(
+        setup_data
+    )
     flabs_dict, flabs_created_dt = fetch_flabs_data(setup_data)
 
     team_tipoffs, team_matchups = get_schedule_data(setup_data)
@@ -859,7 +879,12 @@ def main(force_update: bool = False) -> None:
     )
 
     flabs_dict = process_flabs_projections(
-        flabs_dict, data_dict, etr_data_available, team_tipoffs, team_matchups
+        flabs_dict,
+        data_dict,
+        etr_all_dict,
+        etr_data_available,
+        team_tipoffs,
+        team_matchups,
     )
     write_flabs_sheet(setup_data["sheet"], flabs_dict)
 
