@@ -11,7 +11,9 @@ from services.implementations.etr.normalizers import clean_salary
 from utils import to_float
 
 
-def filter_and_collapse(header: List[str], body: List[List[str]]) -> List[List[str]]:
+def filter_and_collapse(
+    header: List[str], body: List[List[str]], filter_slates: bool = True
+) -> List[List[str]]:
     """
     Filter to DK / MAIN / default rows and collapse to best row per player (by DK Points).
     Returns [header, *filtered_rows].
@@ -29,7 +31,7 @@ def filter_and_collapse(header: List[str], body: List[List[str]]) -> List[List[s
             continue
 
         slate = (cell(r, "Slate") or cell(r, "slateName")).strip()
-        if slate and PREFERRED_SLATES and slate not in PREFERRED_SLATES:
+        if filter_slates and slate and PREFERRED_SLATES and slate not in PREFERRED_SLATES:
             continue
 
         is_default = cell(r, "isDefault")
