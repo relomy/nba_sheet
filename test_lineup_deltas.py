@@ -1,12 +1,14 @@
 import json
 import logging
+from typing import Any
 
 import services.lineup_handler as lineup_handler
+import services.player_deltas_service as deltas_service
 from services.lineup_comparison_handler import generate_change_summary
 from services.lineup_handler import process_lineups
 from services.player_deltas_service import (
     PlayerDeltas,
-    save_etr_player_data,
+    save_projection_data,
     update_and_get_player_deltas,
 )
 
@@ -23,7 +25,15 @@ test_etr_path = "test_etr_player_data.json"
 test_lineup_path = "test_optimized_lineups.json"
 lineup_handler.LINEUP_FILE = test_lineup_path
 
-# Step 1: Save test ETR data
+# Step 1: Save test projection data
+deltas_service.METRIC_CACHE_FILES.update(
+    {
+        "ETR DK Points": "test_etr_player_data.json",
+        "FL DK Points": "test_flabs_player_data.json",
+        "Averaged DK Points": "test_averaged_player_data.json",
+    }
+)
+
 mock_etr_data = {
     "Player A": {"DK Points": 30.0, "Minutes": 34.0},
     "Player G": {"DK Points": 31.0, "Minutes": 36.0},
@@ -31,7 +41,16 @@ mock_etr_data = {
     "Player H": {"DK Points": 24.5, "Minutes": 32.0},
     "Player E": {"DK Points": 45.0, "Minutes": 33.0},
 }
-save_etr_player_data(mock_etr_data)
+mock_flabs_data = {
+    "Player C": {"DK Points": 25.0, "Minutes": 30.0},
+    "Player H": {"DK Points": 24.5, "Minutes": 32.0},
+}
+mock_avg_data = {
+    "Player E": {"Avg DK Points": 45.0, "Minutes": 33.0},
+}
+save_projection_data("ETR DK Points", mock_etr_data)
+save_projection_data("FL DK Points", mock_flabs_data)
+save_projection_data("Averaged DK Points", mock_avg_data)
 
 # Step 2: Save previous lineups
 mock_old_lineups = {
@@ -98,7 +117,7 @@ with open(test_lineup_path, "w") as f:
     json.dump(mock_old_lineups, f, indent=4)
 
 # Step 3: New lineups (with changes)
-mock_new_lineups = {
+mock_new_lineups: dict[str, dict[str, Any]] = {
     "ETR DK Points": {
         "Lineup": [
             {
@@ -153,9 +172,9 @@ mock_new_lineups = {
 
 # Step 4: Inject deltas using new service
 delta_metric_map = {
-    "ETR DK Points": "DK Points",
-    "FL DK Points": "DK Points",
-    "Averaged DK Points": "DK Points",
+    "ETR DK Points": "ETR DK Points",
+    "FL DK Points": "FL DK Points",
+    "Averaged DK Points": "Averaged DK Points",
 }
 for metric, lineup_data in mock_new_lineups.items():
     delta_metric = delta_metric_map[metric]
@@ -165,8 +184,8 @@ for metric, lineup_data in mock_new_lineups.items():
         player["delta_points"] = delta.points
         player["delta_minutes"] = delta.minutes
         # Rename the points key to match the metric
-        if delta_metric in player:
-            player[metric] = player.pop(delta_metric)
+        if "DK Points" in player:
+            player[metric] = player.pop("DK Points")
     # Rename the total key
     if "Total " + delta_metric in lineup_data:
         lineup_data["Total " + metric] = lineup_data.pop("Total " + delta_metric)

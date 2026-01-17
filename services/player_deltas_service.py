@@ -4,6 +4,16 @@ from dataclasses import dataclass
 from typing import Dict, List
 
 ETR_PLAYER_DATA_FILE = "etr_player_data.json"
+FLABS_PLAYER_DATA_FILE = "flabs_player_data.json"
+AVERAGED_PLAYER_DATA_FILE = "averaged_player_data.json"
+
+METRIC_CACHE_FILES = {
+    "ETR DK Points": ETR_PLAYER_DATA_FILE,
+    "FL DK Points": FLABS_PLAYER_DATA_FILE,
+    "Averaged DK Points": AVERAGED_PLAYER_DATA_FILE,
+    "DK Points": ETR_PLAYER_DATA_FILE,
+    "Avg DK Points": AVERAGED_PLAYER_DATA_FILE,
+}
 
 
 @dataclass
@@ -14,19 +24,37 @@ class PlayerDeltas:
 
 def save_etr_player_data(data_dict: Dict[str, Dict]) -> None:
     """Save the full ETR player dictionary to a JSON file."""
-    with open(ETR_PLAYER_DATA_FILE, "w", encoding="utf-8") as file:
+    save_projection_data("ETR DK Points", data_dict)
+
+
+def save_projection_data(metric: str, data_dict: Dict[str, Dict]) -> None:
+    """Save the full projection dictionary to a metric-specific JSON file."""
+    path = METRIC_CACHE_FILES.get(metric)
+    if not path:
+        return
+    with open(path, "w", encoding="utf-8") as file:
         json.dump(data_dict, file, indent=4)
 
 
 def load_etr_player_data() -> Dict[str, Dict]:
     """Load the full ETR player dictionary from a JSON file."""
-    if not os.path.exists(ETR_PLAYER_DATA_FILE):
+    return load_projection_data("ETR DK Points")
+
+
+def load_projection_data(metric: str) -> Dict[str, Dict]:
+    """Load the full projection dictionary from a metric-specific JSON file."""
+    path = METRIC_CACHE_FILES.get(metric)
+    if not path or not os.path.exists(path):
         return {}
-    with open(ETR_PLAYER_DATA_FILE, "r", encoding="utf-8") as file:
-        return json.load(file)
+    with open(path, "r", encoding="utf-8") as file:
+        return json.load(file)  # type: ignore
 
 
-def compute_delta(current_value: float, previous_value: float, is_minutes=False) -> str:
+def compute_delta(
+    current_value: float,
+    previous_value: float,
+    is_minutes: bool = False,
+) -> str:
     """Compute delta string with sign, color, and emoji."""
     delta = round(current_value - previous_value, 1)
     if delta == 0:
@@ -52,21 +80,28 @@ def update_and_get_player_deltas(
     Returns:
         Dict[str, PlayerDeltas]: Mapping of player name to deltas for points and minutes.
     """
-    previous_data = load_etr_player_data()
+    previous_data: Dict[str, Dict] = load_projection_data(metric)
     delta_info: Dict[str, PlayerDeltas] = {}
 
     for player in current_players:
-        name = player.get("Name")
-        curr_pts = float(player.get(metric, 0))
+        name: str | None = player.get("Name")
+        points_key: str = metric if metric in player else "DK Points"
+        curr_pts = float(player.get(points_key, 0))
         curr_min = float(player.get("Minutes", 0))
 
-        prev_entry = previous_data.get(name, {})
-        prev_pts = float(prev_entry.get(metric, 0))
+        prev_entry: Dict = previous_data.get(name, {}) if name else {}
+        prev_pts: float = float(
+            prev_entry.get(points_key)
+            or prev_entry.get("DK Points")
+            or prev_entry.get("Avg DK Points")
+            or 0
+        )
         prev_min = float(prev_entry.get("Minutes", 0))
 
-        delta_info[name] = PlayerDeltas(
-            points=compute_delta(curr_pts, prev_pts),
-            minutes=compute_delta(curr_min, prev_min, is_minutes=True),
-        )
+        if name:
+            delta_info[name] = PlayerDeltas(
+                points=compute_delta(curr_pts, prev_pts),
+                minutes=compute_delta(curr_min, prev_min, is_minutes=True),
+            )
 
     return delta_info
