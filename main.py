@@ -269,10 +269,9 @@ def main(force_update: bool = False) -> None:
     )  # {TEAM: 'AWY@HOME'}
 
     def _fmt_et(dt_utc: datetime | None) -> str:
-        try:
-            return dt_utc.astimezone(eastern).strftime("%Y-%m-%d %H:%M")
-        except Exception:
+        if dt_utc is None:
             return ""
+        return dt_utc.astimezone(eastern).strftime("%Y-%m-%d %H:%M")
 
     if etr_data_available:
         for rec in data_dict.values():
