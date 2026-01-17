@@ -121,17 +121,13 @@ def _cache_age_seconds(path: str) -> float | None:
     return (datetime.now(timezone.utc) - cache_dt).total_seconds()
 
 
-def main(force_update: bool = False) -> None:
-    logger = logging.getLogger(__name__)
+def setup_services_and_config(force_update: bool) -> dict[str, Any]:
+    """Set up services, load config, and initialize shared data."""
     config: Config = load_config()
-    logger.info("Starting main function.")
-
-    # load configuration
     etr_username: str = config["etr_username"]
     etr_password: str = config["etr_password"]
     flabs_username: str = config["flabs_username"]
     flabs_password: str = config["flabs_password"]
-
     spreadsheet_id: str = config["spreadsheet_id"]
 
     sheet: DfsDkSheet = DfsDkSheet(spreadsheet_id=spreadsheet_id)
@@ -151,26 +147,46 @@ def main(force_update: bool = False) -> None:
     flabs_service.login()
 
     if not flabs_service.is_logged_in:
+        logger = logging.getLogger(__name__)
         logger.error("FantasyLabs Login failed.")
-        return
-
-    logger.info("Successfully logged into FantasyLabs!")
-
-    # 2) GET METADATA (contains CreatedDate + path)
-    metadata_service: FlabsProjectionMetadataService = FlabsProjectionMetadataService(
-        flabs_service.session, logger
-    )
-    metadata: dict[str, Any] = metadata_service.fetch()
-
-    logger.info(f"Metadata received: {metadata}")
-
-    flabs_created_dt = _parse_flabs_created_date(metadata["created_date"])
-    flabs_changed = last_updated_flabs is None or flabs_created_dt > last_updated_flabs
+        return {}
 
     etr_service: EtrService = EtrService(etr_username, etr_password)
     etr_service.login()
 
-    # fetch ETR page
+    return {
+        "config": config,
+        "sheet": sheet,
+        "bot": bot,
+        "last_updated_etr": last_updated_etr,
+        "last_updated_flabs": last_updated_flabs,
+        "required_players": required_players,
+        "flabs_service": flabs_service,
+        "etr_service": etr_service,
+        "force_update": force_update,
+    }
+
+
+def check_update_conditions(setup_data: dict[str, Any]) -> bool:
+    """Check if updates are needed."""
+    logger = logging.getLogger(__name__)
+    force_update = setup_data["force_update"]
+    required_players = setup_data["required_players"]
+    last_updated_etr = setup_data["last_updated_etr"]
+    last_updated_flabs = setup_data["last_updated_flabs"]
+
+    # Get metadata for FLabs
+    flabs_service = setup_data["flabs_service"]
+    metadata_service: FlabsProjectionMetadataService = FlabsProjectionMetadataService(
+        flabs_service.session, logger
+    )
+    metadata: dict[str, Any] = metadata_service.fetch()
+    logger.info(f"Metadata received: {metadata}")
+    flabs_created_dt = _parse_flabs_created_date(metadata["created_date"])
+    flabs_changed = last_updated_flabs is None or flabs_created_dt > last_updated_flabs
+
+    # Get ETR update time
+    etr_service = setup_data["etr_service"]
     response = etr_service.get(
         "https://establishtherun.com/draftkings-nba-projections/"
     )
@@ -182,57 +198,51 @@ def main(force_update: bool = False) -> None:
         response.text
     )
     if not last_updated_on_etr:
-        # log and proceed with update if parsing fails
         logger.warning("Could not determine ETR update time. Proceeding with update.")
         last_updated_on_etr = datetime.now(timezone.utc)
     assert last_updated_on_etr is not None
 
     etr_changed = last_updated_etr is None or last_updated_on_etr > last_updated_etr
 
-    # get slate date in ET
-    eastern = ZoneInfo("America/New_York")
-    slate_date: date = last_updated_on_etr.astimezone(eastern).date()
+    setup_data.update(
+        {
+            "flabs_created_dt": flabs_created_dt,
+            "flabs_changed": flabs_changed,
+            "last_updated_on_etr": last_updated_on_etr,
+            "etr_changed": etr_changed,
+            "etr_response": response,
+            "metadata": metadata,
+        }
+    )
 
-    # force update check: Always proceed if force_update is True
+    # Force update check
     if force_update:
         logger.info(
             "Force update triggered. Processing update regardless of timestamps."
         )
+        return True
     elif not required_players and not etr_changed and not flabs_changed:
         logger.info(
-            "No new updates detected from ETR or FLabs and no required players specified. Exiting."
+            "No new updates detected from ETR or FLabs and no required players "
+            "specified. Exiting."
         )
-        return
+        return False
+    return True
 
-    flabs_dict: ProjectionTable = {}
-    csv_bytes: bytes | None = None
-    if flabs_changed or force_update:
-        downloader: FlabsCSVDownloader = FlabsCSVDownloader(
-            flabs_service.session, logger
-        )
-        csv_bytes = downloader.download(metadata, save_to=FLABS_CSV_CACHE)
-        logger.info(f"Downloaded CSV: {len(csv_bytes)} bytes")
-    else:
-        if os.path.exists(FLABS_CSV_CACHE):
-            with open(FLABS_CSV_CACHE, "rb") as file:
-                csv_bytes = file.read()
-            logger.info("Using cached FLabs CSV: %s", FLABS_CSV_CACHE)
-        else:
-            logger.warning(
-                "FLabs CSV cache missing; skipping FLabs projections update."
-            )
 
-    if csv_bytes:
-        flabs_parser: FlabsParser = FlabsParser(logger)
-        csv_rows: list[dict[str, str]] = flabs_parser.read_csv_bytes(
-            csv_bytes
-        )  # your existing CSV helper
-        flabs_dict = flabs_parser.parse(csv_rows)
+def fetch_etr_data(setup_data: dict[str, Any]) -> tuple[DictTable, bool, datetime]:
+    """Fetch or load cached ETR data."""
+    logger = logging.getLogger(__name__)
+    etr_changed = setup_data["etr_changed"]
+    force_update = setup_data["force_update"]
+    required_players = setup_data["required_players"]
+    last_updated_on_etr = setup_data["last_updated_on_etr"]
+    response = setup_data["etr_response"]
 
     data_dict: DictTable = {}
     etr_data_available = False
     if etr_changed or force_update or required_players:
-        data: Table = etr_parser.parse_etr_data(response.text)
+        data: Table = EtrParser().parse_etr_data(response.text)
         if not data:
             logger.info(
                 "ETR projections not available yet; continuing without ETR updates."
@@ -250,7 +260,7 @@ def main(force_update: bool = False) -> None:
                 logger.info("Using cached ETR projections (age %.0fs).", cache_age)
         if not etr_data_available:
             logger.info("Cached ETR projections too old or missing; re-parsing ETR.")
-            data = etr_parser.parse_etr_data(response.text)
+            data = EtrParser().parse_etr_data(response.text)
             if data:
                 data_dict = EtrParser.list_to_dict(data)
                 etr_data_available = True
@@ -260,287 +270,372 @@ def main(force_update: bool = False) -> None:
                     "ETR projections not available yet; continuing without ETR updates."
                 )
 
-    # schedule enrichment (tipoffs + matchups)
-    team_tipoffs: dict[str, datetime] = get_team_tipoffs(
-        slate_date, logger=logger
-    )  # {TEAM: datetime UTC}
-    team_matchups: dict[str, str] = get_team_matchups(
-        slate_date, logger=logger
-    )  # {TEAM: 'AWY@HOME'}
+    return data_dict, etr_data_available, last_updated_on_etr
+
+
+def fetch_flabs_data(setup_data: dict[str, Any]) -> tuple[ProjectionTable, datetime]:
+    """Fetch or load cached FLabs data."""
+    logger = logging.getLogger(__name__)
+    flabs_changed = setup_data["flabs_changed"]
+    force_update = setup_data["force_update"]
+    metadata = setup_data["metadata"]
+    flabs_created_dt = setup_data["flabs_created_dt"]
+    flabs_service = setup_data["flabs_service"]
+
+    flabs_dict: ProjectionTable = {}
+    if flabs_changed or force_update:
+        downloader: FlabsCSVDownloader = FlabsCSVDownloader(
+            flabs_service.session, logger
+        )
+        csv_bytes = downloader.download(metadata, save_to=FLABS_CSV_CACHE)
+        logger.info(f"Downloaded CSV: {len(csv_bytes)} bytes")
+        if csv_bytes:
+            flabs_parser: FlabsParser = FlabsParser(logger)
+            csv_rows: list[dict[str, str]] = flabs_parser.read_csv_bytes(csv_bytes)
+            flabs_dict = flabs_parser.parse(csv_rows)
+    else:
+        if os.path.exists(FLABS_CSV_CACHE):
+            with open(FLABS_CSV_CACHE, "rb") as file:
+                csv_bytes = file.read()
+            logger.info("Using cached FLabs CSV: %s", FLABS_CSV_CACHE)
+            flabs_parser: FlabsParser = FlabsParser(logger)
+            csv_rows: list[dict[str, str]] = flabs_parser.read_csv_bytes(csv_bytes)
+            flabs_dict = flabs_parser.parse(csv_rows)
+        else:
+            logger.warning(
+                "FLabs CSV cache missing; skipping FLabs projections update."
+            )
+
+    return flabs_dict, flabs_created_dt
+
+
+def get_schedule_data(
+    setup_data: dict[str, Any],
+) -> tuple[dict[str, datetime], dict[str, str]]:
+    """Get team tipoffs and matchups."""
+    logger = logging.getLogger(__name__)
+    last_updated_on_etr = setup_data["last_updated_on_etr"]
+    eastern = ZoneInfo("America/New_York")
+    slate_date: date = last_updated_on_etr.astimezone(eastern).date()
+
+    team_tipoffs: dict[str, datetime] = get_team_tipoffs(slate_date, logger=logger)
+    team_matchups: dict[str, str] = get_team_matchups(slate_date, logger=logger)
+    return team_tipoffs, team_matchups
+
+
+def enrich_with_schedule(
+    data_dict: DictTable,
+    flabs_dict: ProjectionTable,
+    team_tipoffs: dict[str, datetime],
+    team_matchups: dict[str, str],
+) -> None:
+    """Enrich data with schedule information."""
+    eastern = ZoneInfo("America/New_York")
 
     def _fmt_et(dt_utc: datetime | None) -> str:
         if dt_utc is None:
             return ""
         return dt_utc.astimezone(eastern).strftime("%Y-%m-%d %H:%M")
 
-    if etr_data_available:
-        for rec in data_dict.values():
-            tm = (rec.get("Team") or "").upper()
-            tip = team_tipoffs.get(tm)
-            rec["Game"] = team_matchups.get(tm, "")
-            rec["Tipoff (ET)"] = _fmt_et(tip) if tip else ""
-            rec["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
-            rec["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
+    for rec in data_dict.values():
+        tm = (rec.get("Team") or "").upper()
+        tip = team_tipoffs.get(tm)
+        rec["Game"] = team_matchups.get(tm, "")
+        rec["Tipoff (ET)"] = _fmt_et(tip) if tip else ""
+        rec["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
+        rec["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
 
-    if etr_data_available and (etr_changed or force_update or required_players):
-        # set up output values with headers
-        values: SheetValues = [
-            [
-                "Team",
-                "Name",
-                "Position",
-                "Salary",
-                "Minutes",
-                "DK Pts",
-                "PTS/$1k",
-                "DK Ceiling",
-                "DK Own",
-                "Game",
-                "Tipoff (ET)",
-            ]
+    for rec in flabs_dict.values():
+        tm = (rec.get("Team") or "").upper()
+        tip = team_tipoffs.get(tm)
+        rec["Game"] = team_matchups.get(tm, "")
+        rec["Tipoff (ET)"] = _fmt_et(tip) if tip else ""
+        rec["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
+        rec["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
+
+
+def write_etr_sheet(
+    sheet: DfsDkSheet,
+    data_dict: DictTable,
+    etr_changed: bool,
+    force_update: bool,
+    required_players: list[str],
+) -> None:
+    """Write ETR projections to sheet."""
+    if not (etr_changed or force_update or required_players):
+        return
+
+    values: SheetValues = [
+        [
+            "Team",
+            "Name",
+            "Position",
+            "Salary",
+            "Minutes",
+            "DK Pts",
+            "PTS/$1k",
+            "DK Ceiling",
+            "DK Own",
+            "Game",
+            "Tipoff (ET)",
         ]
+    ]
 
-        # filter out players not in the "MAIN" slate
-        data_dict = {name: player_data for name, player_data in data_dict.items()}
+    for name, player_data in data_dict.items():
+        team = player_data.get("Team", "")
+        position = player_data.get("DK Position", "")
+        salary_str = player_data.get("DK Salary", "0").replace(",", "")
+        salary = int(salary_str) if salary_str else 0
 
-        # populate values from data_dict
-        for name, player_data in data_dict.items():
-            team = player_data.get("Team", "")
-            position = player_data.get("DK Position", "")
-            salary_str = player_data.get("DK Salary", "0").replace(",", "")
-            salary = int(salary_str) if salary_str else 0
+        if salary == 0:
+            continue
 
-            if salary == 0:
-                continue
+        mins = to_int(player_data.get("Minutes", 0))
+        dk_points = to_float(player_data.get("DK Points", 0.0))
+        dk_ceiling = to_float(player_data.get("DK Ceiling", 0.0))
+        dk_own = to_float(player_data.get("DK Own", 0.0))
+        pts_per_dollar = round(dk_points / (salary / 1000), 2) if salary else 0.0
+        game = player_data.get("Game", "")
+        tipoff_et = player_data.get("Tipoff (ET)", "")
 
-            mins = to_int(player_data.get("Minutes", 0))
-            dk_points = to_float(player_data.get("DK Points", 0.0))
-            dk_ceiling = to_float(player_data.get("DK Ceiling", 0.0))
-            dk_own = to_float(player_data.get("DK Own", 0.0))
-            pts_per_dollar = round(dk_points / (salary / 1000), 2) if salary else 0.0
-            game = player_data.get("Game", "")
-            tipoff_et = player_data.get("Tipoff (ET)", "")
-
-            values.append(
-                [
-                    team,
-                    name,
-                    position,
-                    salary,
-                    mins,
-                    dk_points,
-                    pts_per_dollar,
-                    dk_ceiling,
-                    dk_own,
-                    game,
-                    tipoff_et,
-                ]
-            )
-
-        # sort by dk_own descending
-        own_idx = values[0].index("DK Own")
-        values = [values[0]] + sorted(
-            values[1:], key=lambda x: x[own_idx], reverse=True
+        values.append(
+            [
+                team,
+                name,
+                position,
+                salary,
+                mins,
+                dk_points,
+                pts_per_dollar,
+                dk_ceiling,
+                dk_own,
+                game,
+                tipoff_et,
+            ]
         )
 
-        # write to google sheet
-        sheet.clear_sheet_range("A3:K999", sheet_name="ETR Projections")
-        sheet.write_values_to_sheet_range(
-            values, "A3:K999", sheet_name="ETR Projections"
-        )
-        sheet.add_last_updated_timestamp(sheet_name="ETR Projections", cell="A1")
+    # Sort by dk_own descending
+    own_idx = values[0].index("DK Own")
+    values = [values[0]] + sorted(values[1:], key=lambda x: x[own_idx], reverse=True)
 
-    # ------------------------------------------------------------
-    # ========== FANTASYLABS PROJECTIONS (ENRICHED) ==============
-    # ------------------------------------------------------------
+    sheet.clear_sheet_range("A3:K999", sheet_name="ETR Projections")
+    sheet.write_values_to_sheet_range(values, "A3:K999", sheet_name="ETR Projections")
+    sheet.add_last_updated_timestamp(sheet_name="ETR Projections", cell="A1")
 
-    if flabs_dict and not etr_data_available:
+
+def process_flabs_projections(
+    flabs_dict: ProjectionTable,
+    data_dict: DictTable,
+    etr_data_available: bool,
+    team_tipoffs: dict[str, datetime],
+    team_matchups: dict[str, str],
+) -> ProjectionTable:
+    """Process and enrich FLabs projections."""
+    logger = logging.getLogger(__name__)
+    if not flabs_dict:
+        return {}
+
+    if not etr_data_available:
         logger.warning(
             "Skipping FLabs enrichment because ETR projections are unavailable."
         )
-        flabs_dict = {}
-    elif flabs_dict:
-        logger.info("Enriching FLabs projections...")
+        return {}
 
-        for name, fl_player in flabs_dict.items():
-            team = fl_player.get("Team", "").upper()
-            minutes = fl_player.get("Minutes", 0.0)
-            dk_points = fl_player.get("DK Points", 0.0)
+    logger.info("Enriching FLabs projections...")
 
-            # Salary from ETR if available
-            etr_rec = data_dict.get(name, {})
-            if not etr_rec:
-                logger.warning(
-                    f"Player '{name}' from FLabs not found in ETR data; will be removed due to missing salary/position."
-                )
-            salary_str = etr_rec.get("DK Salary", "0") or "0"
-            salary = int(str(salary_str).replace(",", "")) if salary_str else 0
+    eastern = ZoneInfo("America/New_York")
 
-            pos = etr_rec.get("DK Position", "")
+    for name, fl_player in flabs_dict.items():
+        team = fl_player.get("Team", "").upper()
+        minutes = fl_player.get("Minutes", 0.0)
+        dk_points = fl_player.get("DK Points", 0.0)
 
-            # Schedule information
-            tip = team_tipoffs.get(team)
-            game = team_matchups.get(team, "")
-
-            def fmt_et(dt: datetime | None) -> str:
-                if not dt:
-                    return ""
-                return dt.astimezone(eastern).strftime("%Y-%m-%d %H:%M")
-
-            tipoff_et = fmt_et(tip)
-            tipoff_utc = tip.isoformat().replace("+00:00", "Z") if tip else ""
-            tipoff_sort = str(int(tip.timestamp())) if tip else ""
-
-            # Derived metric
-            pts_per_k = round(dk_points / (salary / 1000), 2) if salary else 0.0
-
-            # NOW UPDATE flabs_dict IN-PLACE
-            flabs_dict[name].update(
-                {
-                    "Team": team,
-                    "Name": name,
-                    "Position": pos,
-                    "DK Position": pos,  # Add DK Position for optimizer
-                    "Minutes": minutes,
-                    "DK Points": dk_points,
-                    "DK Salary": salary_str,
-                    "PTS/$1k": pts_per_k,
-                    "Game": game,
-                    "Tipoff (ET)": tipoff_et,
-                    "TipoffUtc": tipoff_utc,
-                    "TipoffSortKey": tipoff_sort,
-                }
+        etr_rec = data_dict.get(name, {})
+        if not etr_rec:
+            logger.warning(
+                f"Player '{name}' from FLabs not found in ETR data; "
+                "will be removed due to missing salary/position."
             )
+        salary_str = etr_rec.get("DK Salary", "0") or "0"
+        salary = int(str(salary_str).replace(",", "")) if salary_str else 0
+        pos = etr_rec.get("DK Position", "")
 
-        # Remove players with no salary
-        before = len(flabs_dict)
-        flabs_dict = {
-            name: rec
-            for name, rec in flabs_dict.items()
-            if rec.get("DK Salary") not in ("0", 0, None, "")
-        }
-        after = len(flabs_dict)
+        tip = team_tipoffs.get(team)
+        game = team_matchups.get(team, "")
+        tipoff_et = tip.astimezone(eastern).strftime("%Y-%m-%d %H:%M") if tip else ""
+        tipoff_utc = tip.isoformat().replace("+00:00", "Z") if tip else ""
+        tipoff_sort = str(int(tip.timestamp())) if tip else ""
 
-        logger.info(f"FLabs: removed {before - after} players with no salary.")
+        pts_per_k = round(dk_points / (salary / 1000), 2) if salary else 0.0
 
-        # Build FLabs sheet rows
-        flabs_values: SheetValues = [
-            [
-                "Team",
-                "Name",
-                "Position",
-                "Salary",
-                "Minutes",
-                "DK Pts",
-                "PTS/$1k",
-                "Game",
-                "Tipoff (ET)",
-            ]
-        ]
-
-        # Sort by DK Points DESC
-        for name, rec in sorted(
-            flabs_dict.items(), key=lambda x: x[1].get("DK Points", 0), reverse=True
-        ):
-            flabs_values.append(
-                [
-                    rec.get("Team", ""),
-                    name,
-                    rec.get("Position", ""),
-                    rec.get("DK Salary", 0),
-                    rec.get("Minutes", 0.0),
-                    rec.get("DK Points", 0.0),
-                    rec.get("PTS/$1k", 0.0),
-                    rec.get("Game", ""),
-                    rec.get("Tipoff (ET)", ""),
-                ]
-            )
-
-        # Write FLabs sheet
-        sheet.clear_sheet_range("A3:K999", sheet_name="FLabs Projections")
-        sheet.write_values_to_sheet_range(
-            flabs_values, "A3:K999", sheet_name="FLabs Projections"
+        flabs_dict[name].update(
+            {
+                "Team": team,
+                "Name": name,
+                "Position": pos,
+                "DK Position": pos,
+                "Minutes": minutes,
+                "DK Points": dk_points,
+                "DK Salary": salary_str,
+                "PTS/$1k": pts_per_k,
+                "Game": game,
+                "Tipoff (ET)": tipoff_et,
+                "TipoffUtc": tipoff_utc,
+                "TipoffSortKey": tipoff_sort,
+            }
         )
-        sheet.add_last_updated_timestamp(sheet_name="FLabs Projections", cell="A1")
 
-        logger.info("FLabs projections written to sheet 'FLabs Projections'.")
-        save_projection_data("FL DK Points", flabs_dict)
+    # Remove players with no salary
+    before = len(flabs_dict)
+    flabs_dict = {
+        name: rec
+        for name, rec in flabs_dict.items()
+        if rec.get("DK Salary") not in ("0", 0, None, "")
+    }
+    after = len(flabs_dict)
+    logger.info(f"FLabs: removed {before - after} players with no salary.")
 
+    return flabs_dict
+
+
+def write_flabs_sheet(sheet: DfsDkSheet, flabs_dict: ProjectionTable) -> None:
+    """Write FLabs projections to sheet."""
+    logger = logging.getLogger(__name__)
+    if not flabs_dict:
+        return
+
+    flabs_values: SheetValues = [
+        [
+            "Team",
+            "Name",
+            "Position",
+            "Salary",
+            "Minutes",
+            "DK Pts",
+            "PTS/$1k",
+            "Game",
+            "Tipoff (ET)",
+        ]
+    ]
+
+    for name, rec in sorted(
+        flabs_dict.items(), key=lambda x: x[1].get("DK Points", 0), reverse=True
+    ):
+        flabs_values.append(
+            [
+                rec.get("Team", ""),
+                name,
+                rec.get("Position", ""),
+                rec.get("DK Salary", 0),
+                rec.get("Minutes", 0.0),
+                rec.get("DK Points", 0.0),
+                rec.get("PTS/$1k", 0.0),
+                rec.get("Game", ""),
+                rec.get("Tipoff (ET)", ""),
+            ]
+        )
+
+    sheet.clear_sheet_range("A3:K999", sheet_name="FLabs Projections")
+    sheet.write_values_to_sheet_range(
+        flabs_values, "A3:K999", sheet_name="FLabs Projections"
+    )
+    sheet.add_last_updated_timestamp(sheet_name="FLabs Projections", cell="A1")
+    logger.info("FLabs projections written to sheet 'FLabs Projections'.")
+    save_projection_data("FL DK Points", flabs_dict)
+
+
+def create_combined_projections(
+    data_dict: DictTable, flabs_dict: ProjectionTable
+) -> tuple[SheetValues, ProjectionTable]:
+    """Create combined projections sheet data and dict."""
+    combined_values: SheetValues = [
+        [
+            "Team",
+            "Name",
+            "DK Position",
+            "Salary",
+            "ETR DK Pts",
+            "ETR Mins",
+            "Flabs DK Pts",
+            "Flabs Mins",
+            "ETR PTS/$1k",
+            "FLabs PTS/$1k",
+            "DK Own",
+            "Game",
+            "Tipoff (ET)",
+        ]
+    ]
     combined_dict: ProjectionTable = {}
-    if etr_data_available and flabs_dict:
-        # Build Combined Projections sheet
-        combined_values: SheetValues = [
+
+    for name, etr_rec in data_dict.items():
+        fl_rec = flabs_dict.get(name, {})
+        salary_str = etr_rec.get("DK Salary", "0")
+        salary = int(salary_str.replace(",", "")) if salary_str else 0
+        etr_points = to_float(etr_rec.get("DK Points", 0.0))
+        fl_points = to_float(fl_rec.get("DK Points", 0.0))
+        etr_pts_per_k = round(etr_points / (salary / 1000), 2) if salary else 0.0
+        fl_pts_per_k = round(fl_points / (salary / 1000), 2) if salary else 0.0
+
+        combined_values.append(
             [
-                "Team",
-                "Name",
-                "DK Position",
-                "Salary",
-                "ETR DK Pts",
-                "ETR Mins",
-                "Flabs DK Pts",
-                "Flabs Mins",
-                "ETR PTS/$1k",
-                "FLabs PTS/$1k",
-                "DK Own",
-                "Game",
-                "Tipoff (ET)",
+                etr_rec.get("Team", ""),
+                name,
+                etr_rec.get("DK Position", ""),
+                etr_rec.get("DK Salary", ""),
+                etr_rec.get("DK Points", ""),
+                etr_rec.get("Minutes", ""),
+                fl_rec.get("DK Points", ""),
+                fl_rec.get("Minutes", ""),
+                etr_pts_per_k,
+                fl_pts_per_k,
+                etr_rec.get("DK Own", ""),
+                etr_rec.get("Game", ""),
+                etr_rec.get("Tipoff (ET)", ""),
             ]
-        ]
-        for name, etr_rec in data_dict.items():
-            fl_rec = flabs_dict.get(name, {})
-            salary_str = etr_rec.get("DK Salary", "0")
-            salary = int(salary_str.replace(",", "")) if salary_str else 0
-            etr_points = to_float(etr_rec.get("DK Points", 0.0))
-            fl_points = to_float(fl_rec.get("DK Points", 0.0))
-            etr_pts_per_k = round(etr_points / (salary / 1000), 2) if salary else 0.0
-            fl_pts_per_k = round(fl_points / (salary / 1000), 2) if salary else 0.0
-            combined_values.append(
-                [
-                    etr_rec.get("Team", ""),
-                    name,
-                    etr_rec.get("DK Position", ""),
-                    etr_rec.get("DK Salary", ""),
-                    etr_rec.get("DK Points", ""),
-                    etr_rec.get("Minutes", ""),
-                    fl_rec.get("DK Points", ""),
-                    fl_rec.get("Minutes", ""),
-                    etr_pts_per_k,
-                    fl_pts_per_k,
-                    etr_rec.get("DK Own", ""),
-                    etr_rec.get("Game", ""),
-                    etr_rec.get("Tipoff (ET)", ""),
-                ]
-            )
-        # Sort by ETR DK Pts descending
-        combined_values = [combined_values[0]] + sorted(
-            combined_values[1:], key=lambda x: float(x[4] or 0), reverse=True
-        )
-        # Write Combined sheet
-        sheet.clear_sheet_range("A3:M999", sheet_name="Combined Projections")
-        sheet.write_values_to_sheet_range(
-            combined_values, "A3:M999", sheet_name="Combined Projections"
-        )
-        sheet.add_last_updated_timestamp(sheet_name="Combined Projections", cell="A1")
-        logger.info("Combined projections written to sheet 'Combined Projections'.")
-
-        # Create combined dict for averaged metric
-        for name, etr_player in data_dict.items():
-            etr_points = to_float(etr_player.get("DK Points", 0.0))
-            fl_points = to_float(flabs_dict.get(name, {}).get("DK Points", 0.0))
-            avg_points = (
-                (etr_points + fl_points) / 2 if etr_points > 0 and fl_points > 0 else 0
-            )
-            if avg_points > 0:
-                combined_dict[name] = etr_player.copy()
-                combined_dict[name]["Avg DK Points"] = avg_points
-        if combined_dict:
-            save_projection_data("Averaged DK Points", combined_dict)
-    else:
-        logger.warning(
-            "Skipping combined projections because ETR or FLabs data is unavailable."
         )
 
-    constraints: dict[str, int] = {
+        # Create combined dict
+        avg_points = (
+            (etr_points + fl_points) / 2 if etr_points > 0 and fl_points > 0 else 0
+        )
+        if avg_points > 0:
+            combined_dict[name] = etr_rec.copy()
+            combined_dict[name]["Avg DK Points"] = avg_points
+
+    # Sort by ETR DK Pts descending
+    combined_values = [combined_values[0]] + sorted(
+        combined_values[1:], key=lambda x: float(x[4] or 0), reverse=True
+    )
+
+    if combined_dict:
+        save_projection_data("Averaged DK Points", combined_dict)
+
+    return combined_values, combined_dict
+
+
+def write_combined_sheet(sheet: DfsDkSheet, combined_values: SheetValues) -> None:
+    """Write combined projections to sheet."""
+    logger = logging.getLogger(__name__)
+    sheet.clear_sheet_range("A3:M999", sheet_name="Combined Projections")
+    sheet.write_values_to_sheet_range(
+        combined_values, "A3:M999", sheet_name="Combined Projections"
+    )
+    sheet.add_last_updated_timestamp(sheet_name="Combined Projections", cell="A1")
+    logger.info("Combined projections written to sheet 'Combined Projections'.")
+
+
+def optimize_lineups(
+    data_dict: DictTable,
+    combined_dict: ProjectionTable,
+    flabs_dict: ProjectionTable,
+    etr_data_available: bool,
+    setup_data: dict[str, Any],
+    team_tipoffs: dict[str, datetime],
+    team_matchups: dict[str, str],
+) -> OptimalLineups:
+    """Run lineup optimizations."""
+    logger = logging.getLogger(__name__)
+    constraints = {
         "PG": 1,
         "SG": 1,
         "SF": 1,
@@ -550,13 +645,14 @@ def main(force_update: bool = False) -> None:
         "F": 1,
         "UTIL": 1,
     }
-
-    scoring_metrics: list[str] = []
+    scoring_metrics = []
     if etr_data_available:
         scoring_metrics.append("DK Points")
     if combined_dict:
         scoring_metrics.append("Avg DK Points")
-    ignored_players: list[str] = sheet.get_ignored_players()
+
+    ignored_players = setup_data["sheet"].get_ignored_players()
+    required_players = setup_data["required_players"]
 
     def finalize_lineup(
         metric_key: str,
@@ -565,19 +661,13 @@ def main(force_update: bool = False) -> None:
         player_source: ProjectionTable,
         eligibility_fallback: ProjectionTable | None = None,
     ) -> LineupResult | None:
-        """Attach deltas/schedule info and rebalance a lineup result."""
         if not lineup_result or "Lineup" not in lineup_result:
-            logger.warning("No lineup generated for metric '%s'.", metric_key)
             return None
-
-        lineup_entries: list[LineupEntry] = lineup_result.get("Lineup", [])
+        lineup_entries = lineup_result.get("Lineup", [])
         if not lineup_entries:
-            logger.warning("Empty lineup returned for metric '%s'.", metric_key)
             return None
 
-        player_deltas: dict[str, Any] = update_and_get_player_deltas(
-            lineup_entries, delta_metric
-        )
+        player_deltas = update_and_get_player_deltas(lineup_entries, delta_metric)
         for player in lineup_entries:
             delta = player_deltas.get(player["Name"])
             player["delta_points"] = delta.points if delta else ""
@@ -586,7 +676,10 @@ def main(force_update: bool = False) -> None:
             tm = (player.get("Team") or "").upper()
             tip = team_tipoffs.get(tm)
             player["Game"] = team_matchups.get(tm, "")
-            player["Tipoff (ET)"] = _fmt_et(tip) if tip else ""
+            eastern = ZoneInfo("America/New_York")
+            player["Tipoff (ET)"] = (
+                tip.astimezone(eastern).strftime("%Y-%m-%d %H:%M") if tip else ""
+            )
             player["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
             player["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
 
@@ -601,12 +694,10 @@ def main(force_update: bool = False) -> None:
             )
             player["Eligible"] = eligible
 
-        # Rename the points key to match the metric_key
         for player in lineup_entries:
             if delta_metric in player:
                 player[metric_key] = player.pop(delta_metric)
 
-        # Rename the total key
         if "Total " + delta_metric in lineup_result:
             lineup_result["Total " + metric_key] = lineup_result.pop(
                 "Total " + delta_metric
@@ -618,7 +709,7 @@ def main(force_update: bool = False) -> None:
         return lineup_result
 
     optimal_lineups: OptimalLineups = {}
-    metric_labels: dict[str, str] = {
+    metric_labels = {
         "DK Points": "ETR DK Points",
         "Avg DK Points": "Averaged DK Points",
     }
@@ -663,44 +754,125 @@ def main(force_update: bool = False) -> None:
         if finalized_flabs:
             optimal_lineups["FL DK Points"] = finalized_flabs
 
+    return optimal_lineups
+
+
+def handle_notifications_and_changes(
+    optimal_lineups: OptimalLineups,
+    bot: Discord,
+    required_players: list[str],
+    etr_data_available: bool,
+    combined_dict: ProjectionTable,
+) -> None:
+    """Handle lineup changes and send notifications."""
+    logger = logging.getLogger(__name__)
+    if not optimal_lineups:
+        logger.warning("No optimal lineups generated; skipping lineup processing.")
+        return
+
+    changes = process_lineups(optimal_lineups)
+    etr_changes = [c for c in changes if c["metric"] == "ETR DK Points"]
+    if etr_changes:
+        notification = generate_change_summary(
+            etr_changes, required_players=required_players
+        )
+        logger.info(notification)
+        bot.send_message(notification)
+    elif etr_data_available:
+        logger.info("No changes detected in the optimized lineups for ETR DK Points.")
+
+    averaged_changes = [c for c in changes if c["metric"] == "Averaged DK Points"]
+    if averaged_changes:
+        notification = generate_change_summary(
+            averaged_changes, required_players=required_players
+        )
+        logger.info(notification)
+        bot.send_message(notification)
+    elif combined_dict:
+        logger.info(
+            "No changes detected in the optimized lineups for Averaged DK Points."
+        )
+
+
+def write_final_outputs(
+    sheet: DfsDkSheet,
+    optimal_lineups: OptimalLineups,
+    ignored_players: list[str],
+    required_players: list[str],
+) -> None:
+    """Write final lineups and update sheet."""
     if optimal_lineups:
-        changes: list[dict[str, Any]] = process_lineups(optimal_lineups)
-        etr_dk_points_changes: list[dict[str, Any]] = [
-            c for c in changes if c["metric"] == "ETR DK Points"
-        ]
-
-        if etr_dk_points_changes:
-            notification: str = generate_change_summary(
-                etr_dk_points_changes, required_players=required_players
-            )
-            logger.info(notification)
-            bot.send_message(notification)
-        elif etr_data_available:
-            logger.info(
-                "No changes detected in the optimized lineups for ETR DK Points."
-            )
-
-        averaged_dk_points_changes: list[dict[str, Any]] = [
-            c for c in changes if c["metric"] == "Averaged DK Points"
-        ]
-
-        if averaged_dk_points_changes:
-            notification: str = generate_change_summary(
-                averaged_dk_points_changes, required_players=required_players
-            )
-            logger.info(notification)
-            bot.send_message(notification)
-        elif combined_dict:
-            logger.info(
-                "No changes detected in the optimized lineups for Averaged DK Points."
-            )
-
         sheet.write_lineups(optimal_lineups, sheet_name="AdamOpto", starting_cell="A3")
         sheet.write_ignored_players(ignored_players)
         sheet.write_required_players(required_players)
         sheet.add_last_updated_timestamp(sheet_name="AdamOpto", cell="A1")
+
+
+def main(force_update: bool = False) -> None:
+    logger = logging.getLogger(__name__)
+    logger.info("Starting main function.")
+
+    setup_data = setup_services_and_config(force_update)
+    if not setup_data:
+        return
+
+    if not check_update_conditions(setup_data):
+        return
+
+    data_dict, etr_data_available, last_updated_on_etr = fetch_etr_data(setup_data)
+    flabs_dict, flabs_created_dt = fetch_flabs_data(setup_data)
+
+    team_tipoffs, team_matchups = get_schedule_data(setup_data)
+    enrich_with_schedule(data_dict, flabs_dict, team_tipoffs, team_matchups)
+
+    write_etr_sheet(
+        setup_data["sheet"],
+        data_dict,
+        setup_data["etr_changed"],
+        force_update,
+        setup_data["required_players"],
+    )
+
+    flabs_dict = process_flabs_projections(
+        flabs_dict, data_dict, etr_data_available, team_tipoffs, team_matchups
+    )
+    write_flabs_sheet(setup_data["sheet"], flabs_dict)
+
+    combined_dict = {}
+    if etr_data_available and flabs_dict:
+        combined_values, combined_dict = create_combined_projections(
+            data_dict, flabs_dict
+        )
+        write_combined_sheet(setup_data["sheet"], combined_values)
     else:
-        logger.warning("No optimal lineups generated; skipping lineup processing.")
+        logger.warning(
+            "Skipping combined projections because ETR or FLabs data is unavailable."
+        )
+
+    optimal_lineups = optimize_lineups(
+        data_dict,
+        combined_dict,
+        flabs_dict,
+        etr_data_available,
+        setup_data,
+        team_tipoffs,
+        team_matchups,
+    )
+
+    handle_notifications_and_changes(
+        optimal_lineups,
+        setup_data["bot"],
+        setup_data["required_players"],
+        etr_data_available,
+        combined_dict,
+    )
+
+    write_final_outputs(
+        setup_data["sheet"],
+        optimal_lineups,
+        setup_data["sheet"].get_ignored_players(),
+        setup_data["required_players"],
+    )
 
     write_last_updated(
         LAST_UPDATED_FILE,
