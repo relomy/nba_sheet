@@ -4,7 +4,7 @@ from typing import Dict, List
 
 from services.player_deltas_service import update_and_get_player_deltas
 
-LINEUP_FILE = "optimized_lineups.json"
+LINEUP_FILE: str = "optimized_lineups.json"
 logger = logging.getLogger(__name__)
 
 

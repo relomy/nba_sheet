@@ -32,6 +32,7 @@ from services.logging_config import setup_logging
 from services.player_deltas_service import (
     load_etr_player_data,
     save_etr_player_data,
+    save_projection_data,
     update_and_get_player_deltas,
 )
 from utils import to_float, to_int
@@ -464,6 +465,7 @@ def main(force_update: bool = False) -> None:
         sheet.add_last_updated_timestamp(sheet_name="FLabs Projections", cell="A1")
 
         logger.info("FLabs projections written to sheet 'FLabs Projections'.")
+        save_projection_data("FL DK Points", flabs_dict)
 
     combined_dict: ProjectionTable = {}
     if etr_data_available and flabs_dict:
@@ -532,6 +534,8 @@ def main(force_update: bool = False) -> None:
             if avg_points > 0:
                 combined_dict[name] = etr_player.copy()
                 combined_dict[name]["Avg DK Points"] = avg_points
+        if combined_dict:
+            save_projection_data("Averaged DK Points", combined_dict)
     else:
         logger.warning(
             "Skipping combined projections because ETR or FLabs data is unavailable."
