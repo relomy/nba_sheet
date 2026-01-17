@@ -369,6 +369,10 @@ def main(force_update: bool = False) -> None:
 
             # Salary from ETR if available
             etr_rec = data_dict.get(name, {})
+            if not etr_rec:
+                logger.warning(
+                    f"Player '{name}' from FLabs not found in ETR data; will be removed due to missing salary/position."
+                )
             salary_str = etr_rec.get("DK Salary", "0") or "0"
             salary = int(str(salary_str).replace(",", "")) if salary_str else 0
 
