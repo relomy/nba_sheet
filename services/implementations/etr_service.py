@@ -8,10 +8,12 @@ import requests
 
 
 class EtrService:
-    COOKIE_FILE = "cookies.pkl"
+    COOKIE_FILE = "cookies_etr.pkl"
     COOKIE_EXPIRATION = 24 * 60 * 60  # 24 hours in seconds
 
-    def __init__(self, username, password, logger: logging.Logger = None) -> None:
+    def __init__(
+        self, username, password, logger: logging.Logger | None = None
+    ) -> None:
         self.logger = logger or logging.getLogger(__name__)
         self.session = requests.Session()
         self.login_url = "https://establishtherun.com/wp-login.php"
