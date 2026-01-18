@@ -583,9 +583,9 @@ def write_flabs_sheet(sheet: DfsDkSheet, flabs_dict: ProjectionTable) -> None:
             ]
         )
 
-    sheet.clear_sheet_range("A3:K999", sheet_name="FLabs Projections")
+    sheet.clear_sheet_range("A3:I999", sheet_name="FLabs Projections")
     sheet.write_values_to_sheet_range(
-        flabs_values, "A3:K999", sheet_name="FLabs Projections"
+        flabs_values, "A3:I999", sheet_name="FLabs Projections"
     )
     sheet.add_last_updated_timestamp(sheet_name="FLabs Projections", cell="A1")
     logger.info("FLabs projections written to sheet 'FLabs Projections'.")
