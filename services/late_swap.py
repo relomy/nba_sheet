@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Dict, List, Optional
 
 FLEX_PRIORITY = ["UTIL", "G", "F", "PG", "SG", "SF", "PF", "C"]  # most → least flexible
@@ -75,101 +75,111 @@ def rebalance_for_late_swap(
     if not lineup:
         return lineup
 
-    # Sort players by tipoff ascending; unknown tipoff treated as early (conservative).
-    def key_fn(p: Dict[str, object]):
-        dt = _tipoff_for_player(p, team_tipoffs)
-        return (dt is None, dt or datetime.min.replace(tzinfo=None))
+    try:
+        # Sort players by tipoff ascending; unknown tipoff treated as early (conservative).
+        def key_fn(p: Dict[str, object]):
+            dt = _tipoff_for_player(p, team_tipoffs)
+            return (dt is None, dt or datetime.min.replace(tzinfo=timezone.utc))
 
-    players_sorted = sorted(lineup, key=key_fn)
+        players_sorted = sorted(lineup, key=key_fn)
 
-    # Determine target slots (same multiset as current lineup), least→most flexible
-    target_slots = _slots_multiset(lineup)
+        # Determine target slots (same multiset as current lineup), least→most flexible
+        target_slots = _slots_multiset(lineup)
 
-    logger = logging.getLogger(__name__)
-    if logger.isEnabledFor(logging.DEBUG):
-        logger.debug("Late-swap target slots (least→most flexible): %s", target_slots)
-        dbg_rows = []
-        for p in players_sorted:
-            dbg_rows.append(
-                {
-                    "Name": p.get("Name"),
-                    "Team": p.get("Team"),
-                    "Current": p.get("Position"),
-                    "Eligible": p.get("Eligible")
-                    or p.get("DK Position")
-                    or p.get("YPosition")
-                    or p.get("Position"),
-                    "TipET": p.get("Tipoff (ET)"),
-                }
+        logger = logging.getLogger(__name__)
+        if logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Late-swap target slots (least→most flexible): %s", target_slots
             )
-        logger.debug("Late-swap player order (earliest→latest): %s", dbg_rows)
+            dbg_rows = []
+            for p in players_sorted:
+                dbg_rows.append(
+                    {
+                        "Name": p.get("Name"),
+                        "Team": p.get("Team"),
+                        "Current": p.get("Position"),
+                        "Eligible": p.get("Eligible")
+                        or p.get("DK Position")
+                        or p.get("YPosition")
+                        or p.get("Position"),
+                        "TipET": p.get("Tipoff (ET)"),
+                    }
+                )
+            logger.debug("Late-swap player order (earliest→latest): %s", dbg_rows)
 
-    assigned: List[Dict[str, object]] = []
-    used = [False] * len(players_sorted)
+        assigned: List[Dict[str, object]] = []
+        used = [False] * len(players_sorted)
 
-    # Greedy assignment: walk players in *earliest first* order and fill least-flex slots first
-    for slot in target_slots:
-        placed = False
-        for i, player in enumerate(players_sorted):
-            if used[i]:
-                continue
-            primaries = _primaries_for_player(player)
-            if not primaries:
-                continue
-            if _can_fill(slot, primaries):
-                # copy and set the new slot
-                new_p = dict(player)
-                new_p["Position"] = slot
-                assigned.append(new_p)
-                used[i] = True
-                placed = True
+        # Greedy assignment: walk players in *earliest first* order and fill least-flex slots first
+        for slot in target_slots:
+            placed = False
+            for i, player in enumerate(players_sorted):
+                if used[i]:
+                    continue
+                primaries = _primaries_for_player(player)
+                if not primaries:
+                    continue
+                if _can_fill(slot, primaries):
+                    # copy and set the new slot
+                    new_p = dict(player)
+                    new_p["Position"] = slot
+                    assigned.append(new_p)
+                    used[i] = True
+                    placed = True
+                    break
+            if not placed:
+                if logger.isEnabledFor(logging.WARNING):
+                    logger.warning(
+                        "Late-swap greedy assignment failed at slot %s; attempting constrained fallback.",
+                        slot,
+                    )
                 break
-        if not placed:
-            if logger.isEnabledFor(logging.WARNING):
-                logger.warning(
-                    "Late-swap greedy assignment failed at slot %s; attempting constrained fallback.",
-                    slot,
-                )
-            break
-    else:
-        # Greedy assignment succeeded; return assigned lineup.
+        else:
+            # Greedy assignment succeeded; return assigned lineup.
+            return _finalize_late_swap(lineup, assigned, logger)
+
+        # Fallback: choose the most constrained eligible player per slot, tie-break by earliest tipoff.
+        assigned = []
+        used = [False] * len(players_sorted)
+        for slot in target_slots:
+            candidates = []
+            for i, player in enumerate(players_sorted):
+                if used[i]:
+                    continue
+                primaries = _primaries_for_player(player)
+                if not primaries:
+                    continue
+                if _can_fill(slot, primaries):
+                    candidates.append((i, player, primaries))
+            if not candidates:
+                if logger.isEnabledFor(logging.WARNING):
+                    logger.warning(
+                        "Late-swap constrained fallback failed at slot %s; returning original lineup. "
+                        "Hint: ensure lineup rows include 'Eligible' or 'DK Position'/'YPosition'.",
+                        slot,
+                    )
+                return lineup
+            i, player, primaries = min(
+                candidates,
+                key=lambda c: (
+                    len(c[2]),
+                    _tipoff_for_player(c[1], team_tipoffs)
+                    or datetime.min.replace(tzinfo=timezone.utc),
+                ),
+            )
+            new_p = dict(player)
+            new_p["Position"] = slot
+            assigned.append(new_p)
+            used[i] = True
+
         return _finalize_late_swap(lineup, assigned, logger)
-
-    # Fallback: choose the most constrained eligible player per slot, tie-break by earliest tipoff.
-    assigned = []
-    used = [False] * len(players_sorted)
-    for slot in target_slots:
-        candidates = []
-        for i, player in enumerate(players_sorted):
-            if used[i]:
-                continue
-            primaries = _primaries_for_player(player)
-            if not primaries:
-                continue
-            if _can_fill(slot, primaries):
-                candidates.append((i, player, primaries))
-        if not candidates:
-            if logger.isEnabledFor(logging.WARNING):
-                logger.warning(
-                    "Late-swap constrained fallback failed at slot %s; returning original lineup. "
-                    "Hint: ensure lineup rows include 'Eligible' or 'DK Position'/'YPosition'.",
-                    slot,
-                )
-            return lineup
-        i, player, primaries = min(
-            candidates,
-            key=lambda c: (
-                len(c[2]),
-                _tipoff_for_player(c[1], team_tipoffs)
-                or datetime.min.replace(tzinfo=None),
-            ),
+    except Exception as e:
+        logger = logger or logging.getLogger(__name__)
+        logger.error(
+            "Late-swap rebalancing failed with exception: %s; returning original lineup.",
+            e,
         )
-        new_p = dict(player)
-        new_p["Position"] = slot
-        assigned.append(new_p)
-        used[i] = True
-
-    return _finalize_late_swap(lineup, assigned, logger)
+        return lineup
 
 
 def _finalize_late_swap(
