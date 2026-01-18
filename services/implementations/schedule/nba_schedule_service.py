@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import date, datetime, timezone
 from pathlib import Path
 from typing import Dict, Tuple
 from zoneinfo import ZoneInfo
@@ -218,7 +218,16 @@ def get_team_schedule(
     """
     paths = _cache_paths_for(slate_date)
     cached_tip_iso, cached_matchups = _load_cached(paths.file, logger)
-    if cached_tip_iso and cached_matchups:
+    cache_age = None
+    if paths.file.exists():
+        cache_dt = datetime.fromtimestamp(paths.file.stat().st_mtime, timezone.utc)
+        cache_age = (datetime.now(timezone.utc) - cache_dt).total_seconds()
+    if (
+        cached_tip_iso
+        and cached_matchups
+        and cache_age is not None
+        and cache_age <= 3600
+    ):
         try:
             tipoffs = {
                 k: datetime.fromisoformat(v).astimezone(UTC)
