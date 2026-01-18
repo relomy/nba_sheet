@@ -234,7 +234,7 @@ def check_update_conditions(setup_data: dict[str, Any]) -> bool:
 
 
 def fetch_etr_data(
-    setup_data: dict[str, Any]
+    setup_data: dict[str, Any],
 ) -> tuple[DictTable, DictTable, bool, datetime]:
     """Fetch or load cached ETR data."""
     logger = logging.getLogger(__name__)
@@ -484,11 +484,11 @@ def process_flabs_projections(
         minutes = fl_player.get("Minutes", 0.0)
         dk_points = fl_player.get("DK Points", 0.0)
 
-        etr_rec = data_dict.get(name, {})
+        etr_rec = data_dict.get(name, etr_all_dict.get(name, {}))
         if not etr_rec:
             if team and team in main_teams:
                 logger.warning(
-                    "Player '%s' from FLabs not found in ETR MAIN data; "
+                    "Player '%s' from FLabs not found in ETR data; "
                     "will be removed due to missing salary/position.",
                     name,
                 )
@@ -498,7 +498,9 @@ def process_flabs_projections(
                     name,
                 )
         salary_str = etr_rec.get("DK Salary", "0") or "0"
-        salary = int(str(salary_str).replace(",", "")) if salary_str else 0
+        if salary_str in (None, "None", "null", "") or str(salary_str).lower() in ("none", "null"):
+            salary_str = "0"
+        salary = int(str(salary_str).replace(",", "")) if salary_str != "0" else 0
         pos = etr_rec.get("DK Position", "")
 
         tip = team_tipoffs.get(team)
