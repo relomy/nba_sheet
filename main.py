@@ -498,7 +498,10 @@ def process_flabs_projections(
                     name,
                 )
         salary_str = etr_rec.get("DK Salary", "0") or "0"
-        if salary_str in (None, "None", "null", "") or str(salary_str).lower() in ("none", "null"):
+        if salary_str in (None, "None", "null", "") or str(salary_str).lower() in (
+            "none",
+            "null",
+        ):
             salary_str = "0"
         salary = int(str(salary_str).replace(",", "")) if salary_str != "0" else 0
         pos = etr_rec.get("DK Position", "")
