@@ -61,6 +61,18 @@ def _primaries_for_player(player: Dict[str, object]) -> List[str]:
     return _eligible_positions(str(elig_src))
 
 
+def _slot_origin_info(
+    lineup: List[Dict[str, object]],
+    team_tipoffs: Dict[str, datetime],
+) -> Dict[str, tuple[str, Optional[datetime]]]:
+    origin: Dict[str, tuple[str, Optional[datetime]]] = {}
+    for p in lineup:
+        slot = str(p.get("Position", "")).upper()
+        if slot and slot not in origin:
+            origin[slot] = (str(p.get("Name", "")), _tipoff_for_player(p, team_tipoffs))
+    return origin
+
+
 def rebalance_for_late_swap(
     lineup: List[Dict[str, object]],
     team_tipoffs: Dict[str, datetime],
@@ -107,15 +119,29 @@ def rebalance_for_late_swap(
                 )
             logger.debug("Late-swap player order (earliest→latest): %s", dbg_rows)
 
+        origin_by_slot = _slot_origin_info(lineup, team_tipoffs)
         assigned: List[Dict[str, object]] = []
         used = [False] * len(players_sorted)
 
         # Greedy assignment: walk players in *earliest first* order and fill least-flex slots first
+        allow_same_tipoff_swaps = False
         for slot in target_slots:
             placed = False
             for i, player in enumerate(players_sorted):
                 if used[i]:
                     continue
+                if not allow_same_tipoff_swaps:
+                    origin = origin_by_slot.get(slot)
+                    if origin:
+                        origin_name, origin_tip = origin
+                        cand_tip = _tipoff_for_player(player, team_tipoffs)
+                        if (
+                            origin_tip
+                            and cand_tip
+                            and cand_tip == origin_tip
+                            and str(player.get("Name", "")) != origin_name
+                        ):
+                            continue
                 primaries = _primaries_for_player(player)
                 if not primaries:
                     continue
@@ -141,38 +167,60 @@ def rebalance_for_late_swap(
         # Fallback: choose the most constrained eligible player per slot, tie-break by earliest tipoff.
         assigned = []
         used = [False] * len(players_sorted)
-        for slot in target_slots:
-            candidates = []
-            for i, player in enumerate(players_sorted):
-                if used[i]:
-                    continue
-                primaries = _primaries_for_player(player)
-                if not primaries:
-                    continue
-                if _can_fill(slot, primaries):
-                    candidates.append((i, player, primaries))
-            if not candidates:
-                if logger.isEnabledFor(logging.WARNING):
-                    logger.warning(
-                        "Late-swap constrained fallback failed at slot %s; returning original lineup. "
-                        "Hint: ensure lineup rows include 'Eligible' or 'DK Position'/'YPosition'.",
-                        slot,
+        for allow_same_tipoff_swaps in (False, True):
+            assigned = []
+            used = [False] * len(players_sorted)
+            failed = False
+            for slot in target_slots:
+                candidates = []
+                for i, player in enumerate(players_sorted):
+                    if used[i]:
+                        continue
+                    if not allow_same_tipoff_swaps:
+                        origin = origin_by_slot.get(slot)
+                        if origin:
+                            origin_name, origin_tip = origin
+                            cand_tip = _tipoff_for_player(player, team_tipoffs)
+                            if (
+                                origin_tip
+                                and cand_tip
+                                and cand_tip == origin_tip
+                                and str(player.get("Name", "")) != origin_name
+                            ):
+                                continue
+                    primaries = _primaries_for_player(player)
+                    if not primaries:
+                        continue
+                    if _can_fill(slot, primaries):
+                        candidates.append((i, player, primaries))
+                if not candidates:
+                    failed = True
+                    break
+                i, player, primaries = min(
+                    candidates,
+                    key=lambda c: (
+                        len(c[2]),
+                        _tipoff_for_player(c[1], team_tipoffs)
+                        or datetime.min.replace(tzinfo=timezone.utc),
+                    ),
+                )
+                new_p = dict(player)
+                new_p["Position"] = slot
+                assigned.append(new_p)
+                used[i] = True
+            if not failed:
+                if allow_same_tipoff_swaps and logger.isEnabledFor(logging.DEBUG):
+                    logger.debug(
+                        "Late-swap fallback allowed same-tipoff swaps to complete assignment."
                     )
-                return lineup
-            i, player, primaries = min(
-                candidates,
-                key=lambda c: (
-                    len(c[2]),
-                    _tipoff_for_player(c[1], team_tipoffs)
-                    or datetime.min.replace(tzinfo=timezone.utc),
-                ),
-            )
-            new_p = dict(player)
-            new_p["Position"] = slot
-            assigned.append(new_p)
-            used[i] = True
+                return _finalize_late_swap(lineup, assigned, logger)
 
-        return _finalize_late_swap(lineup, assigned, logger)
+        if logger.isEnabledFor(logging.WARNING):
+            logger.warning(
+                "Late-swap constrained fallback failed; returning original lineup. "
+                "Hint: ensure lineup rows include 'Eligible' or 'DK Position'/'YPosition'.",
+            )
+        return lineup
     except Exception as e:
         logger = logger or logging.getLogger(__name__)
         logger.error(
