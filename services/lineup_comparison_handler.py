@@ -115,8 +115,24 @@ def generate_change_summary(changes: List[Dict], required_players=None):
             )
 
         summary.append("\n**🏀 Lineup Summary:**")
-        summary.append(f"- **Total {metric}: {total_points:.1f}**")
-        summary.append(f"- **Total Salary: ${total_salary:,}**")
+
+        # calculate deltas if old lineup exists
+        old_total_points = 0
+        old_total_salary = 0
+        delta_points = 0
+        delta_salary = 0
+        if old_lineup:
+            old_total_points = sum(player[metric] for player in old_lineup)
+            old_total_salary = sum(player["Salary"] for player in old_lineup)
+            delta_points = total_points - old_total_points
+            delta_salary = total_salary - old_total_salary
+
+        summary.append(
+            f"- **Total {metric}: {total_points:.1f}{f' ({delta_points:+.1f})' if delta_points != 0 else ''}**"
+        )
+        summary.append(
+            f"- **Total Salary: ${total_salary:,}{f' ({delta_salary:+,})' if delta_salary != 0 else ''}**"
+        )
 
     if required_players:
         summary.append("\n**🔹 Required Players:**")
