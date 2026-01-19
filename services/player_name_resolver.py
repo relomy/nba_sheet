@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-import difflib
 import json
 import logging
 import os
 import re
 from typing import Any
+
+import jellyfish
 
 from services.implementations.etr.schema import DictTable
 from utils import to_float
@@ -72,7 +73,7 @@ def _best_matches(
 ) -> list[dict[str, str]]:
     scored = []
     for cand in candidates:
-        ratio = difflib.SequenceMatcher(None, name_norm, cand["norm"]).ratio()
+        ratio = jellyfish.jaro_winkler_similarity(name_norm, cand["norm"])
         scored.append({"name": cand["name"], "ratio": round(ratio, 3)})
     scored.sort(key=lambda x: x["ratio"], reverse=True)
     return scored[:3]
@@ -84,7 +85,7 @@ def resolve_flabs_names(
     alias_path: str,
     unmatched_path: str,
     logger: logging.Logger | None = None,
-    fuzzy_threshold: float = 0.9,
+    fuzzy_threshold: float = 0.85,
 ) -> ProjectionTable:
     logger = logger or logging.getLogger(__name__)
     aliases = _load_alias_map(alias_path)
@@ -103,7 +104,7 @@ def resolve_flabs_names(
 
     for fl_name, fl_rec in flabs_dict.items():
         team = str(fl_rec.get("Team", "")).upper()
-        fl_pos = str(fl_rec.get("Position", ""))
+        fl_pos = str(fl_rec.get("DK Position", ""))
         norm_name = _normalize_name(fl_name)
 
         resolved_name = None
@@ -127,9 +128,7 @@ def resolve_flabs_names(
                 for cand in candidates:
                     if not _positions_compatible(fl_pos, cand["pos"]):
                         continue
-                    ratio = difflib.SequenceMatcher(
-                        None, norm_name, cand["norm"]
-                    ).ratio()
+                    ratio = jellyfish.jaro_winkler_similarity(norm_name, cand["norm"])
                     if best is None or ratio > best[0]:
                         best = (ratio, cand)
                 if best and best[0] >= fuzzy_threshold:
