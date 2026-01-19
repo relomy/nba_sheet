@@ -28,7 +28,7 @@ class PlayerNameResolverTests(unittest.TestCase):
             flabs = {
                 "Nic Claxton": {
                     "Team": "BKN",
-                    "Position": "C",
+                    "DK Position": "C",
                     "DK Points": 28.0,
                 }
             }
@@ -58,7 +58,7 @@ class PlayerNameResolverTests(unittest.TestCase):
             flabs = {
                 "Jalen Brunson Jr.": {
                     "Team": "NYK",
-                    "Position": "PG",
+                    "DK Position": "PG",
                     "DK Points": 39.0,
                 }
             }
@@ -88,7 +88,7 @@ class PlayerNameResolverTests(unittest.TestCase):
             flabs = {
                 "Klay Thompsn": {
                     "Team": "GSW",
-                    "Position": "SG",
+                    "DK Position": "SG",
                     "DK Points": 27.0,
                 }
             }
@@ -118,7 +118,7 @@ class PlayerNameResolverTests(unittest.TestCase):
             flabs = {
                 "Klay Thompsn": {
                     "Team": "GSW",
-                    "Position": "C",
+                    "DK Position": "C",
                     "DK Points": 27.0,
                 }
             }
@@ -146,12 +146,12 @@ class PlayerNameResolverTests(unittest.TestCase):
             flabs = {
                 "Klay Thompson": {
                     "Team": "GSW",
-                    "Position": "SG",
+                    "DK Position": "SG",
                     "DK Points": 25.0,
                 },
                 "Klay Thompsn": {
                     "Team": "GSW",
-                    "Position": "SG",
+                    "DK Position": "SG",
                     "DK Points": 29.0,
                 },
             }

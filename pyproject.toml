@@ -12,6 +12,7 @@ dependencies = [
     "pulp",
     "apscheduler==3.*",
     "nba_api",
+    "jellyfish"
 ]
 
 [dependency-groups]
