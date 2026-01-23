@@ -7,7 +7,7 @@ class DfsDkSheet(Sheet):
     def __init__(
         self,
         spreadsheet_id: str = "REDACTED_SPREADSHEET_ID",
-        logger: logging.Logger = None,
+        logger: logging.Logger | None = None,
     ) -> None:
         self.spreadsheet_id = spreadsheet_id
         super().__init__(self.spreadsheet_id, logger)

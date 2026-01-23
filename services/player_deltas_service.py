@@ -47,7 +47,7 @@ def load_projection_data(metric: str) -> Dict[str, Dict]:
     if not path or not os.path.exists(path):
         return {}
     with open(path, "r", encoding="utf-8") as file:
-        return json.load(file)  # type: ignore
+        return json.load(file)
 
 
 def compute_delta(

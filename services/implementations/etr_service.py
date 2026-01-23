@@ -5,6 +5,7 @@ import pickle
 import time
 
 import requests
+import requests.cookies
 
 
 class EtrService:

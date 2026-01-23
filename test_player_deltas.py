@@ -1,4 +1,5 @@
 import logging
+from typing import Any, Dict, List
 
 from services.player_deltas_service import (
     save_etr_player_data,
@@ -15,7 +16,7 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 # Step 1: Define initial baseline players to simulate previously saved state
-mock_initial_players = [
+mock_initial_players: List[Dict[str, Any]] = [
     {
         "Name": "Player A",
         "Position": "PG",
@@ -43,11 +44,11 @@ mock_initial_players = [
 ]
 
 # Save the initial baseline to the JSON file
-save_etr_player_data({p["Name"]: p for p in mock_initial_players})
+save_etr_player_data({str(p["Name"]): p for p in mock_initial_players})
 logger.info("Initial player data saved for delta comparison.")
 
 # Step 2: Define updated players with a mix of changes
-mock_updated_players = [
+mock_updated_players: List[Dict[str, Any]] = [
     {
         "Name": "Player A",  # Positive DK Points, Positive Minutes
         "Position": "PG",
@@ -88,7 +89,7 @@ deltas = update_and_get_player_deltas(mock_updated_players, metric)
 
 logger.info("Updated player deltas:")
 for player in mock_updated_players:
-    name = player["Name"]
+    name = str(player["Name"])
     delta_obj = deltas.get(name)
 
     player["delta_points"] = delta_obj.points if delta_obj else ""

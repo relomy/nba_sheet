@@ -22,9 +22,10 @@ def canonicalize_header(text: str) -> str:
 def clean_text(node: object) -> str:
     if node is None:
         return ""
-    return (
-        node.get_text(" ", strip=True) if hasattr(node, "get_text") else str(node)
-    ).strip()
+    get_text = getattr(node, "get_text", None)
+    if callable(get_text):
+        return str(get_text(" ", strip=True)).strip()
+    return str(node).strip()
 
 
 def clean_salary(val: str) -> str:
