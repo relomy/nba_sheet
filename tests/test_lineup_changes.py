@@ -1,28 +1,14 @@
-import logging
+import copy
 from typing import Any, Dict
 
-from services import lineup_handler
 from services.lineup_comparison_handler import generate_change_summary
 from services.lineup_handler import process_lineups
 from services.player_deltas_service import update_and_get_player_deltas
-
-# Configure logging for the test script
-logging.basicConfig(
-    level=logging.DEBUG,
-    format="%(asctime)s %(name)-20s %(levelname)-8s %(message)s",
-    datefmt="%Y-%m-%d %H:%M:%S",
-)
-
-logger = logging.getLogger(__name__)
-
-# Test-specific file overrides
-lineup_handler.LINEUP_FILE = "test_optimized_lineups.json"
 
 LineupEntry = Dict[str, Any]
 LineupResult = Dict[str, Any]
 OptimalLineups = Dict[str, LineupResult]
 
-# Mock data for testing, including a case that will produce negative deltas
 mock_old_lineups: OptimalLineups = {
     "ETR DK Points": {
         "Lineup": [
@@ -145,20 +131,21 @@ mock_new_lineups: OptimalLineups = {
     },
 }
 
-if __name__ == "__main__":
-    logger.info("Testing lineup comparison and notification generation with deltas.")
-
-    # Save the "old" lineup state
+def test_lineup_changes_generate_notification(
+    temp_lineup_file, temp_metric_cache
+) -> None:
     process_lineups(mock_old_lineups)
 
-    # Apply deltas to all metrics
+    new_lineups = copy.deepcopy(mock_new_lineups)
+    new_lineups["ETR DK Points"]["Lineup"][1]["Name"] = "Player X"
+
     delta_metric_map = {
         "ETR DK Points": "DK Points",
         "FL DK Points": "DK Points",
         "Averaged DK Points": "DK Points",
     }
-    for metric in mock_new_lineups:
-        players = mock_new_lineups[metric]["Lineup"]
+    for metric in new_lineups:
+        players = new_lineups[metric]["Lineup"]
         delta_metric = delta_metric_map[metric]
         deltas = update_and_get_player_deltas(players, delta_metric)
 
@@ -170,20 +157,15 @@ if __name__ == "__main__":
             else:
                 player["delta_points"] = ""
                 player["delta_minutes"] = ""
-            # Rename the points key
             if delta_metric in player:
                 player[metric] = player.pop(delta_metric)
-        # Rename the total key
-        if "Total " + delta_metric in mock_new_lineups[metric]:
-            mock_new_lineups[metric]["Total " + metric] = mock_new_lineups[metric].pop(
+        if "Total " + delta_metric in new_lineups[metric]:
+            new_lineups[metric]["Total " + metric] = new_lineups[metric].pop(
                 "Total " + delta_metric
             )
 
-    # Save and compare new lineups
-    changes = process_lineups(mock_new_lineups)
+    changes = process_lineups(new_lineups)
 
-    if changes:
-        notification = generate_change_summary(changes)
-        logger.info("Generated notification: \n%s", notification)
-    else:
-        logger.info("No changes detected.")
+    assert changes
+    notification = generate_change_summary(changes)
+    assert "Opto changed" in notification
