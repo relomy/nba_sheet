@@ -138,6 +138,7 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
     # discord bot
     webhook = config["discord_webhook"]
     bot = Discord(webhook)
+    send_notifications = bool(config.get("send_notifications", True))
 
     last_updated = read_last_updated(LAST_UPDATED_FILE)
     last_updated_etr = last_updated.get("etr_last_updated")
@@ -161,6 +162,7 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
         "config": config,
         "sheet": sheet,
         "bot": bot,
+        "send_notifications": send_notifications,
         "last_updated_etr": last_updated_etr,
         "last_updated_flabs": last_updated_flabs,
         "required_players": required_players,
@@ -811,6 +813,7 @@ def handle_notifications_and_changes(
     required_players: list[str],
     etr_data_available: bool,
     combined_dict: ProjectionTable,
+    send_notifications: bool = True,
 ) -> None:
     """Handle lineup changes and send notifications."""
     logger = logging.getLogger(__name__)
@@ -825,7 +828,8 @@ def handle_notifications_and_changes(
             etr_changes, required_players=required_players
         )
         logger.info(notification)
-        # bot.send_message(notification)
+        if send_notifications:
+            bot.send_message(notification)
     elif etr_data_available:
         logger.info("No changes detected in the optimized lineups for ETR DK Points.")
 
@@ -835,7 +839,8 @@ def handle_notifications_and_changes(
             averaged_changes, required_players=required_players
         )
         logger.info(notification)
-        # bot.send_message(notification)
+        if send_notifications:
+            bot.send_message(notification)
     elif combined_dict:
         logger.info(
             "No changes detected in the optimized lineups for Averaged DK Points."
@@ -920,6 +925,7 @@ def main(force_update: bool = False) -> None:
         setup_data["required_players"],
         etr_data_available,
         combined_dict,
+        send_notifications=setup_data.get("send_notifications", True),
     )
 
     write_final_outputs(
