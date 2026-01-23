@@ -1,0 +1,47 @@
+from datetime import datetime
+
+from services.implementations.fantasylabs.FlabsProjectionMetadataService import (
+    FlabsProjectionMetadataService,
+)
+
+
+class _Resp:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def raise_for_status(self):
+        return None
+
+    def json(self):
+        return self._payload
+
+
+class _Session:
+    def __init__(self, payload):
+        self._payload = payload
+
+    def get(self, *_args, **_kwargs):
+        return _Resp(self._payload)
+
+
+class _Logger:
+    def __init__(self):
+        self.messages = []
+
+    def info(self, msg):
+        self.messages.append(msg)
+
+
+def test_flabs_metadata_service_csv_date_str() -> None:
+    payload = [
+        {
+            "Key": "fantasylabs",
+            "Path": "/path",
+            "CreatedDate": "2026-01-02T05:00:00Z",
+        }
+    ]
+    service = FlabsProjectionMetadataService(_Session(payload), _Logger())
+    data = service.fetch()
+    assert data["path"] == "/path"
+    assert data["created_date"] == "2026-01-02T05:00:00Z"
+    assert data["csv_date_str"] == "1_2_2026"
