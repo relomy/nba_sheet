@@ -9,7 +9,7 @@ class FlabsParser:
     Converts FantasyLabs CSV rows into an ETR-shaped projection dictionary.
     """
 
-    def __init__(self, logger: logging.Logger = None):
+    def __init__(self, logger: logging.Logger | None = None):
         self.logger = logger or logging.getLogger(__name__)
 
     def parse(self, csv_rows: List[Dict[str, str]]) -> Dict[str, Dict[str, Any]]:

@@ -1,6 +1,8 @@
+import logging
 from datetime import datetime
 from os import path
-import logging
+from typing import Any
+
 from google.oauth2 import service_account
 from googleapiclient.discovery import build
 
@@ -8,11 +10,13 @@ from googleapiclient.discovery import build
 class Sheet:
     """Object to represent Google Sheet."""
 
-    def __init__(self, spreadsheet_id: str, logger: logging.Logger = None) -> None:
+    def __init__(
+        self, spreadsheet_id: str, logger: logging.Logger | None = None
+    ) -> None:
         self.logger = logger or logging.getLogger(__name__)
 
         # Authorize class to use Sheets API
-        self.service = self.setup_service()
+        self.service: Any = self.setup_service()
 
         # Unique ID for the spreadsheet
         self.spreadsheet_id = spreadsheet_id
@@ -20,7 +24,7 @@ class Sheet:
         # Store the name of the first sheet in the workbook
         self.default_sheet_name = self.get_first_sheet_name()
 
-    def setup_service(self) -> None:
+    def setup_service(self) -> Any:
         """Sets up the service for the spreadsheet."""
         scopes = [
             "https://www.googleapis.com/auth/spreadsheets",

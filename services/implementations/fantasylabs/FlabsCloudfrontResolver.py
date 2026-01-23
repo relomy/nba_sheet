@@ -26,7 +26,8 @@ class FlabsCloudfrontResolver:
 
         # Find <link> tags with hrefs containing cloudfront
         for link in soup.find_all("link", href=True):
-            match = self.CLOUDFRONT_PATTERN.search(link["href"])
+            href = link.get("href") or ""
+            match = self.CLOUDFRONT_PATTERN.search(str(href))
             if match:
                 domain = match.group(1)
                 cloudfront_root = f"https://{domain}"

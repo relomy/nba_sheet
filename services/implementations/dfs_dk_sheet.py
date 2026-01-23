@@ -7,7 +7,7 @@ class DfsDkSheet(Sheet):
     def __init__(
         self,
         spreadsheet_id: str = "18F1MiKpVvUXiywjn8NL2dpPkBxDVGLW3CFL0QdLq-0w",
-        logger: logging.Logger = None,
+        logger: logging.Logger | None = None,
     ) -> None:
         self.spreadsheet_id = spreadsheet_id
         super().__init__(self.spreadsheet_id, logger)

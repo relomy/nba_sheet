@@ -235,12 +235,11 @@ def _finalize_late_swap(
     assigned: List[Dict[str, object]],
     logger: Optional[logging.Logger],
 ) -> List[Dict[str, object]]:
+    if logger is None:
+        logger = logging.getLogger(__name__)
     # Sanity check
     if len(assigned) != len(lineup):
-        if logger:
-            logger.warning(
-                "Late-swap assignment incomplete; returning original lineup."
-            )
+        logger.warning("Late-swap assignment incomplete; returning original lineup.")
         return lineup
 
     # Sanity check passed; print BEFORE → AFTER when a slot actually changed

@@ -1,4 +1,5 @@
 import logging
+from typing import Any, Dict
 
 from services import lineup_handler
 from services.lineup_comparison_handler import generate_change_summary
@@ -17,8 +18,12 @@ logger = logging.getLogger(__name__)
 # Test-specific file overrides
 lineup_handler.LINEUP_FILE = "test_optimized_lineups.json"
 
+LineupEntry = Dict[str, Any]
+LineupResult = Dict[str, Any]
+OptimalLineups = Dict[str, LineupResult]
+
 # Mock data for testing, including a case that will produce negative deltas
-mock_old_lineups = {
+mock_old_lineups: OptimalLineups = {
     "ETR DK Points": {
         "Lineup": [
             {
@@ -79,7 +84,7 @@ mock_old_lineups = {
     },
 }
 
-mock_new_lineups = {
+mock_new_lineups: OptimalLineups = {
     "ETR DK Points": {
         "Lineup": [
             {

@@ -5,13 +5,14 @@ import pickle
 import time
 
 import requests
+import requests.cookies
 
 
 class FlabsService:
     COOKIE_FILE = "cookies_flabs.pkl"
     COOKIE_EXPIRATION = 24 * 60 * 60  # 24 hours in seconds
 
-    def __init__(self, username, password, logger: logging.Logger = None) -> None:
+    def __init__(self, username, password, logger: logging.Logger | None = None) -> None:
         self.logger = logger or logging.getLogger(__name__)
         self.session = requests.Session()
         self.login_url = "https://www.fantasylabs.com/token/?afmc="
