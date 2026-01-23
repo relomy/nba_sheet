@@ -114,6 +114,7 @@ def process_lineups(new_lineups: Dict[str, dict]) -> List[Dict]:
     inject_deltas(new_lineups)
     changes = compare_lineups(old_lineups, new_lineups)
 
-    # save new lineups
-    save_lineups(new_lineups)
+    # preserve any prior metrics that weren't produced this run (e.g., missing FLabs)
+    merged_lineups = {**old_lineups, **new_lineups}
+    save_lineups(merged_lineups)
     return changes
