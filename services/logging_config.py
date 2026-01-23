@@ -57,5 +57,8 @@ def setup_logging(log_dir="logs", log_level=logging.DEBUG):
     logging.getLogger("urllib3").setLevel(logging.WARNING)
     logging.getLogger("tzlocal").setLevel(logging.WARNING)
     logging.getLogger("googleapiclient").setLevel(logging.WARNING)
+    logging.getLogger("pulp").setLevel(logging.WARNING)
+    logging.getLogger("google_auth_httplib2").setLevel(logging.WARNING)
+    logging.getLogger("httplib2").setLevel(logging.WARNING)
 
     logging.info("Logging setup complete. Logs will be written to %s", log_dir)
