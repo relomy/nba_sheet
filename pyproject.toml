@@ -16,7 +16,19 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["ruff"]
+dev = ["pytest", "ruff"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-q"
+filterwarnings = [
+    "ignore:.*setName.*:DeprecationWarning",
+    "ignore:.*leaveWhitespace.*:DeprecationWarning",
+    "ignore:.*setParseAction.*:DeprecationWarning",
+    "ignore:.*addParseAction.*:DeprecationWarning",
+    "ignore:.*delimitedList.*:DeprecationWarning",
+]
 
 [tool.uv]
 package = false
