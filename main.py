@@ -147,13 +147,13 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
     required_players: list[str] = sheet.get_required_players()
 
     # instantiate services
-    flabs_service: FlabsService = FlabsService(flabs_username, flabs_password)
+    flabs_service: FlabsService | None = FlabsService(flabs_username, flabs_password)
     flabs_service.login()
 
     if not flabs_service.is_logged_in:
         logger = logging.getLogger(__name__)
-        logger.error("FantasyLabs Login failed.")
-        return {}
+        logger.error("FantasyLabs Login failed; continuing without FLabs data.")
+        flabs_service = None
 
     etr_service: EtrService = EtrService(etr_username, etr_password)
     etr_service.login()
@@ -182,13 +182,21 @@ def check_update_conditions(setup_data: dict[str, Any]) -> bool:
 
     # Get metadata for FLabs
     flabs_service = setup_data["flabs_service"]
-    metadata_service: FlabsProjectionMetadataService = FlabsProjectionMetadataService(
-        flabs_service.session, logger
-    )
-    metadata: dict[str, Any] = metadata_service.fetch()
-    logger.info(f"Metadata received: {metadata}")
-    flabs_created_dt = _parse_flabs_created_date(metadata["created_date"])
-    flabs_changed = last_updated_flabs is None or flabs_created_dt > last_updated_flabs
+    if flabs_service is None:
+        metadata = {}
+        flabs_created_dt = last_updated_flabs or datetime.now(timezone.utc)
+        flabs_changed = False
+        logger.warning("Skipping FLabs metadata check; not logged in.")
+    else:
+        metadata_service: FlabsProjectionMetadataService = (
+            FlabsProjectionMetadataService(flabs_service.session, logger)
+        )
+        metadata = metadata_service.fetch()
+        logger.info(f"Metadata received: {metadata}")
+        flabs_created_dt = _parse_flabs_created_date(metadata["created_date"])
+        flabs_changed = (
+            last_updated_flabs is None or flabs_created_dt > last_updated_flabs
+        )
 
     # Get ETR update time
     etr_service = setup_data["etr_service"]
@@ -294,6 +302,10 @@ def fetch_flabs_data(setup_data: dict[str, Any]) -> tuple[ProjectionTable, datet
     metadata = setup_data["metadata"]
     flabs_created_dt = setup_data["flabs_created_dt"]
     flabs_service = setup_data["flabs_service"]
+
+    if flabs_service is None:
+        logger.warning("Skipping FLabs fetch; not logged in.")
+        return {}, flabs_created_dt
 
     flabs_dict: ProjectionTable = {}
     if flabs_changed or force_update:
@@ -888,18 +900,23 @@ def main(force_update: bool = False) -> None:
         setup_data["required_players"],
     )
 
-    flabs_dict = process_flabs_projections(
-        flabs_dict,
-        data_dict,
-        etr_all_dict,
-        etr_data_available,
-        team_tipoffs,
-        team_matchups,
-    )
-    write_flabs_sheet(setup_data["sheet"], flabs_dict)
+    flabs_available = bool(flabs_dict)
+    if flabs_available:
+        flabs_dict = process_flabs_projections(
+            flabs_dict,
+            data_dict,
+            etr_all_dict,
+            etr_data_available,
+            team_tipoffs,
+            team_matchups,
+        )
+        write_flabs_sheet(setup_data["sheet"], flabs_dict)
+        flabs_available = bool(flabs_dict)
+    else:
+        logger.warning("Skipping FLabs projections and optimizer; no FLabs data.")
 
     combined_dict = {}
-    if etr_data_available and flabs_dict:
+    if etr_data_available and flabs_available:
         combined_values, combined_dict = create_combined_projections(
             data_dict, flabs_dict
         )
@@ -912,7 +929,7 @@ def main(force_update: bool = False) -> None:
     optimal_lineups = optimize_lineups(
         data_dict,
         combined_dict,
-        flabs_dict,
+        flabs_dict if flabs_available else {},
         etr_data_available,
         setup_data,
         team_tipoffs,
