@@ -299,7 +299,9 @@ def test_compact_change_notifications_output(
         },
     )
 
-    notifications = generate_compact_change_notifications(etr_changes)
+    notifications = generate_compact_change_notifications(
+        etr_changes, required_players=["Shai Gilgeous-Alexander", "Bam Adebayo"]
+    )
     assert len(notifications) == 1
     message = notifications[0]
     assert "🚨 ETR Opto changed" in message
@@ -314,5 +316,8 @@ def test_compact_change_notifications_output(
     assert "TEAM" in message
     assert "UT" in message
     assert "Lineup Summary" not in message
+    assert "Required players:" in message
+    assert "```text" in message
+    assert "SGA" in message and "OKC" in message
 
     print("\n---\n", message, "\n---\n")

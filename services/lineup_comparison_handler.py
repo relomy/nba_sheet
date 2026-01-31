@@ -424,10 +424,22 @@ def generate_compact_change_notifications(
         lines.append("```")
 
         if required_players:
-            lines.append("")
             lines.append("Required players:")
+            required_rows = []
             for player in required_players:
-                lines.append(f"- {player}")
+                display_name = _short_name(player)
+                team = ""
+                for entry in new_lineup:
+                    if entry.get("Name") == player:
+                        team = _team_initials(entry.get("Team"))
+                        break
+                required_rows.append((display_name, team))
+            if required_rows:
+                name_width = max(_display_width(n) for n, _ in required_rows)
+                lines.append("```text")
+                for name, team in required_rows:
+                    lines.append(f"{_pad_display(name, name_width)}  {team}".rstrip())
+                lines.append("```")
 
         messages.append("\n".join(lines))
 
