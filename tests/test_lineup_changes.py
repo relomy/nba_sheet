@@ -168,12 +168,12 @@ mock_new_lineups: OptimalLineups = {
                 "Minutes": 34.0,
             },
             {
-                "Name": "Stephen Curry",
+                "Name": "Kevin Porter Jr",
                 "Position": "G",
-                "Team": "Golden State Warriors",
-                "Salary": 5100,
-                "ETR DK Points": 22.5,
-                "Minutes": 27.5,
+                "Team": "Houston Rockets",
+                "Salary": 5200,
+                "ETR DK Points": 26.2,
+                "Minutes": 28.0,
             },
             {
                 "Name": "Jimmy Butler",
@@ -293,7 +293,7 @@ def test_compact_change_notifications_output(
             "LeBron James": {"ETR DK Points": 26.0, "Minutes": 31.0},
             "Giannis Antetokounmpo": {"ETR DK Points": 26.5, "Minutes": 30.0},
             "Joel Embiid": {"ETR DK Points": 29.5, "Minutes": 33.0},
-            "Stephen Curry": {"ETR DK Points": 23.5, "Minutes": 28.5},
+            "Kevin Porter Jr": {"ETR DK Points": 24.0, "Minutes": 27.0},
             "Jimmy Butler": {"ETR DK Points": 22.0, "Minutes": 28.0},
             "Bam Adebayo": {"ETR DK Points": 21.0, "Minutes": 27.0},
         },
@@ -307,6 +307,7 @@ def test_compact_change_notifications_output(
     assert "🚨 ETR Opto changed" in message
     assert "Changes:" in message
     assert "L. James" in message
+    assert "K. Porter Jr" in message
     assert "B. Adebayo" in message
     assert "Full lineup:" in message
     assert "```text" in message
