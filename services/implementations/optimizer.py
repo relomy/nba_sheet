@@ -283,11 +283,11 @@ class Optimizer:
             for (player, pos), var in selected_players.items():
                 if var.value() == 1:
                     player_data = self.players[player]
-                    minutes = float(player_data.get("Minutes", 0.0))
-                    if minutes == 0.0:
-                        self.logger.warning(
-                            f"Player '{player}' has 0 projected minutes."
-                        )
+                    raw_minutes = player_data.get("Minutes", 0.0)
+                    try:
+                        minutes = float(raw_minutes)
+                    except (TypeError, ValueError):
+                        minutes = 0.0
                     # Only include player if scoring metric > 0
                     metric_value = float(player_data.get(self.scoring_metric, 0))
                     if metric_value > 0:
