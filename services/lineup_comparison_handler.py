@@ -192,6 +192,12 @@ def _short_name(name: str) -> str:
         return shortcuts[name]
     parts = [p for p in name.replace(".", " ").split() if p]
     if len(parts) >= 2:
+        suffixes = {"JR", "SR", "II", "III", "IV", "V"}
+        last = parts[-1]
+        if last.upper() in suffixes and len(parts) >= 3:
+            first = parts[0][0]
+            base_last = parts[-2]
+            return f"{first}. {base_last} {last}"
         first = parts[0][0]
         last = parts[-1]
         return f"{first}. {last}"
