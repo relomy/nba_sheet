@@ -1,9 +1,15 @@
 import copy
 from typing import Any, Dict
 
-from services.lineup_comparison_handler import generate_change_summary
+from services.lineup_comparison_handler import (
+    generate_change_summary,
+    generate_compact_change_notifications,
+)
 from services.lineup_handler import process_lineups
-from services.player_deltas_service import update_and_get_player_deltas
+from services.player_deltas_service import (
+    save_projection_data,
+    update_and_get_player_deltas,
+)
 
 LineupEntry = Dict[str, Any]
 LineupResult = Dict[str, Any]
@@ -13,31 +19,79 @@ mock_old_lineups: OptimalLineups = {
     "ETR DK Points": {
         "Lineup": [
             {
-                "Name": "Player A",
+                "Name": "Luka Doncic",
                 "Position": "PG",
-                "Team": "Team1",
-                "Salary": 5000,
-                "ETR DK Points": 30.0,
+                "Team": "Dallas Mavericks",
+                "Salary": 9800,
+                "ETR DK Points": 45.0,
+                "Minutes": 36.0,
+            },
+            {
+                "Name": "Devin Booker",
+                "Position": "SG",
+                "Team": "Phoenix Suns",
+                "Salary": 7600,
+                "ETR DK Points": 32.5,
                 "Minutes": 34.0,
             },
             {
-                "Name": "Player G",
-                "Position": "SG",
-                "Team": "Team2",
-                "Salary": 5800,
-                "ETR DK Points": 31.0,
-                "Minutes": 36.0,
+                "Name": "Jayson Tatum",
+                "Position": "SF",
+                "Team": "Boston Celtics",
+                "Salary": 7100,
+                "ETR DK Points": 28.0,
+                "Minutes": 33.5,
+            },
+            {
+                "Name": "Kevin Durant",
+                "Position": "PF",
+                "Team": "Phoenix Suns",
+                "Salary": 6900,
+                "ETR DK Points": 26.5,
+                "Minutes": 32.0,
+            },
+            {
+                "Name": "Nikola Jokic",
+                "Position": "C",
+                "Team": "Denver Nuggets",
+                "Salary": 7200,
+                "ETR DK Points": 30.5,
+                "Minutes": 33.0,
+            },
+            {
+                "Name": "Jalen Brunson",
+                "Position": "G",
+                "Team": "New York Knicks",
+                "Salary": 5200,
+                "ETR DK Points": 24.0,
+                "Minutes": 28.5,
+            },
+            {
+                "Name": "Kawhi Leonard",
+                "Position": "F",
+                "Team": "LA Clippers",
+                "Salary": 5400,
+                "ETR DK Points": 23.0,
+                "Minutes": 29.0,
+            },
+            {
+                "Name": "Anthony Davis",
+                "Position": "UTIL",
+                "Team": "Los Angeles Lakers",
+                "Salary": 4800,
+                "ETR DK Points": 21.5,
+                "Minutes": 27.5,
             },
         ],
-        "Total Salary": 10800,
-        "Total ETR DK Points": 61.0,
+        "Total Salary": 54000,
+        "Total ETR DK Points": 231.0,
     },
     "FL DK Points": {
         "Lineup": [
             {
                 "Name": "Player D",
                 "Position": "PF",
-                "Team": "Team4",
+                "Team": "Phoenix Suns",
                 "Salary": 7000,
                 "FL DK Points": 25.0,
                 "Minutes": 30.0,
@@ -45,7 +99,7 @@ mock_old_lineups: OptimalLineups = {
             {
                 "Name": "Player H",
                 "Position": "C",
-                "Team": "Team7",
+                "Team": "LA Clippers",
                 "Salary": 6400,
                 "FL DK Points": 24.5,
                 "Minutes": 32.0,
@@ -59,7 +113,7 @@ mock_old_lineups: OptimalLineups = {
             {
                 "Name": "Player E",
                 "Position": "SF",
-                "Team": "Team5",
+                "Team": "Denver Nuggets",
                 "Salary": 8000,
                 "Averaged DK Points": 45.0,
                 "Minutes": 33.0,
@@ -74,31 +128,79 @@ mock_new_lineups: OptimalLineups = {
     "ETR DK Points": {
         "Lineup": [
             {
-                "Name": "Player A",
+                "Name": "Shai Gilgeous-Alexander",
                 "Position": "PG",
-                "Team": "Team1",
-                "Salary": 5000,
+                "Team": "Oklahoma City Thunder",
+                "Salary": 10200,
+                "ETR DK Points": 47.5,
+                "Minutes": 37.0,
+            },
+            {
+                "Name": "Tyrese Haliburton",
+                "Position": "SG",
+                "Team": "Indiana Pacers",
+                "Salary": 7400,
                 "ETR DK Points": 30.0,
+                "Minutes": 33.0,
+            },
+            {
+                "Name": "LeBron James",
+                "Position": "SF",
+                "Team": "Los Angeles Lakers",
+                "Salary": 6800,
+                "ETR DK Points": 27.0,
+                "Minutes": 32.0,
+            },
+            {
+                "Name": "Giannis Antetokounmpo",
+                "Position": "PF",
+                "Team": "Milwaukee Bucks",
+                "Salary": 6700,
+                "ETR DK Points": 25.5,
+                "Minutes": 31.0,
+            },
+            {
+                "Name": "Joel Embiid",
+                "Position": "C",
+                "Team": "Philadelphia 76ers",
+                "Salary": 7500,
+                "ETR DK Points": 31.0,
                 "Minutes": 34.0,
             },
             {
-                "Name": "Player G",
-                "Position": "SG",
-                "Team": "Team2",
-                "Salary": 5800,
-                "ETR DK Points": 28.2,  # lower DK Points than old => 🔻
-                "Minutes": 33.5,  # lower Minutes => 🔻
+                "Name": "Stephen Curry",
+                "Position": "G",
+                "Team": "Golden State Warriors",
+                "Salary": 5100,
+                "ETR DK Points": 22.5,
+                "Minutes": 27.5,
+            },
+            {
+                "Name": "Jimmy Butler",
+                "Position": "F",
+                "Team": "Miami Heat",
+                "Salary": 5600,
+                "ETR DK Points": 24.0,
+                "Minutes": 29.5,
+            },
+            {
+                "Name": "Bam Adebayo",
+                "Position": "UTIL",
+                "Team": "Miami Heat",
+                "Salary": 4900,
+                "ETR DK Points": 22.0,
+                "Minutes": 28.0,
             },
         ],
-        "Total Salary": 10800,
-        "Total ETR DK Points": 58.2,
+        "Total Salary": 54200,
+        "Total ETR DK Points": 229.5,
     },
     "FL DK Points": {
         "Lineup": [
             {
                 "Name": "Player D",
                 "Position": "PF",
-                "Team": "Team4",
+                "Team": "Phoenix Suns",
                 "Salary": 7000,
                 "FL DK Points": 25.0,
                 "Minutes": 30.0,
@@ -106,7 +208,7 @@ mock_new_lineups: OptimalLineups = {
             {
                 "Name": "Player H",
                 "Position": "C",
-                "Team": "Team7",
+                "Team": "LA Clippers",
                 "Salary": 6400,
                 "FL DK Points": 23.0,  # ↓
                 "Minutes": 30.0,  # ↓
@@ -120,7 +222,7 @@ mock_new_lineups: OptimalLineups = {
             {
                 "Name": "Player E",
                 "Position": "SF",
-                "Team": "Team5",
+                "Team": "Denver Nuggets",
                 "Salary": 8000,
                 "Averaged DK Points": 50.0,  # ↑
                 "Minutes": 38.0,  # ↑
@@ -131,13 +233,14 @@ mock_new_lineups: OptimalLineups = {
     },
 }
 
+
 def test_lineup_changes_generate_notification(
     temp_lineup_file, temp_metric_cache
 ) -> None:
     process_lineups(mock_old_lineups)
 
     new_lineups = copy.deepcopy(mock_new_lineups)
-    new_lineups["ETR DK Points"]["Lineup"][1]["Name"] = "Player X"
+    new_lineups["ETR DK Points"]["Lineup"][1]["Name"] = "Damian Lillard"
 
     delta_metric_map = {
         "ETR DK Points": "DK Points",
@@ -169,3 +272,47 @@ def test_lineup_changes_generate_notification(
     assert changes
     notification = generate_change_summary(changes)
     assert "Opto changed" in notification
+
+
+def test_compact_change_notifications_output(
+    temp_lineup_file, temp_metric_cache
+) -> None:
+    process_lineups(mock_old_lineups)
+
+    new_lineups = copy.deepcopy(mock_new_lineups)
+    new_lineups["ETR DK Points"]["Lineup"][1]["Name"] = "Damian Lillard"
+
+    changes = process_lineups(new_lineups)
+    etr_changes = [c for c in changes if c["metric"] == "ETR DK Points"]
+
+    save_projection_data(
+        "ETR DK Points",
+        {
+            "Shai Gilgeous-Alexander": {"ETR DK Points": 46.0, "Minutes": 36.0},
+            "Damian Lillard": {"ETR DK Points": 31.0, "Minutes": 32.0},
+            "LeBron James": {"ETR DK Points": 26.0, "Minutes": 31.0},
+            "Giannis Antetokounmpo": {"ETR DK Points": 26.5, "Minutes": 30.0},
+            "Joel Embiid": {"ETR DK Points": 29.5, "Minutes": 33.0},
+            "Stephen Curry": {"ETR DK Points": 23.5, "Minutes": 28.5},
+            "Jimmy Butler": {"ETR DK Points": 22.0, "Minutes": 28.0},
+            "Bam Adebayo": {"ETR DK Points": 21.0, "Minutes": 27.0},
+        },
+    )
+
+    notifications = generate_compact_change_notifications(etr_changes)
+    assert len(notifications) == 1
+    message = notifications[0]
+    assert "🚨 ETR Opto changed" in message
+    assert "Δ total:" in message
+    assert "Changes:" in message
+    assert "L. James" in message
+    assert "B. Adebayo" in message
+    assert "Full lineup:" in message
+    assert "```text" in message
+    assert "ΔPTS" not in message
+    assert "ΔMIN" not in message
+    assert "TEAM" in message
+    assert "UT" in message
+    assert "Lineup Summary" not in message
+
+    print("\n---\n", message, "\n---\n")
