@@ -96,7 +96,11 @@ def update_and_get_player_deltas(
             or prev_entry.get("Avg DK Points")
             or 0
         )
-        prev_min = float(prev_entry.get("Minutes", 0))
+        prev_min_raw = prev_entry.get("Minutes", 0)
+        try:
+            prev_min = float(prev_min_raw)
+        except (TypeError, ValueError):
+            prev_min = 0.0
 
         if name:
             delta_info[name] = PlayerDeltas(
