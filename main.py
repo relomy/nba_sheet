@@ -987,5 +987,9 @@ def main(force_update: bool = False) -> None:
 
 if __name__ == "__main__":
     setup_logging()
-    args: argparse.Namespace = parse_arguments()
-    main(force_update=args.force_update)
+    logger = logging.getLogger(__name__)
+    try:
+        args: argparse.Namespace = parse_arguments()
+        main(force_update=args.force_update)
+    except Exception:
+        logger.exception("Unhandled error in main.")
