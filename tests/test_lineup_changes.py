@@ -2,8 +2,10 @@ import copy
 from typing import Any, Dict
 
 from services.lineup_comparison_handler import (
+    canonical_lineup_key,
     generate_change_summary,
     generate_compact_change_notifications,
+    lineups_effectively_same,
 )
 from services.lineup_handler import process_lineups
 from services.player_deltas_service import (
@@ -321,3 +323,203 @@ def test_compact_change_notifications_output(
     assert "SGA" in message and "OKC" in message
 
     print("\n---\n", message, "\n---\n")
+
+
+def test_compact_notifications_same_as_etr_note() -> None:
+    etr_lineup = [
+        {"Name": "Player A", "Position": "PG", "Salary": 5000},
+        {"Name": "Player B", "Position": "SG", "Salary": 6000},
+    ]
+    averaged_lineup = [
+        {"Name": "Player B", "Position": "G", "Salary": 6000},
+        {"Name": "Player A", "Position": "UTIL", "Salary": 5000},
+    ]
+
+    assert lineups_effectively_same(etr_lineup, averaged_lineup)
+    assert canonical_lineup_key(etr_lineup) == canonical_lineup_key(averaged_lineup)
+
+    change = {
+        "metric": "Averaged DK Points",
+        "added": [],
+        "removed": [],
+        "new_lineup": [
+            {
+                "Name": "Player A",
+                "Position": "PG",
+                "Salary": 5000,
+                "Averaged DK Points": 30.0,
+                "Minutes": 32.0,
+            },
+            {
+                "Name": "Player B",
+                "Position": "SG",
+                "Salary": 6000,
+                "Averaged DK Points": 28.0,
+                "Minutes": 30.0,
+            },
+        ],
+        "old_lineup": [],
+        "same_as_etr": True,
+    }
+
+    message = generate_compact_change_notifications([change])[0]
+    assert (
+        "Note: ETR/FL averaged lineup is the same as ETR (players + salary)." in message
+    )
+    assert "Changes:" not in message
+    assert "Full lineup:" not in message
+
+    print("\n---\n", message, "\n---\n")
+
+
+def test_compact_notifications_different_from_etr() -> None:
+    etr_lineup = [
+        {"Name": "Player A", "Position": "PG", "Salary": 5000},
+        {"Name": "Player B", "Position": "SG", "Salary": 6000},
+    ]
+    averaged_lineup = [
+        {"Name": "Player A", "Position": "PG", "Salary": 5100},
+        {"Name": "Player C", "Position": "SG", "Salary": 6000},
+    ]
+
+    assert not lineups_effectively_same(etr_lineup, averaged_lineup)
+
+    change = {
+        "metric": "Averaged DK Points",
+        "added": [
+            {
+                "Name": "Player C",
+                "Position": "SG",
+                "Salary": 6000,
+                "Averaged DK Points": 27.0,
+                "Minutes": 29.0,
+            }
+        ],
+        "removed": [{"Name": "Player B", "Position": "SG", "Salary": 6000}],
+        "new_lineup": [
+            {
+                "Name": "Player A",
+                "Position": "PG",
+                "Salary": 5100,
+                "Averaged DK Points": 31.0,
+                "Minutes": 33.0,
+            },
+            {
+                "Name": "Player C",
+                "Position": "SG",
+                "Salary": 6000,
+                "Averaged DK Points": 27.0,
+                "Minutes": 29.0,
+            },
+        ],
+        "old_lineup": [
+            {
+                "Name": "Player A",
+                "Position": "PG",
+                "Salary": 5000,
+                "Averaged DK Points": 31.0,
+                "Minutes": 33.0,
+            },
+            {
+                "Name": "Player B",
+                "Position": "SG",
+                "Salary": 6000,
+                "Averaged DK Points": 28.0,
+                "Minutes": 30.0,
+            },
+        ],
+        "same_as_etr": False,
+    }
+
+    message = generate_compact_change_notifications([change])[0]
+    assert (
+        "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
+        not in message
+    )
+    assert "Changes:" in message
+    assert "➕" in message
+
+
+def test_averaged_notification_same_as_etr_message() -> None:
+    change = {
+        "metric": "Averaged DK Points",
+        "added": [],
+        "removed": [],
+        "new_lineup": [
+            {
+                "Name": "Player A",
+                "Position": "PG",
+                "Salary": 5000,
+                "Averaged DK Points": 30.0,
+                "Minutes": 32.0,
+            },
+            {
+                "Name": "Player B",
+                "Position": "SG",
+                "Salary": 6000,
+                "Averaged DK Points": 28.0,
+                "Minutes": 30.0,
+            },
+        ],
+        "old_lineup": [],
+        "same_as_etr": True,
+    }
+
+    message = generate_compact_change_notifications([change])[0]
+    assert "ETR/FL averaged lineup is the same as ETR" in message
+    assert "Changes:" not in message
+    assert "Full lineup:" not in message
+
+
+def test_averaged_notification_differs_from_etr_message() -> None:
+    change = {
+        "metric": "Averaged DK Points",
+        "added": [
+            {
+                "Name": "Player C",
+                "Position": "SG",
+                "Salary": 6000,
+                "Averaged DK Points": 27.0,
+                "Minutes": 29.0,
+            }
+        ],
+        "removed": [{"Name": "Player B", "Position": "SG", "Salary": 6000}],
+        "new_lineup": [
+            {
+                "Name": "Player A",
+                "Position": "PG",
+                "Salary": 5000,
+                "Averaged DK Points": 31.0,
+                "Minutes": 33.0,
+            },
+            {
+                "Name": "Player C",
+                "Position": "SG",
+                "Salary": 6000,
+                "Averaged DK Points": 27.0,
+                "Minutes": 29.0,
+            },
+        ],
+        "old_lineup": [
+            {
+                "Name": "Player A",
+                "Position": "PG",
+                "Salary": 5000,
+                "Averaged DK Points": 31.0,
+                "Minutes": 33.0,
+            },
+            {
+                "Name": "Player B",
+                "Position": "SG",
+                "Salary": 6000,
+                "Averaged DK Points": 28.0,
+                "Minutes": 30.0,
+            },
+        ],
+        "same_as_etr": False,
+    }
+
+    message = generate_compact_change_notifications([change])[0]
+    assert "ETR/FL averaged lineup is the same as ETR" not in message
+    assert "Changes:" in message
+    assert "Full lineup:" in message

@@ -26,7 +26,10 @@ from services.implementations.schedule.nba_schedule_service import (
     get_team_tipoffs,
 )
 from services.late_swap import rebalance_for_late_swap
-from services.lineup_comparison_handler import generate_compact_change_notifications
+from services.lineup_comparison_handler import (
+    generate_compact_change_notifications,
+    lineups_effectively_same,
+)
 from services.lineup_handler import process_lineups
 from services.logging_config import setup_logging
 from services.player_deltas_service import (
@@ -871,6 +874,15 @@ def handle_notifications_and_changes(
     averaged_changes = [c for c in changes if c["metric"] == "Averaged DK Points"]
     if averaged_changes:
         if notify_lineups.get("Averaged DK Points", True):
+            same_as_etr = False
+            etr_lineup = optimal_lineups.get("ETR DK Points", {}).get("Lineup", [])
+            averaged_lineup = optimal_lineups.get("Averaged DK Points", {}).get(
+                "Lineup", []
+            )
+            if etr_lineup and averaged_lineup:
+                same_as_etr = lineups_effectively_same(etr_lineup, averaged_lineup)
+            for change in averaged_changes:
+                change["same_as_etr"] = same_as_etr
             notifications = generate_compact_change_notifications(
                 averaged_changes, required_players=required_players
             )
