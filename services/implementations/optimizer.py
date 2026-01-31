@@ -19,7 +19,7 @@ class Optimizer:
         self.scoring_metric = scoring_metric  # Scoring metric for optimization
 
         # Define the lineup optimization problem
-        self.prob = pl.LpProblem("DraftKings Lineup Optimization", pl.LpMaximize)
+        self.prob = pl.LpProblem("DraftKings_Lineup_Optimization", pl.LpMaximize)
 
         # Store player data and positional constraints
         # Filter out ignored players and log each ignored player
