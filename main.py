@@ -26,7 +26,7 @@ from services.implementations.schedule.nba_schedule_service import (
     get_team_tipoffs,
 )
 from services.late_swap import rebalance_for_late_swap
-from services.lineup_comparison_handler import generate_change_summary
+from services.lineup_comparison_handler import generate_compact_change_notifications
 from services.lineup_handler import process_lineups
 from services.logging_config import setup_logging
 from services.player_deltas_service import (
@@ -139,6 +139,14 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
     webhook = config["discord_webhook"]
     bot = Discord(webhook)
     send_notifications = bool(config.get("send_notifications", True))
+    notify_lineups = config.get(
+        "notify_lineups",
+        {
+            "ETR DK Points": True,
+            "FL DK Points": False,
+            "Averaged DK Points": True,
+        },
+    )
 
     last_updated = read_last_updated(LAST_UPDATED_FILE)
     last_updated_etr = last_updated.get("etr_last_updated")
@@ -163,6 +171,7 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
         "sheet": sheet,
         "bot": bot,
         "send_notifications": send_notifications,
+        "notify_lineups": notify_lineups,
         "last_updated_etr": last_updated_etr,
         "last_updated_flabs": last_updated_flabs,
         "required_players": required_players,
@@ -825,7 +834,8 @@ def handle_notifications_and_changes(
     required_players: list[str],
     etr_data_available: bool,
     combined_dict: ProjectionTable,
-    send_notifications: bool = True,
+    notify_lineups: dict[str, bool],
+    send_notifications: bool = False,
 ) -> None:
     """Handle lineup changes and send notifications."""
     logger = logging.getLogger(__name__)
@@ -836,24 +846,39 @@ def handle_notifications_and_changes(
     changes = process_lineups(optimal_lineups)
     etr_changes = [c for c in changes if c["metric"] == "ETR DK Points"]
     if etr_changes:
-        notification = generate_change_summary(
-            etr_changes, required_players=required_players
-        )
-        logger.info(notification)
-        if send_notifications:
-            bot.send_message(notification)
-    elif etr_data_available:
+        if notify_lineups.get("ETR DK Points", True):
+            notifications = generate_compact_change_notifications(
+                etr_changes, required_players=required_players
+            )
+            for notification in notifications:
+                logger.info(notification)
+                if send_notifications:
+                    bot.send_message(notification)
+    elif etr_data_available and notify_lineups.get("ETR DK Points", True):
         logger.info("No changes detected in the optimized lineups for ETR DK Points.")
+
+    flabs_changes = [c for c in changes if c["metric"] == "FL DK Points"]
+    if flabs_changes:
+        if notify_lineups.get("FL DK Points", True):
+            notifications = generate_compact_change_notifications(
+                flabs_changes, required_players=required_players
+            )
+            for notification in notifications:
+                logger.info(notification)
+                if send_notifications:
+                    bot.send_message(notification)
 
     averaged_changes = [c for c in changes if c["metric"] == "Averaged DK Points"]
     if averaged_changes:
-        notification = generate_change_summary(
-            averaged_changes, required_players=required_players
-        )
-        logger.info(notification)
-        if send_notifications:
-            bot.send_message(notification)
-    elif combined_dict:
+        if notify_lineups.get("Averaged DK Points", True):
+            notifications = generate_compact_change_notifications(
+                averaged_changes, required_players=required_players
+            )
+            for notification in notifications:
+                logger.info(notification)
+                if send_notifications:
+                    bot.send_message(notification)
+    elif combined_dict and notify_lineups.get("Averaged DK Points", True):
         logger.info(
             "No changes detected in the optimized lineups for Averaged DK Points."
         )
@@ -942,6 +967,7 @@ def main(force_update: bool = False) -> None:
         setup_data["required_players"],
         etr_data_available,
         combined_dict,
+        setup_data["notify_lineups"],
         send_notifications=setup_data.get("send_notifications", True),
     )
 
