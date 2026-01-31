@@ -227,6 +227,9 @@ def check_update_conditions(setup_data: dict[str, Any]) -> bool:
         last_updated_on_etr = datetime.now(timezone.utc)
     assert last_updated_on_etr is not None
 
+    logger.info(
+        "ETR projections last updated: %s", last_updated_on_etr.isoformat()
+    )
     etr_changed = last_updated_etr is None or last_updated_on_etr > last_updated_etr
 
     setup_data.update(
@@ -427,7 +430,7 @@ def write_etr_sheet(
         if salary == 0:
             continue
 
-        mins = to_int(player_data.get("Minutes", 0))
+        mins = to_float(player_data.get("Minutes", 0.0))
         dk_points = to_float(player_data.get("DK Points", 0.0))
         dk_ceiling = to_float(player_data.get("DK Ceiling", 0.0))
         dk_own = to_float(player_data.get("DK Own", 0.0))
