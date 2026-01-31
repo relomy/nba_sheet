@@ -357,7 +357,7 @@ def generate_compact_change_notifications(
         display_name = metric_display_map.get(metric, metric)
         lines = [
             f"🚨 {display_name} Opto changed",
-            f"Δ total: {delta_points:+.1f} pts | Salary: ${total_salary:,}",
+            f"Total: {total_points:.1f} pts (Δ {delta_points:+.1f}) | ${total_salary:,}",
             "",
             "Changes:",
         ]

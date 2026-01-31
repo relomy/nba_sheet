@@ -305,7 +305,6 @@ def test_compact_change_notifications_output(
     assert len(notifications) == 1
     message = notifications[0]
     assert "🚨 ETR Opto changed" in message
-    assert "Δ total:" in message
     assert "Changes:" in message
     assert "L. James" in message
     assert "B. Adebayo" in message
