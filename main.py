@@ -39,6 +39,12 @@ from services.player_deltas_service import (
     save_projection_data,
 )
 from services.player_name_resolver import resolve_flabs_names
+from services.projections.normalize import (
+    get_metric_float,
+    get_position,
+    get_salary_int,
+    get_team,
+)
 from services.projections.parsing import normalize_salary_str, parse_salary_int_optional
 from services.schedule_enrichment import enrich_records_with_schedule
 from services.sheet_config import SheetNames, SheetRanges
@@ -629,17 +635,17 @@ def create_combined_projections(
     for name, etr_rec in data_dict.items():
         fl_rec = flabs_dict.get(name, {})
         salary_str = etr_rec.get("DK Salary", "0")
-        salary = parse_salary_int_optional(salary_str)
-        etr_points = to_float(etr_rec.get("DK Points", 0.0))
-        fl_points = to_float(fl_rec.get("DK Points", 0.0))
+        salary = get_salary_int(etr_rec)
+        etr_points = get_metric_float(etr_rec, "DK Points", default=0.0)
+        fl_points = get_metric_float(fl_rec, "DK Points", default=0.0)
         etr_pts_per_k = round(etr_points / (salary / 1000), 2) if salary else 0.0
         fl_pts_per_k = round(fl_points / (salary / 1000), 2) if salary else 0.0
 
         combined_values.append(
             [
-                etr_rec.get("Team", ""),
+                get_team(etr_rec),
                 name,
-                etr_rec.get("DK Position", ""),
+                get_position(etr_rec),
                 etr_rec.get("DK Salary", ""),
                 etr_rec.get("DK Points", ""),
                 etr_rec.get("Minutes", ""),
