@@ -49,16 +49,48 @@ def _tipoff_for_player(
     return team_tipoffs.get(team)
 
 
-def _primaries_for_player(player: Dict[str, object]) -> List[str]:
-    # Use true eligibility first; fall back to current slot as last resort.
-    elig_src = (
+def _eligibility_source(player: Dict[str, object]) -> str:
+    return str(
         player.get("Eligible")
         or player.get("DK Position")
         or player.get("YPosition")
         or player.get("Position")
         or ""
     )
-    return _eligible_positions(str(elig_src))
+
+
+def _primaries_for_player(player: Dict[str, object]) -> List[str]:
+    # Use true eligibility first; fall back to current slot as last resort.
+    return _eligible_positions(_eligibility_source(player))
+
+
+def _tipoff_key(
+    player: Dict[str, object], team_tipoffs: Dict[str, datetime]
+) -> tuple[bool, datetime]:
+    dt = _tipoff_for_player(player, team_tipoffs)
+    return (dt is None, dt or datetime.min.replace(tzinfo=timezone.utc))
+
+
+def _same_tipoff_swap_blocked(
+    slot: str,
+    player: Dict[str, object],
+    origin_by_slot: Dict[str, tuple[str, Optional[datetime]]],
+    team_tipoffs: Dict[str, datetime],
+    allow_same_tipoff_swaps: bool,
+) -> bool:
+    if allow_same_tipoff_swaps:
+        return False
+    origin = origin_by_slot.get(slot)
+    if not origin:
+        return False
+    origin_name, origin_tip = origin
+    cand_tip = _tipoff_for_player(player, team_tipoffs)
+    return (
+        origin_tip
+        and cand_tip
+        and cand_tip == origin_tip
+        and str(player.get("Name", "")) != origin_name
+    )
 
 
 def _slot_origin_info(
@@ -89,26 +121,19 @@ def rebalance_for_late_swap(
 
     try:
         # Sort players by tipoff ascending; unknown tipoff treated as early (conservative).
-        def key_fn(p: Dict[str, object]):
-            dt = _tipoff_for_player(p, team_tipoffs)
-            return (dt is None, dt or datetime.min.replace(tzinfo=timezone.utc))
-
-        players_sorted = sorted(lineup, key=key_fn)
+        players_sorted = sorted(
+            lineup, key=lambda p: _tipoff_key(p, team_tipoffs)
+        )
 
         # Determine target slots (same multiset as current lineup), least→most flexible
         target_slots = _slots_multiset(lineup)
 
-        logger = logging.getLogger(__name__)
+        logger = logger or logging.getLogger(__name__)
         if logger.isEnabledFor(logging.DEBUG):
             missing_elig = [
                 str(p.get("Name", ""))
                 for p in lineup
-                if not (
-                    p.get("Eligible")
-                    or p.get("DK Position")
-                    or p.get("YPosition")
-                    or p.get("Position")
-                )
+                if not _eligibility_source(p)
             ]
             if missing_elig:
                 logger.debug(
@@ -125,10 +150,7 @@ def rebalance_for_late_swap(
                         "Name": p.get("Name"),
                         "Team": p.get("Team"),
                         "Current": p.get("Position"),
-                        "Eligible": p.get("Eligible")
-                        or p.get("DK Position")
-                        or p.get("YPosition")
-                        or p.get("Position"),
+                        "Eligible": _eligibility_source(p),
                         "TipET": p.get("Tipoff (ET)"),
                     }
                 )
@@ -138,6 +160,92 @@ def rebalance_for_late_swap(
         assigned: List[Dict[str, object]] = []
         used = [False] * len(players_sorted)
 
+        hard_slots = {"PG", "SG", "SF", "PF", "C"}
+        slot_counts: Dict[str, int] = {}
+        for slot in target_slots:
+            if slot in hard_slots:
+                slot_counts[slot] = slot_counts.get(slot, 0) + 1
+        eligible_by_slot: Dict[str, List[int]] = {s: [] for s in hard_slots}
+        for i, player in enumerate(players_sorted):
+            primaries = _primaries_for_player(player)
+            for slot in hard_slots:
+                if slot in primaries:
+                    eligible_by_slot[slot].append(i)
+
+        infeasible_slots = [
+            slot
+            for slot, required in slot_counts.items()
+            if required > 0 and len(eligible_by_slot.get(slot, [])) < required
+        ]
+        if infeasible_slots:
+            if logger.isEnabledFor(logging.WARNING):
+                logger.warning(
+                    "Late-swap infeasible: slot eligibility counts %s",
+                    {
+                        slot: (len(eligible_by_slot.get(slot, [])), slot_counts[slot])
+                        for slot in infeasible_slots
+                    },
+                )
+            return lineup
+
+        tight_slots = [
+            slot
+            for slot, required in slot_counts.items()
+            if required > 0 and len(eligible_by_slot.get(slot, [])) == required
+        ]
+
+        if logger.isEnabledFor(logging.DEBUG) and tight_slots:
+            logger.debug(
+                "Late-swap tight slots detected: %s",
+                {s: len(eligible_by_slot[s]) for s in tight_slots},
+            )
+
+        locked_players: set[int] = set()
+        if tight_slots:
+            for slot in sorted(tight_slots, key=lambda s: (len(eligible_by_slot[s]), s)):
+                required = slot_counts.get(slot, 0)
+                candidates = [
+                    i for i in eligible_by_slot.get(slot, []) if i not in locked_players
+                ]
+                if len(candidates) == required:
+                    for i in candidates:
+                        new_p = dict(players_sorted[i])
+                        new_p["Position"] = slot
+                        assigned.append(new_p)
+                        used[i] = True
+                        locked_players.add(i)
+                elif logger.isEnabledFor(logging.DEBUG):
+                    logger.debug(
+                        "Late-swap tight slot %s not locked; needed %d, available %d after locks.",
+                        slot,
+                        required,
+                        len(candidates),
+                    )
+
+        if assigned:
+            for slot in {p["Position"] for p in assigned}:
+                remove_count = sum(1 for p in assigned if p["Position"] == slot)
+                for _ in range(remove_count):
+                    target_slots.remove(slot)
+
+        # Scarcity-aware ordering across remaining slots, including flex (G/F/UTIL)
+        remaining_slots = target_slots[:]
+        if remaining_slots:
+            eligible_counts: Dict[str, int] = {}
+            for slot in set(remaining_slots):
+                count = 0
+                for i, player in enumerate(players_sorted):
+                    if used[i]:
+                        continue
+                    primaries = _primaries_for_player(player)
+                    if _can_fill(slot, primaries):
+                        count += 1
+                eligible_counts[slot] = count
+            remaining_slots.sort(
+                key=lambda s: (eligible_counts.get(s, 0), -FLEX_PRIORITY.index(s))
+            )
+            target_slots = remaining_slots
+
         # Greedy assignment: walk players in *earliest first* order and fill least-flex slots first
         allow_same_tipoff_swaps = False
         for slot in target_slots:
@@ -145,18 +253,14 @@ def rebalance_for_late_swap(
             for i, player in enumerate(players_sorted):
                 if used[i]:
                     continue
-                if not allow_same_tipoff_swaps:
-                    origin = origin_by_slot.get(slot)
-                    if origin:
-                        origin_name, origin_tip = origin
-                        cand_tip = _tipoff_for_player(player, team_tipoffs)
-                        if (
-                            origin_tip
-                            and cand_tip
-                            and cand_tip == origin_tip
-                            and str(player.get("Name", "")) != origin_name
-                        ):
-                            continue
+                if _same_tipoff_swap_blocked(
+                    slot,
+                    player,
+                    origin_by_slot,
+                    team_tipoffs,
+                    allow_same_tipoff_swaps,
+                ):
+                    continue
                 primaries = _primaries_for_player(player)
                 if not primaries:
                     continue
@@ -180,29 +284,35 @@ def rebalance_for_late_swap(
             return _finalize_late_swap(lineup, assigned, logger)
 
         # Fallback: choose the most constrained eligible player per slot, tie-break by earliest tipoff.
-        assigned = []
-        used = [False] * len(players_sorted)
+        locked_positions = {p["Position"] for p in assigned}
         for allow_same_tipoff_swaps in (False, True):
-            assigned = []
-            used = [False] * len(players_sorted)
+            if assigned:
+                assigned = assigned[:]
+                used = used[:]
+                remaining_slots = target_slots[:]
+                for slot in locked_positions:
+                    remove_count = sum(1 for p in assigned if p["Position"] == slot)
+                    for _ in range(remove_count):
+                        if slot in remaining_slots:
+                            remaining_slots.remove(slot)
+            else:
+                assigned = []
+                used = [False] * len(players_sorted)
+                remaining_slots = target_slots
             failed = False
-            for slot in target_slots:
+            for slot in remaining_slots:
                 candidates = []
                 for i, player in enumerate(players_sorted):
                     if used[i]:
                         continue
-                    if not allow_same_tipoff_swaps:
-                        origin = origin_by_slot.get(slot)
-                        if origin:
-                            origin_name, origin_tip = origin
-                            cand_tip = _tipoff_for_player(player, team_tipoffs)
-                            if (
-                                origin_tip
-                                and cand_tip
-                                and cand_tip == origin_tip
-                                and str(player.get("Name", "")) != origin_name
-                            ):
-                                continue
+                    if _same_tipoff_swap_blocked(
+                        slot,
+                        player,
+                        origin_by_slot,
+                        team_tipoffs,
+                        allow_same_tipoff_swaps,
+                    ):
+                        continue
                     primaries = _primaries_for_player(player)
                     if not primaries:
                         continue
@@ -276,13 +386,7 @@ def _finalize_late_swap(
                     after,
                     str(p.get("Team", "")),
                     str(p.get("Tipoff (ET)", "")),
-                    str(
-                        p.get("Eligible")
-                        or p.get("DK Position")
-                        or p.get("YPosition")
-                        or p.get("Position")
-                        or ""
-                    ),
+                    _eligibility_source(p),
                 )
         if not any_changes and logger.isEnabledFor(logging.DEBUG):
             logger.debug("Late-swap: no position changes.")

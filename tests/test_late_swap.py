@@ -36,3 +36,129 @@ def test_rebalance_for_late_swap_returns_original_on_ineligible() -> None:
     team_tipoffs = {"AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc)}
     result = rebalance_for_late_swap(lineup, team_tipoffs)
     assert result == lineup
+
+
+def test_rebalance_for_late_swap_empty_lineup() -> None:
+    assert rebalance_for_late_swap([], {}) == []
+
+
+def test_rebalance_for_late_swap_infeasible_slot_returns_original() -> None:
+    lineup = [
+        {"Name": "Player A", "Team": "AAA", "Position": "PG", "Eligible": "PG"},
+        {"Name": "Player B", "Team": "BBB", "Position": "SG", "Eligible": "PG"},
+    ]
+    team_tipoffs = {
+        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc),
+        "BBB": datetime(2026, 1, 1, 19, 0, tzinfo=timezone.utc),
+    }
+    result = rebalance_for_late_swap(lineup, team_tipoffs)
+    assert result == lineup
+
+
+def test_rebalance_for_late_swap_allows_same_tipoff_in_fallback() -> None:
+    lineup = [
+        {"Name": "SG Only", "Team": "AAA", "Position": "PG", "Eligible": "SG"},
+        {"Name": "PG Only", "Team": "AAA", "Position": "UTIL", "Eligible": "PG"},
+    ]
+    team_tipoffs = {"AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc)}
+    result = rebalance_for_late_swap(lineup, team_tipoffs)
+    positions = {p["Name"]: p["Position"] for p in result}
+    assert positions["PG Only"] == "PG"
+    assert positions["SG Only"] == "UTIL"
+
+
+def test_rebalance_for_late_swap_locks_tight_pg_slot() -> None:
+    lineup = [
+        {"Name": "Only PG", "Team": "AAA", "Position": "PG", "Eligible": "PG/SG"},
+        {"Name": "SG Only", "Team": "BBB", "Position": "SG", "Eligible": "SG"},
+        {"Name": "SF Only", "Team": "CCC", "Position": "SF", "Eligible": "SF"},
+        {"Name": "PF Only", "Team": "DDD", "Position": "PF", "Eligible": "PF"},
+        {"Name": "C Only", "Team": "EEE", "Position": "C", "Eligible": "C"},
+        {"Name": "Flex F", "Team": "FFF", "Position": "F", "Eligible": "SF/PF"},
+        {"Name": "Flex G", "Team": "GGG", "Position": "UTIL", "Eligible": "SG"},
+        {"Name": "Util Any", "Team": "HHH", "Position": "UTIL", "Eligible": "PF"},
+    ]
+    team_tipoffs = {
+        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc),
+        "BBB": datetime(2026, 1, 1, 18, 30, tzinfo=timezone.utc),
+        "CCC": datetime(2026, 1, 1, 19, 0, tzinfo=timezone.utc),
+        "DDD": datetime(2026, 1, 1, 19, 30, tzinfo=timezone.utc),
+        "EEE": datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
+        "FFF": datetime(2026, 1, 1, 20, 30, tzinfo=timezone.utc),
+        "GGG": datetime(2026, 1, 1, 21, 0, tzinfo=timezone.utc),
+        "HHH": datetime(2026, 1, 1, 21, 30, tzinfo=timezone.utc),
+    }
+    result = rebalance_for_late_swap(lineup, team_tipoffs)
+    positions = {p["Name"]: p["Position"] for p in result}
+    assert positions["Only PG"] == "PG"
+
+
+def test_rebalance_for_late_swap_real_lineup_tight_pg() -> None:
+    lineup = [
+        {
+            "Name": "Jalen Johnson",
+            "Team": "ATL",
+            "Position": "UTIL",
+            "Eligible": "PF",
+            "Tipoff (ET)": "2026-01-31 19:00",
+        },
+        {
+            "Name": "Kelly Oubre Jr.",
+            "Team": "PHI",
+            "Position": "SG",
+            "Eligible": "SG/SF",
+            "Tipoff (ET)": "2026-01-31 19:30",
+        },
+        {
+            "Name": "Joel Embiid",
+            "Team": "PHI",
+            "Position": "C",
+            "Eligible": "C",
+            "Tipoff (ET)": "2026-01-31 19:30",
+        },
+        {
+            "Name": "Ayo Dosunmu",
+            "Team": "CHI",
+            "Position": "PG",
+            "Eligible": "PG/SG",
+            "Tipoff (ET)": "2026-01-31 20:00",
+        },
+        {
+            "Name": "Kevin Huerter",
+            "Team": "CHI",
+            "Position": "G",
+            "Eligible": "SG/SF",
+            "Tipoff (ET)": "2026-01-31 20:00",
+        },
+        {
+            "Name": "Matas Buzelis",
+            "Team": "CHI",
+            "Position": "F",
+            "Eligible": "PF",
+            "Tipoff (ET)": "2026-01-31 20:00",
+        },
+        {
+            "Name": "Patrick Williams",
+            "Team": "CHI",
+            "Position": "PF",
+            "Eligible": "PF/C",
+            "Tipoff (ET)": "2026-01-31 20:00",
+        },
+        {
+            "Name": "Jaime Jaquez Jr.",
+            "Team": "MIA",
+            "Position": "SF",
+            "Eligible": "SF/PF",
+            "Tipoff (ET)": "2026-01-31 20:00",
+        },
+    ]
+    team_tipoffs = {
+        "ATL": datetime(2026, 1, 31, 19, 0, tzinfo=timezone.utc),
+        "PHI": datetime(2026, 1, 31, 19, 30, tzinfo=timezone.utc),
+        "CHI": datetime(2026, 1, 31, 20, 0, tzinfo=timezone.utc),
+        "MIA": datetime(2026, 1, 31, 20, 0, tzinfo=timezone.utc),
+    }
+    result = rebalance_for_late_swap(lineup, team_tipoffs)
+    positions = {p["Name"]: p["Position"] for p in result}
+    assert positions["Ayo Dosunmu"] == "PG"
+    assert positions["Jalen Johnson"] == "PF"
