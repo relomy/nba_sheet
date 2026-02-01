@@ -10,7 +10,8 @@ class FlabsService(CookieSessionService):
     COOKIE_EXPIRATION = 24 * 60 * 60  # 24 hours in seconds
 
     def __init__(self, username, password, logger: logging.Logger | None = None) -> None:
-        super().__init__(logger=logger)
+        service_logger = logger or logging.getLogger("services.flabs.cookie_session")
+        super().__init__(logger=service_logger)
         self.login_url = "https://www.fantasylabs.com/token/?afmc="
         self.account_url = "https://www.fantasylabs.com/subscription/my-account/"
         self.username = username
