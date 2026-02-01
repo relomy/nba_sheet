@@ -372,6 +372,100 @@ def test_compact_notifications_same_as_etr_note() -> None:
     print("\n---\n", message, "\n---\n")
 
 
+def test_compact_notifications_moves_only() -> None:
+    change = {
+        "metric": "ETR DK Points",
+        "added": [],
+        "removed": [],
+        "new_lineup": [
+            {"Name": "Zach LaVine", "Position": "SG", "Salary": 8000, "ETR DK Points": 40.0, "Minutes": 34.0},
+            {"Name": "Isaac Okoro", "Position": "SF", "Salary": 4500, "ETR DK Points": 18.0, "Minutes": 28.0},
+        ],
+        "old_lineup": [
+            {"Name": "Zach LaVine", "Position": "G", "Salary": 8000, "ETR DK Points": 40.0, "Minutes": 34.0},
+            {"Name": "Isaac Okoro", "Position": "SG", "Salary": 4500, "ETR DK Points": 18.0, "Minutes": 28.0},
+        ],
+        "same_as_etr": False,
+    }
+
+    message = generate_compact_change_notifications([change])[0]
+    assert "Moves:" in message
+    assert "🔁 Z. LaVine: G → SG" in message
+    assert "🔁 I. Okoro: SG → SF" in message
+    assert "Changes:" not in message
+    assert "➕" not in message
+    assert "➖" not in message
+
+
+def test_compact_notifications_moves_and_swaps() -> None:
+    change = {
+        "metric": "ETR DK Points",
+        "added": [
+            {"Name": "New Player", "Position": "PG", "Salary": 5000, "ETR DK Points": 25.0, "Minutes": 30.0},
+        ],
+        "removed": [
+            {"Name": "Old Player", "Position": "PG", "Salary": 5000, "ETR DK Points": 20.0, "Minutes": 28.0},
+        ],
+        "new_lineup": [
+            {"Name": "Zach LaVine", "Position": "SG", "Salary": 8000, "ETR DK Points": 40.0, "Minutes": 34.0},
+            {"Name": "New Player", "Position": "PG", "Salary": 5000, "ETR DK Points": 25.0, "Minutes": 30.0},
+        ],
+        "old_lineup": [
+            {"Name": "Zach LaVine", "Position": "G", "Salary": 8000, "ETR DK Points": 40.0, "Minutes": 34.0},
+            {"Name": "Old Player", "Position": "PG", "Salary": 5000, "ETR DK Points": 20.0, "Minutes": 28.0},
+        ],
+        "same_as_etr": False,
+    }
+
+    message = generate_compact_change_notifications([change])[0]
+    assert "Changes:" in message
+    assert "Moves:" in message
+    assert "🔁 Z. LaVine: G → SG" in message
+    assert "➕" in message
+    assert "➖" in message
+
+
+def test_compact_notifications_moves_util_included() -> None:
+    change = {
+        "metric": "ETR DK Points",
+        "added": [],
+        "removed": [],
+        "new_lineup": [
+            {"Name": "Player A", "Position": "UTIL", "Salary": 6000, "ETR DK Points": 30.0, "Minutes": 32.0},
+        ],
+        "old_lineup": [
+            {"Name": "Player A", "Position": "SG", "Salary": 6000, "ETR DK Points": 30.0, "Minutes": 32.0},
+        ],
+        "same_as_etr": False,
+    }
+
+    message = generate_compact_change_notifications([change])[0]
+    assert "Moves:" in message
+    assert "🔁 P. A: SG → UT" in message
+
+
+def test_compact_notifications_no_moves() -> None:
+    change = {
+        "metric": "ETR DK Points",
+        "added": [
+            {"Name": "New Player", "Position": "PG", "Salary": 5000, "ETR DK Points": 25.0, "Minutes": 30.0},
+        ],
+        "removed": [
+            {"Name": "Old Player", "Position": "PG", "Salary": 5000, "ETR DK Points": 20.0, "Minutes": 28.0},
+        ],
+        "new_lineup": [
+            {"Name": "New Player", "Position": "PG", "Salary": 5000, "ETR DK Points": 25.0, "Minutes": 30.0},
+        ],
+        "old_lineup": [
+            {"Name": "Old Player", "Position": "PG", "Salary": 5000, "ETR DK Points": 20.0, "Minutes": 28.0},
+        ],
+        "same_as_etr": False,
+    }
+
+    message = generate_compact_change_notifications([change])[0]
+    assert "Moves:" not in message
+
+
 def test_compact_notifications_different_from_etr() -> None:
     etr_lineup = [
         {"Name": "Player A", "Position": "PG", "Salary": 5000},

@@ -413,10 +413,25 @@ def generate_compact_change_notifications(
                 f"🚨 {display_name} Opto changed",
                 f"Total: {total_points:.1f} pts (Δ {delta_points:+.1f}) | ${total_salary:,}",
                 "",
-                "Changes:",
             ]
 
         if not same_as_etr:
+            old_positions = {
+                p.get("Name"): p.get("Position") for p in old_lineup if p.get("Name")
+            }
+            new_positions = {
+                p.get("Name"): p.get("Position") for p in new_lineup if p.get("Name")
+            }
+            move_names = [
+                name
+                for name in new_positions
+                if name in old_positions and new_positions[name] != old_positions[name]
+            ]
+            move_names_set = set(move_names)
+            if move_names_set:
+                added = [p for p in added if p.get("Name") not in move_names_set]
+                removed = [p for p in removed if p.get("Name") not in move_names_set]
+
             grouped_changes: Dict[str, Dict[str, List[Dict]]] = {}
             for player in added:
                 position = player["Position"]
@@ -427,49 +442,61 @@ def generate_compact_change_notifications(
                 grouped_changes.setdefault(position, {"added": [], "removed": []})
                 grouped_changes[position]["removed"].append(player)
 
-            sorted_positions = sorted(grouped_changes.keys(), key=position_order.index)
-            for position in sorted_positions:
-                added_players = grouped_changes[position]["added"]
-                removed_players = grouped_changes[position]["removed"]
-                row_count = max(len(added_players), len(removed_players))
-                for idx in range(row_count):
-                    added_player = added_players[idx] if idx < len(added_players) else None
-                    removed_player = (
-                        removed_players[idx] if idx < len(removed_players) else None
-                    )
-                    if not added_player and not removed_player:
-                        continue
-                    added_text = ""
-                    removed_text = ""
-                    if added_player:
-                        delta = deltas_dict.get(added_player["Name"], PlayerDeltas())
-                        emoji, value = _parse_delta(delta.points)
-                        delta_display = _format_delta_value(emoji, value)
-                        if delta_display:
-                            added_text = (
-                                f"➕ {_short_name(added_player['Name'])} "
-                                f"({added_player[metric]:.1f} {delta_display})"
-                            )
-                        else:
-                            added_text = (
-                                f"➕ {_short_name(added_player['Name'])} "
-                                f"({added_player[metric]:.1f})"
-                            )
-                    if removed_player:
-                        removed_text = f"➖ {_short_name(removed_player['Name'])}"
-                    lines.append((_short_position(position), added_text, removed_text))
+            changes_rows = []
+            if grouped_changes:
+                sorted_positions = sorted(grouped_changes.keys(), key=position_order.index)
+                for position in sorted_positions:
+                    added_players = grouped_changes[position]["added"]
+                    removed_players = grouped_changes[position]["removed"]
+                    row_count = max(len(added_players), len(removed_players))
+                    for idx in range(row_count):
+                        added_player = added_players[idx] if idx < len(added_players) else None
+                        removed_player = (
+                            removed_players[idx] if idx < len(removed_players) else None
+                        )
+                        if not added_player and not removed_player:
+                            continue
+                        added_text = ""
+                        removed_text = ""
+                        if added_player:
+                            delta = deltas_dict.get(added_player["Name"], PlayerDeltas())
+                            emoji, value = _parse_delta(delta.points)
+                            delta_display = _format_delta_value(emoji, value)
+                            if delta_display:
+                                added_text = (
+                                    f"➕ {_short_name(added_player['Name'])} "
+                                    f"({added_player[metric]:.1f} {delta_display})"
+                                )
+                            else:
+                                added_text = (
+                                    f"➕ {_short_name(added_player['Name'])} "
+                                    f"({added_player[metric]:.1f})"
+                                )
+                        if removed_player:
+                            removed_text = f"➖ {_short_name(removed_player['Name'])}"
+                        changes_rows.append(
+                            (_short_position(position), added_text, removed_text)
+                        )
 
-            if lines[-1] != "Changes:":
-                pos_width = max(_display_width(p) for p, _, _ in lines[4:])
-                added_width = max(_display_width(a) for _, a, _ in lines[4:])
+            if changes_rows:
+                lines.append("Changes:")
+                pos_width = max(_display_width(p) for p, _, _ in changes_rows)
+                added_width = max(_display_width(a) for _, a, _ in changes_rows)
                 formatted_changes = []
-                for pos, added_text, removed_text in lines[4:]:
+                for pos, added_text, removed_text in changes_rows:
                     formatted_changes.append(
                         f"{_pad_display(pos, pos_width)} "
                         f"{_pad_display(added_text, added_width)} "
                         f"{removed_text}".rstrip()
                     )
-                lines = lines[:4] + ["```text"] + formatted_changes + ["```"]
+                lines.extend(["```text"] + formatted_changes + ["```"])
+
+            if move_names:
+                lines.append("Moves:")
+                for name in move_names:
+                    old_pos = _short_position(old_positions.get(name, ""))
+                    new_pos = _short_position(new_positions.get(name, ""))
+                    lines.append(f"🔁 {_short_name(name)}: {old_pos} → {new_pos}")
 
         if not same_as_etr:
             lines.append("Full lineup:")
