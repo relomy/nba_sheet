@@ -9,6 +9,7 @@ from services.player_deltas_service import PlayerDeltas, update_and_get_player_d
 
 logger = logging.getLogger(__name__)
 
+
 def _player_identity(player: Dict) -> Optional[str]:
     name = player.get("Name")
     if name is None:
@@ -444,13 +445,17 @@ def generate_compact_change_notifications(
 
             changes_rows = []
             if grouped_changes:
-                sorted_positions = sorted(grouped_changes.keys(), key=position_order.index)
+                sorted_positions = sorted(
+                    grouped_changes.keys(), key=position_order.index
+                )
                 for position in sorted_positions:
                     added_players = grouped_changes[position]["added"]
                     removed_players = grouped_changes[position]["removed"]
                     row_count = max(len(added_players), len(removed_players))
                     for idx in range(row_count):
-                        added_player = added_players[idx] if idx < len(added_players) else None
+                        added_player = (
+                            added_players[idx] if idx < len(added_players) else None
+                        )
                         removed_player = (
                             removed_players[idx] if idx < len(removed_players) else None
                         )
@@ -459,7 +464,9 @@ def generate_compact_change_notifications(
                         added_text = ""
                         removed_text = ""
                         if added_player:
-                            delta = deltas_dict.get(added_player["Name"], PlayerDeltas())
+                            delta = deltas_dict.get(
+                                added_player["Name"], PlayerDeltas()
+                            )
                             emoji, value = _parse_delta(delta.points)
                             delta_display = _format_delta_value(emoji, value)
                             if delta_display:
@@ -493,10 +500,12 @@ def generate_compact_change_notifications(
 
             if move_names:
                 lines.append("Moves:")
+                lines.append("```text")
                 for name in move_names:
                     old_pos = _short_position(old_positions.get(name, ""))
                     new_pos = _short_position(new_positions.get(name, ""))
                     lines.append(f"🔁 {_short_name(name)}: {old_pos} → {new_pos}")
+                lines.append("```")
 
         if not same_as_etr:
             lines.append("Full lineup:")
