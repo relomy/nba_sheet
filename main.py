@@ -860,6 +860,10 @@ def handle_notifications_and_changes(
                 logger.info(notification)
                 if send_notifications:
                     bot.send_message(notification)
+                else:
+                    logger.info(
+                        "Notifications disabled; would send ETR lineup update."
+                    )
     elif etr_data_available and notify_lineups.get("ETR DK Points", True):
         logger.info("No changes detected in the optimized lineups for ETR DK Points.")
 
@@ -873,6 +877,10 @@ def handle_notifications_and_changes(
                 logger.info(notification)
                 if send_notifications:
                     bot.send_message(notification)
+                else:
+                    logger.info(
+                        "Notifications disabled; would send FL lineup update."
+                    )
 
     averaged_changes = [c for c in changes if c["metric"] == "Averaged DK Points"]
     if averaged_changes:
@@ -893,6 +901,10 @@ def handle_notifications_and_changes(
                 logger.info(notification)
                 if send_notifications:
                     bot.send_message(notification)
+                else:
+                    logger.info(
+                        "Notifications disabled; would send Averaged lineup update."
+                    )
     elif combined_dict and notify_lineups.get("Averaged DK Points", True):
         logger.info(
             "No changes detected in the optimized lineups for Averaged DK Points."
