@@ -2,6 +2,8 @@ import logging
 
 import pulp as pl
 
+from services.projections.parsing import parse_metric, parse_salary_int_required
+
 
 class Optimizer:
     """Take a dictionary of players and solve for the optimal lineup."""
@@ -103,7 +105,7 @@ class Optimizer:
     def define_budget_constraint(self, selected_players):
         budget = 50000
         total_salary = sum(
-            int(self.players[player]["DK Salary"].replace(",", ""))
+            parse_salary_int_required(self.players[player]["DK Salary"])
             * selected_players[(player, pos)]
             for player in self.players
             if self.players[player]["DK Salary"]  # Only include players with a salary
@@ -136,13 +138,13 @@ class Optimizer:
         # Use the selected scoring metric for optimization, ignoring players with a zero metric
         self.prob += (
             sum(
-                float(self.players[player][self.scoring_metric])
+                parse_metric(self.players[player][self.scoring_metric])
                 * selected_players[(player, pos)]
                 for player in self.players
                 if self.players[player][
                     "DK Salary"
                 ]  # Only include players with a salary
-                and float(self.players[player][self.scoring_metric])
+                and parse_metric(self.players[player][self.scoring_metric])
                 > 0  # Only include if metric > 0
                 for pos in self.players[player]["DK Position"].split("/")
                 + ["UTIL", "G", "F"]
@@ -177,11 +179,15 @@ class Optimizer:
         for position, count in self.positions_constraints.items():
             if position not in ["G", "F", "UTIL"]:  # Handle G, F, and UTIL separately
                 eligible_primary = [
-                    (player, float(self.players[player].get(self.scoring_metric, 0)))
+                    (
+                        player,
+                        parse_metric(self.players[player].get(self.scoring_metric, 0)),
+                    )
                     for player in self.players
                     if position in self.players[player]["DK Position"].split("/")
                     and self.players[player]["DK Salary"]
-                    and float(self.players[player].get(self.scoring_metric, 0)) > 0
+                    and parse_metric(self.players[player].get(self.scoring_metric, 0))
+                    > 0
                 ]
                 if print_eligibility:
                     self.logger.debug(
@@ -199,14 +205,14 @@ class Optimizer:
 
         # Define exact constraint for the G position (PG or SG)
         eligible_g = [
-            (player, float(self.players[player].get(self.scoring_metric, 0)))
+            (player, parse_metric(self.players[player].get(self.scoring_metric, 0)))
             for player in self.players
             if (
                 "PG" in self.players[player]["DK Position"].split("/")
                 or "SG" in self.players[player]["DK Position"].split("/")
             )
             and self.players[player]["DK Salary"]
-            and float(self.players[player].get(self.scoring_metric, 0)) > 0
+            and parse_metric(self.players[player].get(self.scoring_metric, 0)) > 0
         ]
         if print_eligibility:
             self.logger.debug(
@@ -225,14 +231,14 @@ class Optimizer:
 
         # Define exact constraint for the F position (SF or PF)
         eligible_f = [
-            (player, float(self.players[player].get(self.scoring_metric, 0)))
+            (player, parse_metric(self.players[player].get(self.scoring_metric, 0)))
             for player in self.players
             if (
                 "SF" in self.players[player]["DK Position"].split("/")
                 or "PF" in self.players[player]["DK Position"].split("/")
             )
             and self.players[player]["DK Salary"]
-            and float(self.players[player].get(self.scoring_metric, 0)) > 0
+            and parse_metric(self.players[player].get(self.scoring_metric, 0)) > 0
         ]
         if print_eligibility:
             self.logger.debug(
@@ -251,10 +257,10 @@ class Optimizer:
 
         # Define exact constraint for the UTIL position (any player with positive metric)
         eligible_util = [
-            (player, float(self.players[player].get(self.scoring_metric, 0)))
+            (player, parse_metric(self.players[player].get(self.scoring_metric, 0)))
             for player in self.players
             if self.players[player]["DK Salary"]
-            and float(self.players[player].get(self.scoring_metric, 0)) > 0
+            and parse_metric(self.players[player].get(self.scoring_metric, 0)) > 0
         ]
         if print_eligibility:
             self.logger.debug(
@@ -289,22 +295,24 @@ class Optimizer:
                     except (TypeError, ValueError):
                         minutes = 0.0
                     # Only include player if scoring metric > 0
-                    metric_value = float(player_data.get(self.scoring_metric, 0))
+                    metric_value = parse_metric(player_data.get(self.scoring_metric, 0))
                     if metric_value > 0:
                         optimal_players.append(
                             {
                                 "Name": player,
                                 "Position": pos,
                                 "Team": player_data.get("Team", ""),
-                                "Salary": int(
-                                    player_data["DK Salary"].replace(",", "")
+                                "Salary": parse_salary_int_required(
+                                    player_data["DK Salary"]
                                 ),
                                 self.scoring_metric: metric_value,  # Use scoring metric as key
                                 "Minutes": minutes,
                             }
                         )
                         total_points += metric_value
-                        total_salary += int(player_data["DK Salary"].replace(",", ""))
+                        total_salary += parse_salary_int_required(
+                            player_data["DK Salary"]
+                        )
             return {
                 "Lineup": optimal_players,
                 "Total "

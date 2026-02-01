@@ -1,6 +1,7 @@
 import json
 import os
 from datetime import datetime
+from pathlib import Path
 from typing import Optional
 
 
@@ -18,11 +19,17 @@ def load_from_file(filename):
         return infile.read()
 
 
-def read_last_updated(file_path: str) -> dict[str, Optional[datetime]]:
+def read_last_updated(
+    file_path: str, read_text: Optional[callable] = None
+) -> dict[str, Optional[datetime]]:
     """Read the last updated timestamps from a JSON file."""
     try:
-        with open(file_path, "r", encoding="utf-8") as file:
-            data = json.load(file)
+        if read_text:
+            raw = read_text(file_path)
+            data = json.loads(raw)
+        else:
+            with open(file_path, "r", encoding="utf-8") as file:
+                data = json.load(file)
         if "last_updated" in data:
             return {
                 "etr_last_updated": datetime.fromisoformat(data.get("last_updated")),
@@ -40,16 +47,29 @@ def write_last_updated(
     file_path: str,
     etr_last_updated: Optional[datetime],
     flabs_last_updated: Optional[datetime],
+    write_text: Optional[callable] = None,
 ) -> None:
     """Write the last updated timestamps to a JSON file."""
-    with open(file_path, "w", encoding="utf-8") as file:
-        json.dump(
-            {
-                "etr_last_updated": _format_dt(etr_last_updated),
-                "flabs_last_updated": _format_dt(flabs_last_updated),
-            },
-            file,
-        )
+    payload = json.dumps(
+        {
+            "etr_last_updated": _format_dt(etr_last_updated),
+            "flabs_last_updated": _format_dt(flabs_last_updated),
+        }
+    )
+    if write_text:
+        write_text(file_path, payload)
+        return
+    atomic_write_text(file_path, payload)
+
+
+def atomic_write_text(path: str | Path, contents: str) -> None:
+    target = Path(path)
+    tmp_path = target.with_name(target.name + ".tmp")
+    with open(tmp_path, "w", encoding="utf-8") as file:
+        file.write(contents)
+        file.flush()
+        os.fsync(file.fileno())
+    os.replace(tmp_path, target)
 
 
 def _parse_dt(value: Optional[str]) -> Optional[datetime]:

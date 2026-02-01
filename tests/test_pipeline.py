@@ -1,0 +1,235 @@
+from pipeline import PipelineDeps, run_pipeline
+
+
+class _Recorder:
+    def __init__(self):
+        self.calls = []
+
+    def record(self, name, *args, **kwargs):
+        self.calls.append((name, args, kwargs))
+        return args, kwargs
+
+    def names(self):
+        return [c[0] for c in self.calls]
+
+
+class _SheetFake:
+    def __init__(self, rec):
+        self.rec = rec
+
+    def write_lineups(self, *args, **kwargs):
+        self.rec.record("write_lineups", *args, **kwargs)
+
+    def write_ignored_players(self, *args, **kwargs):
+        self.rec.record("write_ignored_players", *args, **kwargs)
+
+    def write_required_players(self, *args, **kwargs):
+        self.rec.record("write_required_players", *args, **kwargs)
+
+    def add_last_updated_timestamp(self, *args, **kwargs):
+        self.rec.record("add_last_updated", *args, **kwargs)
+
+    def get_ignored_players(self):
+        return ["Skip"]
+
+
+class _BotFake:
+    def __init__(self, rec):
+        self.rec = rec
+
+    def send_message(self, message):
+        self.rec.record("send_message", message)
+
+
+class _DepsFactory:
+    def __init__(self):
+        self.rec = _Recorder()
+        self.sheet = _SheetFake(self.rec)
+        self.bot = _BotFake(self.rec)
+        # Sentinels
+        self.etr_data = {"p": {}}
+        self.etr_all = {"p_all": {}}
+        self.flabs_raw = {"f": {}}
+        self.flabs_proc = {"f_proc": {}}
+        self.tips = {"TIP": "tip"}
+        self.matchups = {"MAT": "mat"}
+        self.combined_values = ["combined_values"]
+        self.combined_dict = {"combined_dict": True}
+
+    def deps(self, send_notifications=True, allow_updates=True):
+        def setup(force_update):
+            self.rec.record("setup", force_update)
+            return {
+                "sheet": self.sheet,
+                "bot": self.bot,
+                "required_players": ["Req"],
+                "notify_lineups": {"ETR DK Points": True},
+                "send_notifications": send_notifications,
+                "etr_changed": True,
+                "force_update": force_update,
+            }
+
+        def check(data):
+            self.rec.record("check")
+            return allow_updates
+
+        def fetch_etr(data):
+            self.rec.record("fetch_etr", data)
+            return (self.etr_data, self.etr_all, True, "etr_dt")
+
+        def fetch_flabs(data):
+            self.rec.record("fetch_flabs", data)
+            return (self.flabs_raw, "flabs_dt")
+
+        def schedule(data):
+            self.rec.record("schedule", data)
+            return (self.tips, self.matchups)
+
+        def enrich(a, b, tips, mats):
+            self.rec.record("enrich", a, b, tips, mats)
+
+        def write_etr(sheet, data, etr_changed, force, required):
+            self.rec.record("write_etr", sheet, data, etr_changed, force, required)
+
+        def process(flabs, data_dict, etr_all, etr_available, tips, matchups):
+            self.rec.record("process_flabs", flabs, data_dict, etr_all, etr_available, tips, matchups)
+            return self.flabs_proc
+
+        def write_flabs(sheet, flabs):
+            self.rec.record("write_flabs", sheet, flabs)
+
+        def create_combined(a, b):
+            self.rec.record("create_combined", a, b)
+            return (self.combined_values, self.combined_dict)
+
+        def write_combined(sheet, values):
+            self.rec.record("write_combined", sheet, values)
+
+        def optimize(a, b, c, etr_available, setup_data, tips, matchups):
+            self.rec.record("optimize", a, b, c, etr_available, setup_data, tips, matchups)
+            return {
+                "ETR DK Points": {"Lineup": [], "Total DK Points": 0, "Total Salary": 0}
+            }
+
+        def notify(optimal, bot, required, etr_available, combined, notify_lineups, send_notifications=True):
+            self.rec.record(
+                "notify",
+                optimal,
+                bot,
+                required,
+                etr_available,
+                combined,
+                notify_lineups,
+                send_notifications,
+            )
+
+        def final_out(sheet, optimal, ignored, required):
+            self.rec.record("final_out", sheet, optimal, ignored, required)
+
+        def write_last(path, etr_last_updated, flabs_last_updated):
+            self.rec.record("write_last", path, etr_last_updated, flabs_last_updated)
+
+        return PipelineDeps(
+            setup_services_and_config=setup,
+            check_update_conditions=check,
+            fetch_etr_data=fetch_etr,
+            fetch_flabs_data=fetch_flabs,
+            get_schedule_data=schedule,
+            enrich_with_schedule=enrich,
+            write_etr_sheet=write_etr,
+            process_flabs_projections=process,
+            write_flabs_sheet=write_flabs,
+            create_combined_projections=create_combined,
+            write_combined_sheet=write_combined,
+            optimize_lineups=optimize,
+            handle_notifications_and_changes=notify,
+            write_final_outputs=final_out,
+            write_last_updated=write_last,
+        )
+
+
+def test_pipeline_contract_data_flow_and_order():
+    factory = _DepsFactory()
+    deps = factory.deps()
+
+    run_pipeline(deps, force_update=False, last_updated_file="last.json")
+
+    names = factory.rec.names()
+    assert names == [
+        "setup",
+        "check",
+        "fetch_etr",
+        "fetch_flabs",
+        "schedule",
+        "enrich",
+        "write_etr",
+        "process_flabs",
+        "write_flabs",
+        "create_combined",
+        "write_combined",
+        "optimize",
+        "notify",
+        "final_out",
+        "write_last",
+    ]
+
+    calls = factory.rec.calls
+    def call_named(name: str):
+        return next(c for c in calls if c[0] == name)
+
+    # Data flow assertions
+    write_etr_call = call_named("write_etr")
+    assert write_etr_call[1][1] is factory.etr_data  # data_dict
+    assert write_etr_call[1][4] == ["Req"]  # required_players
+
+    proc = call_named("process_flabs")
+    assert proc[1][0] is factory.flabs_raw
+    assert proc[1][1] is factory.etr_data
+    assert proc[1][2] is factory.etr_all
+    assert proc[1][4] is factory.tips
+    assert proc[1][5] is factory.matchups
+
+    opt = call_named("optimize")
+    assert opt[1][0] is factory.etr_data
+    assert opt[1][1] is factory.combined_dict
+    assert opt[1][2] is factory.flabs_proc
+    assert opt[1][3] is True
+    assert opt[1][4]["required_players"] == ["Req"]
+    assert opt[1][5] is factory.tips
+    assert opt[1][6] is factory.matchups
+
+    notify_call = call_named("notify")
+    assert notify_call[1][0]["ETR DK Points"]["Lineup"] == []
+    assert notify_call[1][1] is factory.bot
+    assert notify_call[1][2] == ["Req"]
+    assert notify_call[1][4] is factory.combined_dict
+    assert notify_call[1][5] == {"ETR DK Points": True}
+    assert notify_call[1][6] is True
+
+    final_out = call_named("final_out")
+    assert final_out[1][2] == ["Skip"]
+    assert final_out[1][3] == ["Req"]
+
+    last = call_named("write_last")
+    assert last[1][0] == "last.json"
+    assert last[1][1] == "etr_dt"
+    assert last[1][2] == "flabs_dt"
+
+
+def test_pipeline_exits_when_no_update_needed():
+    factory = _DepsFactory()
+    deps = factory.deps(allow_updates=False)
+
+    run_pipeline(deps, force_update=False, last_updated_file="last.json")
+
+    assert factory.rec.names() == ["setup", "check"]
+
+
+def test_pipeline_notifications_flag_passes_through():
+    factory = _DepsFactory()
+    deps = factory.deps(send_notifications=False)
+
+    run_pipeline(deps, force_update=False, last_updated_file="last.json")
+
+    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    assert notify_call[1][6] is False

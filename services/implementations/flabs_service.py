@@ -1,25 +1,21 @@
 import logging
-import logging.config
-import os
-import pickle
-import time
 
 import requests
-import requests.cookies
+
+from services.cookie_session_service import CookieSessionService
 
 
-class FlabsService:
+class FlabsService(CookieSessionService):
     COOKIE_FILE = "cookies_flabs.pkl"
     COOKIE_EXPIRATION = 24 * 60 * 60  # 24 hours in seconds
 
     def __init__(self, username, password, logger: logging.Logger | None = None) -> None:
-        self.logger = logger or logging.getLogger(__name__)
-        self.session = requests.Session()
+        service_logger = logger or logging.getLogger("services.flabs.cookie_session")
+        super().__init__(logger=service_logger)
         self.login_url = "https://www.fantasylabs.com/token/?afmc="
         self.account_url = "https://www.fantasylabs.com/subscription/my-account/"
         self.username = username
         self.password = password
-        self.is_logged_in = False
 
     def login(self):
         # Attempt to load cookies from file if available
@@ -46,55 +42,6 @@ class FlabsService:
             self.logger.info("Logged in successfully.")
         else:
             self.logger.warning("Login failed.")
-
-    def save_cookies(self):
-        try:
-            with open(self.COOKIE_FILE, "wb") as fp:
-                pickle.dump((self.session.cookies, time.time()), fp)
-            if self.logger:
-                self.logger.info("Cookies saved successfully.")
-        except Exception as ex:
-            if self.logger:
-                self.logger.error(f"Failed to save cookies: {ex}")
-
-    def load_cookies(self):
-        if os.path.exists(self.COOKIE_FILE):
-            # Check if the file size is greater than 0
-            if os.path.getsize(self.COOKIE_FILE) == 0:
-                if self.logger:
-                    self.logger.info("Cookie file is empty. Deleting it.")
-                os.remove(self.COOKIE_FILE)
-                return False
-
-            try:
-                with open(self.COOKIE_FILE, "rb") as fp:
-                    cookies, timestamp = pickle.load(fp)
-
-                    # Validate the loaded data
-                    if not isinstance(
-                        cookies, requests.cookies.RequestsCookieJar
-                    ) or not isinstance(timestamp, float):
-                        raise ValueError("Invalid cookie file format.")
-
-                    # Check if the cookies are still valid within the 24-hour window
-                    if time.time() - timestamp < self.COOKIE_EXPIRATION:
-                        self.session.cookies.update(cookies)
-                        # Verify that the cookies are valid by checking account page
-                        if self.verify_login():
-                            self.is_logged_in = True
-                            return True
-                    else:
-                        if self.logger:
-                            self.logger.info("Cookies have expired.")
-            except (pickle.UnpicklingError, ValueError, EOFError) as ex:
-                self.logger.error(f"Error loading cookies: {ex}")
-                if self.logger:
-                    self.logger.warning(
-                        "Cookie file is invalid or corrupted. It will be ignored."
-                    )
-                # Optionally delete the corrupted cookie file
-                os.remove(self.COOKIE_FILE)
-        return False
 
     def verify_login(self):
         # Check if the current session is logged in by requesting the account page

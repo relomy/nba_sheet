@@ -207,7 +207,11 @@ def get_team_matchups(
 
 
 def get_team_schedule(
-    slate_date: date, logger: logging.Logger | None = None
+    slate_date: date,
+    logger: logging.Logger | None = None,
+    cache_paths_for=None,
+    live_fetch=None,
+    stats_fetch=None,
 ) -> Tuple[Dict[str, datetime], Dict[str, str]]:
     """
     Unified fetch with cache:
@@ -216,7 +220,7 @@ def get_team_schedule(
       3) fall back to stats
       4) save cache
     """
-    paths = _cache_paths_for(slate_date)
+    paths = (cache_paths_for or _cache_paths_for)(slate_date)
     cached_tip_iso, cached_matchups = _load_cached(paths.file, logger)
     cache_age = None
     if paths.file.exists():
@@ -238,9 +242,9 @@ def get_team_schedule(
             # continue to refetch
             pass
 
-    tipoffs, matchups = _try_live_scoreboard_for(slate_date, logger)
+    tipoffs, matchups = (live_fetch or _try_live_scoreboard_for)(slate_date, logger)
     if not tipoffs:
-        tipoffs, matchups = _try_stats_scoreboard_for(slate_date, logger)
+        tipoffs, matchups = (stats_fetch or _try_stats_scoreboard_for)(slate_date, logger)
 
     # Persist cache as ISO
     iso_map = {k: v.astimezone(UTC).isoformat() for k, v in tipoffs.items()}

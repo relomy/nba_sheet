@@ -1,0 +1,30 @@
+from __future__ import annotations
+
+from datetime import datetime
+from typing import Dict, Mapping
+from zoneinfo import ZoneInfo
+
+
+def enrich_records_with_schedule(
+    records: Dict[str, Dict],
+    team_tipoffs: Mapping[str, datetime],
+    team_matchups: Mapping[str, str],
+) -> None:
+    """
+    Mutate projection records with schedule fields:
+    Game, Tipoff (ET), TipoffUtc, TipoffSortKey.
+    """
+    eastern = ZoneInfo("America/New_York")
+
+    def _fmt_et(dt_utc: datetime | None) -> str:
+        if dt_utc is None:
+            return ""
+        return dt_utc.astimezone(eastern).strftime("%Y-%m-%d %H:%M")
+
+    for rec in records.values():
+        tm = (rec.get("Team") or "").upper()
+        tip = team_tipoffs.get(tm)
+        rec["Game"] = team_matchups.get(tm, "")
+        rec["Tipoff (ET)"] = _fmt_et(tip) if tip else ""
+        rec["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
+        rec["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
