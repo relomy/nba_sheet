@@ -100,6 +100,21 @@ def rebalance_for_late_swap(
 
         logger = logging.getLogger(__name__)
         if logger.isEnabledFor(logging.DEBUG):
+            missing_elig = [
+                str(p.get("Name", ""))
+                for p in lineup
+                if not (
+                    p.get("Eligible")
+                    or p.get("DK Position")
+                    or p.get("YPosition")
+                    or p.get("Position")
+                )
+            ]
+            if missing_elig:
+                logger.debug(
+                    "Late-swap: missing eligibility for players: %s", missing_elig
+                )
+        if logger.isEnabledFor(logging.DEBUG):
             logger.debug(
                 "Late-swap target slots (least→most flexible): %s", target_slots
             )
