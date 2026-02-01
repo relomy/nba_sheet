@@ -7,7 +7,7 @@ import requests
 from services.implementations.flabs_service import FlabsService
 
 
-def test_flabs_service_load_cookies_valid(tmp_path, monkeypatch) -> None:
+def test_flabs_service_load_cookies_valid(tmp_path, monkeypatch):
     service = FlabsService("u", "p")
     cookie_file = tmp_path / "cookies.pkl"
     monkeypatch.setattr(service, "COOKIE_FILE", str(cookie_file))
@@ -21,7 +21,7 @@ def test_flabs_service_load_cookies_valid(tmp_path, monkeypatch) -> None:
     assert service.is_logged_in is True
 
 
-def test_flabs_service_load_cookies_expired(tmp_path, monkeypatch) -> None:
+def test_flabs_service_load_cookies_expired(tmp_path, monkeypatch):
     service = FlabsService("u", "p")
     cookie_file = tmp_path / "cookies.pkl"
     monkeypatch.setattr(service, "COOKIE_FILE", str(cookie_file))
@@ -34,7 +34,7 @@ def test_flabs_service_load_cookies_expired(tmp_path, monkeypatch) -> None:
     assert service.load_cookies() is False
 
 
-def test_flabs_service_load_cookies_empty_file(tmp_path, monkeypatch) -> None:
+def test_flabs_service_load_cookies_empty_file(tmp_path, monkeypatch):
     service = FlabsService("u", "p")
     cookie_file = tmp_path / "cookies.pkl"
     monkeypatch.setattr(service, "COOKIE_FILE", str(cookie_file))
@@ -42,3 +42,20 @@ def test_flabs_service_load_cookies_empty_file(tmp_path, monkeypatch) -> None:
 
     assert service.load_cookies() is False
     assert not os.path.exists(cookie_file)
+
+
+def test_flabs_service_default_logger_name() -> None:
+    service = FlabsService("u", "p")
+    assert service.logger.name == "services.flabs.cookie_session"
+
+
+def test_flabs_cookie_logs_use_service_logger(caplog, tmp_path, monkeypatch) -> None:
+    service = FlabsService("u", "p")
+    cookie_file = tmp_path / "cookies.pkl"
+    monkeypatch.setattr(service, "COOKIE_FILE", str(cookie_file))
+    cookie_file.write_bytes(b"")
+
+    with caplog.at_level("INFO"):
+        service.load_cookies()
+
+    assert any(record.name == "services.flabs.cookie_session" for record in caplog.records)

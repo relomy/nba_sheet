@@ -30,6 +30,14 @@ def test_read_last_updated_invalid_json(tmp_path) -> None:
     assert result == {"etr_last_updated": None, "flabs_last_updated": None}
 
 
+def test_read_last_updated_missing_file_via_injected_reader() -> None:
+    def fake_read(_path):
+        raise FileNotFoundError("missing")
+
+    result = read_last_updated("missing.json", read_text=fake_read)
+    assert result == {"etr_last_updated": None, "flabs_last_updated": None}
+
+
 def test_write_last_updated_round_trip(tmp_path) -> None:
     path = tmp_path / "last_updated.json"
     etr = datetime(2026, 1, 2, 7, 30, tzinfo=timezone.utc)
@@ -39,6 +47,30 @@ def test_write_last_updated_round_trip(tmp_path) -> None:
     result = read_last_updated(str(path))
     assert result["etr_last_updated"] == etr
     assert result["flabs_last_updated"] == flabs
+    assert not (tmp_path / "last_updated.json.tmp").exists()
+
+
+def test_write_last_updated_uses_injected_writer() -> None:
+    calls = []
+
+    def fake_write(path, contents):
+        calls.append((path, contents))
+
+    etr = datetime(2026, 1, 2, 7, 30, tzinfo=timezone.utc)
+    flabs = datetime(2026, 1, 2, 8, 30, tzinfo=timezone.utc)
+    write_last_updated(
+        "last_updated.json",
+        etr_last_updated=etr,
+        flabs_last_updated=flabs,
+        write_text=fake_write,
+    )
+
+    assert len(calls) == 1
+    path, contents = calls[0]
+    assert path == "last_updated.json"
+    data = json.loads(contents)
+    assert data["etr_last_updated"] == etr.isoformat()
+    assert data["flabs_last_updated"] == flabs.isoformat()
 
 
 def test_file_helpers_round_trip(tmp_path) -> None:
