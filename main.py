@@ -9,6 +9,7 @@ from typing import Any, cast
 from zoneinfo import ZoneInfo
 
 from bot.discord import Discord
+from pipeline import PipelineDeps, run_pipeline
 from services.file_handler import read_last_updated, write_last_updated
 from services.implementations.dfs_dk_sheet import DfsDkSheet
 from services.implementations.etr.parser import EtrParser
@@ -36,10 +37,12 @@ from services.player_deltas_service import (
     load_etr_player_data,
     save_etr_player_data,
     save_projection_data,
-    update_and_get_player_deltas,
 )
 from services.player_name_resolver import resolve_flabs_names
-from utils import to_float, to_int
+from services.projections.parsing import normalize_salary_str, parse_salary_int_optional
+from services.schedule_enrichment import enrich_records_with_schedule
+from services.sheet_config import SheetNames, SheetRanges
+from utils import to_float
 
 LAST_UPDATED_FILE = "last_updated.json"
 FLABS_CSV_CACHE = "flabs_projections.csv"
@@ -94,9 +97,13 @@ def write_optimized_lineups_to_sheet(
                     player.get("Tipoff (ET)", ""),
                 ]
             )
-    sheet.clear_sheet_range("A1:J999", sheet_name="AdamOpto")
-    sheet.write_values_to_sheet_range(values, "A1:J999", sheet_name="AdamOpto")
-    sheet.add_last_updated_timestamp(sheet_name="AdamOpto", cell="A1")
+    sheet.clear_sheet_range(SheetRanges.ADAM_OPTO_FULL, sheet_name=SheetNames.ADAM_OPTO)
+    sheet.write_values_to_sheet_range(
+        values, SheetRanges.ADAM_OPTO_FULL, sheet_name=SheetNames.ADAM_OPTO
+    )
+    sheet.add_last_updated_timestamp(
+        sheet_name=SheetNames.ADAM_OPTO, cell=SheetRanges.LAST_UPDATED_CELL
+    )
 
 
 def load_config() -> Config:
@@ -227,9 +234,7 @@ def check_update_conditions(setup_data: dict[str, Any]) -> bool:
         last_updated_on_etr = datetime.now(timezone.utc)
     assert last_updated_on_etr is not None
 
-    logger.info(
-        "ETR projections last updated: %s", last_updated_on_etr.isoformat()
-    )
+    logger.info("ETR projections last updated: %s", last_updated_on_etr.isoformat())
     etr_changed = last_updated_etr is None or last_updated_on_etr > last_updated_etr
 
     setup_data.update(
@@ -370,28 +375,8 @@ def enrich_with_schedule(
     team_matchups: dict[str, str],
 ) -> None:
     """Enrich data with schedule information."""
-    eastern = ZoneInfo("America/New_York")
-
-    def _fmt_et(dt_utc: datetime | None) -> str:
-        if dt_utc is None:
-            return ""
-        return dt_utc.astimezone(eastern).strftime("%Y-%m-%d %H:%M")
-
-    for rec in data_dict.values():
-        tm = (rec.get("Team") or "").upper()
-        tip = team_tipoffs.get(tm)
-        rec["Game"] = team_matchups.get(tm, "")
-        rec["Tipoff (ET)"] = _fmt_et(tip) if tip else ""
-        rec["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
-        rec["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
-
-    for rec in flabs_dict.values():
-        tm = (rec.get("Team") or "").upper()
-        tip = team_tipoffs.get(tm)
-        rec["Game"] = team_matchups.get(tm, "")
-        rec["Tipoff (ET)"] = _fmt_et(tip) if tip else ""
-        rec["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
-        rec["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
+    enrich_records_with_schedule(data_dict, team_tipoffs, team_matchups)
+    enrich_records_with_schedule(flabs_dict, team_tipoffs, team_matchups)
 
 
 def write_etr_sheet(
@@ -458,9 +443,15 @@ def write_etr_sheet(
     own_idx = values[0].index("DK Own")
     values = [values[0]] + sorted(values[1:], key=lambda x: x[own_idx], reverse=True)
 
-    sheet.clear_sheet_range("A3:K999", sheet_name="ETR Projections")
-    sheet.write_values_to_sheet_range(values, "A3:K999", sheet_name="ETR Projections")
-    sheet.add_last_updated_timestamp(sheet_name="ETR Projections", cell="A1")
+    sheet.clear_sheet_range(
+        SheetRanges.ETR_PROJECTIONS_BODY, sheet_name=SheetNames.ETR_PROJECTIONS
+    )
+    sheet.write_values_to_sheet_range(
+        values, SheetRanges.ETR_PROJECTIONS_BODY, sheet_name=SheetNames.ETR_PROJECTIONS
+    )
+    sheet.add_last_updated_timestamp(
+        sheet_name=SheetNames.ETR_PROJECTIONS, cell=SheetRanges.LAST_UPDATED_CELL
+    )
 
 
 def process_flabs_projections(
@@ -496,8 +487,6 @@ def process_flabs_projections(
         before - len(flabs_dict),
     )
 
-    eastern = ZoneInfo("America/New_York")
-
     flabs_dict = resolve_flabs_names(
         flabs_dict,
         etr_all_dict,
@@ -526,20 +515,9 @@ def process_flabs_projections(
                     "Player '%s' from FLabs not in ETR data; skipping for optimizer.",
                     name,
                 )
-        salary_str = etr_rec.get("DK Salary", "0") or "0"
-        if salary_str in (None, "None", "null", "") or str(salary_str).lower() in (
-            "none",
-            "null",
-        ):
-            salary_str = "0"
-        salary = int(str(salary_str).replace(",", "")) if salary_str != "0" else 0
+        salary_str = normalize_salary_str(etr_rec.get("DK Salary", "0") or "0")
+        salary = parse_salary_int_optional(salary_str)
         pos = etr_rec.get("DK Position", "")
-
-        tip = team_tipoffs.get(team)
-        game = team_matchups.get(team, "")
-        tipoff_et = tip.astimezone(eastern).strftime("%Y-%m-%d %H:%M") if tip else ""
-        tipoff_utc = tip.isoformat().replace("+00:00", "Z") if tip else ""
-        tipoff_sort = str(int(tip.timestamp())) if tip else ""
 
         pts_per_k = round(dk_points / (salary / 1000), 2) if salary else 0.0
 
@@ -553,10 +531,6 @@ def process_flabs_projections(
                 "DK Points": dk_points,
                 "DK Salary": salary_str,
                 "PTS/$1k": pts_per_k,
-                "Game": game,
-                "Tipoff (ET)": tipoff_et,
-                "TipoffUtc": tipoff_utc,
-                "TipoffSortKey": tipoff_sort,
             }
         )
 
@@ -571,6 +545,8 @@ def process_flabs_projections(
         "FLabs: removed %d players with no salary.",
         before - len(flabs_dict),
     )
+
+    enrich_records_with_schedule(flabs_dict, team_tipoffs, team_matchups)
 
     return flabs_dict
 
@@ -612,11 +588,17 @@ def write_flabs_sheet(sheet: DfsDkSheet, flabs_dict: ProjectionTable) -> None:
             ]
         )
 
-    sheet.clear_sheet_range("A3:I999", sheet_name="FLabs Projections")
-    sheet.write_values_to_sheet_range(
-        flabs_values, "A3:I999", sheet_name="FLabs Projections"
+    sheet.clear_sheet_range(
+        SheetRanges.FLABS_PROJECTIONS_BODY, sheet_name=SheetNames.FLABS_PROJECTIONS
     )
-    sheet.add_last_updated_timestamp(sheet_name="FLabs Projections", cell="A1")
+    sheet.write_values_to_sheet_range(
+        flabs_values,
+        SheetRanges.FLABS_PROJECTIONS_BODY,
+        sheet_name=SheetNames.FLABS_PROJECTIONS,
+    )
+    sheet.add_last_updated_timestamp(
+        sheet_name=SheetNames.FLABS_PROJECTIONS, cell=SheetRanges.LAST_UPDATED_CELL
+    )
     logger.info("FLabs projections written to sheet 'FLabs Projections'.")
     save_projection_data("FL DK Points", flabs_dict)
 
@@ -647,7 +629,7 @@ def create_combined_projections(
     for name, etr_rec in data_dict.items():
         fl_rec = flabs_dict.get(name, {})
         salary_str = etr_rec.get("DK Salary", "0")
-        salary = int(salary_str.replace(",", "")) if salary_str else 0
+        salary = parse_salary_int_optional(salary_str)
         etr_points = to_float(etr_rec.get("DK Points", 0.0))
         fl_points = to_float(fl_rec.get("DK Points", 0.0))
         etr_pts_per_k = round(etr_points / (salary / 1000), 2) if salary else 0.0
@@ -693,11 +675,18 @@ def create_combined_projections(
 def write_combined_sheet(sheet: DfsDkSheet, combined_values: SheetValues) -> None:
     """Write combined projections to sheet."""
     logger = logging.getLogger(__name__)
-    sheet.clear_sheet_range("A3:M999", sheet_name="Combined Projections")
-    sheet.write_values_to_sheet_range(
-        combined_values, "A3:M999", sheet_name="Combined Projections"
+    sheet.clear_sheet_range(
+        SheetRanges.COMBINED_PROJECTIONS_BODY,
+        sheet_name=SheetNames.COMBINED_PROJECTIONS,
     )
-    sheet.add_last_updated_timestamp(sheet_name="Combined Projections", cell="A1")
+    sheet.write_values_to_sheet_range(
+        combined_values,
+        SheetRanges.COMBINED_PROJECTIONS_BODY,
+        sheet_name=SheetNames.COMBINED_PROJECTIONS,
+    )
+    sheet.add_last_updated_timestamp(
+        sheet_name=SheetNames.COMBINED_PROJECTIONS, cell=SheetRanges.LAST_UPDATED_CELL
+    )
     logger.info("Combined projections written to sheet 'Combined Projections'.")
 
 
@@ -744,12 +733,7 @@ def optimize_lineups(
         if not lineup_entries:
             return None
 
-        player_deltas = update_and_get_player_deltas(lineup_entries, delta_metric)
         for player in lineup_entries:
-            delta = player_deltas.get(player["Name"])
-            player["delta_points"] = delta.points if delta else ""
-            player["delta_minutes"] = delta.minutes if delta else ""
-
             tm = (player.get("Team") or "").upper()
             tip = team_tipoffs.get(tm)
             player["Game"] = team_matchups.get(tm, "")
@@ -861,9 +845,7 @@ def handle_notifications_and_changes(
                 if send_notifications:
                     bot.send_message(notification)
                 else:
-                    logger.info(
-                        "Notifications disabled; would send ETR lineup update."
-                    )
+                    logger.info("Notifications disabled; would send ETR lineup update.")
     elif etr_data_available and notify_lineups.get("ETR DK Points", True):
         logger.info("No changes detected in the optimized lineups for ETR DK Points.")
 
@@ -878,9 +860,7 @@ def handle_notifications_and_changes(
                 if send_notifications:
                     bot.send_message(notification)
                 else:
-                    logger.info(
-                        "Notifications disabled; would send FL lineup update."
-                    )
+                    logger.info("Notifications disabled; would send FL lineup update.")
 
     averaged_changes = [c for c in changes if c["metric"] == "Averaged DK Points"]
     if averaged_changes:
@@ -919,97 +899,41 @@ def write_final_outputs(
 ) -> None:
     """Write final lineups and update sheet."""
     if optimal_lineups:
-        sheet.write_lineups(optimal_lineups, sheet_name="AdamOpto", starting_cell="A3")
+        sheet.write_lineups(
+            optimal_lineups,
+            sheet_name=SheetNames.ADAM_OPTO,
+            starting_cell=SheetRanges.ADAM_OPTO_LINEUPS_START,
+        )
         sheet.write_ignored_players(ignored_players)
         sheet.write_required_players(required_players)
-        sheet.add_last_updated_timestamp(sheet_name="AdamOpto", cell="A1")
+        sheet.add_last_updated_timestamp(
+            sheet_name=SheetNames.ADAM_OPTO, cell=SheetRanges.LAST_UPDATED_CELL
+        )
 
 
 def main(force_update: bool = False) -> None:
     logger = logging.getLogger(__name__)
     logger.info("Starting main function.")
 
-    setup_data = setup_services_and_config(force_update)
-    if not setup_data:
-        return
-
-    if not check_update_conditions(setup_data):
-        return
-
-    data_dict, etr_all_dict, etr_data_available, last_updated_on_etr = fetch_etr_data(
-        setup_data
-    )
-    flabs_dict, flabs_created_dt = fetch_flabs_data(setup_data)
-
-    team_tipoffs, team_matchups = get_schedule_data(setup_data)
-    enrich_with_schedule(data_dict, flabs_dict, team_tipoffs, team_matchups)
-
-    write_etr_sheet(
-        setup_data["sheet"],
-        data_dict,
-        setup_data["etr_changed"],
-        force_update,
-        setup_data["required_players"],
+    deps = PipelineDeps(
+        setup_services_and_config=setup_services_and_config,
+        check_update_conditions=check_update_conditions,
+        fetch_etr_data=fetch_etr_data,
+        fetch_flabs_data=fetch_flabs_data,
+        get_schedule_data=get_schedule_data,
+        enrich_with_schedule=enrich_with_schedule,
+        write_etr_sheet=write_etr_sheet,
+        process_flabs_projections=process_flabs_projections,
+        write_flabs_sheet=write_flabs_sheet,
+        create_combined_projections=create_combined_projections,
+        write_combined_sheet=write_combined_sheet,
+        optimize_lineups=optimize_lineups,
+        handle_notifications_and_changes=handle_notifications_and_changes,
+        write_final_outputs=write_final_outputs,
+        write_last_updated=write_last_updated,
     )
 
-    flabs_available = bool(flabs_dict)
-    if flabs_available:
-        flabs_dict = process_flabs_projections(
-            flabs_dict,
-            data_dict,
-            etr_all_dict,
-            etr_data_available,
-            team_tipoffs,
-            team_matchups,
-        )
-        write_flabs_sheet(setup_data["sheet"], flabs_dict)
-        flabs_available = bool(flabs_dict)
-    else:
-        logger.warning("Skipping FLabs projections and optimizer; no FLabs data.")
-
-    combined_dict = {}
-    if etr_data_available and flabs_available:
-        combined_values, combined_dict = create_combined_projections(
-            data_dict, flabs_dict
-        )
-        write_combined_sheet(setup_data["sheet"], combined_values)
-    else:
-        logger.warning(
-            "Skipping combined projections because ETR or FLabs data is unavailable."
-        )
-
-    optimal_lineups = optimize_lineups(
-        data_dict,
-        combined_dict,
-        flabs_dict if flabs_available else {},
-        etr_data_available,
-        setup_data,
-        team_tipoffs,
-        team_matchups,
-    )
-
-    handle_notifications_and_changes(
-        optimal_lineups,
-        setup_data["bot"],
-        setup_data["required_players"],
-        etr_data_available,
-        combined_dict,
-        setup_data["notify_lineups"],
-        send_notifications=setup_data.get("send_notifications", True),
-    )
-
-    write_final_outputs(
-        setup_data["sheet"],
-        optimal_lineups,
-        setup_data["sheet"].get_ignored_players(),
-        setup_data["required_players"],
-    )
-
-    write_last_updated(
-        LAST_UPDATED_FILE,
-        etr_last_updated=last_updated_on_etr,
-        flabs_last_updated=flabs_created_dt,
-    )
+    run_pipeline(deps, force_update=force_update, last_updated_file=LAST_UPDATED_FILE)
 
 
 if __name__ == "__main__":
