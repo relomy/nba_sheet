@@ -12,7 +12,8 @@ class EtrService(CookieSessionService):
     def __init__(
         self, username, password, logger: logging.Logger | None = None
     ) -> None:
-        super().__init__(logger=logger)
+        service_logger = logger or logging.getLogger("services.etr.cookie_session")
+        super().__init__(logger=service_logger)
         self.login_url = "https://establishtherun.com/wp-login.php"
         self.account_url = "https://establishtherun.com/my-account/"
         self.username = username
