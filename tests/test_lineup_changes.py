@@ -290,7 +290,7 @@ def test_compact_change_notifications_output(
     save_projection_data(
         "ETR DK Points",
         {
-            "Shai Gilgeous-Alexander": {"ETR DK Points": 46.0, "Minutes": 36.0},
+            "Michael Jordan": {"ETR DK Points": 46.0, "Minutes": 36.0},
             "Damian Lillard": {"ETR DK Points": 31.0, "Minutes": 32.0},
             "LeBron James": {"ETR DK Points": 26.0, "Minutes": 31.0},
             "Giannis Antetokounmpo": {"ETR DK Points": 26.5, "Minutes": 30.0},
@@ -302,7 +302,7 @@ def test_compact_change_notifications_output(
     )
 
     notifications = generate_compact_change_notifications(
-        etr_changes, required_players=["Shai Gilgeous-Alexander", "Bam Adebayo"]
+        etr_changes, required_players=["Michael Jordan", "Bam Adebayo"]
     )
     assert len(notifications) == 1
     message = notifications[0]
@@ -320,7 +320,7 @@ def test_compact_change_notifications_output(
     assert "Lineup Summary" not in message
     assert "Required players:" in message
     assert "```text" in message
-    assert "SGA" in message and "OKC" in message
+    assert "M. Jordan" in message and "OKC" in message
 
     print("\n---\n", message, "\n---\n")
 
