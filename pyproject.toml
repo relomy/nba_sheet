@@ -13,7 +13,8 @@ dependencies = [
     "pulp",
     "apscheduler==3.*",
     "nba_api",
-    "jellyfish"
+    "jellyfish",
+    "dfs-common @ ../dfs_common"
 ]
 
 [dependency-groups]
