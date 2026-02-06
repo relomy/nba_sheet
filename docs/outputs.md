@@ -6,12 +6,20 @@
 - `flabs_projections.csv` caches the FantasyLabs CSV download. (`main.py:FLABS_CSV_CACHE`, `main.py:fetch_flabs_data`)
 - `flabs_player_data.json` stores FLabs projection snapshots for deltas. (`services/player_deltas_service.py:FLABS_PLAYER_DATA_FILE`, `services/player_deltas_service.py:save_projection_data`)
 - `averaged_player_data.json` stores averaged projection snapshots for deltas. (`services/player_deltas_service.py:AVERAGED_PLAYER_DATA_FILE`, `services/player_deltas_service.py:save_projection_data`)
+- `optimized_lineups.json` stores the most recent lineups used for change detection and notifications. (`services/lineup_handler.py:LINEUP_FILE`, `services/lineup_handler.py:load_lineups`, `services/lineup_handler.py:save_lineups`)
+- `unmatched_players.json` stores unmatched FantasyLabs players with candidate matches when name resolution fails. (`main.py:UNMATCHED_FILE`, `services/player_name_resolver.py:_write_unmatched`)
+- `cookies_etr.pkl` and `cookies_flabs.pkl` store session cookies for ETR and FantasyLabs logins. (`services/implementations/etr_service.py:COOKIE_FILE`, `services/implementations/flabs_service.py:COOKIE_FILE`, `services/cookie_session_service.py:save_cookies`)
+- Daily logs are written under `logs/` with date-based filenames. (`services/logging_config.py:setup_logging`)
 - Schedule caches are stored at `sources/schedule_cache/<YYYY-MM-DD>.json`. (`services/implementations/schedule/nba_schedule_service.py:_cache_paths_for`, `services/implementations/schedule/nba_schedule_service.py:get_team_schedule`)
+
+**Supporting Input Files**
+- `player_aliases.json` maps FantasyLabs names to ETR names during FLabs matching. (`main.py:ALIAS_FILE`, `services/player_name_resolver.py:_load_alias_map`)
+- `name_shortcuts.json` provides display-name overrides for compact notifications. (`services/lineup_comparison_handler.py:_load_name_shortcuts`)
 
 **Sheets and Ranges**
 - Sheet tabs are named `AdamOpto`, `ETR Projections`, `FLabs Projections`, and `Combined Projections`. (`services/sheet_config.py:SheetNames`)
-- The `AdamOpto` sheet is cleared/written over range `A1:J999` when writing optimized lineups. (`services/sheet_config.py:SheetRanges.ADAM_OPTO_FULL`, `main.py:write_optimized_lineups_to_sheet`)
-- Optimized lineups are written starting at `A3` on `AdamOpto`. (`services/sheet_config.py:SheetRanges.ADAM_OPTO_LINEUPS_START`, `main.py:write_final_outputs`)
+- Optimized lineups are written starting at `A3` on `AdamOpto`. (`services/sheet_config.py:SheetRanges.ADAM_OPTO_LINEUPS_START`, `main.py:write_final_outputs`, `services/implementations/dfs_dk_sheet.py:write_lineups`)
+- The `write_optimized_lineups_to_sheet` helper clears and writes over `A1:J999` on `AdamOpto`. (`services/sheet_config.py:SheetRanges.ADAM_OPTO_FULL`, `main.py:write_optimized_lineups_to_sheet`)
 - ETR projections are written to `A3:K999` on `ETR Projections`. (`services/sheet_config.py:SheetRanges.ETR_PROJECTIONS_BODY`, `main.py:write_etr_sheet`)
 - FLabs projections are written to `A3:I999` on `FLabs Projections`. (`services/sheet_config.py:SheetRanges.FLABS_PROJECTIONS_BODY`, `main.py:write_flabs_sheet`)
 - Combined projections are written to `A3:M999` on `Combined Projections`. (`services/sheet_config.py:SheetRanges.COMBINED_PROJECTIONS_BODY`, `main.py:write_combined_sheet`)
