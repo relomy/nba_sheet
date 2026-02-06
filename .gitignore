@@ -22,3 +22,5 @@ Pipfile.lock
 client_secret.json
 cookies*.pkl
 config.json
+
+AGENTS.md
