@@ -1,5 +1,6 @@
 import bot.discord as discord_mod
 from bot.botinterface import BotInterface
+from dfs_common import discord as common_discord
 
 
 class _Resp:
@@ -44,9 +45,19 @@ def test_discord_send_message_rate_limit(monkeypatch):
             return _Resp(status_code=429, headers={"Retry-After": "0"})
         return _Resp(status_code=200)
 
-    monkeypatch.setattr(discord_mod.requests, "post", fake_post)
-    monkeypatch.setattr(discord_mod.time, "sleep", lambda *_: None)
+    monkeypatch.setattr(common_discord.requests, "post", fake_post)
+    monkeypatch.setattr(common_discord.time, "sleep", lambda *_: None)
 
     client = discord_mod.Discord("http://example")
     client.send_message("hello")
     assert len(calls) == 2
+
+
+def test_discord_delegates_chunking(monkeypatch):
+    def fake_chunk(self, text, limit=1900):
+        return [text]
+
+    monkeypatch.setattr(common_discord.WebhookSender, "_chunk_message", fake_chunk)
+
+    client = discord_mod.Discord("http://example")
+    assert client._chunk_message("hi", limit=100) == ["hi"]

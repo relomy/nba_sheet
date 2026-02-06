@@ -53,7 +53,9 @@ def test_sheet_basic_calls(monkeypatch):
         return _Service(tracker)
 
     monkeypatch.setattr(Sheet, "setup_service", fake_setup)
+    monkeypatch.setattr(Sheet, "get_first_sheet_name", lambda self: "Sheet1")
     sheet = Sheet("spreadsheet-id")
+    sheet._client._service = _Service(tracker)
 
     assert sheet.default_sheet_name == "Sheet1"
     sheet.write_values_to_sheet_range([["a"]], "A1")
