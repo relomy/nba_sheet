@@ -5,6 +5,7 @@ from typing import Any, Callable, Dict, NamedTuple, Tuple
 
 
 class PipelineDeps(NamedTuple):
+    """Callable bundle used to assemble pipeline behavior."""
     setup_services_and_config: Callable[[bool], Dict[str, Any]]
     check_update_conditions: Callable[[Dict[str, Any]], bool]
     fetch_etr_data: Callable[[Dict[str, Any]], Tuple[Any, Any, bool, Any]]
@@ -53,6 +54,7 @@ class PipelineDeps(NamedTuple):
 def run_pipeline(
     deps: PipelineDeps, force_update: bool, last_updated_file: str
 ) -> None:
+    """Run the lineup pipeline once using the provided dependency callables."""
     logger = logging.getLogger(__name__)
     setup_data = deps.setup_services_and_config(force_update)
     if not setup_data:
