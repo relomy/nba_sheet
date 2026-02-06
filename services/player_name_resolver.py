@@ -87,6 +87,11 @@ def resolve_flabs_names(
     logger: logging.Logger | None = None,
     fuzzy_threshold: float = 0.85,
 ) -> ProjectionTable:
+    """
+    Resolve FantasyLabs names to ETR names via aliases, normalization, and fuzzy matching.
+
+    Unmatched names are written to unmatched_path with candidate matches.
+    """
     logger = logger or logging.getLogger(__name__)
     aliases = _load_alias_map(alias_path)
 
