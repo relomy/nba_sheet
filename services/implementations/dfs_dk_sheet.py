@@ -1,10 +1,12 @@
 import logging
+from typing import Any
 
 from services.google_sheets_service import Sheet
 from services.sheet_config import SheetNames, SheetRanges
 
 
 class DfsDkSheet(Sheet):
+    """Google Sheets helper for DraftKings lineup operations."""
     def __init__(
         self,
         spreadsheet_id: str = "18F1MiKpVvUXiywjn8NL2dpPkBxDVGLW3CFL0QdLq-0w",
@@ -17,7 +19,7 @@ class DfsDkSheet(Sheet):
         self,
         sheet_name: str = SheetNames.ADAM_OPTO,
         cell_range: str = SheetRanges.IGNORED_READ_RANGE,
-    ):
+    ) -> list[str]:
         """Retrieve a list of player names to ignore from Google Sheets."""
 
         # Read values from the specified range
@@ -32,7 +34,7 @@ class DfsDkSheet(Sheet):
         self,
         sheet_name: str = SheetNames.ADAM_OPTO,
         cell_range: str = SheetRanges.REQUIRED_READ_RANGE,
-    ):
+    ) -> list[str]:
         """Retrieve a list of player names to require from Google Sheets."""
 
         # Read values from the specified range
@@ -45,7 +47,7 @@ class DfsDkSheet(Sheet):
 
     def _write_player_list(
         self,
-        players_info,
+        players_info: list[str],
         sheet_name: str,
         starting_cell: str,
         clear_start_cell: str,
@@ -64,11 +66,11 @@ class DfsDkSheet(Sheet):
 
     def write_ignored_players(
         self,
-        ignored_players_info,
+        ignored_players_info: list[str],
         sheet_name: str = SheetNames.ADAM_OPTO,
         starting_cell: str = SheetRanges.IGNORED_WRITE_START,
-    ):
-        """Write ignored players and their positions to a specified cell range in Google Sheets."""
+    ) -> None:
+        """Write ignored players to a specified cell range in Google Sheets."""
 
         self._write_player_list(
             ignored_players_info,
@@ -80,11 +82,11 @@ class DfsDkSheet(Sheet):
 
     def write_required_players(
         self,
-        required_players_info,
+        required_players_info: list[str],
         sheet_name: str = SheetNames.ADAM_OPTO,
         starting_cell: str = SheetRanges.REQUIRED_WRITE_START,
-    ):
-        """Write ignored players and their positions to a specified cell range in Google Sheets."""
+    ) -> None:
+        """Write required players to a specified cell range in Google Sheets."""
 
         self._write_player_list(
             required_players_info,
@@ -94,7 +96,7 @@ class DfsDkSheet(Sheet):
             SheetRanges.PLAYER_LIST_ROWS,
         )
 
-    def clear_players(self, num_rows, sheet_name, starting_cell):
+    def clear_players(self, num_rows: int, sheet_name: str, starting_cell: str) -> None:
         # Extract the column letter and starting row number from starting_cell
         column_letter = "".join([char for char in starting_cell if char.isalpha()])
         start_row = int("".join([char for char in starting_cell if char.isdigit()]))
@@ -123,7 +125,9 @@ class DfsDkSheet(Sheet):
     ):
         self.clear_players(num_rows, sheet_name, starting_cell)
 
-    def build_lineup_values(self, optimal_lineups):
+    def build_lineup_values(
+        self, optimal_lineups: dict[str, dict[str, Any]]
+    ) -> list[list[Any]]:
         """Build values for multiple lineups, each with a separate header for scoring metrics."""
         values = []
 
@@ -188,10 +192,10 @@ class DfsDkSheet(Sheet):
 
     def write_lineups(
         self,
-        optimal_lineups,
+        optimal_lineups: dict[str, dict[str, Any]],
         sheet_name: str = SheetNames.ADAM_OPTO,
         starting_cell: str = SheetRanges.ADAM_OPTO_LINEUPS_DEFAULT,
-    ):
+    ) -> None:
         """Write multiple lineups with headers to a specified cell range in Google Sheets."""
 
         # Use build_lineup_values to structure the lineup values for Google Sheets
