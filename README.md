@@ -2,6 +2,10 @@
 
 This repository contains a pipeline that fetches ETR and FantasyLabs projections, writes projections to Google Sheets, optimizes DraftKings lineups, and optionally sends Discord notifications. (`main.py:fetch_etr_data`, `main.py:fetch_flabs_data`, `main.py:write_etr_sheet`, `main.py:write_flabs_sheet`, `main.py:write_combined_sheet`, `main.py:optimize_lineups`, `main.py:handle_notifications_and_changes`)
 
+**Shared Infrastructure**
+- Google Sheets + Discord primitives are provided by `dfs_common`.
+- Local development expects `dfs_common` as a sibling directory (see `pyproject.toml:[tool.uv.sources]`).
+
 **Entry Points**
 - `python main.py` runs the CLI entrypoint and accepts `--force-update`. (`main.py:parse_arguments`, `main.py:main`)
 - `python the_scheduler.py` runs a blocking APScheduler loop that calls `main()` via `run_main_script()`. (`the_scheduler.py:start_scheduler`, `the_scheduler.py:run_main_script`)
