@@ -39,8 +39,10 @@ class Sheet:
 
         return build("sheets", "v4", credentials=credentials, cache_discovery=False)
 
-    def add_last_updated_timestamp(self, sheet_name=None, cell="A1"):
-        """Add a 'Last Updated' timestamp to the Google Sheet."""
+    def add_last_updated_timestamp(
+        self, sheet_name: str | None = None, cell: str = "A1"
+    ) -> None:
+        """Add a 'Last Updated' timestamp label and value to the sheet."""
 
         # Get the current timestamp
         timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
@@ -57,7 +59,7 @@ class Sheet:
         # Write the timestamp to the specified cell in the Google Sheet
         self.write_values_to_sheet_range(values, cell, sheet_name=sheet_name)
 
-    def get_first_sheet_name(self):
+    def get_first_sheet_name(self) -> str:
         """Fetch the name of the first sheet in the spreadsheet."""
         sheet_metadata = (
             self.service.spreadsheets().get(spreadsheetId=self.spreadsheet_id).execute()
@@ -65,7 +67,12 @@ class Sheet:
         first_sheet_name = sheet_metadata.get("sheets", [])[0]["properties"]["title"]
         return first_sheet_name
 
-    def write_values_to_sheet_range(self, values, cell_range, sheet_name=None):
+    def write_values_to_sheet_range(
+        self,
+        values: list[list[Any]],
+        cell_range: str,
+        sheet_name: str | None = None,
+    ) -> None:
         """Write a set of values to a specific sheet and range in a spreadsheet."""
         # Use provided sheet_name or default to the first sheet
         full_range = f"{sheet_name or self.default_sheet_name}!{cell_range}"
@@ -89,7 +96,9 @@ class Sheet:
             result.get("updatedCells"),
         )
 
-    def clear_sheet_range(self, cell_range, sheet_name=None):
+    def clear_sheet_range(
+        self, cell_range: str, sheet_name: str | None = None
+    ) -> None:
         """Clears (values only) a given cell range in a specific sheet."""
         # Use provided sheet_name or default to the first sheet
         full_range = f"{sheet_name or self.default_sheet_name}!{cell_range}"
@@ -105,7 +114,9 @@ class Sheet:
         )
         self.logger.debug("Range %s cleared.", result.get("clearedRange"))
 
-    def get_values_from_range(self, cell_range, sheet_name=None):
+    def get_values_from_range(
+        self, cell_range: str, sheet_name: str | None = None
+    ) -> list[list[Any]]:
         """Fetch values from a specific sheet and range."""
         # Use provided sheet_name or default to the first sheet
         full_range = f"{sheet_name or self.default_sheet_name}!{cell_range}"
