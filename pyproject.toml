@@ -14,7 +14,7 @@ dependencies = [
     "apscheduler==3.*",
     "nba_api",
     "jellyfish",
-    "dfs-common @ ../dfs_common"
+    "dfs-common"
 ]
 
 [dependency-groups]
@@ -34,6 +34,9 @@ filterwarnings = [
 
 [tool.uv]
 package = false
+
+[tool.uv.sources]
+dfs-common = { path = "../dfs_common" }
 
 [[tool.uv.index]]
 name = "pypi"
