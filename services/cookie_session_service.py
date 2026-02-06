@@ -10,6 +10,7 @@ import requests
 
 
 class CookieSessionService:
+    """Base class for session-based services that persist cookies to disk."""
     COOKIE_FILE: str
     COOKIE_EXPIRATION: int
 
@@ -23,6 +24,7 @@ class CookieSessionService:
         raise NotImplementedError
 
     def save_cookies(self) -> None:
+        """Persist session cookies with a timestamp to the configured cookie file."""
         try:
             with open(self.COOKIE_FILE, "wb") as fp:
                 pickle.dump((self.session.cookies, time.time()), fp)
@@ -31,6 +33,7 @@ class CookieSessionService:
             self.logger.error("Failed to save cookies: %s", ex)
 
     def load_cookies(self) -> bool:
+        """Load session cookies from disk, returning True when a valid login is restored."""
         if os.path.exists(self.COOKIE_FILE):
             if os.path.getsize(self.COOKIE_FILE) == 0:
                 self.logger.info("Cookie file is empty. Deleting it.")

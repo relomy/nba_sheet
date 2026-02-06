@@ -2,25 +2,28 @@ import json
 import os
 from datetime import datetime
 from pathlib import Path
-from typing import Optional
+from typing import Callable, Optional
 
 
-def file_exists(filename):
+def file_exists(filename: str) -> bool:
+    """Return True if the file exists on disk."""
     return os.path.isfile(filename)
 
 
-def save_to_file(filename, content):
+def save_to_file(filename: str, content: str) -> None:
+    """Write text content to a file."""
     with open(filename, "w", encoding="utf-8") as outfile:
         outfile.write(content)
 
 
-def load_from_file(filename):
+def load_from_file(filename: str) -> str:
+    """Read and return text content from a file."""
     with open(filename, "r", encoding="utf-8") as infile:
         return infile.read()
 
 
 def read_last_updated(
-    file_path: str, read_text: Optional[callable] = None
+    file_path: str, read_text: Optional[Callable[[str], str]] = None
 ) -> dict[str, Optional[datetime]]:
     """Read the last updated timestamps from a JSON file."""
     try:
@@ -47,7 +50,7 @@ def write_last_updated(
     file_path: str,
     etr_last_updated: Optional[datetime],
     flabs_last_updated: Optional[datetime],
-    write_text: Optional[callable] = None,
+    write_text: Optional[Callable[[str, str], None]] = None,
 ) -> None:
     """Write the last updated timestamps to a JSON file."""
     payload = json.dumps(
