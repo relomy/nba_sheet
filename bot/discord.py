@@ -46,11 +46,11 @@ class Discord(BotInterface):
                             if cur:
                                 yield cur
                             # last resort: hard cut long line
-                            l = line
-                            while len(l) > limit:
-                                yield l[:limit]
-                                l = l[limit:]
-                            cur = l
+                            remaining = line
+                            while len(remaining) > limit:
+                                yield remaining[:limit]
+                                remaining = remaining[limit:]
+                            cur = remaining
                     if cur:
                         yield cur
         if buf:

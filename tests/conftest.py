@@ -1,7 +1,7 @@
 import pytest
 
-from services import lineup_handler
 import services.player_deltas_service as deltas_service
+from services import lineup_handler
 
 
 @pytest.fixture

@@ -1,6 +1,5 @@
 from services.implementations.etr.filters import filter_and_collapse
 
-
 HEADER = [
     "Name",
     "Team",

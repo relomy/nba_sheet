@@ -4,7 +4,9 @@ from services.implementations.etr.parser import EtrParser
 def test_parse_etr_data_json_path() -> None:
     html = """
     <script>
-    window.PROJECTION_DATASET_123 = JSON.parse(`{"rows":[{"player":"A","team":"JAC","salary":"7200","fpts":25.5,"site":"DK","slate":"MAIN","isDefault":true}]}`)
+    window.PROJECTION_DATASET_123 = JSON.parse(
+        `{"rows":[{"player":"A","team":"JAC","salary":"7200","fpts":25.5,"site":"DK","slate":"MAIN","isDefault":true}]}`
+    )
     </script>
     """
     parser = EtrParser()
@@ -51,7 +53,10 @@ def test_parse_injury_table() -> None:
 
 
 def test_parse_projections_last_updated() -> None:
-    html = '<div class="nba-dfs-projections" data-updated-at="2026-01-01T12:00:00+0000"></div>'
+    html = (
+        '<div class="nba-dfs-projections" '
+        'data-updated-at="2026-01-01T12:00:00+0000"></div>'
+    )
     parser = EtrParser()
     updated = parser.parse_projections_last_updated(html)
     assert updated is not None
