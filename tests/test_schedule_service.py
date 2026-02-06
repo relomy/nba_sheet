@@ -1,6 +1,5 @@
 import json
 from datetime import date, datetime, timezone
-from pathlib import Path
 
 import services.implementations.schedule.nba_schedule_service as sched
 

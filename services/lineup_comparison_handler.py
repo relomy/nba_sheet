@@ -131,12 +131,16 @@ def generate_change_summary(changes: List[Dict], required_players=None):
                 for player in added_players:
                     delta = deltas_dict.get(player["Name"], PlayerDeltas())
                     summary.append(
-                        f"  ➕ **Added:** {player['Name']} (*Sal: ${player['Salary']}, Pts: {player[metric]:.1f}{delta.points}, Mins: {player['Minutes']:.1f}{delta.minutes}*)"
+                        f"  ➕ **Added:** {player['Name']} "
+                        f"(*Sal: ${player['Salary']}, Pts: {player[metric]:.1f}{delta.points}, "
+                        f"Mins: {player['Minutes']:.1f}{delta.minutes}*)"
                     )
                 for player in removed_players:
                     delta = deltas_dict.get(player["Name"], PlayerDeltas())
                     summary.append(
-                        f"  ➖ **Removed:** {player['Name']} (*Sal: ${player['Salary']}, Pts: {player[metric]:.1f}{delta.points}, Mins: {player['Minutes']:.1f}{delta.minutes}*)"
+                        f"  ➖ **Removed:** {player['Name']} "
+                        f"(*Sal: ${player['Salary']}, Pts: {player[metric]:.1f}{delta.points}, "
+                        f"Mins: {player['Minutes']:.1f}{delta.minutes}*)"
                     )
 
         if position_changes:
@@ -157,7 +161,9 @@ def generate_change_summary(changes: List[Dict], required_players=None):
             total_salary += player["Salary"]
             delta = deltas_dict.get(player["Name"], PlayerDeltas())
             summary.append(
-                f"- **{player['Position']}: {player['Name']}** (*Sal: ${player['Salary']}, {metric}: {player[metric]:.1f}{delta.points}, Mins: {player['Minutes']:.1f}{delta.minutes}*)"
+                f"- **{player['Position']}: {player['Name']}** "
+                f"(*Sal: ${player['Salary']}, {metric}: {player[metric]:.1f}{delta.points}, "
+                f"Mins: {player['Minutes']:.1f}{delta.minutes}*)"
             )
 
         summary.append("\n**🏀 Lineup Summary:**")

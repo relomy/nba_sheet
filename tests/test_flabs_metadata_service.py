@@ -1,5 +1,3 @@
-from datetime import datetime
-
 from services.implementations.fantasylabs.FlabsProjectionMetadataService import (
     FlabsProjectionMetadataService,
 )

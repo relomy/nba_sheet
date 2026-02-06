@@ -634,7 +634,6 @@ def create_combined_projections(
 
     for name, etr_rec in data_dict.items():
         fl_rec = flabs_dict.get(name, {})
-        salary_str = etr_rec.get("DK Salary", "0")
         salary = get_salary_int(etr_rec)
         etr_points = get_metric_float(etr_rec, "DK Points", default=0.0)
         fl_points = get_metric_float(fl_rec, "DK Points", default=0.0)

@@ -1,7 +1,7 @@
 import json
+import logging
 import re
 from typing import List, Optional
-import logging
 
 from services.html_parser import parse_html
 
@@ -24,7 +24,6 @@ class EcrParser:
         soup = parse_html(html_content)
 
         all_scripts = soup.find_all("script")
-        ecr_data = None
         pattern = re.compile("var ecrData = (.*?);")
 
         for i, script in enumerate(all_scripts):
@@ -37,7 +36,7 @@ class EcrParser:
             if "ecrData" in script_data:
                 mzz = pattern.search(script_data)
                 if mzz:
-                    ecr_data = json.loads(mzz.groups()[0])
+                    _ = json.loads(mzz.groups()[0])
                     break
 
         # stocks = json.loads(m.groups()[0])

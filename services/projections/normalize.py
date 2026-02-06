@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Any, Optional
-
 from services.projections.parsing import parse_metric, parse_salary_int_optional
 
 
