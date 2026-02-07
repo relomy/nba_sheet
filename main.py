@@ -11,7 +11,9 @@ from zoneinfo import ZoneInfo
 from bot.discord import Discord
 from pipeline import PipelineDeps, run_pipeline
 from services.file_handler import read_last_updated, write_last_updated
-from services.implementations.dfs_dk_sheet import DfsDkSheet
+from services.dfs_sheet_repository import DfsSheetRepository
+from services.dfs_sheet_service import DfsSheetService
+from services.sheets_service import make_sheet_client
 from services.implementations.etr.parser import EtrParser
 from services.implementations.etr.schema import DictTable, Table
 from services.implementations.etr_service import EtrService
@@ -67,7 +69,7 @@ OptimalLineups = dict[str, LineupResult]
 
 
 def write_optimized_lineups_to_sheet(
-    sheet: DfsDkSheet, optimal_lineups: OptimalLineups
+    sheet: DfsSheetService, optimal_lineups: OptimalLineups
 ) -> None:
     values: SheetValues = [
         [
@@ -149,7 +151,9 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
     flabs_password: str = config["flabs_password"]
     spreadsheet_id: str = config["spreadsheet_id"]
 
-    sheet: DfsDkSheet = DfsDkSheet(spreadsheet_id=spreadsheet_id)
+    client = make_sheet_client(spreadsheet_id=spreadsheet_id)
+    repo = DfsSheetRepository(client)
+    sheet: DfsSheetService = DfsSheetService(repo)
 
     # discord bot
     webhook = config["discord_webhook"]
@@ -386,7 +390,7 @@ def enrich_with_schedule(
 
 
 def write_etr_sheet(
-    sheet: DfsDkSheet,
+    sheet: DfsSheetService,
     data_dict: DictTable,
     etr_changed: bool,
     force_update: bool,
@@ -557,7 +561,7 @@ def process_flabs_projections(
     return flabs_dict
 
 
-def write_flabs_sheet(sheet: DfsDkSheet, flabs_dict: ProjectionTable) -> None:
+def write_flabs_sheet(sheet: DfsSheetService, flabs_dict: ProjectionTable) -> None:
     """Write FLabs projections to sheet."""
     logger = logging.getLogger(__name__)
     if not flabs_dict:
@@ -677,7 +681,7 @@ def create_combined_projections(
     return combined_values, combined_dict
 
 
-def write_combined_sheet(sheet: DfsDkSheet, combined_values: SheetValues) -> None:
+def write_combined_sheet(sheet: DfsSheetService, combined_values: SheetValues) -> None:
     """Write combined projections to sheet."""
     logger = logging.getLogger(__name__)
     sheet.clear_sheet_range(
@@ -897,7 +901,7 @@ def handle_notifications_and_changes(
 
 
 def write_final_outputs(
-    sheet: DfsDkSheet,
+    sheet: DfsSheetService,
     optimal_lineups: OptimalLineups,
     ignored_players: list[str],
     required_players: list[str],
