@@ -203,7 +203,7 @@ wheels = [
 
 [[package]]
 name = "dfs-common"
-version = "0.1.0"
+version = "0.1.2"
 source = { directory = "../dfs_common" }
 dependencies = [
     { name = "google-api-python-client" },
