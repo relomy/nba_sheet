@@ -11,9 +11,8 @@ from zoneinfo import ZoneInfo
 from bot.discord import Discord
 from pipeline import PipelineDeps, run_pipeline
 from services.file_handler import read_last_updated, write_last_updated
-from services.dfs_sheet_repository import DfsSheetRepository
 from services.dfs_sheet_service import DfsSheetService
-from services.sheets_service import make_sheet_client
+from services.sheets_service import build_dfs_sheet_service
 from services.implementations.etr.parser import EtrParser
 from services.implementations.etr.schema import DictTable, Table
 from services.implementations.etr_service import EtrService
@@ -151,9 +150,7 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
     flabs_password: str = config["flabs_password"]
     spreadsheet_id: str = config["spreadsheet_id"]
 
-    client = make_sheet_client(spreadsheet_id=spreadsheet_id)
-    repo = DfsSheetRepository(client)
-    sheet: DfsSheetService = DfsSheetService(repo)
+    sheet: DfsSheetService = build_dfs_sheet_service(spreadsheet_id=spreadsheet_id)
 
     # discord bot
     webhook = config["discord_webhook"]
