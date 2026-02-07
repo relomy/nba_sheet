@@ -5,6 +5,7 @@ sources/
 
 ~*.xlsx
 *.xlsx
+logs/
 
 .remote-sync.json
 
