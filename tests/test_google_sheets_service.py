@@ -1,4 +1,5 @@
 from dfs_common import sheets as common_sheets
+from services import google_sheets_service
 from services.google_sheets_service import Sheet
 
 
@@ -23,7 +24,10 @@ def test_sheet_basic_calls(monkeypatch):
     monkeypatch.setattr(common_sheets.SheetClient, "write_values", fake_write)
     monkeypatch.setattr(common_sheets.SheetClient, "clear_range", fake_clear)
     monkeypatch.setattr(common_sheets.SheetClient, "get_values", fake_get)
-    monkeypatch.setattr(Sheet, "get_first_sheet_name", lambda self: "Sheet1")
+    monkeypatch.setattr(
+        common_sheets.SheetClient, "service", property(lambda self: "service")
+    )
+    monkeypatch.setattr(google_sheets_service, "get_first_sheet_name", lambda service, sid: "Sheet1")
 
     sheet = Sheet("spreadsheet-id")
 

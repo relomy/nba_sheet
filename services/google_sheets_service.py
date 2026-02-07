@@ -2,7 +2,12 @@ import logging
 from datetime import datetime
 from typing import Any
 
-from dfs_common.sheets import SheetClient, service_account_provider
+from dfs_common.sheets import (
+    SheetClient,
+    get_first_sheet_name,
+    normalize_range,
+    service_account_provider,
+)
 
 
 class Sheet:
@@ -39,12 +44,7 @@ class Sheet:
 
     def get_first_sheet_name(self) -> str:
         """Fetch the name of the first sheet in the spreadsheet."""
-        sheet_metadata = (
-            self._client.service.spreadsheets()
-            .get(spreadsheetId=self.spreadsheet_id)
-            .execute()
-        )
-        return sheet_metadata.get("sheets", [])[0]["properties"]["title"]
+        return get_first_sheet_name(self._client.service, self.spreadsheet_id)
 
     def write_values_to_sheet_range(
         self,
@@ -53,19 +53,19 @@ class Sheet:
         sheet_name: str | None = None,
     ) -> None:
         """Write a set of values to a specific sheet and range in a spreadsheet."""
-        full_range = f"{sheet_name or self.default_sheet_name}!{cell_range}"
+        full_range = normalize_range(cell_range, sheet_name or self.default_sheet_name)
         self._client.write_values(values, full_range, value_input_option="USER_ENTERED")
 
     def clear_sheet_range(
         self, cell_range: str, sheet_name: str | None = None
     ) -> None:
         """Clears (values only) a given cell range in a specific sheet."""
-        full_range = f"{sheet_name or self.default_sheet_name}!{cell_range}"
+        full_range = normalize_range(cell_range, sheet_name or self.default_sheet_name)
         self._client.clear_range(full_range)
 
     def get_values_from_range(
         self, cell_range: str, sheet_name: str | None = None
     ) -> list[list[Any]]:
         """Fetch values from a specific sheet and range."""
-        full_range = f"{sheet_name or self.default_sheet_name}!{cell_range}"
+        full_range = normalize_range(cell_range, sheet_name or self.default_sheet_name)
         return self._client.get_values(full_range)
