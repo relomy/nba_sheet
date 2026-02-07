@@ -4,6 +4,7 @@ from dfs_common.sheets import SheetClient
 
 from services.dfs_sheet_repository import DfsSheetRepository
 from services.dfs_sheet_service import DfsSheetService
+from services.sheets_service import build_dfs_sheet_service
 from services.sheet_config import SheetNames, SheetRanges
 
 
@@ -131,3 +132,12 @@ def test_add_last_updated_timestamp_writes_cell():
     )
 
     assert service.updated[0][0] == "AdamOpto!A1"
+
+
+def test_build_dfs_sheet_service_uses_injected_service():
+    service = FakeService()
+    sheet = build_dfs_sheet_service(service=service, spreadsheet_id="sheet-id")
+
+    sheet.write_values_to_sheet_range([["X"]], "A1", sheet_name="Sheet1")
+
+    assert service.updated[0][0] == "Sheet1!A1"
