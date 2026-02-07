@@ -17,5 +17,5 @@ The application loads `config.json` from the repository root. (`main.py:load_con
 - `name_shortcuts.json` provides display-name overrides for compact change notifications. (`services/lineup_comparison_handler.py:_load_name_shortcuts`)
 
 **Google Sheets Credentials**
-- Google Sheets access loads service-account credentials from `client_secret.json` in the repository root. (`services/google_sheets_service.py:Sheet.setup_service`)
-- The Sheets API scopes include `spreadsheets` and `drive`. (`services/google_sheets_service.py:Sheet.setup_service`)
+- Google Sheets access loads service-account credentials from `client_secret.json` in the repository root. (`services/sheets_service.py:make_sheet_client`)
+- The Sheets API scopes include `spreadsheets` and `drive`. (`dfs_common/sheets.py:DEFAULT_SCOPES`)
