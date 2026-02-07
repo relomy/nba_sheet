@@ -6,6 +6,10 @@ This repository contains a pipeline that fetches ETR and FantasyLabs projections
 - Google Sheets + Discord primitives are provided by `dfs_common`.
 - Local development expects `dfs_common` as a sibling directory (see `pyproject.toml:[tool.uv.sources]`).
 
+Google Sheets helpers look for `client_secret.json` at the repo root. `dfs_common.sheets`
+will exit with a clear `FileNotFoundError` if it cannot find the file, so place the service
+account key in the repository root before running the sheet writer services.
+
 **Entry Points**
 - `python main.py` runs the CLI entrypoint and accepts `--force-update`. (`main.py:parse_arguments`, `main.py:main`)
 - `python the_scheduler.py` runs a blocking APScheduler loop that calls `main()` via `run_main_script()`. (`the_scheduler.py:start_scheduler`, `the_scheduler.py:run_main_script`)
