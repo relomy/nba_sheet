@@ -23,4 +23,4 @@ account key in the repository root before running the sheet writer services.
 
 **Notifications**
 - Notification delivery is controlled by `send_notifications` and the per-metric `notify_lineups` configuration. (`main.py:setup_services_and_config`, `main.py:handle_notifications_and_changes`)
-- Discord messages are chunked to fit size limits, and rate-limited responses are retried once after sleeping. (`bot/discord.py:Discord._chunk_message`, `bot/discord.py:Discord.send_message`)
+- Discord messages are chunked to fit size limits, and rate-limited responses are retried once after sleeping. (`dfs_common/discord.py:WebhookSender._chunk_message`, `dfs_common/discord.py:WebhookSender.send_message`)
