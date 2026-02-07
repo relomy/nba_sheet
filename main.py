@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 from typing import Any, cast
 from zoneinfo import ZoneInfo
 
-from bot.discord import Discord
+from dfs_common.discord import WebhookSender
 from pipeline import PipelineDeps, run_pipeline
 from services.file_handler import read_last_updated, write_last_updated
 from services.dfs_sheet_service import DfsSheetService
@@ -154,7 +154,7 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
 
     # discord bot
     webhook = config["discord_webhook"]
-    bot = Discord(webhook)
+    bot = WebhookSender(webhook, chunk_messages=True)
     send_notifications = bool(config.get("send_notifications", True))
     notify_lineups = config.get(
         "notify_lineups",
