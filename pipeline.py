@@ -1,83 +1,91 @@
 from __future__ import annotations
 
 import logging
-from typing import Any, Callable, Dict, NamedTuple, Tuple
+from datetime import datetime
+from typing import Callable, NamedTuple
+
+from dfs_common.discord import WebhookSender
+
+from services.dfs_sheet_service import DfsSheetService
+from services.pipeline_types import (
+    EtrFetchResult,
+    FlabsFetchResult,
+    NotifyLineups,
+    OptimalLineups,
+    ProjectionTable,
+    ScheduleResult,
+    SetupData,
+    SheetValues,
+)
 
 
 class PipelineDeps(NamedTuple):
     """Callable bundle used to assemble pipeline behavior."""
-    setup_services_and_config: Callable[[bool], Dict[str, Any]]
-    check_update_conditions: Callable[[Dict[str, Any]], bool]
-    fetch_etr_data: Callable[[Dict[str, Any]], Tuple[Any, Any, bool, Any]]
-    fetch_flabs_data: Callable[[Dict[str, Any]], Tuple[Any, Any]]
-    get_schedule_data: Callable[[Dict[str, Any]], Tuple[Dict[str, Any], Dict[str, Any]]]
-    enrich_with_schedule: Callable[
-        [Dict[str, Any], Dict[str, Any], Dict[str, Any], Dict[str, Any]], None
-    ]
-    write_etr_sheet: Callable[[Any, Dict[str, Any], bool, bool, bool], None]
+
+    setup_services_and_config: Callable[[bool], SetupData]
+    check_update_conditions: Callable[[SetupData], bool]
+    fetch_etr_data: Callable[[SetupData], EtrFetchResult]
+    fetch_flabs_data: Callable[[SetupData], FlabsFetchResult]
+    get_schedule_data: Callable[[SetupData], ScheduleResult]
+    enrich_with_schedule: Callable[[ProjectionTable, ProjectionTable, dict[str, datetime], dict[str, str]], None]
+    write_etr_sheet: Callable[[DfsSheetService, ProjectionTable, bool, bool, bool], None]
     process_flabs_projections: Callable[
         [
-            Dict[str, Any],
-            Dict[str, Any],
-            Dict[str, Any],
+            ProjectionTable,
+            ProjectionTable,
+            ProjectionTable,
             bool,
-            Dict[str, Any],
-            Dict[str, Any],
+            dict[str, datetime],
+            dict[str, str],
         ],
-        Dict[str, Any],
+        ProjectionTable,
     ]
-    write_flabs_sheet: Callable[[Any, Dict[str, Any]], None]
-    create_combined_projections: Callable[
-        [Dict[str, Any], Dict[str, Any]], Tuple[Any, Dict[str, Any]]
-    ]
-    write_combined_sheet: Callable[[Any, Any], None]
+    write_flabs_sheet: Callable[[DfsSheetService, ProjectionTable], None]
+    create_combined_projections: Callable[[ProjectionTable, ProjectionTable], tuple[SheetValues, ProjectionTable]]
+    write_combined_sheet: Callable[[DfsSheetService, SheetValues], None]
     optimize_lineups: Callable[
         [
-            Dict[str, Any],
-            Dict[str, Any],
-            Dict[str, Any],
+            ProjectionTable,
+            ProjectionTable,
+            ProjectionTable,
             bool,
-            Dict[str, Any],
-            Dict[str, Any],
-            Dict[str, Any],
+            SetupData,
+            dict[str, datetime],
+            dict[str, str],
         ],
-        Dict[str, Any],
+        OptimalLineups,
     ]
     handle_notifications_and_changes: Callable[
         [
-            Dict[str, Any],
-            Any,
+            OptimalLineups,
+            WebhookSender,
             list[str],
             list[str],
             list[str],
             bool,
-            Dict[str, Any],
-            Dict[str, bool],
+            ProjectionTable,
+            NotifyLineups,
             bool,
-            Any,
-            Any,
+            datetime | None,
+            datetime | None,
         ],
         None,
     ]
-    write_final_outputs: Callable[[Any, Dict[str, Any], list[str], list[str]], None]
-    write_last_updated: Callable[[str, Any, Any, Any, Any], None]
+    write_final_outputs: Callable[[DfsSheetService, OptimalLineups, list[str], list[str]], None]
+    write_last_updated: Callable[[str, datetime | None, datetime | None, str | None, str | None], None]
 
 
-def run_pipeline(
-    deps: PipelineDeps, force_update: bool, last_updated_file: str
-) -> None:
+def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str) -> None:
     """Run the lineup pipeline once using the provided dependency callables."""
     logger = logging.getLogger(__name__)
-    setup_data = deps.setup_services_and_config(force_update)
+    setup_data: SetupData = deps.setup_services_and_config(force_update)
     if not setup_data:
         return
 
     if not deps.check_update_conditions(setup_data):
         return
 
-    data_dict, etr_all_dict, etr_data_available, last_updated_on_etr = (
-        deps.fetch_etr_data(setup_data)
-    )
+    data_dict, etr_all_dict, etr_data_available, last_updated_on_etr = deps.fetch_etr_data(setup_data)
     flabs_dict, flabs_created_dt = deps.fetch_flabs_data(setup_data)
 
     team_tipoffs, team_matchups = deps.get_schedule_data(setup_data)
@@ -106,16 +114,12 @@ def run_pipeline(
     else:
         logger.warning("Skipping FLabs projections and optimizer; no FLabs data.")
 
-    combined_dict: Dict[str, Any] = {}
+    combined_dict: ProjectionTable = {}
     if etr_data_available and flabs_available:
-        combined_values, combined_dict = deps.create_combined_projections(
-            data_dict, flabs_dict
-        )
+        combined_values, combined_dict = deps.create_combined_projections(data_dict, flabs_dict)
         deps.write_combined_sheet(setup_data["sheet"], combined_values)
     else:
-        logger.warning(
-            "Skipping combined projections because ETR or FLabs data is unavailable."
-        )
+        logger.warning("Skipping combined projections because ETR or FLabs data is unavailable.")
 
     optimal_lineups = deps.optimize_lineups(
         data_dict,
@@ -128,7 +132,7 @@ def run_pipeline(
     )
 
     send_notifications = setup_data.get("send_notifications", True)
-    notify_lineups = setup_data["notify_lineups"]
+    notify_lineups: NotifyLineups = setup_data["notify_lineups"]
     try:
         deps.handle_notifications_and_changes(
             optimal_lineups,
@@ -139,9 +143,9 @@ def run_pipeline(
             etr_data_available,
             combined_dict,
             notify_lineups,
-            send_notifications=send_notifications,
-            etr_last_updated=last_updated_on_etr,
-            flabs_last_updated=flabs_created_dt,
+            send_notifications,
+            last_updated_on_etr,
+            flabs_created_dt,
         )
     except Exception:
         logger.exception(
@@ -162,8 +166,8 @@ def run_pipeline(
 
     deps.write_last_updated(
         last_updated_file,
-        etr_last_updated=last_updated_on_etr,
-        flabs_last_updated=flabs_created_dt,
-        required_players_signature=setup_data["required_players_signature"],
-        ignored_players_signature=setup_data["ignored_players_signature"],
+        last_updated_on_etr,
+        flabs_created_dt,
+        setup_data["required_players_signature"],
+        setup_data["ignored_players_signature"],
     )

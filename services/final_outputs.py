@@ -1,12 +1,8 @@
 from __future__ import annotations
 
-from typing import Any
-
 from services.dfs_sheet_service import DfsSheetService
+from services.pipeline_types import OptimalLineups
 from services.sheet_config import SheetNames, SheetRanges
-
-LineupResult = dict[str, Any]
-OptimalLineups = dict[str, LineupResult]
 
 
 def write_final_outputs(
@@ -24,6 +20,4 @@ def write_final_outputs(
         )
         sheet.write_ignored_players(ignored_players)
         sheet.write_required_players(required_players)
-        sheet.add_last_updated_timestamp(
-            sheet_name=SheetNames.ADAM_OPTO, cell=SheetRanges.LAST_UPDATED_CELL
-        )
+        sheet.add_last_updated_timestamp(sheet_name=SheetNames.ADAM_OPTO, cell=SheetRanges.LAST_UPDATED_CELL)

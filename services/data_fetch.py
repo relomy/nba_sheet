@@ -1,9 +1,8 @@
 from __future__ import annotations
 
-import os
 import logging
+import os
 from datetime import date, datetime, timezone
-from typing import Any
 from zoneinfo import ZoneInfo
 
 from services.implementations.etr.parser import EtrParser
@@ -14,15 +13,21 @@ from services.implementations.schedule.nba_schedule_service import (
     get_team_matchups,
     get_team_tipoffs,
 )
+from services.pipeline_types import (
+    EtrFetchResult,
+    FlabsFetchResult,
+    ProjectionTable,
+    ScheduleResult,
+    SetupData,
+    TeamMatchups,
+    TeamTipoffs,
+)
 from services.player_deltas_service import load_etr_player_data, save_etr_player_data
 from services.schedule_enrichment import enrich_records_with_schedule
 
 ETR_CACHE_FILE = "etr_player_data.json"
 ETR_CACHE_MAX_AGE_SECONDS = 3600
 FLABS_CSV_CACHE = "flabs_projections.csv"
-
-ProjectionRecord = dict[str, Any]
-ProjectionTable = dict[str, ProjectionRecord]
 
 
 def _cache_age_seconds(path: str) -> float | None:
@@ -32,9 +37,7 @@ def _cache_age_seconds(path: str) -> float | None:
     return (datetime.now(timezone.utc) - cache_dt).total_seconds()
 
 
-def fetch_etr_data(
-    setup_data: dict[str, Any],
-) -> tuple[DictTable, DictTable, bool, datetime]:
+def fetch_etr_data(setup_data: SetupData) -> EtrFetchResult:
     """Fetch or load cached ETR data."""
     logger = logging.getLogger(__name__)
     etr_changed = setup_data["etr_changed"]
@@ -54,9 +57,7 @@ def fetch_etr_data(
     if etr_changed or force_update or constraints_changed:
         data: Table = parser.parse_etr_data(response.text, filter_slates=True)
         if not data:
-            logger.info(
-                "ETR projections not available yet; continuing without ETR updates."
-            )
+            logger.info("ETR projections not available yet; continuing without ETR updates.")
         else:
             data_dict = EtrParser.list_to_dict(data)
             etr_data_available = True
@@ -76,14 +77,12 @@ def fetch_etr_data(
                 etr_data_available = True
                 save_etr_player_data(data_dict)
             else:
-                logger.info(
-                    "ETR projections not available yet; continuing without ETR updates."
-                )
+                logger.info("ETR projections not available yet; continuing without ETR updates.")
 
     return data_dict, data_dict_all, etr_data_available, last_updated_on_etr
 
 
-def fetch_flabs_data(setup_data: dict[str, Any]) -> tuple[ProjectionTable, datetime]:
+def fetch_flabs_data(setup_data: SetupData) -> FlabsFetchResult:
     """Fetch or load cached FLabs data."""
     logger = logging.getLogger(__name__)
     flabs_changed = setup_data["flabs_changed"]
@@ -119,25 +118,23 @@ def fetch_flabs_data(setup_data: dict[str, Any]) -> tuple[ProjectionTable, datet
     return flabs_dict, flabs_created_dt
 
 
-def get_schedule_data(
-    setup_data: dict[str, Any],
-) -> tuple[dict[str, datetime], dict[str, str]]:
+def get_schedule_data(setup_data: SetupData) -> ScheduleResult:
     """Get team tipoffs and matchups."""
     logger = logging.getLogger(__name__)
     last_updated_on_etr = setup_data["last_updated_on_etr"]
     eastern = ZoneInfo("America/New_York")
     slate_date: date = last_updated_on_etr.astimezone(eastern).date()
 
-    team_tipoffs: dict[str, datetime] = get_team_tipoffs(slate_date, logger=logger)
-    team_matchups: dict[str, str] = get_team_matchups(slate_date, logger=logger)
+    team_tipoffs: TeamTipoffs = get_team_tipoffs(slate_date, logger=logger)
+    team_matchups: TeamMatchups = get_team_matchups(slate_date, logger=logger)
     return team_tipoffs, team_matchups
 
 
 def enrich_with_schedule(
     data_dict: DictTable,
     flabs_dict: ProjectionTable,
-    team_tipoffs: dict[str, datetime],
-    team_matchups: dict[str, str],
+    team_tipoffs: TeamTipoffs,
+    team_matchups: TeamMatchups,
 ) -> None:
     """Enrich data with schedule information."""
     enrich_records_with_schedule(data_dict, team_tipoffs, team_matchups)

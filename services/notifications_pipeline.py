@@ -11,17 +11,17 @@ from services.lineup_comparison_handler import (
     lineups_effectively_same,
 )
 from services.lineup_handler import process_lineups
-
-LineupResult = dict[str, Any]
-OptimalLineups = dict[str, LineupResult]
-ProjectionRecord = dict[str, Any]
-ProjectionTable = dict[str, ProjectionRecord]
+from services.pipeline_types import (
+    NotifyLineups,
+    OptimalLineups,
+    ProjectionTable,
+)
 
 
 def _dispatch_metric_notifications(
     metric: str,
     metric_changes: list[dict[str, Any]],
-    notify_lineups: dict[str, bool],
+    notify_lineups: NotifyLineups,
     required_players: list[str],
     ignored_players: list[str],
     constraint_conflicts: list[str],
@@ -47,9 +47,7 @@ def _dispatch_metric_notifications(
                 if send_notifications:
                     bot.send_message(notification)
                 else:
-                    logger.info(
-                        "Notifications disabled; would send %s lineup update.", metric
-                    )
+                    logger.info("Notifications disabled; would send %s lineup update.", metric)
         return
     if no_change_message and notify_lineups.get(metric, True):
         logger.info(no_change_message)
@@ -63,7 +61,7 @@ def handle_notifications_and_changes(
     constraint_conflicts: list[str],
     etr_data_available: bool,
     combined_dict: ProjectionTable,
-    notify_lineups: dict[str, bool],
+    notify_lineups: NotifyLineups,
     send_notifications: bool = False,
     etr_last_updated: datetime | None = None,
     flabs_last_updated: datetime | None = None,
@@ -78,9 +76,7 @@ def handle_notifications_and_changes(
     changes_by_metric: dict[str, list[dict[str, Any]]] = {
         "ETR DK Points": [c for c in changes if c["metric"] == "ETR DK Points"],
         "FL DK Points": [c for c in changes if c["metric"] == "FL DK Points"],
-        "Averaged DK Points": [
-            c for c in changes if c["metric"] == "Averaged DK Points"
-        ],
+        "Averaged DK Points": [c for c in changes if c["metric"] == "Averaged DK Points"],
     }
 
     _dispatch_metric_notifications(
@@ -96,9 +92,7 @@ def handle_notifications_and_changes(
         send_notifications=send_notifications,
         logger=logger,
         no_change_message=(
-            "No changes detected in the optimized lineups for ETR DK Points."
-            if etr_data_available
-            else None
+            "No changes detected in the optimized lineups for ETR DK Points." if etr_data_available else None
         ),
     )
 
@@ -139,8 +133,6 @@ def handle_notifications_and_changes(
         send_notifications=send_notifications,
         logger=logger,
         no_change_message=(
-            "No changes detected in the optimized lineups for Averaged DK Points."
-            if combined_dict
-            else None
+            "No changes detected in the optimized lineups for Averaged DK Points." if combined_dict else None
         ),
     )

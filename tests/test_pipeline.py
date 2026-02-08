@@ -94,9 +94,7 @@ class _DepsFactory:
             self.rec.record("enrich", a, b, tips, mats)
 
         def write_etr(sheet, data, etr_changed, force, constraints_changed):
-            self.rec.record(
-                "write_etr", sheet, data, etr_changed, force, constraints_changed
-            )
+            self.rec.record("write_etr", sheet, data, etr_changed, force, constraints_changed)
 
         def process(flabs, data_dict, etr_all, etr_available, tips, matchups):
             self.rec.record("process_flabs", flabs, data_dict, etr_all, etr_available, tips, matchups)
@@ -114,9 +112,7 @@ class _DepsFactory:
 
         def optimize(a, b, c, etr_available, setup_data, tips, matchups):
             self.rec.record("optimize", a, b, c, etr_available, setup_data, tips, matchups)
-            return {
-                "ETR DK Points": {"Lineup": [], "Total DK Points": 0, "Total Salary": 0}
-            }
+            return {"ETR DK Points": {"Lineup": [], "Total DK Points": 0, "Total Salary": 0}}
 
         def notify(
             optimal,
@@ -128,7 +124,8 @@ class _DepsFactory:
             combined,
             notify_lineups,
             send_notifications=True,
-            **kwargs,
+            etr_last_updated=None,
+            flabs_last_updated=None,
         ):
             self.rec.record(
                 "notify",
@@ -141,7 +138,8 @@ class _DepsFactory:
                 combined,
                 notify_lineups,
                 send_notifications,
-                kwargs,
+                etr_last_updated,
+                flabs_last_updated,
             )
 
         def final_out(sheet, optimal, ignored, required):
@@ -208,6 +206,7 @@ def test_pipeline_contract_data_flow_and_order():
     ]
 
     calls = factory.rec.calls
+
     def call_named(name: str):
         return next(c for c in calls if c[0] == name)
 
@@ -241,10 +240,8 @@ def test_pipeline_contract_data_flow_and_order():
     assert notify_call[1][6] is factory.combined_dict
     assert notify_call[1][7] == {"ETR DK Points": True}
     assert notify_call[1][8] is True
-    assert notify_call[1][9] == {
-        "etr_last_updated": "etr_dt",
-        "flabs_last_updated": "flabs_dt",
-    }
+    assert notify_call[1][9] == "etr_dt"
+    assert notify_call[1][10] == "flabs_dt"
 
     final_out = call_named("final_out")
     assert final_out[1][2] == ["Skip"]
@@ -275,7 +272,5 @@ def test_pipeline_notifications_flag_passes_through():
 
     notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
     assert notify_call[1][8] is False
-    assert notify_call[1][9] == {
-        "etr_last_updated": "etr_dt",
-        "flabs_last_updated": "flabs_dt",
-    }
+    assert notify_call[1][9] == "etr_dt"
+    assert notify_call[1][10] == "flabs_dt"
