@@ -10,12 +10,7 @@ from services.lineup_comparison_handler import (
     lineups_effectively_same,
 )
 from services.lineup_handler import process_lineups
-from services.pipeline_types import (
-    LineupChange,
-    NotifyLineups,
-    OptimalLineups,
-    ProjectionTable,
-)
+from services.types import LineupChange, NotifyLineups, OptimalLineups, ProjectionTable
 
 
 def _dispatch_metric_notifications(

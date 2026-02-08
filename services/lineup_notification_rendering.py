@@ -7,7 +7,7 @@ import unicodedata
 from datetime import datetime, timezone
 from functools import lru_cache
 
-from services.pipeline_types import LineupEntry
+from services.types import LineupEntry
 
 logger = logging.getLogger(__name__)
 

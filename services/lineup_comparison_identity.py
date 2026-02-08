@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from services.pipeline_types import LineupEntry
+from services.types import LineupEntry
 
 
 def _player_identity(player: LineupEntry) -> str | None:

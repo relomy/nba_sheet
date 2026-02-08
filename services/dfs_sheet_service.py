@@ -9,7 +9,7 @@ from services.dfs_sheet_repository import DfsSheetRepository
 from services.sheet_config import SheetNames, SheetRanges
 
 if TYPE_CHECKING:
-    from services.pipeline_types import OptimalLineups
+    from services.types import OptimalLineups
 
 
 class DfsSheetService:

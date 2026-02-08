@@ -3,7 +3,7 @@ import os
 from dataclasses import dataclass
 from typing import cast
 
-from services.pipeline_types import LineupEntry, ProjectionRecord, ProjectionTable
+from services.types import LineupEntry, ProjectionRecord, ProjectionTable
 
 ETR_PLAYER_DATA_FILE = "etr_player_data.json"
 FLABS_PLAYER_DATA_FILE = "flabs_player_data.json"

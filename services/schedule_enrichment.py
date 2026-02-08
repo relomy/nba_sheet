@@ -4,7 +4,7 @@ from datetime import datetime
 from typing import Mapping
 from zoneinfo import ZoneInfo
 
-from services.pipeline_types import ScheduleEnrichableTable
+from services.types import ScheduleEnrichableTable
 
 
 def enrich_records_with_schedule(

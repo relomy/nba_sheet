@@ -3,7 +3,7 @@
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
-    from services.pipeline_types import OptimalLineups
+    from services.types import OptimalLineups
 
 def build_player_list_values(players_info: list[str]) -> list[list[Any]]:
     values: list[list[Any]] = [["Name"]]

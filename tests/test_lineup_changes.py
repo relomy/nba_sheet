@@ -8,11 +8,11 @@ from services.lineup_comparison_handler import (
     lineups_effectively_same,
 )
 from services.lineup_handler import process_lineups
-from services.pipeline_types import OptimalLineups
 from services.player_deltas_service import (
     save_projection_data,
     update_and_get_player_deltas,
 )
+from services.types import OptimalLineups
 from tests.typed_fixtures import lineup_change
 
 mock_old_lineups: OptimalLineups = {
@@ -432,6 +432,139 @@ def test_compact_notifications_snapshot_same_as_etr() -> None:
     expected = (
         "🚨 ETR/FL Averaged Opto changed (ETR 2m | FL 20m)\n"
         "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
+    )
+    assert message == expected
+
+
+def test_compact_notifications_snapshot_moves_and_changes() -> None:
+    now = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    change = {
+        "metric": "ETR DK Points",
+        "added": [
+            {
+                "Name": "New Player",
+                "Position": "PG",
+                "Salary": 5000,
+                "ETR DK Points": 25.0,
+                "Minutes": 30.0,
+            }
+        ],
+        "removed": [
+            {
+                "Name": "Old Player",
+                "Position": "PG",
+                "Salary": 5000,
+                "ETR DK Points": 20.0,
+                "Minutes": 28.0,
+            }
+        ],
+        "new_lineup": [
+            {
+                "Name": "Zach LaVine",
+                "Position": "SG",
+                "Salary": 8000,
+                "ETR DK Points": 40.0,
+                "Minutes": 34.0,
+            },
+            {
+                "Name": "New Player",
+                "Position": "PG",
+                "Salary": 5000,
+                "ETR DK Points": 25.0,
+                "Minutes": 30.0,
+            },
+        ],
+        "old_lineup": [
+            {
+                "Name": "Zach LaVine",
+                "Position": "G",
+                "Salary": 8000,
+                "ETR DK Points": 40.0,
+                "Minutes": 34.0,
+            },
+            {
+                "Name": "Old Player",
+                "Position": "PG",
+                "Salary": 5000,
+                "ETR DK Points": 20.0,
+                "Minutes": 28.0,
+            },
+        ],
+        "same_as_etr": False,
+    }
+
+    message = generate_compact_change_notifications(
+        [lineup_change(change)],
+        etr_last_updated=datetime(2026, 2, 8, 11, 58, tzinfo=timezone.utc),
+        flabs_last_updated=datetime(2026, 2, 8, 11, 40, tzinfo=timezone.utc),
+        now=now,
+    )[0]
+    expected = (
+        "🚨 ETR Opto changed (ETR 2m | FL 20m)\n"
+        "Total: 65.0 pts (Δ +5.0) | $13,000\n"
+        "\n"
+        "Changes:\n"
+        "```text\n"
+        "PG ➕ N. Player (25.0) ➖ O. Player\n"
+        "```\n"
+        "Moves:\n"
+        "```text\n"
+        "🔁 Z. LaVine: G → SG\n"
+        "```\n"
+        "Full lineup:\n"
+        "```text\n"
+        "POS  PLAYER     TEAM   SAL   PTS\n"
+        "PG   N. Player        5000  25.0\n"
+        "SG   Z. LaVine        8000  40.0\n"
+        "```"
+    )
+    assert message == expected
+
+
+def test_compact_notifications_snapshot_conflict_note() -> None:
+    now = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    change = {
+        "metric": "ETR DK Points",
+        "added": [],
+        "removed": [],
+        "new_lineup": [
+            {
+                "Name": "Player A",
+                "Position": "PG",
+                "Team": "LAL",
+                "Salary": 5000,
+                "ETR DK Points": 30.0,
+                "Minutes": 32.0,
+            }
+        ],
+        "old_lineup": [],
+        "same_as_etr": False,
+    }
+
+    message = generate_compact_change_notifications(
+        [lineup_change(change)],
+        required_players=["Player A", "Player B"],
+        ignored_players=["Player A", "Player B", "Player C"],
+        etr_last_updated=datetime(2026, 2, 8, 11, 58, tzinfo=timezone.utc),
+        flabs_last_updated=datetime(2026, 2, 8, 11, 40, tzinfo=timezone.utc),
+        now=now,
+    )[0]
+    expected = (
+        "🚨 ETR Opto changed (ETR 2m | FL 20m)\n"
+        "Note: ignored overrides required for P. A, P. B.\n"
+        "Total: 30.0 pts (Δ +0.0) | $5,000\n"
+        "\n"
+        "Full lineup:\n"
+        "```text\n"
+        "POS  PLAYER  TEAM   SAL   PTS\n"
+        "PG   P. A    LAL   5000  30.0\n"
+        "```\n"
+        "Ignored players:\n"
+        "```text\n"
+        "P. A  LAL\n"
+        "P. B\n"
+        "P. C\n"
+        "```"
     )
     assert message == expected
 
