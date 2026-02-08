@@ -64,6 +64,7 @@ class _DepsFactory:
                 "bot": self.bot,
                 "required_players": ["Req"],
                 "ignored_players": ["Skip"],
+                "constraint_conflicts": [],
                 "required_players_signature": "Req",
                 "ignored_players_signature": "Skip",
                 "constraints_changed": True,
@@ -122,6 +123,7 @@ class _DepsFactory:
             bot,
             required,
             ignored,
+            conflicts,
             etr_available,
             combined,
             notify_lineups,
@@ -134,6 +136,7 @@ class _DepsFactory:
                 bot,
                 required,
                 ignored,
+                conflicts,
                 etr_available,
                 combined,
                 notify_lineups,
@@ -234,10 +237,11 @@ def test_pipeline_contract_data_flow_and_order():
     assert notify_call[1][1] is factory.bot
     assert notify_call[1][2] == ["Req"]
     assert notify_call[1][3] == ["Skip"]
-    assert notify_call[1][5] is factory.combined_dict
-    assert notify_call[1][6] == {"ETR DK Points": True}
-    assert notify_call[1][7] is True
-    assert notify_call[1][8] == {
+    assert notify_call[1][4] == []
+    assert notify_call[1][6] is factory.combined_dict
+    assert notify_call[1][7] == {"ETR DK Points": True}
+    assert notify_call[1][8] is True
+    assert notify_call[1][9] == {
         "etr_last_updated": "etr_dt",
         "flabs_last_updated": "flabs_dt",
     }
@@ -270,8 +274,8 @@ def test_pipeline_notifications_flag_passes_through():
     run_pipeline(deps, force_update=False, last_updated_file="last.json")
 
     notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
-    assert notify_call[1][7] is False
-    assert notify_call[1][8] == {
+    assert notify_call[1][8] is False
+    assert notify_call[1][9] == {
         "etr_last_updated": "etr_dt",
         "flabs_last_updated": "flabs_dt",
     }
