@@ -17,6 +17,7 @@ from services.pipeline_types import (
     EtrFetchResult,
     FlabsFetchResult,
     ProjectionTable,
+    ScheduleEnrichableTable,
     ScheduleResult,
     SetupData,
     TeamMatchups,
@@ -131,8 +132,8 @@ def get_schedule_data(setup_data: SetupData) -> ScheduleResult:
 
 
 def enrich_with_schedule(
-    data_dict: DictTable,
-    flabs_dict: ProjectionTable,
+    data_dict: ScheduleEnrichableTable,
+    flabs_dict: ScheduleEnrichableTable,
     team_tipoffs: TeamTipoffs,
     team_matchups: TeamMatchups,
 ) -> None:

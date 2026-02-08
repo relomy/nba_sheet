@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 import logging
+from typing import cast
 from zoneinfo import ZoneInfo
 
 from services.implementations.optimizer import Optimizer
 from services.late_swap import rebalance_for_late_swap
 from services.pipeline_types import (
+    LineupEntry,
     LineupResult,
     OptimalLineups,
     ProjectionTable,
@@ -27,9 +29,10 @@ def _finalize_lineup_for_output(
 ) -> LineupResult | None:
     if not lineup_result or "Lineup" not in lineup_result:
         return None
-    lineup_entries = lineup_result.get("Lineup", [])
-    if not lineup_entries:
+    raw_lineup = lineup_result.get("Lineup")
+    if not isinstance(raw_lineup, list) or not raw_lineup:
         return None
+    lineup_entries = cast(list[LineupEntry], raw_lineup)
 
     eastern = ZoneInfo("America/New_York")
     for player in lineup_entries:
@@ -40,9 +43,10 @@ def _finalize_lineup_for_output(
         player["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
         player["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
 
-        base = player_source.get(player["Name"], {})
+        player_name = str(player.get("Name", ""))
+        base = player_source.get(player_name, {})
         if eligibility_fallback:
-            base = eligibility_fallback.get(player["Name"], base)
+            base = eligibility_fallback.get(player_name, base)
         player["Eligible"] = base.get("YPosition") or base.get("DK Position") or player.get("Position") or ""
 
     for player in lineup_entries:
