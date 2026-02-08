@@ -324,6 +324,7 @@ def test_compact_change_notifications_output(
     assert "Required players:" in message
     assert "```text" in message
     assert "M. Jordan" in message and "OKC" in message
+    assert "Note: ignored overrides required for B. Adebayo." in message
     assert "Ignored players:" in message
     ignored_block = message.split("Ignored players:", 1)[1]
     in_lineup_idx = ignored_block.index("B. Adebayo")
@@ -440,6 +441,32 @@ def test_compact_notifications_data_age_uses_na_for_missing() -> None:
         now=now,
     )[0]
     assert "🚨 ETR/FL Averaged Opto changed (ETR n/a | FL 7m)" in message
+
+
+def test_compact_notifications_conflict_note_lists_overlaps() -> None:
+    change = {
+        "metric": "ETR DK Points",
+        "added": [],
+        "removed": [],
+        "new_lineup": [
+            {
+                "Name": "Player A",
+                "Position": "PG",
+                "Salary": 5000,
+                "ETR DK Points": 30.0,
+                "Minutes": 32.0,
+            }
+        ],
+        "old_lineup": [],
+        "same_as_etr": False,
+    }
+
+    message = generate_compact_change_notifications(
+        [change],
+        required_players=["Player A", "Player B"],
+        ignored_players=["Player A", "Player B", "Player C"],
+    )[0]
+    assert "Note: ignored overrides required for P. A, P. B." in message
 
 
 def test_compact_notifications_moves_only() -> None:

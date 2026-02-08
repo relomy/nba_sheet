@@ -146,6 +146,15 @@ def _players_signature(players: list[str]) -> str:
     return "|".join(normalized)
 
 
+def resolve_player_constraint_conflicts(
+    required_players: list[str], ignored_players: list[str]
+) -> tuple[list[str], list[str], list[str]]:
+    ignored_set = {name for name in ignored_players if name}
+    conflicts = [name for name in required_players if name in ignored_set]
+    filtered_required = [name for name in required_players if name not in ignored_set]
+    return filtered_required, ignored_players, conflicts
+
+
 def setup_services_and_config(force_update: bool) -> dict[str, Any]:
     """Set up services, load config, and initialize shared data."""
     config: Config = load_config()
@@ -182,6 +191,15 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
 
     required_players: list[str] = sheet.get_required_players()
     ignored_players: list[str] = sheet.get_ignored_players()
+    required_players, ignored_players, constraint_conflicts = (
+        resolve_player_constraint_conflicts(required_players, ignored_players)
+    )
+    if constraint_conflicts:
+        logger = logging.getLogger(__name__)
+        logger.warning(
+            "Ignored players override required players for: %s",
+            ", ".join(constraint_conflicts),
+        )
     required_players_signature = _players_signature(required_players)
     ignored_players_signature = _players_signature(ignored_players)
     constraints_changed = (
@@ -211,6 +229,7 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
         "last_updated_flabs": last_updated_flabs,
         "required_players": required_players,
         "ignored_players": ignored_players,
+        "constraint_conflicts": constraint_conflicts,
         "required_players_signature": required_players_signature,
         "ignored_players_signature": ignored_players_signature,
         "constraints_changed": constraints_changed,
@@ -851,6 +870,7 @@ def handle_notifications_and_changes(
     bot: Discord,
     required_players: list[str],
     ignored_players: list[str],
+    constraint_conflicts: list[str],
     etr_data_available: bool,
     combined_dict: ProjectionTable,
     notify_lineups: dict[str, bool],
@@ -872,6 +892,7 @@ def handle_notifications_and_changes(
                 etr_changes,
                 required_players=required_players,
                 ignored_players=ignored_players,
+                constraint_conflicts=constraint_conflicts,
                 etr_last_updated=etr_last_updated,
                 flabs_last_updated=flabs_last_updated,
             )
@@ -891,6 +912,7 @@ def handle_notifications_and_changes(
                 flabs_changes,
                 required_players=required_players,
                 ignored_players=ignored_players,
+                constraint_conflicts=constraint_conflicts,
                 etr_last_updated=etr_last_updated,
                 flabs_last_updated=flabs_last_updated,
             )
@@ -917,6 +939,7 @@ def handle_notifications_and_changes(
                 averaged_changes,
                 required_players=required_players,
                 ignored_players=ignored_players,
+                constraint_conflicts=constraint_conflicts,
                 etr_last_updated=etr_last_updated,
                 flabs_last_updated=flabs_last_updated,
             )

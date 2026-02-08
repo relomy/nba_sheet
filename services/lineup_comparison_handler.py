@@ -407,6 +407,7 @@ def generate_compact_change_notifications(
     changes: List[Dict],
     required_players=None,
     ignored_players=None,
+    constraint_conflicts=None,
     etr_last_updated: Optional[datetime] = None,
     flabs_last_updated: Optional[datetime] = None,
     now: Optional[datetime] = None,
@@ -418,6 +419,14 @@ def generate_compact_change_notifications(
         "Averaged DK Points": "ETR/FL Averaged",
     }
     messages: List[str] = []
+    required_players = list(required_players or [])
+    ignored_players = list(ignored_players or [])
+    ignored_set = {name for name in ignored_players if name}
+    computed_conflicts = [name for name in required_players if name in ignored_set]
+    filtered_required_players = [
+        name for name in required_players if name not in ignored_set
+    ]
+    final_conflicts = list(dict.fromkeys((constraint_conflicts or []) + computed_conflicts))
     data_age = (
         f"ETR {_format_relative_age(etr_last_updated, now)} | "
         f"FL {_format_relative_age(flabs_last_updated, now)}"
@@ -441,6 +450,7 @@ def generate_compact_change_notifications(
             delta_points = total_points - old_total_points
 
         display_name = metric_display_map.get(metric, metric)
+        conflict_names = [_short_name(name) for name in final_conflicts if name]
         if same_as_etr:
             lines = [
                 f"🚨 {display_name} Opto changed ({data_age})",
@@ -449,9 +459,17 @@ def generate_compact_change_notifications(
         else:
             lines = [
                 f"🚨 {display_name} Opto changed ({data_age})",
+            ]
+            if conflict_names:
+                lines.append(
+                    f"Note: ignored overrides required for {', '.join(conflict_names)}."
+                )
+            lines.extend(
+                [
                 f"Total: {total_points:.1f} pts (Δ {delta_points:+.1f}) | ${total_salary:,}",
                 "",
-            ]
+                ]
+            )
 
         if not same_as_etr:
             old_positions = {
@@ -552,10 +570,10 @@ def generate_compact_change_notifications(
             )
             lines.append("```")
 
-        if required_players and not same_as_etr:
+        if filtered_required_players and not same_as_etr:
             lines.append("Required players:")
             required_rows = []
-            for player in required_players:
+            for player in filtered_required_players:
                 display_name = _short_name(player)
                 team = ""
                 for entry in new_lineup:

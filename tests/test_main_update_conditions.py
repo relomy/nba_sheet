@@ -46,3 +46,12 @@ def test_check_update_conditions_runs_when_constraints_changed(monkeypatch) -> N
     should_run = main_mod.check_update_conditions(setup_data)
     assert should_run is True
 
+
+def test_resolve_player_constraint_conflicts_ignored_wins() -> None:
+    required, ignored, conflicts = main_mod.resolve_player_constraint_conflicts(
+        required_players=["A", "B", "C"],
+        ignored_players=["B", "X", "C"],
+    )
+    assert required == ["A"]
+    assert ignored == ["B", "X", "C"]
+    assert conflicts == ["B", "C"]
