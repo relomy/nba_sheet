@@ -35,6 +35,10 @@ class _DepsFactory:
                 "sheet": self.sheet,
                 "bot": self.bot,
                 "required_players": ["Req"],
+                "ignored_players": ["Skip"],
+                "required_players_signature": "Req",
+                "ignored_players_signature": "Skip",
+                "constraints_changed": True,
                 "notify_lineups": {"ETR DK Points": True},
                 "send_notifications": True,
                 "etr_changed": True,
@@ -60,7 +64,7 @@ class _DepsFactory:
         def enrich(a, b, tips, mats):
             self.rec.record("enrich")
 
-        def write_etr(sheet, data, etr_changed, force, required):
+        def write_etr(sheet, data, etr_changed, force, constraints_changed):
             self.rec.record("write_etr")
 
         def process(flabs, data_dict, etr_all, etr_available, tips, matchups):
@@ -87,17 +91,25 @@ class _DepsFactory:
             optimal,
             bot,
             required,
+            ignored,
             etr_available,
             combined,
             notify_lineups,
             send_notifications=True,
+            **kwargs,
         ):
             self.rec.record("notify")
 
         def final_out(sheet, optimal, ignored, required):
             self.rec.record("final_out")
 
-        def write_last(path, etr_last_updated, flabs_last_updated):
+        def write_last(
+            path,
+            etr_last_updated,
+            flabs_last_updated,
+            required_players_signature,
+            ignored_players_signature,
+        ):
             self.rec.record("write_last")
 
         base = dict(

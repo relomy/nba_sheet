@@ -53,6 +53,7 @@ def test_optimize_and_process_lineups_adds_deltas(temp_metric_cache, temp_lineup
 
     setup_data = {
         "sheet": _SheetStub(),
+        "ignored_players": [],
         "required_players": [],
     }
 

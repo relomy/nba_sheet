@@ -141,6 +141,11 @@ def _cache_age_seconds(path: str) -> float | None:
     return (datetime.now(timezone.utc) - cache_dt).total_seconds()
 
 
+def _players_signature(players: list[str]) -> str:
+    normalized = sorted({name.strip() for name in players if name and name.strip()})
+    return "|".join(normalized)
+
+
 def setup_services_and_config(force_update: bool) -> dict[str, Any]:
     """Set up services, load config, and initialize shared data."""
     config: Config = load_config()
@@ -166,10 +171,23 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
     )
 
     last_updated = read_last_updated(LAST_UPDATED_FILE)
-    last_updated_etr = last_updated.get("etr_last_updated")
-    last_updated_flabs = last_updated.get("flabs_last_updated")
+    last_updated_etr = cast(datetime | None, last_updated.get("etr_last_updated"))
+    last_updated_flabs = cast(datetime | None, last_updated.get("flabs_last_updated"))
+    previous_required_sig = cast(
+        str | None, last_updated.get("required_players_signature")
+    )
+    previous_ignored_sig = cast(
+        str | None, last_updated.get("ignored_players_signature")
+    )
 
     required_players: list[str] = sheet.get_required_players()
+    ignored_players: list[str] = sheet.get_ignored_players()
+    required_players_signature = _players_signature(required_players)
+    ignored_players_signature = _players_signature(ignored_players)
+    constraints_changed = (
+        required_players_signature != (previous_required_sig or "")
+        or ignored_players_signature != (previous_ignored_sig or "")
+    )
 
     # instantiate services
     flabs_service: FlabsService | None = FlabsService(flabs_username, flabs_password)
@@ -192,6 +210,10 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
         "last_updated_etr": last_updated_etr,
         "last_updated_flabs": last_updated_flabs,
         "required_players": required_players,
+        "ignored_players": ignored_players,
+        "required_players_signature": required_players_signature,
+        "ignored_players_signature": ignored_players_signature,
+        "constraints_changed": constraints_changed,
         "flabs_service": flabs_service,
         "etr_service": etr_service,
         "force_update": force_update,
@@ -202,7 +224,7 @@ def check_update_conditions(setup_data: dict[str, Any]) -> bool:
     """Check if updates are needed."""
     logger = logging.getLogger(__name__)
     force_update = setup_data["force_update"]
-    required_players = setup_data["required_players"]
+    constraints_changed = setup_data["constraints_changed"]
     last_updated_etr = setup_data["last_updated_etr"]
     last_updated_flabs = setup_data["last_updated_flabs"]
 
@@ -261,10 +283,10 @@ def check_update_conditions(setup_data: dict[str, Any]) -> bool:
             "Force update triggered. Processing update regardless of timestamps."
         )
         return True
-    elif not required_players and not etr_changed and not flabs_changed:
+    elif not constraints_changed and not etr_changed and not flabs_changed:
         logger.info(
-            "No new updates detected from ETR or FLabs and no required players "
-            "specified. Exiting."
+            "No new updates detected from ETR or FLabs and no ignored/required "
+            "player changes detected. Exiting."
         )
         return False
     return True
@@ -277,7 +299,7 @@ def fetch_etr_data(
     logger = logging.getLogger(__name__)
     etr_changed = setup_data["etr_changed"]
     force_update = setup_data["force_update"]
-    required_players = setup_data["required_players"]
+    constraints_changed = setup_data["constraints_changed"]
     last_updated_on_etr = setup_data["last_updated_on_etr"]
     response = setup_data["etr_response"]
 
@@ -289,7 +311,7 @@ def fetch_etr_data(
     if data_all_rows:
         data_dict_all = EtrParser.list_to_dict(data_all_rows)
 
-    if etr_changed or force_update or required_players:
+    if etr_changed or force_update or constraints_changed:
         data: Table = parser.parse_etr_data(response.text, filter_slates=True)
         if not data:
             logger.info(
@@ -391,10 +413,10 @@ def write_etr_sheet(
     data_dict: DictTable,
     etr_changed: bool,
     force_update: bool,
-    required_players: list[str],
+    constraints_changed: bool,
 ) -> None:
     """Write ETR projections to sheet."""
-    if not (etr_changed or force_update or required_players):
+    if not (etr_changed or force_update or constraints_changed):
         return
 
     values: SheetValues = [
@@ -723,7 +745,7 @@ def optimize_lineups(
     if combined_dict:
         scoring_metrics.append("Avg DK Points")
 
-    ignored_players = setup_data["sheet"].get_ignored_players()
+    ignored_players = setup_data["ignored_players"]
     required_players = setup_data["required_players"]
 
     def finalize_lineup(
@@ -828,10 +850,13 @@ def handle_notifications_and_changes(
     optimal_lineups: OptimalLineups,
     bot: Discord,
     required_players: list[str],
+    ignored_players: list[str],
     etr_data_available: bool,
     combined_dict: ProjectionTable,
     notify_lineups: dict[str, bool],
     send_notifications: bool = False,
+    etr_last_updated: datetime | None = None,
+    flabs_last_updated: datetime | None = None,
 ) -> None:
     """Handle lineup changes and send notifications."""
     logger = logging.getLogger(__name__)
@@ -844,7 +869,11 @@ def handle_notifications_and_changes(
     if etr_changes:
         if notify_lineups.get("ETR DK Points", True):
             notifications = generate_compact_change_notifications(
-                etr_changes, required_players=required_players
+                etr_changes,
+                required_players=required_players,
+                ignored_players=ignored_players,
+                etr_last_updated=etr_last_updated,
+                flabs_last_updated=flabs_last_updated,
             )
             for notification in notifications:
                 logger.info(notification)
@@ -859,7 +888,11 @@ def handle_notifications_and_changes(
     if flabs_changes:
         if notify_lineups.get("FL DK Points", True):
             notifications = generate_compact_change_notifications(
-                flabs_changes, required_players=required_players
+                flabs_changes,
+                required_players=required_players,
+                ignored_players=ignored_players,
+                etr_last_updated=etr_last_updated,
+                flabs_last_updated=flabs_last_updated,
             )
             for notification in notifications:
                 logger.info(notification)
@@ -881,7 +914,11 @@ def handle_notifications_and_changes(
             for change in averaged_changes:
                 change["same_as_etr"] = same_as_etr
             notifications = generate_compact_change_notifications(
-                averaged_changes, required_players=required_players
+                averaged_changes,
+                required_players=required_players,
+                ignored_players=ignored_players,
+                etr_last_updated=etr_last_updated,
+                flabs_last_updated=flabs_last_updated,
             )
             for notification in notifications:
                 logger.info(notification)

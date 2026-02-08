@@ -2,6 +2,7 @@ import json
 import logging
 import re
 import unicodedata
+from datetime import datetime, timezone
 from functools import lru_cache
 from typing import Dict, List, Optional, Tuple
 
@@ -381,8 +382,34 @@ def _build_lineup_table(
     return lines
 
 
+def _format_relative_age(
+    updated_at: Optional[datetime], now: Optional[datetime] = None
+) -> str:
+    if updated_at is None:
+        return "n/a"
+    if now is None:
+        now = datetime.now(timezone.utc)
+    if updated_at.tzinfo is None:
+        updated_at = updated_at.replace(tzinfo=timezone.utc)
+    if now.tzinfo is None:
+        now = now.replace(tzinfo=timezone.utc)
+    seconds = max(0, int((now - updated_at).total_seconds()))
+    if seconds < 60:
+        return f"{seconds}s"
+    if seconds < 3600:
+        return f"{seconds // 60}m"
+    if seconds < 86400:
+        return f"{seconds // 3600}h"
+    return f"{seconds // 86400}d"
+
+
 def generate_compact_change_notifications(
-    changes: List[Dict], required_players=None
+    changes: List[Dict],
+    required_players=None,
+    ignored_players=None,
+    etr_last_updated: Optional[datetime] = None,
+    flabs_last_updated: Optional[datetime] = None,
+    now: Optional[datetime] = None,
 ) -> List[str]:
     position_order = ["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]
     metric_display_map = {
@@ -391,6 +418,10 @@ def generate_compact_change_notifications(
         "Averaged DK Points": "ETR/FL Averaged",
     }
     messages: List[str] = []
+    data_age = (
+        f"ETR {_format_relative_age(etr_last_updated, now)} | "
+        f"FL {_format_relative_age(flabs_last_updated, now)}"
+    )
 
     for change in changes:
         metric = change["metric"]
@@ -412,12 +443,12 @@ def generate_compact_change_notifications(
         display_name = metric_display_map.get(metric, metric)
         if same_as_etr:
             lines = [
-                f"🚨 {display_name} Opto changed",
+                f"🚨 {display_name} Opto changed ({data_age})",
                 "Note: ETR/FL averaged lineup is the same as ETR (players + salary).",
             ]
         else:
             lines = [
-                f"🚨 {display_name} Opto changed",
+                f"🚨 {display_name} Opto changed ({data_age})",
                 f"Total: {total_points:.1f} pts (Δ {delta_points:+.1f}) | ${total_salary:,}",
                 "",
             ]
@@ -536,6 +567,30 @@ def generate_compact_change_notifications(
                 name_width = max(_display_width(n) for n, _ in required_rows)
                 lines.append("```text")
                 for name, team in required_rows:
+                    lines.append(f"{_pad_display(name, name_width)}  {team}".rstrip())
+                lines.append("```")
+
+        if ignored_players and not same_as_etr:
+            lines.append("Ignored players:")
+            in_lineup_rows = []
+            other_rows = []
+            for player in ignored_players:
+                display_name = _short_name(player)
+                team = ""
+                for entry in new_lineup:
+                    if entry.get("Name") == player:
+                        team = _team_initials(entry.get("Team"))
+                        break
+                row = (display_name, team)
+                if team:
+                    in_lineup_rows.append(row)
+                else:
+                    other_rows.append(row)
+            ignored_rows = in_lineup_rows + other_rows
+            if ignored_rows:
+                name_width = max(_display_width(n) for n, _ in ignored_rows)
+                lines.append("```text")
+                for name, team in ignored_rows:
                     lines.append(f"{_pad_display(name, name_width)}  {team}".rstrip())
                 lines.append("```")
 
