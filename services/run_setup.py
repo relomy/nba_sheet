@@ -3,18 +3,16 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime, timezone
-from typing import cast
+from typing import Any, cast
 
 from dfs_common.discord import WebhookSender
 
 from services.file_handler import read_last_updated
-from services.implementations.etr.parser import EtrParser
 from services.implementations.etr_service import EtrService
-from services.implementations.fantasylabs.FlabsProjectionMetadataService import (
-    FlabsProjectionMetadataService,
-)
 from services.implementations.flabs_service import FlabsService
 from services.pipeline_types import ConstraintState, SetupData
+from services.providers.etr_provider import EtrProvider
+from services.providers.flabs_provider import FlabsProvider
 from services.sheets_service import build_dfs_sheet_service
 from services.types import Config
 
@@ -24,10 +22,6 @@ LAST_UPDATED_FILE = "last_updated.json"
 def load_config() -> Config:
     with open("config.json", "r", encoding="utf-8") as file:
         return cast(Config, json.load(file))
-
-
-def _parse_flabs_created_date(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
 
 
 def _players_signature(players: list[str]) -> str:
@@ -159,26 +153,28 @@ def check_update_conditions(setup_data: SetupData) -> bool:
         flabs_changed = False
         logger.warning("Skipping FLabs metadata check; not logged in.")
     else:
-        metadata_service: FlabsProjectionMetadataService = FlabsProjectionMetadataService(flabs_service.session, logger)
-        metadata = metadata_service.fetch()
+        flabs_provider = FlabsProvider(flabs_service.session, logger)
+        flabs_update = flabs_provider.check_update(previous_updated_at=last_updated_flabs)
+        metadata = flabs_update.metadata
         logger.info(f"Metadata received: {metadata}")
-        flabs_created_dt = _parse_flabs_created_date(metadata["created_date"])
-        flabs_changed = last_updated_flabs is None or flabs_created_dt > last_updated_flabs
+        flabs_created_dt = cast(datetime, flabs_update.updated_at)
+        flabs_changed = flabs_update.changed
 
     etr_service = setup_data["etr_service"]
-    response = etr_service.get("https://establishtherun.com/draftkings-nba-projections/")
+    etr_provider = EtrProvider(etr_service, logger)
+    etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr)
+    response = cast(Any, etr_update.metadata.get("response"))
     if not response:
         raise RuntimeError("Failed to retrieve ETR projections.")
 
-    etr_parser: EtrParser = EtrParser()
-    last_updated_on_etr: datetime | None = etr_parser.parse_projections_last_updated(response.text)
+    last_updated_on_etr = etr_update.updated_at
     if not last_updated_on_etr:
         logger.warning("Could not determine ETR update time. Proceeding with update.")
         last_updated_on_etr = datetime.now(timezone.utc)
     assert last_updated_on_etr is not None
 
     logger.info("ETR projections last updated: %s", last_updated_on_etr.isoformat())
-    etr_changed = last_updated_etr is None or last_updated_on_etr > last_updated_etr
+    etr_changed = etr_update.changed
 
     setup_data.update(
         {
