@@ -1,7 +1,7 @@
 import datetime
 from zoneinfo import ZoneInfo
 
-from main import optimize_lineups
+from services.lineup_pipeline import optimize_lineups
 from services.lineup_handler import process_lineups
 from services.player_deltas_service import save_projection_data
 

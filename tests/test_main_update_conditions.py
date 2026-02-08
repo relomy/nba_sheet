@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-import main as main_mod
+import services.run_setup as setup_mod
 
 
 class _EtrServiceFake:
@@ -28,27 +28,27 @@ def _base_setup_data(constraints_changed: bool) -> dict:
 def test_check_update_conditions_skips_when_unchanged_constraints(monkeypatch) -> None:
     stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(
-        main_mod.EtrParser, "parse_projections_last_updated", lambda _self, _html: stamp
+        setup_mod.EtrParser, "parse_projections_last_updated", lambda _self, _html: stamp
     )
 
     setup_data = _base_setup_data(constraints_changed=False)
-    should_run = main_mod.check_update_conditions(setup_data)
+    should_run = setup_mod.check_update_conditions(setup_data)
     assert should_run is False
 
 
 def test_check_update_conditions_runs_when_constraints_changed(monkeypatch) -> None:
     stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(
-        main_mod.EtrParser, "parse_projections_last_updated", lambda _self, _html: stamp
+        setup_mod.EtrParser, "parse_projections_last_updated", lambda _self, _html: stamp
     )
 
     setup_data = _base_setup_data(constraints_changed=True)
-    should_run = main_mod.check_update_conditions(setup_data)
+    should_run = setup_mod.check_update_conditions(setup_data)
     assert should_run is True
 
 
 def test_resolve_player_constraint_conflicts_ignored_wins() -> None:
-    required, ignored, conflicts = main_mod.resolve_player_constraint_conflicts(
+    required, ignored, conflicts = setup_mod.resolve_player_constraint_conflicts(
         required_players=["A", "B", "C"],
         ignored_players=["B", "X", "C"],
     )
@@ -58,7 +58,7 @@ def test_resolve_player_constraint_conflicts_ignored_wins() -> None:
 
 
 def test_compute_constraint_state_normalizes_and_tracks_change() -> None:
-    state = main_mod._compute_constraint_state(
+    state = setup_mod._compute_constraint_state(
         required_players=["A", "B", "C"],
         ignored_players=["B", "X", "C"],
         previous_required_signature="A|B|C",

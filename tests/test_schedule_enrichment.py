@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 
-from main import enrich_with_schedule, process_flabs_projections
+import services.projections_pipeline as projections_module
+from services.data_fetch import enrich_with_schedule
+from services.projections_pipeline import process_flabs_projections
 
 
 def test_enrich_with_schedule_sets_tipoff_fields():
@@ -33,10 +35,8 @@ def test_process_flabs_projections_enriches_tipoff(tmp_path, monkeypatch):
     alias_path.write_text("{}", encoding="utf-8")
     unmatched_path.write_text("[]", encoding="utf-8")
 
-    import main as main_module
-
-    monkeypatch.setattr(main_module, "ALIAS_FILE", str(alias_path))
-    monkeypatch.setattr(main_module, "UNMATCHED_FILE", str(unmatched_path))
+    monkeypatch.setattr(projections_module, "ALIAS_FILE", str(alias_path))
+    monkeypatch.setattr(projections_module, "UNMATCHED_FILE", str(unmatched_path))
 
     flabs = {
         "LeBron James": {
