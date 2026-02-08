@@ -85,7 +85,7 @@ def _same_tipoff_swap_blocked(
         return False
     origin_name, origin_tip = origin
     cand_tip = _tipoff_for_player(player, team_tipoffs)
-    return (
+    return bool(
         origin_tip
         and cand_tip
         and cand_tip == origin_tip
@@ -223,8 +223,8 @@ def rebalance_for_late_swap(
                     )
 
         if assigned:
-            for slot in {p["Position"] for p in assigned}:
-                remove_count = sum(1 for p in assigned if p["Position"] == slot)
+            for slot in {str(p.get("Position", "")) for p in assigned if p.get("Position")}:
+                remove_count = sum(1 for p in assigned if str(p.get("Position", "")) == slot)
                 for _ in range(remove_count):
                     target_slots.remove(slot)
 
@@ -284,7 +284,9 @@ def rebalance_for_late_swap(
             return _finalize_late_swap(lineup, assigned, logger)
 
         # Fallback: choose the most constrained eligible player per slot, tie-break by earliest tipoff.
-        locked_positions = {p["Position"] for p in assigned}
+        locked_positions = {
+            str(p.get("Position", "")) for p in assigned if p.get("Position")
+        }
         for allow_same_tipoff_swaps in (False, True):
             if assigned:
                 assigned = assigned[:]
