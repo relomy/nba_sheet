@@ -4,16 +4,14 @@ from dfs_common.sheets import SheetClient
 
 from services.dfs_sheet_repository import DfsSheetRepository
 from services.dfs_sheet_service import DfsSheetService
-from services.sheets_service import build_dfs_sheet_service
 from services.sheet_config import SheetNames, SheetRanges
+from services.sheets_service import build_dfs_sheet_service
 
 
 class FakeService:
     def __init__(self, values_by_range=None, sheets_metadata=None):
         self.values_by_range = values_by_range or {}
-        self.sheets_metadata = sheets_metadata or [
-            {"properties": {"title": "Sheet1"}}
-        ]
+        self.sheets_metadata = sheets_metadata or [{"properties": {"title": "Sheet1"}}]
         self.updated = []
         self.cleared = []
         self.gets = []
@@ -127,9 +125,7 @@ def test_write_lineups_uses_default_range():
 def test_add_last_updated_timestamp_writes_cell():
     sheet, service = _make_service()
 
-    sheet.add_last_updated_timestamp(
-        sheet_name=SheetNames.ADAM_OPTO, cell=SheetRanges.LAST_UPDATED_CELL
-    )
+    sheet.add_last_updated_timestamp(sheet_name=SheetNames.ADAM_OPTO, cell=SheetRanges.LAST_UPDATED_CELL)
 
     assert service.updated[0][0] == "AdamOpto!A1"
 

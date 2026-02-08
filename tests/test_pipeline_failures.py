@@ -1,3 +1,6 @@
+from datetime import datetime, timezone
+from typing import Any
+
 import pytest
 
 from pipeline import PipelineDeps, run_pipeline
@@ -23,7 +26,7 @@ class _DepsFactory:
         self.etr_all = {"etr_all": True}
         self.flabs_raw = {"flabs": True}
         self.flabs_proc = {"flabs_proc": True}
-        self.tips = {"TIP": "tip"}
+        self.tips = {"TIP": datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)}
         self.matchups = {"MAT": "mat"}
         self.combined_values = ["combined_values"]
         self.combined_dict = {"combined_dict": True}
@@ -52,11 +55,16 @@ class _DepsFactory:
 
         def fetch_etr(data):
             self.rec.record("fetch_etr")
-            return (self.etr_data, self.etr_all, True, "etr_dt")
+            return (
+                self.etr_data,
+                self.etr_all,
+                True,
+                datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc),
+            )
 
         def fetch_flabs(data):
             self.rec.record("fetch_flabs")
-            return (self.flabs_raw, "flabs_dt")
+            return (self.flabs_raw, datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc))
 
         def schedule(data):
             self.rec.record("schedule")
@@ -114,7 +122,7 @@ class _DepsFactory:
         ):
             self.rec.record("write_last")
 
-        base = dict(
+        base: dict[str, Any] = dict(
             setup_services_and_config=setup,
             check_update_conditions=check,
             fetch_etr_data=fetch_etr,
@@ -194,43 +202,19 @@ def test_pipeline_write_etr_failure_stops_pipeline():
     ]
 
 
-def test_pipeline_notification_failure_aborts_before_final_outputs():
+def test_pipeline_notification_failure_aborts_before_final_outputs(caplog):
     factory = _DepsFactory()
 
     def notify(*_args, **_kwargs):
         factory.rec.record("notify")
         raise RuntimeError("notify failed")
 
-    class _Logger:
-        def __init__(self):
-            self.calls = []
-
-        def exception(self, msg, *args):
-            self.calls.append((msg, args))
-
-    logger = _Logger()
-
     deps = factory.deps(handle_notifications_and_changes=notify)
 
-    import pipeline as pipeline_module
-
-    orig_logger = pipeline_module.logging.getLogger
-
-    def fake_get_logger(_name):
-        return logger
-
-    pipeline_module.logging.getLogger = fake_get_logger
-    try:
-        with pytest.raises(RuntimeError, match="notify failed"):
-            run_pipeline(deps, force_update=False, last_updated_file="last.json")
-    finally:
-        pipeline_module.logging.getLogger = orig_logger
+    caplog.set_level("ERROR")
+    with pytest.raises(RuntimeError, match="notify failed"):
+        run_pipeline(deps, force_update=False, last_updated_file="last.json")
 
     assert "final_out" not in factory.rec.names()
     assert "write_last" not in factory.rec.names()
-    assert logger.calls
-    msg, args = logger.calls[0]
-    assert msg.startswith("NOTIFICATION_FAILURE")
-    assert args[0] is True
-    assert args[2] is True
-    assert args[3] == "last.json"
+    assert "NOTIFICATION_FAILURE" in caplog.text

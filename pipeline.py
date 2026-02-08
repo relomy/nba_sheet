@@ -16,7 +16,13 @@ from services.pipeline_types import (
     ScheduleResult,
     SetupData,
     SheetValues,
+    TeamMatchups,
+    TeamTipoffs,
 )
+
+
+def _empty_projection_table() -> ProjectionTable:
+    return {}
 
 
 class PipelineDeps(NamedTuple):
@@ -27,7 +33,7 @@ class PipelineDeps(NamedTuple):
     fetch_etr_data: Callable[[SetupData], EtrFetchResult]
     fetch_flabs_data: Callable[[SetupData], FlabsFetchResult]
     get_schedule_data: Callable[[SetupData], ScheduleResult]
-    enrich_with_schedule: Callable[[ProjectionTable, ProjectionTable, dict[str, datetime], dict[str, str]], None]
+    enrich_with_schedule: Callable[[ProjectionTable, ProjectionTable, TeamTipoffs, TeamMatchups], None]
     write_etr_sheet: Callable[[DfsSheetService, ProjectionTable, bool, bool, bool], None]
     process_flabs_projections: Callable[
         [
@@ -35,8 +41,8 @@ class PipelineDeps(NamedTuple):
             ProjectionTable,
             ProjectionTable,
             bool,
-            dict[str, datetime],
-            dict[str, str],
+            TeamTipoffs,
+            TeamMatchups,
         ],
         ProjectionTable,
     ]
@@ -50,8 +56,8 @@ class PipelineDeps(NamedTuple):
             ProjectionTable,
             bool,
             SetupData,
-            dict[str, datetime],
-            dict[str, str],
+            TeamTipoffs,
+            TeamMatchups,
         ],
         OptimalLineups,
     ]
@@ -114,7 +120,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     else:
         logger.warning("Skipping FLabs projections and optimizer; no FLabs data.")
 
-    combined_dict: ProjectionTable = {}
+    combined_dict: ProjectionTable = _empty_projection_table()
     if etr_data_available and flabs_available:
         combined_values, combined_dict = deps.create_combined_projections(data_dict, flabs_dict)
         deps.write_combined_sheet(setup_data["sheet"], combined_values)
@@ -124,7 +130,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     optimal_lineups = deps.optimize_lineups(
         data_dict,
         combined_dict,
-        flabs_dict if flabs_available else {},
+        flabs_dict if flabs_available else _empty_projection_table(),
         etr_data_available,
         setup_data,
         team_tipoffs,

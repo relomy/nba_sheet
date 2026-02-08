@@ -3,7 +3,6 @@ from __future__ import annotations
 import logging
 
 from services.dfs_sheet_service import DfsSheetService
-from services.implementations.etr.schema import DictTable
 from services.pipeline_types import (
     ProjectionTable,
     SheetValues,
@@ -29,7 +28,7 @@ UNMATCHED_FILE = "unmatched_players.json"
 
 def write_etr_sheet(
     sheet: DfsSheetService,
-    data_dict: DictTable,
+    data_dict: ProjectionTable,
     etr_changed: bool,
     force_update: bool,
     constraints_changed: bool,
@@ -97,8 +96,8 @@ def write_etr_sheet(
 
 def process_flabs_projections(
     flabs_dict: ProjectionTable,
-    data_dict: DictTable,
-    etr_all_dict: DictTable,
+    data_dict: ProjectionTable,
+    etr_all_dict: ProjectionTable,
     etr_data_available: bool,
     team_tipoffs: TeamTipoffs,
     team_matchups: TeamMatchups,
@@ -227,7 +226,7 @@ def write_flabs_sheet(sheet: DfsSheetService, flabs_dict: ProjectionTable) -> No
 
 
 def create_combined_projections(
-    data_dict: DictTable, flabs_dict: ProjectionTable
+    data_dict: ProjectionTable, flabs_dict: ProjectionTable
 ) -> tuple[SheetValues, ProjectionTable]:
     """Create combined projections sheet data and dict."""
     combined_values: SheetValues = [

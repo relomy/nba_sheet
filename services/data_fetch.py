@@ -3,10 +3,11 @@ from __future__ import annotations
 import logging
 import os
 from datetime import date, datetime, timezone
+from typing import cast
 from zoneinfo import ZoneInfo
 
 from services.implementations.etr.parser import EtrParser
-from services.implementations.etr.schema import DictTable, Table
+from services.implementations.etr.schema import Table
 from services.implementations.fantasylabs.FlabsCSVDownloader import FlabsCSVDownloader
 from services.implementations.fantasylabs.FlabsParser import FlabsParser
 from services.implementations.schedule.nba_schedule_service import (
@@ -48,19 +49,19 @@ def fetch_etr_data(setup_data: SetupData) -> EtrFetchResult:
     response = setup_data["etr_response"]
 
     parser = EtrParser()
-    data_dict: DictTable = {}
-    data_dict_all: DictTable = {}
+    data_dict: ProjectionTable = {}
+    data_dict_all: ProjectionTable = {}
     etr_data_available = False
     data_all_rows = parser.parse_etr_data(response.text, filter_slates=False)
     if data_all_rows:
-        data_dict_all = EtrParser.list_to_dict(data_all_rows)
+        data_dict_all = cast(ProjectionTable, EtrParser.list_to_dict(data_all_rows))
 
     if etr_changed or force_update or constraints_changed:
         data: Table = parser.parse_etr_data(response.text, filter_slates=True)
         if not data:
             logger.info("ETR projections not available yet; continuing without ETR updates.")
         else:
-            data_dict = EtrParser.list_to_dict(data)
+            data_dict = cast(ProjectionTable, EtrParser.list_to_dict(data))
             etr_data_available = True
             save_etr_player_data(data_dict)
     else:
@@ -74,7 +75,7 @@ def fetch_etr_data(setup_data: SetupData) -> EtrFetchResult:
             logger.info("Cached ETR projections too old or missing; re-parsing ETR.")
             data = parser.parse_etr_data(response.text, filter_slates=True)
             if data:
-                data_dict = EtrParser.list_to_dict(data)
+                data_dict = cast(ProjectionTable, EtrParser.list_to_dict(data))
                 etr_data_available = True
                 save_etr_player_data(data_dict)
             else:

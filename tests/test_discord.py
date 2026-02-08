@@ -1,6 +1,7 @@
-from bot.botinterface import BotInterface
 from dfs_common import discord as common_discord
+
 import main as main_mod
+from bot.botinterface import BotInterface
 
 
 class _Resp:

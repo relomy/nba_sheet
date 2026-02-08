@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
+from typing import cast
 
 import services.run_setup as setup_mod
+from services.pipeline_types import SetupData
 
 
 class _EtrServiceFake:
@@ -11,18 +13,21 @@ class _EtrServiceFake:
         return _Resp()
 
 
-def _base_setup_data(constraints_changed: bool) -> dict:
+def _base_setup_data(constraints_changed: bool) -> SetupData:
     stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
-    return {
-        "force_update": False,
-        "required_players": ["Req One"],
-        "ignored_players": ["Ignore One"],
-        "constraints_changed": constraints_changed,
-        "last_updated_etr": stamp,
-        "last_updated_flabs": stamp,
-        "flabs_service": None,
-        "etr_service": _EtrServiceFake(),
-    }
+    return cast(
+        SetupData,
+        {
+            "force_update": False,
+            "required_players": ["Req One"],
+            "ignored_players": ["Ignore One"],
+            "constraints_changed": constraints_changed,
+            "last_updated_etr": stamp,
+            "last_updated_flabs": stamp,
+            "flabs_service": None,
+            "etr_service": _EtrServiceFake(),
+        },
+    )
 
 
 def test_check_update_conditions_skips_when_unchanged_constraints(monkeypatch) -> None:
