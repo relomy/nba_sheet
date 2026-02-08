@@ -67,52 +67,6 @@ LineupResult = dict[str, Any]
 OptimalLineups = dict[str, LineupResult]
 
 
-def write_optimized_lineups_to_sheet(
-    sheet: DfsSheetService, optimal_lineups: OptimalLineups
-) -> None:
-    values: SheetValues = [
-        [
-            "Metric",
-            "Name",
-            "Position",
-            "Salary",
-            "Points",
-            "Minutes",
-            "Delta Points",
-            "Delta Minutes",
-            "Game",
-            "Tipoff (ET)",
-        ]
-    ]
-    for metric in ["ETR DK Points", "FL DK Points", "Averaged DK Points"]:
-        lineup_data = optimal_lineups.get(metric)
-        if not lineup_data:
-            continue
-        lineup = lineup_data.get("Lineup", [])
-        for player in lineup:
-            values.append(
-                [
-                    metric,
-                    player.get("Name", ""),
-                    player.get("Position", ""),
-                    player.get("Salary", ""),
-                    player.get(metric, ""),
-                    player.get("Minutes", ""),
-                    player.get("delta_points", ""),
-                    player.get("delta_minutes", ""),
-                    player.get("Game", ""),
-                    player.get("Tipoff (ET)", ""),
-                ]
-            )
-    sheet.clear_sheet_range(SheetRanges.ADAM_OPTO_FULL, sheet_name=SheetNames.ADAM_OPTO)
-    sheet.write_values_to_sheet_range(
-        values, SheetRanges.ADAM_OPTO_FULL, sheet_name=SheetNames.ADAM_OPTO
-    )
-    sheet.add_last_updated_timestamp(
-        sheet_name=SheetNames.ADAM_OPTO, cell=SheetRanges.LAST_UPDATED_CELL
-    )
-
-
 def load_config() -> Config:
     with open("config.json", "r", encoding="utf-8") as file:
         return cast(Config, json.load(file))
@@ -155,6 +109,31 @@ def resolve_player_constraint_conflicts(
     return filtered_required, ignored_players, conflicts
 
 
+def _compute_constraint_state(
+    required_players: list[str],
+    ignored_players: list[str],
+    previous_required_signature: str | None,
+    previous_ignored_signature: str | None,
+) -> dict[str, Any]:
+    required_players, ignored_players, constraint_conflicts = (
+        resolve_player_constraint_conflicts(required_players, ignored_players)
+    )
+    required_players_signature = _players_signature(required_players)
+    ignored_players_signature = _players_signature(ignored_players)
+    constraints_changed = (
+        required_players_signature != (previous_required_signature or "")
+        or ignored_players_signature != (previous_ignored_signature or "")
+    )
+    return {
+        "required_players": required_players,
+        "ignored_players": ignored_players,
+        "constraint_conflicts": constraint_conflicts,
+        "required_players_signature": required_players_signature,
+        "ignored_players_signature": ignored_players_signature,
+        "constraints_changed": constraints_changed,
+    }
+
+
 def setup_services_and_config(force_update: bool) -> dict[str, Any]:
     """Set up services, load config, and initialize shared data."""
     config: Config = load_config()
@@ -189,23 +168,21 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
         str | None, last_updated.get("ignored_players_signature")
     )
 
-    required_players: list[str] = sheet.get_required_players()
-    ignored_players: list[str] = sheet.get_ignored_players()
-    required_players, ignored_players, constraint_conflicts = (
-        resolve_player_constraint_conflicts(required_players, ignored_players)
+    constraint_state = _compute_constraint_state(
+        required_players=sheet.get_required_players(),
+        ignored_players=sheet.get_ignored_players(),
+        previous_required_signature=previous_required_sig,
+        previous_ignored_signature=previous_ignored_sig,
     )
+    required_players = constraint_state["required_players"]
+    ignored_players = constraint_state["ignored_players"]
+    constraint_conflicts = constraint_state["constraint_conflicts"]
     if constraint_conflicts:
         logger = logging.getLogger(__name__)
         logger.warning(
             "Ignored players override required players for: %s",
             ", ".join(constraint_conflicts),
         )
-    required_players_signature = _players_signature(required_players)
-    ignored_players_signature = _players_signature(ignored_players)
-    constraints_changed = (
-        required_players_signature != (previous_required_sig or "")
-        or ignored_players_signature != (previous_ignored_sig or "")
-    )
 
     # instantiate services
     flabs_service: FlabsService | None = FlabsService(flabs_username, flabs_password)
@@ -230,9 +207,9 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
         "required_players": required_players,
         "ignored_players": ignored_players,
         "constraint_conflicts": constraint_conflicts,
-        "required_players_signature": required_players_signature,
-        "ignored_players_signature": ignored_players_signature,
-        "constraints_changed": constraints_changed,
+        "required_players_signature": constraint_state["required_players_signature"],
+        "ignored_players_signature": constraint_state["ignored_players_signature"],
+        "constraints_changed": constraint_state["constraints_changed"],
         "flabs_service": flabs_service,
         "etr_service": etr_service,
         "force_update": force_update,
@@ -737,6 +714,57 @@ def write_combined_sheet(sheet: DfsSheetService, combined_values: SheetValues) -
     logger.info("Combined projections written to sheet 'Combined Projections'.")
 
 
+def _finalize_lineup_for_output(
+    metric_key: str,
+    lineup_result: LineupResult | None,
+    delta_metric: str,
+    player_source: ProjectionTable,
+    team_tipoffs: dict[str, datetime],
+    team_matchups: dict[str, str],
+    logger: logging.Logger,
+    eligibility_fallback: ProjectionTable | None = None,
+) -> LineupResult | None:
+    if not lineup_result or "Lineup" not in lineup_result:
+        return None
+    lineup_entries = lineup_result.get("Lineup", [])
+    if not lineup_entries:
+        return None
+
+    eastern = ZoneInfo("America/New_York")
+    for player in lineup_entries:
+        tm = (player.get("Team") or "").upper()
+        tip = team_tipoffs.get(tm)
+        player["Game"] = team_matchups.get(tm, "")
+        player["Tipoff (ET)"] = (
+            tip.astimezone(eastern).strftime("%Y-%m-%d %H:%M") if tip else ""
+        )
+        player["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
+        player["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
+
+        base = player_source.get(player["Name"], {})
+        if eligibility_fallback:
+            base = eligibility_fallback.get(player["Name"], base)
+        player["Eligible"] = (
+            base.get("YPosition")
+            or base.get("DK Position")
+            or player.get("Position")
+            or ""
+        )
+
+    for player in lineup_entries:
+        if delta_metric in player:
+            player[metric_key] = player.pop(delta_metric)
+
+    total_key = "Total " + delta_metric
+    if total_key in lineup_result:
+        lineup_result["Total " + metric_key] = lineup_result.pop(total_key)
+
+    lineup_result["Lineup"] = rebalance_for_late_swap(
+        lineup_entries, team_tipoffs, logger=logger
+    )
+    return lineup_result
+
+
 def optimize_lineups(
     data_dict: DictTable,
     combined_dict: ProjectionTable,
@@ -767,55 +795,6 @@ def optimize_lineups(
     ignored_players = setup_data["ignored_players"]
     required_players = setup_data["required_players"]
 
-    def finalize_lineup(
-        metric_key: str,
-        lineup_result: LineupResult | None,
-        delta_metric: str,
-        player_source: ProjectionTable,
-        eligibility_fallback: ProjectionTable | None = None,
-    ) -> LineupResult | None:
-        if not lineup_result or "Lineup" not in lineup_result:
-            return None
-        lineup_entries = lineup_result.get("Lineup", [])
-        if not lineup_entries:
-            return None
-
-        for player in lineup_entries:
-            tm = (player.get("Team") or "").upper()
-            tip = team_tipoffs.get(tm)
-            player["Game"] = team_matchups.get(tm, "")
-            eastern = ZoneInfo("America/New_York")
-            player["Tipoff (ET)"] = (
-                tip.astimezone(eastern).strftime("%Y-%m-%d %H:%M") if tip else ""
-            )
-            player["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
-            player["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
-
-            base = player_source.get(player["Name"], {})
-            if eligibility_fallback:
-                base = eligibility_fallback.get(player["Name"], base)
-            eligible = (
-                base.get("YPosition")
-                or base.get("DK Position")
-                or player.get("Position")
-                or ""
-            )
-            player["Eligible"] = eligible
-
-        for player in lineup_entries:
-            if delta_metric in player:
-                player[metric_key] = player.pop(delta_metric)
-
-        if "Total " + delta_metric in lineup_result:
-            lineup_result["Total " + metric_key] = lineup_result.pop(
-                "Total " + delta_metric
-            )
-
-        lineup_result["Lineup"] = rebalance_for_late_swap(
-            lineup_entries, team_tipoffs, logger=logger
-        )
-        return lineup_result
-
     optimal_lineups: OptimalLineups = {}
     metric_labels = {
         "DK Points": "ETR DK Points",
@@ -832,11 +811,14 @@ def optimize_lineups(
         )
         lineup = optimizer.get_optimal_lineup()
         logger.debug(f"Rebalancing {metric} lineup for late-swap flexibility...")
-        finalized = finalize_lineup(
+        finalized = _finalize_lineup_for_output(
             metric_labels[metric],
             lineup,
             metric,
             data,
+            team_tipoffs=team_tipoffs,
+            team_matchups=team_matchups,
+            logger=logger,
             eligibility_fallback=data_dict if metric == "Avg DK Points" else None,
         )
         if finalized:
@@ -852,17 +834,57 @@ def optimize_lineups(
         )
         flabs_lineup = flabs_optimizer.get_optimal_lineup()
         logger.debug("Rebalancing FLABS lineup for late-swap flexibility...")
-        finalized_flabs = finalize_lineup(
+        finalized_flabs = _finalize_lineup_for_output(
             "FL DK Points",
             flabs_lineup,
             "DK Points",
             flabs_dict,
+            team_tipoffs=team_tipoffs,
+            team_matchups=team_matchups,
+            logger=logger,
             eligibility_fallback=data_dict if etr_data_available else None,
         )
         if finalized_flabs:
             optimal_lineups["FL DK Points"] = finalized_flabs
 
     return optimal_lineups
+
+
+def _dispatch_metric_notifications(
+    metric: str,
+    metric_changes: list[dict[str, Any]],
+    notify_lineups: dict[str, bool],
+    required_players: list[str],
+    ignored_players: list[str],
+    constraint_conflicts: list[str],
+    etr_last_updated: datetime | None,
+    flabs_last_updated: datetime | None,
+    bot: Discord,
+    send_notifications: bool,
+    logger: logging.Logger,
+    no_change_message: str | None = None,
+) -> None:
+    if metric_changes:
+        if notify_lineups.get(metric, True):
+            notifications = generate_compact_change_notifications(
+                metric_changes,
+                required_players=required_players,
+                ignored_players=ignored_players,
+                constraint_conflicts=constraint_conflicts,
+                etr_last_updated=etr_last_updated,
+                flabs_last_updated=flabs_last_updated,
+            )
+            for notification in notifications:
+                logger.info(notification)
+                if send_notifications:
+                    bot.send_message(notification)
+                else:
+                    logger.info(
+                        "Notifications disabled; would send %s lineup update.", metric
+                    )
+        return
+    if no_change_message and notify_lineups.get(metric, True):
+        logger.info(no_change_message)
 
 
 def handle_notifications_and_changes(
@@ -885,76 +907,75 @@ def handle_notifications_and_changes(
         return
 
     changes = process_lineups(optimal_lineups)
-    etr_changes = [c for c in changes if c["metric"] == "ETR DK Points"]
-    if etr_changes:
-        if notify_lineups.get("ETR DK Points", True):
-            notifications = generate_compact_change_notifications(
-                etr_changes,
-                required_players=required_players,
-                ignored_players=ignored_players,
-                constraint_conflicts=constraint_conflicts,
-                etr_last_updated=etr_last_updated,
-                flabs_last_updated=flabs_last_updated,
-            )
-            for notification in notifications:
-                logger.info(notification)
-                if send_notifications:
-                    bot.send_message(notification)
-                else:
-                    logger.info("Notifications disabled; would send ETR lineup update.")
-    elif etr_data_available and notify_lineups.get("ETR DK Points", True):
-        logger.info("No changes detected in the optimized lineups for ETR DK Points.")
+    changes_by_metric: dict[str, list[dict[str, Any]]] = {
+        "ETR DK Points": [c for c in changes if c["metric"] == "ETR DK Points"],
+        "FL DK Points": [c for c in changes if c["metric"] == "FL DK Points"],
+        "Averaged DK Points": [
+            c for c in changes if c["metric"] == "Averaged DK Points"
+        ],
+    }
 
-    flabs_changes = [c for c in changes if c["metric"] == "FL DK Points"]
-    if flabs_changes:
-        if notify_lineups.get("FL DK Points", True):
-            notifications = generate_compact_change_notifications(
-                flabs_changes,
-                required_players=required_players,
-                ignored_players=ignored_players,
-                constraint_conflicts=constraint_conflicts,
-                etr_last_updated=etr_last_updated,
-                flabs_last_updated=flabs_last_updated,
-            )
-            for notification in notifications:
-                logger.info(notification)
-                if send_notifications:
-                    bot.send_message(notification)
-                else:
-                    logger.info("Notifications disabled; would send FL lineup update.")
+    _dispatch_metric_notifications(
+        metric="ETR DK Points",
+        metric_changes=changes_by_metric["ETR DK Points"],
+        notify_lineups=notify_lineups,
+        required_players=required_players,
+        ignored_players=ignored_players,
+        constraint_conflicts=constraint_conflicts,
+        etr_last_updated=etr_last_updated,
+        flabs_last_updated=flabs_last_updated,
+        bot=bot,
+        send_notifications=send_notifications,
+        logger=logger,
+        no_change_message=(
+            "No changes detected in the optimized lineups for ETR DK Points."
+            if etr_data_available
+            else None
+        ),
+    )
 
-    averaged_changes = [c for c in changes if c["metric"] == "Averaged DK Points"]
+    _dispatch_metric_notifications(
+        metric="FL DK Points",
+        metric_changes=changes_by_metric["FL DK Points"],
+        notify_lineups=notify_lineups,
+        required_players=required_players,
+        ignored_players=ignored_players,
+        constraint_conflicts=constraint_conflicts,
+        etr_last_updated=etr_last_updated,
+        flabs_last_updated=flabs_last_updated,
+        bot=bot,
+        send_notifications=send_notifications,
+        logger=logger,
+    )
+
+    averaged_changes = changes_by_metric["Averaged DK Points"]
     if averaged_changes:
-        if notify_lineups.get("Averaged DK Points", True):
-            same_as_etr = False
-            etr_lineup = optimal_lineups.get("ETR DK Points", {}).get("Lineup", [])
-            averaged_lineup = optimal_lineups.get("Averaged DK Points", {}).get(
-                "Lineup", []
-            )
-            if etr_lineup and averaged_lineup:
-                same_as_etr = lineups_effectively_same(etr_lineup, averaged_lineup)
-            for change in averaged_changes:
-                change["same_as_etr"] = same_as_etr
-            notifications = generate_compact_change_notifications(
-                averaged_changes,
-                required_players=required_players,
-                ignored_players=ignored_players,
-                constraint_conflicts=constraint_conflicts,
-                etr_last_updated=etr_last_updated,
-                flabs_last_updated=flabs_last_updated,
-            )
-            for notification in notifications:
-                logger.info(notification)
-                if send_notifications:
-                    bot.send_message(notification)
-                else:
-                    logger.info(
-                        "Notifications disabled; would send Averaged lineup update."
-                    )
-    elif combined_dict and notify_lineups.get("Averaged DK Points", True):
-        logger.info(
+        same_as_etr = False
+        etr_lineup = optimal_lineups.get("ETR DK Points", {}).get("Lineup", [])
+        averaged_lineup = optimal_lineups.get("Averaged DK Points", {}).get("Lineup", [])
+        if etr_lineup and averaged_lineup:
+            same_as_etr = lineups_effectively_same(etr_lineup, averaged_lineup)
+        for change in averaged_changes:
+            change["same_as_etr"] = same_as_etr
+
+    _dispatch_metric_notifications(
+        metric="Averaged DK Points",
+        metric_changes=averaged_changes,
+        notify_lineups=notify_lineups,
+        required_players=required_players,
+        ignored_players=ignored_players,
+        constraint_conflicts=constraint_conflicts,
+        etr_last_updated=etr_last_updated,
+        flabs_last_updated=flabs_last_updated,
+        bot=bot,
+        send_notifications=send_notifications,
+        logger=logger,
+        no_change_message=(
             "No changes detected in the optimized lineups for Averaged DK Points."
-        )
+            if combined_dict
+            else None
+        ),
+    )
 
 
 def write_final_outputs(

@@ -55,3 +55,19 @@ def test_resolve_player_constraint_conflicts_ignored_wins() -> None:
     assert required == ["A"]
     assert ignored == ["B", "X", "C"]
     assert conflicts == ["B", "C"]
+
+
+def test_compute_constraint_state_normalizes_and_tracks_change() -> None:
+    state = main_mod._compute_constraint_state(
+        required_players=["A", "B", "C"],
+        ignored_players=["B", "X", "C"],
+        previous_required_signature="A|B|C",
+        previous_ignored_signature="X",
+    )
+
+    assert state["required_players"] == ["A"]
+    assert state["ignored_players"] == ["B", "X", "C"]
+    assert state["constraint_conflicts"] == ["B", "C"]
+    assert state["required_players_signature"] == "A"
+    assert state["ignored_players_signature"] == "B|C|X"
+    assert state["constraints_changed"] is True
