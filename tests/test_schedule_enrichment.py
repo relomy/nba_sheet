@@ -28,6 +28,24 @@ def test_enrich_with_schedule_sets_tipoff_fields():
     assert rec["TipoffSortKey"] == str(int(tip.timestamp()))
 
 
+def test_enrich_with_schedule_handles_non_string_team():
+    data = {
+        "Player A": {
+            "Team": 123,
+            "DK Position": "SF",
+            "DK Salary": "7000",
+            "Minutes": 30,
+            "DK Points": 40,
+        }
+    }
+    enrich_with_schedule(data, {}, {}, {})
+    rec = data["Player A"]
+    assert rec["Game"] == ""
+    assert rec["Tipoff (ET)"] == ""
+    assert rec["TipoffUtc"] == ""
+    assert rec["TipoffSortKey"] == ""
+
+
 def test_process_flabs_projections_enriches_tipoff(tmp_path, monkeypatch):
     # Prepare alias/unmatched paths used by process_flabs_projections
     alias_path = tmp_path / "aliases.json"

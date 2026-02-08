@@ -13,14 +13,46 @@ from services.implementations.flabs_service import FlabsService
 ProjectionRecord: TypeAlias = dict[str, Any]
 ProjectionTable: TypeAlias = dict[str, ProjectionRecord]
 SheetValues: TypeAlias = list[list[Any]]
-LineupEntry: TypeAlias = dict[str, Any]
-LineupResult: TypeAlias = dict[str, Any]
+LineupEntry = TypedDict(
+    "LineupEntry",
+    {
+        "Name": str,
+        "Position": str,
+        "Team": str,
+        "Salary": int,
+        "Minutes": float,
+        "Eligible": str,
+        "Game": str,
+        "Tipoff (ET)": str,
+        "TipoffUtc": str,
+        "TipoffSortKey": str,
+        "DK Points": float,
+        "ETR DK Points": float,
+        "FL DK Points": float,
+        "Averaged DK Points": float,
+    },
+    total=False,
+)
+LineupResult = TypedDict(
+    "LineupResult",
+    {
+        "Lineup": list[LineupEntry],
+        "Total Salary": int,
+        "Total DK Points": float,
+        "Total ETR DK Points": float,
+        "Total FL DK Points": float,
+        "Total Averaged DK Points": float,
+    },
+    total=False,
+)
 OptimalLineups: TypeAlias = dict[str, LineupResult]
 StoredLineups: TypeAlias = dict[str, LineupResult]
 TeamTipoffs: TypeAlias = dict[str, datetime]
 TeamMatchups: TypeAlias = dict[str, str]
 NotifyLineups: TypeAlias = dict[str, bool]
 Config: TypeAlias = dict[str, Any]
+ScheduleRecord: TypeAlias = dict[str, Any]
+ScheduleEnrichableTable: TypeAlias = dict[str, ScheduleRecord]
 
 
 class LineupChange(TypedDict):

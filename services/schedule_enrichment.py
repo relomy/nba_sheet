@@ -1,12 +1,14 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Dict, Mapping
+from typing import Mapping
 from zoneinfo import ZoneInfo
+
+from services.pipeline_types import ScheduleEnrichableTable
 
 
 def enrich_records_with_schedule(
-    records: Dict[str, Dict],
+    records: ScheduleEnrichableTable,
     team_tipoffs: Mapping[str, datetime],
     team_matchups: Mapping[str, str],
 ) -> None:
@@ -22,7 +24,8 @@ def enrich_records_with_schedule(
         return dt_utc.astimezone(eastern).strftime("%Y-%m-%d %H:%M")
 
     for rec in records.values():
-        tm = (rec.get("Team") or "").upper()
+        team = rec.get("Team")
+        tm = team.upper() if isinstance(team, str) else ""
         tip = team_tipoffs.get(tm)
         rec["Game"] = team_matchups.get(tm, "")
         rec["Tipoff (ET)"] = _fmt_et(tip) if tip else ""
