@@ -16,10 +16,20 @@ SheetValues: TypeAlias = list[list[Any]]
 LineupEntry: TypeAlias = dict[str, Any]
 LineupResult: TypeAlias = dict[str, Any]
 OptimalLineups: TypeAlias = dict[str, LineupResult]
+StoredLineups: TypeAlias = dict[str, LineupResult]
 TeamTipoffs: TypeAlias = dict[str, datetime]
 TeamMatchups: TypeAlias = dict[str, str]
 NotifyLineups: TypeAlias = dict[str, bool]
 Config: TypeAlias = dict[str, Any]
+
+
+class LineupChange(TypedDict):
+    metric: str
+    added: list[LineupEntry]
+    removed: list[LineupEntry]
+    new_lineup: list[LineupEntry]
+    old_lineup: list[LineupEntry]
+    same_as_etr: NotRequired[bool]
 
 
 class SetupData(TypedDict):

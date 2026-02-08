@@ -4,22 +4,24 @@ import re
 import unicodedata
 from datetime import datetime, timezone
 from functools import lru_cache
-from typing import Dict, List, Optional, Tuple
 
+from services.pipeline_types import LineupChange, LineupEntry
 from services.player_deltas_service import PlayerDeltas, update_and_get_player_deltas
 
 logger = logging.getLogger(__name__)
 
 
-def _player_identity(player: Dict) -> Optional[str]:
+def _player_identity(player: LineupEntry) -> str | None:
     name = player.get("Name")
     if name is None:
         return None
     return f"Name:{name}"
 
 
-def _normalize_salary(value: object) -> Optional[float]:
+def _normalize_salary(value: object) -> float | None:
     if value is None:
+        return None
+    if not isinstance(value, (int, float, str)):
         return None
     try:
         salary = float(value)
@@ -30,10 +32,10 @@ def _normalize_salary(value: object) -> Optional[float]:
     return salary
 
 
-def canonical_lineup_key(lineup: List[Dict]) -> Optional[Tuple[Tuple[str, float], ...]]:
+def canonical_lineup_key(lineup: list[LineupEntry]) -> tuple[tuple[str, float], ...] | None:
     if not lineup:
         return None
-    normalized: List[Tuple[str, float]] = []
+    normalized: list[tuple[str, float]] = []
     for player in lineup:
         player_key = _player_identity(player)
         if player_key is None:
@@ -45,7 +47,7 @@ def canonical_lineup_key(lineup: List[Dict]) -> Optional[Tuple[Tuple[str, float]
     return tuple(sorted(normalized))
 
 
-def lineups_effectively_same(a: List[Dict], b: List[Dict]) -> bool:
+def lineups_effectively_same(a: list[LineupEntry], b: list[LineupEntry]) -> bool:
     key_a = canonical_lineup_key(a)
     key_b = canonical_lineup_key(b)
     if key_a is None or key_b is None:
@@ -53,7 +55,7 @@ def lineups_effectively_same(a: List[Dict], b: List[Dict]) -> bool:
     return key_a == key_b
 
 
-def generate_change_summary(changes: List[Dict], required_players=None):
+def generate_change_summary(changes: list[LineupChange], required_players: list[str] | None = None) -> str:
     """
     Generate a summary of lineup changes, including position changes and required players.
 
@@ -150,9 +152,7 @@ def generate_change_summary(changes: List[Dict], required_players=None):
                 summary.append(f"   **Moved:** {player_name} (*{old_pos} → {new_pos}*)")
 
         summary.append("\n**📝 Updated Full Lineup:**")
-        sorted_lineup = sorted(
-            new_lineup, key=lambda x: position_order.index(x["Position"])
-        )
+        sorted_lineup = sorted(new_lineup, key=lambda x: position_order.index(x["Position"]))
 
         total_points = 0
         total_salary = 0
@@ -183,9 +183,7 @@ def generate_change_summary(changes: List[Dict], required_players=None):
         summary.append(
             f"- **Total {metric}: {total_points:.1f}{f' ({delta_points:+.1f})' if delta_points != 0 else ''}**"
         )
-        summary.append(
-            f"- **Total Salary: ${total_salary:,}{f' ({delta_salary:+,})' if delta_salary != 0 else ''}**"
-        )
+        summary.append(f"- **Total Salary: ${total_salary:,}{f' ({delta_salary:+,})' if delta_salary != 0 else ''}**")
 
     if required_players:
         summary.append("\n**🔹 Required Players:**")
@@ -196,12 +194,10 @@ def generate_change_summary(changes: List[Dict], required_players=None):
     return "\n".join(summary)
 
 
-_DELTA_PATTERN = re.compile(
-    r"\((?P<emoji>🟢|🔻)\s*(?P<value>[+-]?\d+(?:\.\d+)?)\s+(?P<label>Pts|Min)\)"
-)
+_DELTA_PATTERN = re.compile(r"\((?P<emoji>🟢|🔻)\s*(?P<value>[+-]?\d+(?:\.\d+)?)\s+(?P<label>Pts|Min)\)")
 
 
-def _parse_delta(delta_str: str) -> Tuple[Optional[str], Optional[float]]:
+def _parse_delta(delta_str: str) -> tuple[str | None, float | None]:
     if not delta_str:
         return None, None
     match = _DELTA_PATTERN.search(delta_str)
@@ -210,7 +206,7 @@ def _parse_delta(delta_str: str) -> Tuple[Optional[str], Optional[float]]:
     return match.group("emoji"), float(match.group("value"))
 
 
-def _format_delta_value(emoji: Optional[str], value: Optional[float]) -> str:
+def _format_delta_value(emoji: str | None, value: float | None) -> str:
     if value is None:
         return ""
     if emoji:
@@ -257,7 +253,7 @@ def _short_position(position: str) -> str:
     return "UT" if position == "UTIL" else position
 
 
-def _team_initials(team: Optional[str]) -> str:
+def _team_initials(team: str | None) -> str:
     if not team:
         return ""
     team_str = str(team).strip()
@@ -307,7 +303,7 @@ def _team_initials(team: Optional[str]) -> str:
     return "".join(p[0].upper() for p in parts)
 
 
-def _format_salary(value: Optional[float]) -> str:
+def _format_salary(value: float | None) -> str:
     if value is None:
         return ""
     try:
@@ -318,7 +314,7 @@ def _format_salary(value: Optional[float]) -> str:
 
 
 @lru_cache(maxsize=1)
-def _load_name_shortcuts() -> Dict[str, str]:
+def _load_name_shortcuts() -> dict[str, str]:
     path = "name_shortcuts.json"
     try:
         with open(path, "r", encoding="utf-8") as file:
@@ -333,11 +329,10 @@ def _load_name_shortcuts() -> Dict[str, str]:
 
 
 def _build_lineup_table(
-    new_lineup: List[Dict],
-    deltas_dict: Dict[str, PlayerDeltas],
+    new_lineup: list[LineupEntry],
     metric: str,
-    position_order: List[str],
-) -> List[str]:
+    position_order: list[str],
+) -> list[str]:
     rows = []
     for player in sorted(new_lineup, key=lambda x: position_order.index(x["Position"])):
         rows.append(
@@ -382,9 +377,7 @@ def _build_lineup_table(
     return lines
 
 
-def _format_relative_age(
-    updated_at: Optional[datetime], now: Optional[datetime] = None
-) -> str:
+def _format_relative_age(updated_at: datetime | None, now: datetime | None = None) -> str:
     if updated_at is None:
         return "n/a"
     if now is None:
@@ -404,33 +397,28 @@ def _format_relative_age(
 
 
 def generate_compact_change_notifications(
-    changes: List[Dict],
-    required_players=None,
-    ignored_players=None,
-    constraint_conflicts=None,
-    etr_last_updated: Optional[datetime] = None,
-    flabs_last_updated: Optional[datetime] = None,
-    now: Optional[datetime] = None,
-) -> List[str]:
+    changes: list[LineupChange],
+    required_players: list[str] | None = None,
+    ignored_players: list[str] | None = None,
+    constraint_conflicts: list[str] | None = None,
+    etr_last_updated: datetime | None = None,
+    flabs_last_updated: datetime | None = None,
+    now: datetime | None = None,
+) -> list[str]:
     position_order = ["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]
     metric_display_map = {
         "ETR DK Points": "ETR",
         "FL DK Points": "FL",
         "Averaged DK Points": "ETR/FL Averaged",
     }
-    messages: List[str] = []
+    messages: list[str] = []
     required_players = list(required_players or [])
     ignored_players = list(ignored_players or [])
     ignored_set = {name for name in ignored_players if name}
     computed_conflicts = [name for name in required_players if name in ignored_set]
-    filtered_required_players = [
-        name for name in required_players if name not in ignored_set
-    ]
+    filtered_required_players = [name for name in required_players if name not in ignored_set]
     final_conflicts = list(dict.fromkeys((constraint_conflicts or []) + computed_conflicts))
-    data_age = (
-        f"ETR {_format_relative_age(etr_last_updated, now)} | "
-        f"FL {_format_relative_age(flabs_last_updated, now)}"
-    )
+    data_age = f"ETR {_format_relative_age(etr_last_updated, now)} | FL {_format_relative_age(flabs_last_updated, now)}"
 
     for change in changes:
         metric = change["metric"]
@@ -461,34 +449,37 @@ def generate_compact_change_notifications(
                 f"🚨 {display_name} Opto changed ({data_age})",
             ]
             if conflict_names:
-                lines.append(
-                    f"Note: ignored overrides required for {', '.join(conflict_names)}."
-                )
+                lines.append(f"Note: ignored overrides required for {', '.join(conflict_names)}.")
             lines.extend(
                 [
-                f"Total: {total_points:.1f} pts (Δ {delta_points:+.1f}) | ${total_salary:,}",
-                "",
+                    f"Total: {total_points:.1f} pts (Δ {delta_points:+.1f}) | ${total_salary:,}",
+                    "",
                 ]
             )
 
         if not same_as_etr:
-            old_positions = {
-                p.get("Name"): p.get("Position") for p in old_lineup if p.get("Name")
-            }
-            new_positions = {
-                p.get("Name"): p.get("Position") for p in new_lineup if p.get("Name")
-            }
+            old_positions: dict[str, str] = {}
+            for player in old_lineup:
+                name = player.get("Name")
+                position = player.get("Position")
+                if isinstance(name, str) and isinstance(position, str):
+                    old_positions[name] = position
+
+            new_positions: dict[str, str] = {}
+            for player in new_lineup:
+                name = player.get("Name")
+                position = player.get("Position")
+                if isinstance(name, str) and isinstance(position, str):
+                    new_positions[name] = position
             move_names = [
-                name
-                for name in new_positions
-                if name in old_positions and new_positions[name] != old_positions[name]
+                name for name in new_positions if name in old_positions and new_positions[name] != old_positions[name]
             ]
             move_names_set = set(move_names)
             if move_names_set:
                 added = [p for p in added if p.get("Name") not in move_names_set]
                 removed = [p for p in removed if p.get("Name") not in move_names_set]
 
-            grouped_changes: Dict[str, Dict[str, List[Dict]]] = {}
+            grouped_changes: dict[str, dict[str, list[LineupEntry]]] = {}
             for player in added:
                 position = player["Position"]
                 grouped_changes.setdefault(position, {"added": [], "removed": []})
@@ -500,28 +491,20 @@ def generate_compact_change_notifications(
 
             changes_rows = []
             if grouped_changes:
-                sorted_positions = sorted(
-                    grouped_changes.keys(), key=position_order.index
-                )
+                sorted_positions = sorted(grouped_changes.keys(), key=position_order.index)
                 for position in sorted_positions:
                     added_players = grouped_changes[position]["added"]
                     removed_players = grouped_changes[position]["removed"]
                     row_count = max(len(added_players), len(removed_players))
                     for idx in range(row_count):
-                        added_player = (
-                            added_players[idx] if idx < len(added_players) else None
-                        )
-                        removed_player = (
-                            removed_players[idx] if idx < len(removed_players) else None
-                        )
+                        added_player = added_players[idx] if idx < len(added_players) else None
+                        removed_player = removed_players[idx] if idx < len(removed_players) else None
                         if not added_player and not removed_player:
                             continue
                         added_text = ""
                         removed_text = ""
                         if added_player:
-                            delta = deltas_dict.get(
-                                added_player["Name"], PlayerDeltas()
-                            )
+                            delta = deltas_dict.get(added_player["Name"], PlayerDeltas())
                             emoji, value = _parse_delta(delta.points)
                             delta_display = _format_delta_value(emoji, value)
                             if delta_display:
@@ -530,15 +513,10 @@ def generate_compact_change_notifications(
                                     f"({added_player[metric]:.1f} {delta_display})"
                                 )
                             else:
-                                added_text = (
-                                    f"➕ {_short_name(added_player['Name'])} "
-                                    f"({added_player[metric]:.1f})"
-                                )
+                                added_text = f"➕ {_short_name(added_player['Name'])} ({added_player[metric]:.1f})"
                         if removed_player:
                             removed_text = f"➖ {_short_name(removed_player['Name'])}"
-                        changes_rows.append(
-                            (_short_position(position), added_text, removed_text)
-                        )
+                        changes_rows.append((_short_position(position), added_text, removed_text))
 
             if changes_rows:
                 lines.append("Changes:")
@@ -565,9 +543,7 @@ def generate_compact_change_notifications(
         if not same_as_etr:
             lines.append("Full lineup:")
             lines.append("```text")
-            lines.extend(
-                _build_lineup_table(new_lineup, deltas_dict, metric, position_order)
-            )
+            lines.extend(_build_lineup_table(new_lineup, metric, position_order))
             lines.append("```")
 
         if filtered_required_players and not same_as_etr:

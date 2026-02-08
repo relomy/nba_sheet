@@ -1,14 +1,14 @@
 import json
 import logging
-from typing import Dict, List
 
+from services.pipeline_types import LineupChange, OptimalLineups, StoredLineups
 from services.player_deltas_service import update_and_get_player_deltas
 
 LINEUP_FILE: str = "optimized_lineups.json"
 logger = logging.getLogger(__name__)
 
 
-def load_lineups() -> Dict[str, dict]:
+def load_lineups() -> StoredLineups:
     """Load the previous lineups from the JSON file."""
     try:
         with open(LINEUP_FILE, "r", encoding="utf-8") as file:
@@ -18,7 +18,7 @@ def load_lineups() -> Dict[str, dict]:
         return {}
 
 
-def save_lineups(lineups: Dict[str, dict]) -> None:
+def save_lineups(lineups: StoredLineups) -> None:
     """Save the current lineups to the JSON file."""
     try:
         with open(LINEUP_FILE, "w", encoding="utf-8") as file:
@@ -28,9 +28,7 @@ def save_lineups(lineups: Dict[str, dict]) -> None:
         logger.error("Failed to save lineups: %s", e)
 
 
-def compare_lineups(
-    old_lineups: Dict[str, dict], new_lineups: Dict[str, dict]
-) -> List[Dict]:
+def compare_lineups(old_lineups: StoredLineups, new_lineups: OptimalLineups) -> list[LineupChange]:
     """
     Compare old and new lineups and detect changes.
 
@@ -41,7 +39,7 @@ def compare_lineups(
     Returns:
         List[Dict]: A list of changes for each metric.
     """
-    changes = []
+    changes: list[LineupChange] = []
     for metric, new_lineup in new_lineups.items():
         old_lineup = old_lineups.get(metric, {})
 
@@ -54,16 +52,8 @@ def compare_lineups(
         new_players_dict = {p["Name"]: p for p in new_lineup_players}
 
         # Determine added and removed players
-        added = [
-            new_players_dict[name]
-            for name in new_players_dict
-            if name not in old_players_dict
-        ]
-        removed = [
-            old_players_dict[name]
-            for name in old_players_dict
-            if name not in new_players_dict
-        ]
+        added = [new_players_dict[name] for name in new_players_dict if name not in old_players_dict]
+        removed = [old_players_dict[name] for name in old_players_dict if name not in new_players_dict]
 
         if added or removed:
             changes.append(
@@ -82,7 +72,7 @@ def compare_lineups(
     return changes
 
 
-def inject_deltas(new_lineups: Dict[str, dict]) -> None:
+def inject_deltas(new_lineups: OptimalLineups) -> None:
     """
     Add delta_points and delta_minutes to each player in the new lineups using historical ETR data.
     """
@@ -98,7 +88,7 @@ def inject_deltas(new_lineups: Dict[str, dict]) -> None:
                     player["delta_minutes"] = deltas.minutes
 
 
-def process_lineups(new_lineups: Dict[str, dict]) -> List[Dict]:
+def process_lineups(new_lineups: OptimalLineups) -> list[LineupChange]:
     """
     Handle the lineup processing flow.
 
