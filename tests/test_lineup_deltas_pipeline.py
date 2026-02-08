@@ -1,11 +1,10 @@
 import datetime
-from typing import cast
 from zoneinfo import ZoneInfo
 
 from services.lineup_handler import process_lineups
 from services.lineup_pipeline import optimize_lineups
-from services.pipeline_types import SetupData
 from services.player_deltas_service import save_projection_data
+from tests.typed_fixtures import minimal_setup_data
 
 
 class _SheetStub:
@@ -53,14 +52,7 @@ def test_optimize_and_process_lineups_adds_deltas(temp_metric_cache, temp_lineup
     previous = {name: {"DK Points": 20.0, "Minutes": 25.0} for name in _baseline_data().keys()}
     save_projection_data("DK Points", previous)
 
-    setup_data = cast(
-        SetupData,
-        {
-            "sheet": _SheetStub(),
-            "ignored_players": [],
-            "required_players": [],
-        },
-    )
+    setup_data = minimal_setup_data(sheet=_SheetStub())
 
     optimal = optimize_lineups(
         data_dict=_baseline_data(),
