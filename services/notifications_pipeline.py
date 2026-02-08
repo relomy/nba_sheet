@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Any
 
 from dfs_common.discord import WebhookSender
 
@@ -12,6 +11,7 @@ from services.lineup_comparison_handler import (
 )
 from services.lineup_handler import process_lineups
 from services.pipeline_types import (
+    LineupChange,
     NotifyLineups,
     OptimalLineups,
     ProjectionTable,
@@ -20,7 +20,7 @@ from services.pipeline_types import (
 
 def _dispatch_metric_notifications(
     metric: str,
-    metric_changes: list[dict[str, Any]],
+    metric_changes: list[LineupChange],
     notify_lineups: NotifyLineups,
     required_players: list[str],
     ignored_players: list[str],
@@ -73,7 +73,7 @@ def handle_notifications_and_changes(
         return
 
     changes = process_lineups(optimal_lineups)
-    changes_by_metric: dict[str, list[dict[str, Any]]] = {
+    changes_by_metric: dict[str, list[LineupChange]] = {
         "ETR DK Points": [c for c in changes if c["metric"] == "ETR DK Points"],
         "FL DK Points": [c for c in changes if c["metric"] == "FL DK Points"],
         "Averaged DK Points": [c for c in changes if c["metric"] == "Averaged DK Points"],
