@@ -1,6 +1,5 @@
 import copy
 from datetime import datetime, timezone
-from typing import Any, Dict
 
 from services.lineup_comparison_handler import (
     canonical_lineup_key,
@@ -9,16 +8,12 @@ from services.lineup_comparison_handler import (
     lineups_effectively_same,
 )
 from services.lineup_handler import process_lineups
+from services.pipeline_types import OptimalLineups
 from services.player_deltas_service import (
     save_projection_data,
     update_and_get_player_deltas,
 )
 from tests.typed_fixtures import lineup_change
-
-LineupEntry = Dict[str, Any]
-LineupResult = Dict[str, Any]
-OptimalLineups = Dict[str, LineupResult]
-
 
 mock_old_lineups: OptimalLineups = {
     "ETR DK Points": {
@@ -407,6 +402,38 @@ def test_compact_notifications_include_inline_data_age() -> None:
         now=now,
     )[0]
     assert "🚨 ETR Opto changed (ETR 2m | FL 20m)" in message
+
+
+def test_compact_notifications_snapshot_same_as_etr() -> None:
+    now = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    change = {
+        "metric": "Averaged DK Points",
+        "added": [],
+        "removed": [],
+        "new_lineup": [
+            {
+                "Name": "Player A",
+                "Position": "PG",
+                "Salary": 5000,
+                "Averaged DK Points": 30.0,
+                "Minutes": 32.0,
+            }
+        ],
+        "old_lineup": [],
+        "same_as_etr": True,
+    }
+
+    message = generate_compact_change_notifications(
+        [lineup_change(change)],
+        etr_last_updated=datetime(2026, 2, 8, 11, 58, tzinfo=timezone.utc),
+        flabs_last_updated=datetime(2026, 2, 8, 11, 40, tzinfo=timezone.utc),
+        now=now,
+    )[0]
+    expected = (
+        "🚨 ETR/FL Averaged Opto changed (ETR 2m | FL 20m)\n"
+        "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
+    )
+    assert message == expected
 
 
 def test_compact_notifications_data_age_uses_na_for_missing() -> None:

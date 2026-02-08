@@ -1,4 +1,5 @@
 from services.dfs_sheet_domain import build_lineup_values, build_player_list_values
+from services.pipeline_types import OptimalLineups
 
 
 def test_build_player_list_values():
@@ -10,7 +11,7 @@ def test_build_player_list_values():
 
 
 def test_build_lineup_values():
-    optimal_lineups = {
+    optimal_lineups: OptimalLineups = {
         "FPTS": {
             "Lineup": [
                 {
