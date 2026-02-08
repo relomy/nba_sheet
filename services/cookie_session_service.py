@@ -7,6 +7,7 @@ import time
 from typing import Optional
 
 import requests
+import requests.cookies
 
 
 class CookieSessionService:

@@ -3,6 +3,7 @@ import pickle
 import time
 
 import requests
+import requests.cookies
 
 from services.implementations.etr_service import EtrService
 

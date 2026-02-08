@@ -1,7 +1,6 @@
-from typing import Any
-
 from services.lineup_comparison_handler import generate_change_summary
 from services.lineup_handler import process_lineups
+from services.pipeline_types import OptimalLineups
 from services.player_deltas_service import (
     PlayerDeltas,
     save_projection_data,
@@ -90,7 +89,7 @@ def test_lineup_deltas_generate_changes(temp_lineup_file, temp_metric_cache) -> 
     }
     process_lineups(mock_old_lineups)
 
-    mock_new_lineups: dict[str, dict[str, Any]] = {
+    mock_new_lineups: OptimalLineups = {
         "ETR DK Points": {
             "Lineup": [
                 {
