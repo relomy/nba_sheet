@@ -3,6 +3,8 @@ from __future__ import annotations
 import argparse
 import logging
 
+from dfs_common.discord import WebhookSender
+
 from pipeline import PipelineDeps, run_pipeline
 from services.data_fetch import (
     enrich_with_schedule,
@@ -25,6 +27,7 @@ from services.projections_pipeline import (
 from services.run_setup import check_update_conditions, setup_services_and_config
 
 LAST_UPDATED_FILE = "last_updated.json"
+__all__ = ["WebhookSender", "main", "parse_arguments"]
 
 
 def parse_arguments() -> argparse.Namespace:
