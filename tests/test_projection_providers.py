@@ -1,0 +1,104 @@
+from datetime import datetime, timezone
+from typing import Any, cast
+
+from services.providers.etr_provider import EtrProvider
+from services.providers.flabs_provider import FlabsProvider
+
+
+class _Response:
+    def __init__(self, text: str = "") -> None:
+        self.text = text
+
+
+class _EtrServiceFake:
+    def __init__(self, text: str = "<html></html>") -> None:
+        self._resp = _Response(text=text)
+
+    def get(self, _url: str) -> _Response:
+        return self._resp
+
+
+class _SessionFake:
+    pass
+
+
+def test_etr_provider_check_update_exposes_response_metadata(monkeypatch) -> None:
+    current = datetime(2026, 2, 8, 17, 30, tzinfo=timezone.utc)
+    previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
+
+    monkeypatch.setattr(
+        "services.providers.etr_provider.EtrParser.parse_projections_last_updated",
+        lambda _self, _html: current,
+    )
+
+    provider = EtrProvider(etr_service=cast(Any, _EtrServiceFake()))
+    update = provider.check_update(previous_updated_at=previous)
+
+    assert update.changed is True
+    assert update.updated_at == current
+    assert "response" in update.metadata
+
+
+def test_etr_provider_fetch_returns_main_and_all_tables(monkeypatch) -> None:
+    rows_all = [["Name", "DK Points"], ["Player A", "30.0"], ["Player B", "29.0"]]
+    rows_main = [["Name", "DK Points"], ["Player A", "30.0"]]
+
+    def _parse(self, _html, filter_slates=True):
+        return rows_main if filter_slates else rows_all
+
+    monkeypatch.setattr(
+        "services.providers.etr_provider.EtrParser.parse_etr_data",
+        _parse,
+    )
+    monkeypatch.setattr(
+        "services.providers.etr_provider.EtrParser.list_to_dict",
+        staticmethod(lambda rows: {row[0]: {"Name": row[0], "DK Points": row[1]} for row in rows[1:]}),
+    )
+
+    provider = EtrProvider(etr_service=cast(Any, _EtrServiceFake()))
+    fetched = provider.fetch(html_content="<html></html>", include_all=True)
+
+    assert fetched.available is True
+    assert set(fetched.records.keys()) == {"Player A"}
+    assert set(fetched.records_all.keys()) == {"Player A", "Player B"}
+
+
+def test_flabs_provider_check_update_uses_metadata_timestamp(monkeypatch) -> None:
+    previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
+    current = "2026-02-08T17:30:00Z"
+
+    monkeypatch.setattr(
+        "services.providers.flabs_provider.FlabsProjectionMetadataService.fetch",
+        lambda _self: {"created_date": current, "csv_date_str": "2_8_2026", "path": "unused"},
+    )
+
+    provider = FlabsProvider(session=cast(Any, _SessionFake()))
+    update = provider.check_update(previous_updated_at=previous)
+
+    assert update.changed is True
+    assert update.updated_at == datetime(2026, 2, 8, 17, 30, tzinfo=timezone.utc)
+    assert update.metadata["csv_date_str"] == "2_8_2026"
+
+
+def test_flabs_provider_fetch_parses_csv_bytes(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "services.providers.flabs_provider.FlabsCSVDownloader.download",
+        lambda _self, _metadata, save_to=None: (
+            b"PlayerName,Team,Opp,Position,Minutes,FantasyPointsDraftKings\n"
+            b"A,AAA,BBB,PG,30,25.5\n"
+        ),
+    )
+    monkeypatch.setattr(
+        "services.providers.flabs_provider.FlabsParser.read_csv_bytes",
+        staticmethod(lambda _bytes: [{"PlayerName": "A"}]),
+    )
+    monkeypatch.setattr(
+        "services.providers.flabs_provider.FlabsParser.parse",
+        lambda _self, _rows: {"A": {"Name": "A", "Team": "AAA", "DK Points": 25.5}},
+    )
+
+    provider = FlabsProvider(session=cast(Any, _SessionFake()))
+    fetched = provider.fetch(metadata={"csv_date_str": "2_8_2026"})
+
+    assert fetched.available is True
+    assert set(fetched.records.keys()) == {"A"}

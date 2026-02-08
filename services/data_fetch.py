@@ -3,19 +3,17 @@ from __future__ import annotations
 import logging
 import os
 from datetime import date, datetime, timezone
-from typing import cast
 from zoneinfo import ZoneInfo
 
-from services.implementations.etr.parser import EtrParser
-from services.implementations.etr.schema import Table
-from services.implementations.fantasylabs.FlabsCSVDownloader import FlabsCSVDownloader
-from services.implementations.fantasylabs.FlabsParser import FlabsParser
 from services.implementations.schedule.nba_schedule_service import (
     get_team_matchups,
     get_team_tipoffs,
 )
 from services.pipeline_types import SetupData
 from services.player_deltas_service import load_etr_player_data, save_etr_player_data
+from services.projections.provider_normalizer import normalize_projection_table
+from services.providers.etr_provider import EtrProvider
+from services.providers.flabs_provider import FlabsProvider
 from services.schedule_enrichment import enrich_records_with_schedule
 from services.types import (
     EtrFetchResult,
@@ -47,35 +45,30 @@ def fetch_etr_data(setup_data: SetupData) -> EtrFetchResult:
     constraints_changed = setup_data["constraints_changed"]
     last_updated_on_etr = setup_data["last_updated_on_etr"]
     response = setup_data["etr_response"]
+    etr_service = setup_data["etr_service"]
 
-    parser = EtrParser()
-    data_dict: ProjectionTable = {}
-    data_dict_all: ProjectionTable = {}
+    provider = EtrProvider(etr_service=etr_service, logger=logger)
+    fetched = provider.fetch(html_content=response.text, include_all=True)
+    data_dict: ProjectionTable = normalize_projection_table(fetched.records)
+    data_dict_all: ProjectionTable = normalize_projection_table(fetched.records_all)
     etr_data_available = False
-    data_all_rows = parser.parse_etr_data(response.text, filter_slates=False)
-    if data_all_rows:
-        data_dict_all = cast(ProjectionTable, EtrParser.list_to_dict(data_all_rows))
 
     if etr_changed or force_update or constraints_changed:
-        data: Table = parser.parse_etr_data(response.text, filter_slates=True)
-        if not data:
+        if not data_dict:
             logger.info("ETR projections not available yet; continuing without ETR updates.")
         else:
-            data_dict = cast(ProjectionTable, EtrParser.list_to_dict(data))
             etr_data_available = True
             save_etr_player_data(data_dict)
     else:
         cache_age = _cache_age_seconds(ETR_CACHE_FILE)
         if cache_age is not None and cache_age <= ETR_CACHE_MAX_AGE_SECONDS:
-            data_dict = load_etr_player_data()
+            data_dict = normalize_projection_table(load_etr_player_data())
             etr_data_available = bool(data_dict)
             if etr_data_available:
                 logger.info("Using cached ETR projections (age %.0fs).", cache_age)
         if not etr_data_available:
             logger.info("Cached ETR projections too old or missing; re-parsing ETR.")
-            data = parser.parse_etr_data(response.text, filter_slates=True)
-            if data:
-                data_dict = cast(ProjectionTable, EtrParser.list_to_dict(data))
+            if data_dict:
                 etr_data_available = True
                 save_etr_player_data(data_dict)
             else:
@@ -98,22 +91,17 @@ def fetch_flabs_data(setup_data: SetupData) -> FlabsFetchResult:
         return {}, flabs_created_dt
 
     flabs_dict: ProjectionTable = {}
+    provider = FlabsProvider(flabs_service.session, logger)
     if flabs_changed or force_update:
-        downloader: FlabsCSVDownloader = FlabsCSVDownloader(flabs_service.session, logger)
-        csv_bytes = downloader.download(metadata, save_to=FLABS_CSV_CACHE)
-        logger.info(f"Downloaded CSV: {len(csv_bytes)} bytes")
-        if csv_bytes:
-            flabs_parser: FlabsParser = FlabsParser(logger)
-            csv_rows: list[dict[str, str]] = flabs_parser.read_csv_bytes(csv_bytes)
-            flabs_dict = flabs_parser.parse(csv_rows)
+        fetched = provider.fetch(metadata=metadata, save_to=FLABS_CSV_CACHE)
+        flabs_dict = normalize_projection_table(fetched.records)
     else:
         if os.path.exists(FLABS_CSV_CACHE):
             with open(FLABS_CSV_CACHE, "rb") as file:
                 csv_bytes = file.read()
             logger.info("Using cached FLabs CSV: %s", FLABS_CSV_CACHE)
-            flabs_parser: FlabsParser = FlabsParser(logger)
-            csv_rows: list[dict[str, str]] = flabs_parser.read_csv_bytes(csv_bytes)
-            flabs_dict = flabs_parser.parse(csv_rows)
+            fetched = provider.fetch(metadata=metadata, save_to=None, csv_bytes=csv_bytes)
+            flabs_dict = normalize_projection_table(fetched.records)
         else:
             logger.warning("FLabs CSV cache missing; skipping FLabs projections update.")
 

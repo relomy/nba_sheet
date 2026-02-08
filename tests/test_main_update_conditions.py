@@ -3,6 +3,7 @@ from typing import cast
 
 import services.run_setup as setup_mod
 from services.pipeline_types import SetupData
+from services.providers.models import ProviderUpdate
 
 
 class _EtrServiceFake:
@@ -33,7 +34,13 @@ def _base_setup_data(constraints_changed: bool) -> SetupData:
 def test_check_update_conditions_skips_when_unchanged_constraints(monkeypatch) -> None:
     stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(
-        setup_mod.EtrParser, "parse_projections_last_updated", lambda _self, _html: stamp
+        setup_mod.EtrProvider,
+        "check_update",
+        lambda _self, previous_updated_at: ProviderUpdate(
+            changed=previous_updated_at is None or stamp > previous_updated_at,
+            updated_at=stamp,
+            metadata={"response": _EtrServiceFake().get("")},
+        ),
     )
 
     setup_data = _base_setup_data(constraints_changed=False)
@@ -44,7 +51,13 @@ def test_check_update_conditions_skips_when_unchanged_constraints(monkeypatch) -
 def test_check_update_conditions_runs_when_constraints_changed(monkeypatch) -> None:
     stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(
-        setup_mod.EtrParser, "parse_projections_last_updated", lambda _self, _html: stamp
+        setup_mod.EtrProvider,
+        "check_update",
+        lambda _self, previous_updated_at: ProviderUpdate(
+            changed=previous_updated_at is None or stamp > previous_updated_at,
+            updated_at=stamp,
+            metadata={"response": _EtrServiceFake().get("")},
+        ),
     )
 
     setup_data = _base_setup_data(constraints_changed=True)
