@@ -8,10 +8,8 @@ from typing import Any
 
 import jellyfish
 
-from services.implementations.etr.schema import DictTable
+from services.pipeline_types import ProjectionTable
 from utils import to_float
-
-ProjectionTable = dict[str, dict[str, Any]]
 
 
 def _normalize_name(value: str) -> str:
@@ -81,7 +79,7 @@ def _best_matches(
 
 def resolve_flabs_names(
     flabs_dict: ProjectionTable,
-    data_dict: DictTable,
+    data_dict: ProjectionTable,
     alias_path: str,
     unmatched_path: str,
     logger: logging.Logger | None = None,

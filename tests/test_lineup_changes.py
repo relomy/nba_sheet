@@ -1,6 +1,6 @@
 import copy
 from datetime import datetime, timezone
-from typing import Any, Dict
+from typing import Any, Dict, cast
 
 from services.lineup_comparison_handler import (
     canonical_lineup_key,
@@ -9,6 +9,7 @@ from services.lineup_comparison_handler import (
     lineups_effectively_same,
 )
 from services.lineup_handler import process_lineups
+from services.pipeline_types import LineupChange
 from services.player_deltas_service import (
     save_projection_data,
     update_and_get_player_deltas,
@@ -17,6 +18,10 @@ from services.player_deltas_service import (
 LineupEntry = Dict[str, Any]
 LineupResult = Dict[str, Any]
 OptimalLineups = Dict[str, LineupResult]
+
+
+def _as_change(change: dict[str, Any]) -> LineupChange:
+    return cast(LineupChange, change)
 
 mock_old_lineups: OptimalLineups = {
     "ETR DK Points": {
@@ -372,7 +377,7 @@ def test_compact_notifications_same_as_etr_note() -> None:
     }
 
     message = generate_compact_change_notifications(
-        [change],
+        [_as_change(change)],
         required_players=["Player A"],
         ignored_players=["Player A", "Other Name"],
     )[0]
@@ -407,7 +412,7 @@ def test_compact_notifications_include_inline_data_age() -> None:
     }
 
     message = generate_compact_change_notifications(
-        [change],
+        [_as_change(change)],
         etr_last_updated=datetime(2026, 2, 8, 11, 58, tzinfo=timezone.utc),
         flabs_last_updated=datetime(2026, 2, 8, 11, 40, tzinfo=timezone.utc),
         now=now,
@@ -435,7 +440,7 @@ def test_compact_notifications_data_age_uses_na_for_missing() -> None:
     }
 
     message = generate_compact_change_notifications(
-        [change],
+        [_as_change(change)],
         etr_last_updated=None,
         flabs_last_updated=datetime(2026, 2, 8, 11, 53, tzinfo=timezone.utc),
         now=now,
@@ -462,7 +467,7 @@ def test_compact_notifications_conflict_note_lists_overlaps() -> None:
     }
 
     message = generate_compact_change_notifications(
-        [change],
+        [_as_change(change)],
         required_players=["Player A", "Player B"],
         ignored_players=["Player A", "Player B", "Player C"],
     )[0]
@@ -509,7 +514,7 @@ def test_compact_notifications_moves_only() -> None:
         "same_as_etr": False,
     }
 
-    message = generate_compact_change_notifications([change])[0]
+    message = generate_compact_change_notifications([_as_change(change)])[0]
     assert "Moves:" in message
     assert "```text" in message
     assert "🔁 Z. LaVine: G → SG" in message
@@ -577,7 +582,7 @@ def test_compact_notifications_moves_and_swaps() -> None:
         "same_as_etr": False,
     }
 
-    message = generate_compact_change_notifications([change])[0]
+    message = generate_compact_change_notifications([_as_change(change)])[0]
     assert "Changes:" in message
     assert "Moves:" in message
     assert "```text" in message
@@ -612,7 +617,7 @@ def test_compact_notifications_moves_util_included() -> None:
         "same_as_etr": False,
     }
 
-    message = generate_compact_change_notifications([change])[0]
+    message = generate_compact_change_notifications([_as_change(change)])[0]
     assert "Moves:" in message
     assert "```text" in message
     assert "🔁 P. A: SG → UT" in message
@@ -660,7 +665,7 @@ def test_compact_notifications_no_moves() -> None:
         "same_as_etr": False,
     }
 
-    message = generate_compact_change_notifications([change])[0]
+    message = generate_compact_change_notifications([_as_change(change)])[0]
     assert "Moves:" not in message
 
 
@@ -723,7 +728,7 @@ def test_compact_notifications_different_from_etr() -> None:
         "same_as_etr": False,
     }
 
-    message = generate_compact_change_notifications([change])[0]
+    message = generate_compact_change_notifications([_as_change(change)])[0]
     assert (
         "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
         not in message
@@ -757,7 +762,7 @@ def test_averaged_notification_same_as_etr_message() -> None:
         "same_as_etr": True,
     }
 
-    message = generate_compact_change_notifications([change])[0]
+    message = generate_compact_change_notifications([_as_change(change)])[0]
     assert "ETR/FL averaged lineup is the same as ETR" in message
     assert "Changes:" not in message
     assert "Full lineup:" not in message
@@ -811,7 +816,7 @@ def test_averaged_notification_differs_from_etr_message() -> None:
         "same_as_etr": False,
     }
 
-    message = generate_compact_change_notifications([change])[0]
+    message = generate_compact_change_notifications([_as_change(change)])[0]
     assert "ETR/FL averaged lineup is the same as ETR" not in message
     assert "Changes:" in message
     assert "Full lineup:" in message

@@ -10,7 +10,33 @@ from services.implementations.etr.schema import DictTable
 from services.implementations.etr_service import EtrService
 from services.implementations.flabs_service import FlabsService
 
-ProjectionRecord: TypeAlias = dict[str, Any]
+ProjectionMetricValue: TypeAlias = str | int | float
+ProjectionRecord = TypedDict(
+    "ProjectionRecord",
+    {
+        "Name": str,
+        "Alias": str,
+        "Team": str,
+        "Position": str,
+        "DK Position": str,
+        "YPosition": str,
+        "DK Salary": str,
+        "Salary": int,
+        "Minutes": ProjectionMetricValue,
+        "DK Points": ProjectionMetricValue,
+        "Avg DK Points": ProjectionMetricValue,
+        "ETR DK Points": ProjectionMetricValue,
+        "FL DK Points": ProjectionMetricValue,
+        "DK Ceiling": ProjectionMetricValue,
+        "DK Own": ProjectionMetricValue,
+        "PTS/$1k": ProjectionMetricValue,
+        "Game": str,
+        "Tipoff (ET)": str,
+        "TipoffUtc": str,
+        "TipoffSortKey": str,
+    },
+    total=False,
+)
 ProjectionTable: TypeAlias = dict[str, ProjectionRecord]
 SheetValues: TypeAlias = list[list[Any]]
 LineupEntry = TypedDict(
@@ -51,7 +77,7 @@ TeamTipoffs: TypeAlias = dict[str, datetime]
 TeamMatchups: TypeAlias = dict[str, str]
 NotifyLineups: TypeAlias = dict[str, bool]
 Config: TypeAlias = dict[str, Any]
-ScheduleRecord: TypeAlias = dict[str, Any]
+ScheduleRecord: TypeAlias = ProjectionRecord
 ScheduleEnrichableTable: TypeAlias = dict[str, ScheduleRecord]
 
 

@@ -1,0 +1,52 @@
+name: Typed Boundaries
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - master
+
+jobs:
+  typed-boundaries:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+
+      - name: Setup Python
+        run: uv python install 3.12
+
+      - name: Install dependencies
+        run: uv sync --extra dev
+
+      - name: Ruff Boundary Check
+        run: >
+          uv run ruff check
+          services/pipeline_types.py
+          services/run_setup.py
+          services/data_fetch.py
+          services/projections_pipeline.py
+          services/lineup_pipeline.py
+          services/lineup_handler.py
+          services/lineup_comparison_handler.py
+          services/notifications_pipeline.py
+          services/schedule_enrichment.py
+          services/late_swap.py
+
+      - name: Ty Boundary Check
+        run: >
+          uv run ty check
+          services/pipeline_types.py
+          services/run_setup.py
+          services/data_fetch.py
+          services/projections_pipeline.py
+          services/lineup_pipeline.py
+          services/lineup_handler.py
+          services/lineup_comparison_handler.py
+          services/notifications_pipeline.py
+          services/schedule_enrichment.py
+          services/late_swap.py
