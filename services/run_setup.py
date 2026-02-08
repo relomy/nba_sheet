@@ -3,7 +3,7 @@ from __future__ import annotations
 import json
 import logging
 from datetime import datetime, timezone
-from typing import Any, cast
+from typing import cast
 
 from dfs_common.discord import WebhookSender
 
@@ -14,12 +14,10 @@ from services.implementations.fantasylabs.FlabsProjectionMetadataService import 
     FlabsProjectionMetadataService,
 )
 from services.implementations.flabs_service import FlabsService
+from services.pipeline_types import Config, ConstraintState, SetupData
 from services.sheets_service import build_dfs_sheet_service
 
 LAST_UPDATED_FILE = "last_updated.json"
-
-
-Config = dict[str, Any]
 
 
 def load_config() -> Config:
@@ -50,16 +48,15 @@ def _compute_constraint_state(
     ignored_players: list[str],
     previous_required_signature: str | None,
     previous_ignored_signature: str | None,
-) -> dict[str, Any]:
-    required_players, ignored_players, constraint_conflicts = (
-        resolve_player_constraint_conflicts(required_players, ignored_players)
+) -> ConstraintState:
+    required_players, ignored_players, constraint_conflicts = resolve_player_constraint_conflicts(
+        required_players, ignored_players
     )
     required_players_signature = _players_signature(required_players)
     ignored_players_signature = _players_signature(ignored_players)
-    constraints_changed = (
-        required_players_signature != (previous_required_signature or "")
-        or ignored_players_signature != (previous_ignored_signature or "")
-    )
+    constraints_changed = required_players_signature != (
+        previous_required_signature or ""
+    ) or ignored_players_signature != (previous_ignored_signature or "")
     return {
         "required_players": required_players,
         "ignored_players": ignored_players,
@@ -70,7 +67,7 @@ def _compute_constraint_state(
     }
 
 
-def setup_services_and_config(force_update: bool) -> dict[str, Any]:
+def setup_services_and_config(force_update: bool) -> SetupData:
     """Set up services, load config, and initialize shared data."""
     config: Config = load_config()
     etr_username: str = config["etr_username"]
@@ -96,12 +93,8 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
     last_updated = read_last_updated(LAST_UPDATED_FILE)
     last_updated_etr = cast(datetime | None, last_updated.get("etr_last_updated"))
     last_updated_flabs = cast(datetime | None, last_updated.get("flabs_last_updated"))
-    previous_required_sig = cast(
-        str | None, last_updated.get("required_players_signature")
-    )
-    previous_ignored_sig = cast(
-        str | None, last_updated.get("ignored_players_signature")
-    )
+    previous_required_sig = cast(str | None, last_updated.get("required_players_signature"))
+    previous_ignored_sig = cast(str | None, last_updated.get("ignored_players_signature"))
 
     constraint_state = _compute_constraint_state(
         required_players=sheet.get_required_players(),
@@ -150,7 +143,7 @@ def setup_services_and_config(force_update: bool) -> dict[str, Any]:
     }
 
 
-def check_update_conditions(setup_data: dict[str, Any]) -> bool:
+def check_update_conditions(setup_data: SetupData) -> bool:
     """Check if updates are needed."""
     logger = logging.getLogger(__name__)
     force_update = setup_data["force_update"]
@@ -165,15 +158,11 @@ def check_update_conditions(setup_data: dict[str, Any]) -> bool:
         flabs_changed = False
         logger.warning("Skipping FLabs metadata check; not logged in.")
     else:
-        metadata_service: FlabsProjectionMetadataService = (
-            FlabsProjectionMetadataService(flabs_service.session, logger)
-        )
+        metadata_service: FlabsProjectionMetadataService = FlabsProjectionMetadataService(flabs_service.session, logger)
         metadata = metadata_service.fetch()
         logger.info(f"Metadata received: {metadata}")
         flabs_created_dt = _parse_flabs_created_date(metadata["created_date"])
-        flabs_changed = (
-            last_updated_flabs is None or flabs_created_dt > last_updated_flabs
-        )
+        flabs_changed = last_updated_flabs is None or flabs_created_dt > last_updated_flabs
 
     etr_service = setup_data["etr_service"]
     response = etr_service.get("https://establishtherun.com/draftkings-nba-projections/")
@@ -181,9 +170,7 @@ def check_update_conditions(setup_data: dict[str, Any]) -> bool:
         raise RuntimeError("Failed to retrieve ETR projections.")
 
     etr_parser: EtrParser = EtrParser()
-    last_updated_on_etr: datetime | None = etr_parser.parse_projections_last_updated(
-        response.text
-    )
+    last_updated_on_etr: datetime | None = etr_parser.parse_projections_last_updated(response.text)
     if not last_updated_on_etr:
         logger.warning("Could not determine ETR update time. Proceeding with update.")
         last_updated_on_etr = datetime.now(timezone.utc)
@@ -204,14 +191,11 @@ def check_update_conditions(setup_data: dict[str, Any]) -> bool:
     )
 
     if force_update:
-        logger.info(
-            "Force update triggered. Processing update regardless of timestamps."
-        )
+        logger.info("Force update triggered. Processing update regardless of timestamps.")
         return True
     if not constraints_changed and not etr_changed and not flabs_changed:
         logger.info(
-            "No new updates detected from ETR or FLabs and no ignored/required "
-            "player changes detected. Exiting."
+            "No new updates detected from ETR or FLabs and no ignored/required player changes detected. Exiting."
         )
         return False
     return True

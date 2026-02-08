@@ -1,17 +1,18 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
-from typing import Any
 from zoneinfo import ZoneInfo
 
 from services.implementations.optimizer import Optimizer
 from services.late_swap import rebalance_for_late_swap
-
-ProjectionRecord = dict[str, Any]
-ProjectionTable = dict[str, ProjectionRecord]
-LineupResult = dict[str, Any]
-OptimalLineups = dict[str, LineupResult]
+from services.pipeline_types import (
+    LineupResult,
+    OptimalLineups,
+    ProjectionTable,
+    SetupData,
+    TeamMatchups,
+    TeamTipoffs,
+)
 
 
 def _finalize_lineup_for_output(
@@ -19,8 +20,8 @@ def _finalize_lineup_for_output(
     lineup_result: LineupResult | None,
     delta_metric: str,
     player_source: ProjectionTable,
-    team_tipoffs: dict[str, datetime],
-    team_matchups: dict[str, str],
+    team_tipoffs: TeamTipoffs,
+    team_matchups: TeamMatchups,
     logger: logging.Logger,
     eligibility_fallback: ProjectionTable | None = None,
 ) -> LineupResult | None:
@@ -35,21 +36,14 @@ def _finalize_lineup_for_output(
         tm = (player.get("Team") or "").upper()
         tip = team_tipoffs.get(tm)
         player["Game"] = team_matchups.get(tm, "")
-        player["Tipoff (ET)"] = (
-            tip.astimezone(eastern).strftime("%Y-%m-%d %H:%M") if tip else ""
-        )
+        player["Tipoff (ET)"] = tip.astimezone(eastern).strftime("%Y-%m-%d %H:%M") if tip else ""
         player["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
         player["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
 
         base = player_source.get(player["Name"], {})
         if eligibility_fallback:
             base = eligibility_fallback.get(player["Name"], base)
-        player["Eligible"] = (
-            base.get("YPosition")
-            or base.get("DK Position")
-            or player.get("Position")
-            or ""
-        )
+        player["Eligible"] = base.get("YPosition") or base.get("DK Position") or player.get("Position") or ""
 
     for player in lineup_entries:
         if delta_metric in player:
@@ -59,9 +53,7 @@ def _finalize_lineup_for_output(
     if total_key in lineup_result:
         lineup_result["Total " + metric_key] = lineup_result.pop(total_key)
 
-    lineup_result["Lineup"] = rebalance_for_late_swap(
-        lineup_entries, team_tipoffs, logger=logger
-    )
+    lineup_result["Lineup"] = rebalance_for_late_swap(lineup_entries, team_tipoffs, logger=logger)
     return lineup_result
 
 
@@ -70,9 +62,9 @@ def optimize_lineups(
     combined_dict: ProjectionTable,
     flabs_dict: ProjectionTable,
     etr_data_available: bool,
-    setup_data: dict[str, Any],
-    team_tipoffs: dict[str, datetime],
-    team_matchups: dict[str, str],
+    setup_data: SetupData,
+    team_tipoffs: TeamTipoffs,
+    team_matchups: TeamMatchups,
 ) -> OptimalLineups:
     """Run lineup optimizations."""
     logger = logging.getLogger(__name__)

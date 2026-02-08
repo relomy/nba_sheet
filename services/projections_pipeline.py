@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime
-from typing import Any
 
 from services.dfs_sheet_service import DfsSheetService
 from services.implementations.etr.schema import DictTable
+from services.pipeline_types import (
+    ProjectionTable,
+    SheetValues,
+    TeamMatchups,
+    TeamTipoffs,
+)
 from services.player_deltas_service import save_projection_data
 from services.player_name_resolver import resolve_flabs_names
 from services.projections.normalize import (
@@ -22,10 +26,6 @@ from utils import to_float
 ALIAS_FILE = "player_aliases.json"
 UNMATCHED_FILE = "unmatched_players.json"
 
-ProjectionRecord = dict[str, Any]
-ProjectionTable = dict[str, ProjectionRecord]
-SheetValues = list[list[Any]]
-
 
 def write_etr_sheet(
     sheet: DfsSheetService,
@@ -38,19 +38,21 @@ def write_etr_sheet(
     if not (etr_changed or force_update or constraints_changed):
         return
 
-    values: SheetValues = [[
-        "Team",
-        "Name",
-        "Position",
-        "Salary",
-        "Minutes",
-        "DK Pts",
-        "PTS/$1k",
-        "DK Ceiling",
-        "DK Own",
-        "Game",
-        "Tipoff (ET)",
-    ]]
+    values: SheetValues = [
+        [
+            "Team",
+            "Name",
+            "Position",
+            "Salary",
+            "Minutes",
+            "DK Pts",
+            "PTS/$1k",
+            "DK Ceiling",
+            "DK Own",
+            "Game",
+            "Tipoff (ET)",
+        ]
+    ]
 
     for name, player_data in data_dict.items():
         team = player_data.get("Team", "")
@@ -69,19 +71,21 @@ def write_etr_sheet(
         game = player_data.get("Game", "")
         tipoff_et = player_data.get("Tipoff (ET)", "")
 
-        values.append([
-            team,
-            name,
-            position,
-            salary,
-            mins,
-            dk_points,
-            pts_per_dollar,
-            dk_ceiling,
-            dk_own,
-            game,
-            tipoff_et,
-        ])
+        values.append(
+            [
+                team,
+                name,
+                position,
+                salary,
+                mins,
+                dk_points,
+                pts_per_dollar,
+                dk_ceiling,
+                dk_own,
+                game,
+                tipoff_et,
+            ]
+        )
 
     own_idx = values[0].index("DK Own")
     values = [values[0]] + sorted(values[1:], key=lambda x: x[own_idx], reverse=True)
@@ -96,8 +100,8 @@ def process_flabs_projections(
     data_dict: DictTable,
     etr_all_dict: DictTable,
     etr_data_available: bool,
-    team_tipoffs: dict[str, datetime],
-    team_matchups: dict[str, str],
+    team_tipoffs: TeamTipoffs,
+    team_matchups: TeamMatchups,
 ) -> ProjectionTable:
     """Process and enrich FLabs projections."""
     logger = logging.getLogger(__name__)
@@ -168,11 +172,7 @@ def process_flabs_projections(
         )
 
     before = len(flabs_dict)
-    flabs_dict = {
-        name: rec
-        for name, rec in flabs_dict.items()
-        if rec.get("DK Salary") not in ("0", 0, None, "")
-    }
+    flabs_dict = {name: rec for name, rec in flabs_dict.items() if rec.get("DK Salary") not in ("0", 0, None, "")}
     logger.info("FLabs: removed %d players with no salary.", before - len(flabs_dict))
 
     enrich_records_with_schedule(flabs_dict, team_tipoffs, team_matchups)
@@ -186,32 +186,34 @@ def write_flabs_sheet(sheet: DfsSheetService, flabs_dict: ProjectionTable) -> No
     if not flabs_dict:
         return
 
-    flabs_values: SheetValues = [[
-        "Team",
-        "Name",
-        "Position",
-        "Salary",
-        "Minutes",
-        "DK Pts",
-        "PTS/$1k",
-        "Game",
-        "Tipoff (ET)",
-    ]]
+    flabs_values: SheetValues = [
+        [
+            "Team",
+            "Name",
+            "Position",
+            "Salary",
+            "Minutes",
+            "DK Pts",
+            "PTS/$1k",
+            "Game",
+            "Tipoff (ET)",
+        ]
+    ]
 
-    for name, rec in sorted(
-        flabs_dict.items(), key=lambda x: x[1].get("DK Points", 0), reverse=True
-    ):
-        flabs_values.append([
-            rec.get("Team", ""),
-            name,
-            rec.get("Position", ""),
-            rec.get("DK Salary", 0),
-            rec.get("Minutes", 0.0),
-            rec.get("DK Points", 0.0),
-            rec.get("PTS/$1k", 0.0),
-            rec.get("Game", ""),
-            rec.get("Tipoff (ET)", ""),
-        ])
+    for name, rec in sorted(flabs_dict.items(), key=lambda x: x[1].get("DK Points", 0), reverse=True):
+        flabs_values.append(
+            [
+                rec.get("Team", ""),
+                name,
+                rec.get("Position", ""),
+                rec.get("DK Salary", 0),
+                rec.get("Minutes", 0.0),
+                rec.get("DK Points", 0.0),
+                rec.get("PTS/$1k", 0.0),
+                rec.get("Game", ""),
+                rec.get("Tipoff (ET)", ""),
+            ]
+        )
 
     sheet.clear_sheet_range(SheetRanges.FLABS_PROJECTIONS_BODY, sheet_name=SheetNames.FLABS_PROJECTIONS)
     sheet.write_values_to_sheet_range(
@@ -228,21 +230,23 @@ def create_combined_projections(
     data_dict: DictTable, flabs_dict: ProjectionTable
 ) -> tuple[SheetValues, ProjectionTable]:
     """Create combined projections sheet data and dict."""
-    combined_values: SheetValues = [[
-        "Team",
-        "Name",
-        "DK Position",
-        "Salary",
-        "ETR DK Pts",
-        "ETR Mins",
-        "Flabs DK Pts",
-        "Flabs Mins",
-        "ETR PTS/$1k",
-        "FLabs PTS/$1k",
-        "DK Own",
-        "Game",
-        "Tipoff (ET)",
-    ]]
+    combined_values: SheetValues = [
+        [
+            "Team",
+            "Name",
+            "DK Position",
+            "Salary",
+            "ETR DK Pts",
+            "ETR Mins",
+            "Flabs DK Pts",
+            "Flabs Mins",
+            "ETR PTS/$1k",
+            "FLabs PTS/$1k",
+            "DK Own",
+            "Game",
+            "Tipoff (ET)",
+        ]
+    ]
     combined_dict: ProjectionTable = {}
 
     for name, etr_rec in data_dict.items():
@@ -253,30 +257,30 @@ def create_combined_projections(
         etr_pts_per_k = round(etr_points / (salary / 1000), 2) if salary else 0.0
         fl_pts_per_k = round(fl_points / (salary / 1000), 2) if salary else 0.0
 
-        combined_values.append([
-            get_team(etr_rec),
-            name,
-            get_position(etr_rec),
-            etr_rec.get("DK Salary", ""),
-            etr_rec.get("DK Points", ""),
-            etr_rec.get("Minutes", ""),
-            fl_rec.get("DK Points", ""),
-            fl_rec.get("Minutes", ""),
-            etr_pts_per_k,
-            fl_pts_per_k,
-            etr_rec.get("DK Own", ""),
-            etr_rec.get("Game", ""),
-            etr_rec.get("Tipoff (ET)", ""),
-        ])
+        combined_values.append(
+            [
+                get_team(etr_rec),
+                name,
+                get_position(etr_rec),
+                etr_rec.get("DK Salary", ""),
+                etr_rec.get("DK Points", ""),
+                etr_rec.get("Minutes", ""),
+                fl_rec.get("DK Points", ""),
+                fl_rec.get("Minutes", ""),
+                etr_pts_per_k,
+                fl_pts_per_k,
+                etr_rec.get("DK Own", ""),
+                etr_rec.get("Game", ""),
+                etr_rec.get("Tipoff (ET)", ""),
+            ]
+        )
 
         avg_points = (etr_points + fl_points) / 2 if etr_points > 0 and fl_points > 0 else 0
         if avg_points > 0:
             combined_dict[name] = etr_rec.copy()
             combined_dict[name]["Avg DK Points"] = avg_points
 
-    combined_values = [combined_values[0]] + sorted(
-        combined_values[1:], key=lambda x: float(x[4] or 0), reverse=True
-    )
+    combined_values = [combined_values[0]] + sorted(combined_values[1:], key=lambda x: float(x[4] or 0), reverse=True)
 
     if combined_dict:
         save_projection_data("Averaged DK Points", combined_dict)
@@ -296,7 +300,5 @@ def write_combined_sheet(sheet: DfsSheetService, combined_values: SheetValues) -
         SheetRanges.COMBINED_PROJECTIONS_BODY,
         sheet_name=SheetNames.COMBINED_PROJECTIONS,
     )
-    sheet.add_last_updated_timestamp(
-        sheet_name=SheetNames.COMBINED_PROJECTIONS, cell=SheetRanges.LAST_UPDATED_CELL
-    )
+    sheet.add_last_updated_timestamp(sheet_name=SheetNames.COMBINED_PROJECTIONS, cell=SheetRanges.LAST_UPDATED_CELL)
     logger.info("Combined projections written to sheet 'Combined Projections'.")

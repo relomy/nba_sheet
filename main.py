@@ -3,8 +3,6 @@ from __future__ import annotations
 import argparse
 import logging
 
-from dfs_common.discord import WebhookSender
-
 from pipeline import PipelineDeps, run_pipeline
 from services.data_fetch import (
     enrich_with_schedule,
@@ -14,6 +12,7 @@ from services.data_fetch import (
 )
 from services.file_handler import write_last_updated
 from services.final_outputs import write_final_outputs
+from services.lineup_pipeline import optimize_lineups
 from services.logging_config import setup_logging
 from services.notifications_pipeline import handle_notifications_and_changes
 from services.projections_pipeline import (
@@ -23,7 +22,6 @@ from services.projections_pipeline import (
     write_etr_sheet,
     write_flabs_sheet,
 )
-from services.lineup_pipeline import optimize_lineups
 from services.run_setup import check_update_conditions, setup_services_and_config
 
 LAST_UPDATED_FILE = "last_updated.json"
