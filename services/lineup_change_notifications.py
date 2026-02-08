@@ -20,8 +20,8 @@ from services.lineup_notification_rendering import (
     short_position,
     team_initials,
 )
-from services.pipeline_types import LineupChange, LineupEntry
 from services.player_deltas_service import PlayerDeltas, update_and_get_player_deltas
+from services.types import LineupChange, LineupEntry
 
 METRIC_DISPLAY_MAP = {
     "ETR DK Points": "ETR",

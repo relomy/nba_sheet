@@ -3,12 +3,6 @@ from __future__ import annotations
 import logging
 
 from services.dfs_sheet_service import DfsSheetService
-from services.pipeline_types import (
-    ProjectionTable,
-    SheetValues,
-    TeamMatchups,
-    TeamTipoffs,
-)
 from services.player_deltas_service import save_projection_data
 from services.player_name_resolver import resolve_flabs_names
 from services.projections.normalize import (
@@ -20,6 +14,7 @@ from services.projections.normalize import (
 from services.projections.parsing import normalize_salary_str, parse_salary_int_optional
 from services.schedule_enrichment import enrich_records_with_schedule
 from services.sheet_config import SheetNames, SheetRanges
+from services.types import ProjectionTable, SheetValues, TeamMatchups, TeamTipoffs
 from utils import to_float
 
 ALIAS_FILE = "player_aliases.json"

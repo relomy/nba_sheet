@@ -8,7 +8,7 @@ from typing import Any
 
 import jellyfish
 
-from services.pipeline_types import ProjectionTable
+from services.types import ProjectionTable
 from utils import to_float
 
 

@@ -6,12 +6,12 @@ from zoneinfo import ZoneInfo
 
 from services.implementations.optimizer import Optimizer
 from services.late_swap import rebalance_for_late_swap
-from services.pipeline_types import (
+from services.pipeline_types import SetupData
+from services.types import (
     LineupEntry,
     LineupResult,
     OptimalLineups,
     ProjectionTable,
-    SetupData,
     TeamMatchups,
     TeamTipoffs,
 )

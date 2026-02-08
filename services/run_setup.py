@@ -14,8 +14,9 @@ from services.implementations.fantasylabs.FlabsProjectionMetadataService import 
     FlabsProjectionMetadataService,
 )
 from services.implementations.flabs_service import FlabsService
-from services.pipeline_types import Config, ConstraintState, SetupData
+from services.pipeline_types import ConstraintState, SetupData
 from services.sheets_service import build_dfs_sheet_service
+from services.types import Config
 
 LAST_UPDATED_FILE = "last_updated.json"
 

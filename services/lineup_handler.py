@@ -1,8 +1,8 @@
 import json
 import logging
 
-from services.pipeline_types import LineupChange, OptimalLineups, StoredLineups
 from services.player_deltas_service import update_and_get_player_deltas
+from services.types import LineupChange, OptimalLineups, StoredLineups
 
 LINEUP_FILE: str = "optimized_lineups.json"
 logger = logging.getLogger(__name__)

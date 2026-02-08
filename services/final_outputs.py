@@ -1,8 +1,8 @@
 from __future__ import annotations
 
 from services.dfs_sheet_service import DfsSheetService
-from services.pipeline_types import OptimalLineups
 from services.sheet_config import SheetNames, SheetRanges
+from services.types import OptimalLineups
 
 
 def write_final_outputs(

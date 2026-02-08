@@ -7,14 +7,14 @@ from typing import Callable, NamedTuple
 from dfs_common.discord import WebhookSender
 
 from services.dfs_sheet_service import DfsSheetService
-from services.pipeline_types import (
+from services.pipeline_types import SetupData
+from services.types import (
     EtrFetchResult,
     FlabsFetchResult,
     NotifyLineups,
     OptimalLineups,
     ProjectionTable,
     ScheduleResult,
-    SetupData,
     SheetValues,
     TeamMatchups,
     TeamTipoffs,
