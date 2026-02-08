@@ -1,7 +1,9 @@
 """Pure helpers for NBA sheet value formatting."""
 
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
+if TYPE_CHECKING:
+    from services.pipeline_types import OptimalLineups
 
 def build_player_list_values(players_info: list[str]) -> list[list[Any]]:
     values: list[list[Any]] = [["Name"]]
@@ -10,9 +12,7 @@ def build_player_list_values(players_info: list[str]) -> list[list[Any]]:
     return values
 
 
-def build_lineup_values(
-    optimal_lineups: dict[str, dict[str, Any]]
-) -> list[list[Any]]:
+def build_lineup_values(optimal_lineups: "OptimalLineups") -> list[list[Any]]:
     values: list[list[Any]] = []
 
     position_order = ["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]

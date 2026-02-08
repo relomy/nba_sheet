@@ -2,11 +2,14 @@
 
 import logging
 from datetime import datetime
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 from services.dfs_sheet_domain import build_lineup_values, build_player_list_values
 from services.dfs_sheet_repository import DfsSheetRepository
 from services.sheet_config import SheetNames, SheetRanges
+
+if TYPE_CHECKING:
+    from services.pipeline_types import OptimalLineups
 
 
 class DfsSheetService:
@@ -126,7 +129,7 @@ class DfsSheetService:
 
     def write_lineups(
         self,
-        optimal_lineups: dict[str, dict[str, Any]],
+        optimal_lineups: "OptimalLineups",
         sheet_name: str = SheetNames.ADAM_OPTO,
         starting_cell: str = SheetRanges.ADAM_OPTO_LINEUPS_DEFAULT,
     ) -> None:
