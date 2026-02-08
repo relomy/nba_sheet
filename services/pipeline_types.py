@@ -6,7 +6,6 @@ from typing import Any, NotRequired, TypeAlias, TypedDict
 from dfs_common.discord import WebhookSender
 
 from services.dfs_sheet_service import DfsSheetService
-from services.implementations.etr.schema import DictTable
 from services.implementations.etr_service import EtrService
 from services.implementations.flabs_service import FlabsService
 
@@ -124,6 +123,6 @@ class ConstraintState(TypedDict):
     constraints_changed: bool
 
 
-EtrFetchResult: TypeAlias = tuple[DictTable, DictTable, bool, datetime]
+EtrFetchResult: TypeAlias = tuple[ProjectionTable, ProjectionTable, bool, datetime]
 FlabsFetchResult: TypeAlias = tuple[ProjectionTable, datetime]
 ScheduleResult: TypeAlias = tuple[TeamTipoffs, TeamMatchups]
