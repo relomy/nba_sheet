@@ -24,7 +24,7 @@ def load_from_file(filename: str) -> str:
 
 def read_last_updated(
     file_path: str, read_text: Optional[Callable[[str], str]] = None
-) -> dict[str, Optional[datetime]]:
+) -> dict[str, Optional[datetime] | Optional[str]]:
     """Read the last updated timestamps from a JSON file."""
     try:
         if read_text:
@@ -37,19 +37,30 @@ def read_last_updated(
             return {
                 "etr_last_updated": datetime.fromisoformat(data.get("last_updated")),
                 "flabs_last_updated": None,
+                "required_players_signature": None,
+                "ignored_players_signature": None,
             }
         return {
             "etr_last_updated": _parse_dt(data.get("etr_last_updated")),
             "flabs_last_updated": _parse_dt(data.get("flabs_last_updated")),
+            "required_players_signature": data.get("required_players_signature"),
+            "ignored_players_signature": data.get("ignored_players_signature"),
         }
     except (FileNotFoundError, json.JSONDecodeError, KeyError, ValueError, TypeError):
-        return {"etr_last_updated": None, "flabs_last_updated": None}
+        return {
+            "etr_last_updated": None,
+            "flabs_last_updated": None,
+            "required_players_signature": None,
+            "ignored_players_signature": None,
+        }
 
 
 def write_last_updated(
     file_path: str,
     etr_last_updated: Optional[datetime],
     flabs_last_updated: Optional[datetime],
+    required_players_signature: Optional[str] = None,
+    ignored_players_signature: Optional[str] = None,
     write_text: Optional[Callable[[str, str], None]] = None,
 ) -> None:
     """Write the last updated timestamps to a JSON file."""
@@ -57,6 +68,8 @@ def write_last_updated(
         {
             "etr_last_updated": _format_dt(etr_last_updated),
             "flabs_last_updated": _format_dt(flabs_last_updated),
+            "required_players_signature": required_players_signature,
+            "ignored_players_signature": ignored_players_signature,
         }
     )
     if write_text:

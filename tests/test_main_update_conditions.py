@@ -1,0 +1,48 @@
+from datetime import datetime, timezone
+
+import main as main_mod
+
+
+class _EtrServiceFake:
+    def get(self, _url):
+        class _Resp:
+            text = "<html></html>"
+
+        return _Resp()
+
+
+def _base_setup_data(constraints_changed: bool) -> dict:
+    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    return {
+        "force_update": False,
+        "required_players": ["Req One"],
+        "ignored_players": ["Ignore One"],
+        "constraints_changed": constraints_changed,
+        "last_updated_etr": stamp,
+        "last_updated_flabs": stamp,
+        "flabs_service": None,
+        "etr_service": _EtrServiceFake(),
+    }
+
+
+def test_check_update_conditions_skips_when_unchanged_constraints(monkeypatch) -> None:
+    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        main_mod.EtrParser, "parse_projections_last_updated", lambda _self, _html: stamp
+    )
+
+    setup_data = _base_setup_data(constraints_changed=False)
+    should_run = main_mod.check_update_conditions(setup_data)
+    assert should_run is False
+
+
+def test_check_update_conditions_runs_when_constraints_changed(monkeypatch) -> None:
+    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        main_mod.EtrParser, "parse_projections_last_updated", lambda _self, _html: stamp
+    )
+
+    setup_data = _base_setup_data(constraints_changed=True)
+    should_run = main_mod.check_update_conditions(setup_data)
+    assert should_run is True
+

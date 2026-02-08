@@ -63,6 +63,10 @@ class _DepsFactory:
                 "sheet": self.sheet,
                 "bot": self.bot,
                 "required_players": ["Req"],
+                "ignored_players": ["Skip"],
+                "required_players_signature": "Req",
+                "ignored_players_signature": "Skip",
+                "constraints_changed": True,
                 "notify_lineups": {"ETR DK Points": True},
                 "send_notifications": send_notifications,
                 "etr_changed": True,
@@ -88,8 +92,10 @@ class _DepsFactory:
         def enrich(a, b, tips, mats):
             self.rec.record("enrich", a, b, tips, mats)
 
-        def write_etr(sheet, data, etr_changed, force, required):
-            self.rec.record("write_etr", sheet, data, etr_changed, force, required)
+        def write_etr(sheet, data, etr_changed, force, constraints_changed):
+            self.rec.record(
+                "write_etr", sheet, data, etr_changed, force, constraints_changed
+            )
 
         def process(flabs, data_dict, etr_all, etr_available, tips, matchups):
             self.rec.record("process_flabs", flabs, data_dict, etr_all, etr_available, tips, matchups)
@@ -111,23 +117,48 @@ class _DepsFactory:
                 "ETR DK Points": {"Lineup": [], "Total DK Points": 0, "Total Salary": 0}
             }
 
-        def notify(optimal, bot, required, etr_available, combined, notify_lineups, send_notifications=True):
+        def notify(
+            optimal,
+            bot,
+            required,
+            ignored,
+            etr_available,
+            combined,
+            notify_lineups,
+            send_notifications=True,
+            **kwargs,
+        ):
             self.rec.record(
                 "notify",
                 optimal,
                 bot,
                 required,
+                ignored,
                 etr_available,
                 combined,
                 notify_lineups,
                 send_notifications,
+                kwargs,
             )
 
         def final_out(sheet, optimal, ignored, required):
             self.rec.record("final_out", sheet, optimal, ignored, required)
 
-        def write_last(path, etr_last_updated, flabs_last_updated):
-            self.rec.record("write_last", path, etr_last_updated, flabs_last_updated)
+        def write_last(
+            path,
+            etr_last_updated,
+            flabs_last_updated,
+            required_players_signature,
+            ignored_players_signature,
+        ):
+            self.rec.record(
+                "write_last",
+                path,
+                etr_last_updated,
+                flabs_last_updated,
+                required_players_signature,
+                ignored_players_signature,
+            )
 
         return PipelineDeps(
             setup_services_and_config=setup,
@@ -180,7 +211,7 @@ def test_pipeline_contract_data_flow_and_order():
     # Data flow assertions
     write_etr_call = call_named("write_etr")
     assert write_etr_call[1][1] is factory.etr_data  # data_dict
-    assert write_etr_call[1][4] == ["Req"]  # required_players
+    assert write_etr_call[1][4] is True  # constraints_changed
 
     proc = call_named("process_flabs")
     assert proc[1][0] is factory.flabs_raw
@@ -202,9 +233,14 @@ def test_pipeline_contract_data_flow_and_order():
     assert notify_call[1][0]["ETR DK Points"]["Lineup"] == []
     assert notify_call[1][1] is factory.bot
     assert notify_call[1][2] == ["Req"]
-    assert notify_call[1][4] is factory.combined_dict
-    assert notify_call[1][5] == {"ETR DK Points": True}
-    assert notify_call[1][6] is True
+    assert notify_call[1][3] == ["Skip"]
+    assert notify_call[1][5] is factory.combined_dict
+    assert notify_call[1][6] == {"ETR DK Points": True}
+    assert notify_call[1][7] is True
+    assert notify_call[1][8] == {
+        "etr_last_updated": "etr_dt",
+        "flabs_last_updated": "flabs_dt",
+    }
 
     final_out = call_named("final_out")
     assert final_out[1][2] == ["Skip"]
@@ -214,6 +250,8 @@ def test_pipeline_contract_data_flow_and_order():
     assert last[1][0] == "last.json"
     assert last[1][1] == "etr_dt"
     assert last[1][2] == "flabs_dt"
+    assert last[1][3] == "Req"
+    assert last[1][4] == "Skip"
 
 
 def test_pipeline_exits_when_no_update_needed():
@@ -232,4 +270,8 @@ def test_pipeline_notifications_flag_passes_through():
     run_pipeline(deps, force_update=False, last_updated_file="last.json")
 
     notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
-    assert notify_call[1][6] is False
+    assert notify_call[1][7] is False
+    assert notify_call[1][8] == {
+        "etr_last_updated": "etr_dt",
+        "flabs_last_updated": "flabs_dt",
+    }

@@ -1,4 +1,5 @@
 import copy
+from datetime import datetime, timezone
 from typing import Any, Dict
 
 from services.lineup_comparison_handler import (
@@ -302,7 +303,9 @@ def test_compact_change_notifications_output(
     )
 
     notifications = generate_compact_change_notifications(
-        etr_changes, required_players=["Michael Jordan", "Bam Adebayo"]
+        etr_changes,
+        required_players=["Michael Jordan", "Bam Adebayo"],
+        ignored_players=["Bam Adebayo", "Unlisted Player"],
     )
     assert len(notifications) == 1
     message = notifications[0]
@@ -321,6 +324,11 @@ def test_compact_change_notifications_output(
     assert "Required players:" in message
     assert "```text" in message
     assert "M. Jordan" in message and "OKC" in message
+    assert "Ignored players:" in message
+    ignored_block = message.split("Ignored players:", 1)[1]
+    in_lineup_idx = ignored_block.index("B. Adebayo")
+    other_idx = ignored_block.index("U. Player")
+    assert in_lineup_idx < other_idx
 
     print("\n---\n", message, "\n---\n")
 
@@ -362,14 +370,76 @@ def test_compact_notifications_same_as_etr_note() -> None:
         "same_as_etr": True,
     }
 
-    message = generate_compact_change_notifications([change])[0]
+    message = generate_compact_change_notifications(
+        [change],
+        required_players=["Player A"],
+        ignored_players=["Player A", "Other Name"],
+    )[0]
     assert (
         "Note: ETR/FL averaged lineup is the same as ETR (players + salary)." in message
     )
     assert "Changes:" not in message
     assert "Full lineup:" not in message
+    assert "Required players:" not in message
+    assert "Ignored players:" not in message
 
     print("\n---\n", message, "\n---\n")
+
+
+def test_compact_notifications_include_inline_data_age() -> None:
+    now = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    change = {
+        "metric": "ETR DK Points",
+        "added": [],
+        "removed": [],
+        "new_lineup": [
+            {
+                "Name": "Player A",
+                "Position": "PG",
+                "Salary": 5000,
+                "ETR DK Points": 30.0,
+                "Minutes": 32.0,
+            }
+        ],
+        "old_lineup": [],
+        "same_as_etr": False,
+    }
+
+    message = generate_compact_change_notifications(
+        [change],
+        etr_last_updated=datetime(2026, 2, 8, 11, 58, tzinfo=timezone.utc),
+        flabs_last_updated=datetime(2026, 2, 8, 11, 40, tzinfo=timezone.utc),
+        now=now,
+    )[0]
+    assert "🚨 ETR Opto changed (ETR 2m | FL 20m)" in message
+
+
+def test_compact_notifications_data_age_uses_na_for_missing() -> None:
+    now = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    change = {
+        "metric": "Averaged DK Points",
+        "added": [],
+        "removed": [],
+        "new_lineup": [
+            {
+                "Name": "Player A",
+                "Position": "PG",
+                "Salary": 5000,
+                "Averaged DK Points": 30.0,
+                "Minutes": 32.0,
+            }
+        ],
+        "old_lineup": [],
+        "same_as_etr": True,
+    }
+
+    message = generate_compact_change_notifications(
+        [change],
+        etr_last_updated=None,
+        flabs_last_updated=datetime(2026, 2, 8, 11, 53, tzinfo=timezone.utc),
+        now=now,
+    )[0]
+    assert "🚨 ETR/FL Averaged Opto changed (ETR n/a | FL 7m)" in message
 
 
 def test_compact_notifications_moves_only() -> None:

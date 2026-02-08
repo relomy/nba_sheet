@@ -14,7 +14,7 @@ class PipelineDeps(NamedTuple):
     enrich_with_schedule: Callable[
         [Dict[str, Any], Dict[str, Any], Dict[str, Any], Dict[str, Any]], None
     ]
-    write_etr_sheet: Callable[[Any, Dict[str, Any], bool, bool, list[str]], None]
+    write_etr_sheet: Callable[[Any, Dict[str, Any], bool, bool, bool], None]
     process_flabs_projections: Callable[
         [
             Dict[str, Any],
@@ -44,11 +44,22 @@ class PipelineDeps(NamedTuple):
         Dict[str, Any],
     ]
     handle_notifications_and_changes: Callable[
-        [Dict[str, Any], Any, list[str], bool, Dict[str, Any], Dict[str, bool], bool],
+        [
+            Dict[str, Any],
+            Any,
+            list[str],
+            list[str],
+            bool,
+            Dict[str, Any],
+            Dict[str, bool],
+            bool,
+            Any,
+            Any,
+        ],
         None,
     ]
     write_final_outputs: Callable[[Any, Dict[str, Any], list[str], list[str]], None]
-    write_last_updated: Callable[[str, Any, Any], None]
+    write_last_updated: Callable[[str, Any, Any, Any, Any], None]
 
 
 def run_pipeline(
@@ -76,7 +87,7 @@ def run_pipeline(
         data_dict,
         setup_data["etr_changed"],
         force_update,
-        setup_data["required_players"],
+        setup_data["constraints_changed"],
     )
 
     flabs_available = bool(flabs_dict)
@@ -122,10 +133,13 @@ def run_pipeline(
             optimal_lineups,
             setup_data["bot"],
             setup_data["required_players"],
+            setup_data["ignored_players"],
             etr_data_available,
             combined_dict,
             notify_lineups,
             send_notifications=send_notifications,
+            etr_last_updated=last_updated_on_etr,
+            flabs_last_updated=flabs_created_dt,
         )
     except Exception:
         logger.exception(
@@ -148,4 +162,6 @@ def run_pipeline(
         last_updated_file,
         etr_last_updated=last_updated_on_etr,
         flabs_last_updated=flabs_created_dt,
+        required_players_signature=setup_data["required_players_signature"],
+        ignored_players_signature=setup_data["ignored_players_signature"],
     )

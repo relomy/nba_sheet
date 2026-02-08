@@ -21,13 +21,20 @@ def test_read_last_updated_legacy_key(tmp_path) -> None:
     result = read_last_updated(str(path))
     assert result["etr_last_updated"] == datetime.fromisoformat(stamp)
     assert result["flabs_last_updated"] is None
+    assert result["required_players_signature"] is None
+    assert result["ignored_players_signature"] is None
 
 
 def test_read_last_updated_invalid_json(tmp_path) -> None:
     path = tmp_path / "last_updated.json"
     path.write_text("{bad json", encoding="utf-8")
     result = read_last_updated(str(path))
-    assert result == {"etr_last_updated": None, "flabs_last_updated": None}
+    assert result == {
+        "etr_last_updated": None,
+        "flabs_last_updated": None,
+        "required_players_signature": None,
+        "ignored_players_signature": None,
+    }
 
 
 def test_read_last_updated_missing_file_via_injected_reader() -> None:
@@ -35,18 +42,31 @@ def test_read_last_updated_missing_file_via_injected_reader() -> None:
         raise FileNotFoundError("missing")
 
     result = read_last_updated("missing.json", read_text=fake_read)
-    assert result == {"etr_last_updated": None, "flabs_last_updated": None}
+    assert result == {
+        "etr_last_updated": None,
+        "flabs_last_updated": None,
+        "required_players_signature": None,
+        "ignored_players_signature": None,
+    }
 
 
 def test_write_last_updated_round_trip(tmp_path) -> None:
     path = tmp_path / "last_updated.json"
     etr = datetime(2026, 1, 2, 7, 30, tzinfo=timezone.utc)
     flabs = datetime(2026, 1, 2, 8, 30, tzinfo=timezone.utc)
-    write_last_updated(str(path), etr_last_updated=etr, flabs_last_updated=flabs)
+    write_last_updated(
+        str(path),
+        etr_last_updated=etr,
+        flabs_last_updated=flabs,
+        required_players_signature="req:v1",
+        ignored_players_signature="ign:v1",
+    )
 
     result = read_last_updated(str(path))
     assert result["etr_last_updated"] == etr
     assert result["flabs_last_updated"] == flabs
+    assert result["required_players_signature"] == "req:v1"
+    assert result["ignored_players_signature"] == "ign:v1"
     assert not (tmp_path / "last_updated.json.tmp").exists()
 
 
@@ -62,6 +82,8 @@ def test_write_last_updated_uses_injected_writer() -> None:
         "last_updated.json",
         etr_last_updated=etr,
         flabs_last_updated=flabs,
+        required_players_signature="req:v1",
+        ignored_players_signature="ign:v1",
         write_text=fake_write,
     )
 
@@ -71,6 +93,8 @@ def test_write_last_updated_uses_injected_writer() -> None:
     data = json.loads(contents)
     assert data["etr_last_updated"] == etr.isoformat()
     assert data["flabs_last_updated"] == flabs.isoformat()
+    assert data["required_players_signature"] == "req:v1"
+    assert data["ignored_players_signature"] == "ign:v1"
 
 
 def test_file_helpers_round_trip(tmp_path) -> None:
