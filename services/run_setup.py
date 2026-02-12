@@ -1,10 +1,10 @@
 from __future__ import annotations
 
-import json
 import logging
 from datetime import datetime, timezone
 from typing import Any, cast
 
+from dfs_common import config as common_config
 from dfs_common.discord import WebhookSender
 
 from services.file_handler import read_last_updated
@@ -20,8 +20,17 @@ LAST_UPDATED_FILE = "last_updated.json"
 
 
 def load_config() -> Config:
-    with open("config.json", "r", encoding="utf-8") as file:
-        return cast(Config, json.load(file))
+    config_data = common_config.load_json_config("config.json")
+    settings = common_config.resolve_nba_sheet_settings(config_data)
+    merged = dict(config_data)
+    merged["etr_username"] = settings.etr_username
+    merged["etr_password"] = settings.etr_password
+    merged["flabs_username"] = settings.flabs_username
+    merged["flabs_password"] = settings.flabs_password
+    merged["spreadsheet_id"] = settings.spreadsheet_id
+    merged["discord_webhook"] = settings.discord_webhook
+    merged["send_notifications"] = settings.send_notifications
+    return cast(Config, merged)
 
 
 def _players_signature(players: list[str]) -> str:
