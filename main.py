@@ -29,6 +29,12 @@ from services.run_setup import check_update_conditions, setup_services_and_confi
 LAST_UPDATED_FILE = "last_updated.json"
 __all__ = ["WebhookSender", "main", "parse_arguments"]
 
+try:
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover
+    def load_dotenv(*_args, **_kwargs):
+        return False
+
 
 def parse_arguments() -> argparse.Namespace:
     """Parse command-line arguments."""
@@ -68,6 +74,7 @@ def main(force_update: bool = False) -> None:
 
 
 if __name__ == "__main__":
+    load_dotenv()
     setup_logging()
     logger = logging.getLogger(__name__)
     try:
