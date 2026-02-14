@@ -7,6 +7,12 @@ from services.logging_config import setup_logging
 
 logger = logging.getLogger(__name__)
 
+try:
+    from dotenv import load_dotenv
+except ImportError:  # pragma: no cover
+    def load_dotenv(*_args, **_kwargs):
+        return False
+
 # Special hours and intervals
 DEFAULT_INTERVAL_MINUTES = 5
 SPECIAL_INTERVAL_MINUTES = 2
@@ -59,5 +65,6 @@ def start_scheduler():
 
 
 if __name__ == "__main__":
+    load_dotenv()
     setup_logging()
     start_scheduler()

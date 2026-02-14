@@ -1,16 +1,24 @@
 # Configuration
 
-The application loads `config.json` from the repository root. (`main.py:load_config`)
+`config.json` is the primary config source. Environment variables override matching keys.
+Both `main.py` and `the_scheduler.py` call `load_dotenv()` at startup, so local `.env`
+files are loaded automatically when present.
 
-**Required Keys**
-- `etr_username` and `etr_password` are used to authenticate the ETR service. (`main.py:setup_services_and_config`)
-- `flabs_username` and `flabs_password` are used to authenticate the FantasyLabs service. (`main.py:setup_services_and_config`)
-- `spreadsheet_id` is used to target the Google Sheet for reads and writes. (`main.py:setup_services_and_config`)
-- `discord_webhook` is used to initialize the Discord webhook client. (`main.py:setup_services_and_config`)
+Resolution precedence is: `env var > config.json > default`.
 
-**Optional Keys**
-- `send_notifications` defaults to `True` when omitted. (`main.py:setup_services_and_config`)
-- `notify_lineups` defaults to the per-metric mapping defined in `setup_services_and_config` when omitted. (`main.py:setup_services_and_config`)
+**Keep In `.env` (secrets)**
+- `ETR_USERNAME`
+- `ETR_PASSWORD`
+- `FLABS_USERNAME`
+- `FLABS_PASSWORD`
+- `DISCORD_WEBHOOK`
+
+**Keep In `config.json` (non-secrets)**
+- `spreadsheet_id` (required)
+- `send_notifications` (optional, defaults to `true`)
+- `notify_lineups` (optional)
+
+`config.json.sample` and `.env.example` are provided at repo root.
 
 **Supporting Files**
 - `player_aliases.json` maps FantasyLabs names to ETR names when resolving projection mismatches. (`main.py:ALIAS_FILE`, `services/player_name_resolver.py:_load_alias_map`)
