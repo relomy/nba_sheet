@@ -6,6 +6,12 @@ This repository contains a pipeline that fetches ETR and FantasyLabs projections
 - Google Sheets + Discord primitives are provided by `dfs_common`.
 - Local development expects `dfs_common` as a sibling directory (see `pyproject.toml:[tool.uv.sources]`).
 
+**Config Model**
+- `config.json` is the primary source for non-secret settings.
+- Environment variables override matching keys.
+- Secrets should live in `.env` (`ETR_USERNAME`, `ETR_PASSWORD`, `FLABS_USERNAME`, `FLABS_PASSWORD`, `DISCORD_WEBHOOK`).
+- Sample files are provided: `.env.example`, `config.json.sample`.
+
 Google Sheets helpers look for `client_secret.json` at the repo root. `dfs_common.sheets`
 will exit with a clear `FileNotFoundError` if it cannot find the file, so place the service
 account key in the repository root before running the sheet writer services.

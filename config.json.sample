@@ -1,0 +1,9 @@
+{
+  "spreadsheet_id": "your-spreadsheet-id",
+  "send_notifications": true,
+  "notify_lineups": {
+    "ETR DK Points": true,
+    "FL DK Points": false,
+    "Averaged DK Points": true
+  }
+}
