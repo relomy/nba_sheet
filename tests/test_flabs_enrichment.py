@@ -1,7 +1,7 @@
 from datetime import datetime
 from unittest.mock import patch
 
-from services.projections_pipeline import process_flabs_projections
+from nba_sheet.services.projections_pipeline import process_flabs_projections
 
 
 def test_process_flabs_projections_fallback_to_all_dict():

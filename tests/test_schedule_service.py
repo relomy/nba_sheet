@@ -1,7 +1,7 @@
 import json
 from datetime import date, datetime, timezone
 
-import services.implementations.schedule.nba_schedule_service as sched
+import nba_sheet.services.implementations.schedule.nba_schedule_service as sched
 
 
 def test_get_team_schedule_cache_hit_uses_cache(tmp_path, monkeypatch):

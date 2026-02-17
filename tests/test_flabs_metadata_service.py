@@ -1,4 +1,4 @@
-from services.implementations.fantasylabs.FlabsProjectionMetadataService import (
+from nba_sheet.services.implementations.fantasylabs.FlabsProjectionMetadataService import (
     FlabsProjectionMetadataService,
 )
 

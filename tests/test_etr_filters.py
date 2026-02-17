@@ -1,4 +1,4 @@
-from services.implementations.etr.filters import filter_and_collapse
+from nba_sheet.services.implementations.etr.filters import filter_and_collapse
 
 HEADER = [
     "Name",

@@ -1,0 +1,53 @@
+from __future__ import annotations
+
+from typing import Any
+
+from nba_sheet.services.projections.parsing import normalize_salary_str, parse_metric, parse_salary_int_optional
+from nba_sheet.services.types import ProjectionRecord, ProjectionTable
+
+
+def _str_value(value: Any, default: str = "") -> str:
+    if value in (None,):
+        return default
+    if isinstance(value, str):
+        return value
+    return str(value)
+
+
+def normalize_projection_record(
+    record: dict[str, Any], player_name: str | None = None
+) -> ProjectionRecord:
+    name = _str_value(record.get("Name"), default=player_name or "")
+    salary_str = normalize_salary_str(record.get("DK Salary", "0"), default="0")
+
+    normalized: ProjectionRecord = {
+        "Name": name,
+        "Alias": _str_value(record.get("Alias", "")),
+        "Team": _str_value(record.get("Team", "")),
+        "Position": _str_value(record.get("Position", record.get("DK Position", ""))),
+        "DK Position": _str_value(record.get("DK Position", "")),
+        "YPosition": _str_value(record.get("YPosition", "")),
+        "DK Salary": salary_str,
+        "Salary": parse_salary_int_optional(salary_str),
+        "Minutes": parse_metric(record.get("Minutes", 0.0)),
+        "DK Points": parse_metric(record.get("DK Points", 0.0)),
+        "Avg DK Points": parse_metric(record.get("Avg DK Points", 0.0)),
+        "ETR DK Points": parse_metric(record.get("ETR DK Points", 0.0)),
+        "FL DK Points": parse_metric(record.get("FL DK Points", 0.0)),
+        "DK Ceiling": parse_metric(record.get("DK Ceiling", 0.0)),
+        "DK Own": parse_metric(record.get("DK Own", 0.0)),
+        "PTS/$1k": parse_metric(record.get("PTS/$1k", 0.0)),
+        "Game": _str_value(record.get("Game", "")),
+        "Tipoff (ET)": _str_value(record.get("Tipoff (ET)", "")),
+        "TipoffUtc": _str_value(record.get("TipoffUtc", "")),
+        "TipoffSortKey": _str_value(record.get("TipoffSortKey", "")),
+    }
+    return normalized
+
+
+def normalize_projection_table(table: ProjectionTable) -> ProjectionTable:
+    normalized: ProjectionTable = {}
+    for key, record in table.items():
+        player_name = _str_value(record.get("Name"), default=str(key))
+        normalized[player_name] = normalize_projection_record(record, player_name=player_name)
+    return normalized

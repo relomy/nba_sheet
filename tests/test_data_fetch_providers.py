@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
 from typing import cast
 
-from services import data_fetch
-from services.pipeline_types import SetupData
-from services.providers.models import ProviderFetchResult
+from nba_sheet.services import data_fetch
+from nba_sheet.services.pipeline_types import SetupData
+from nba_sheet.services.providers.models import ProviderFetchResult
 
 
 class _Resp:

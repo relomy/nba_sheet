@@ -2,8 +2,8 @@ import json
 
 from bs4 import BeautifulSoup
 
-from services.implementations.etr.extract_html import extract_html_rows
-from services.implementations.etr.extract_json import (
+from nba_sheet.services.implementations.etr.extract_html import extract_html_rows
+from nba_sheet.services.implementations.etr.extract_json import (
     ProjectionsNotAvailable,
     extract_json_rows,
 )

@@ -1,4 +1,4 @@
-from services.implementations.etr.assemble import list_to_dict
+from nba_sheet.services.implementations.etr.assemble import list_to_dict
 
 
 def test_list_to_dict_handles_missing_headers_and_truncation() -> None:

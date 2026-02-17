@@ -1,4 +1,4 @@
-from services.implementations.etr.parser import EtrParser
+from nba_sheet.services.implementations.etr.parser import EtrParser
 
 
 def test_parse_etr_data_json_path() -> None:

@@ -1,18 +1,18 @@
 import copy
 from datetime import datetime, timezone
 
-from services.lineup_comparison_handler import (
+from nba_sheet.services.lineup_comparison_handler import (
     canonical_lineup_key,
     generate_change_summary,
     generate_compact_change_notifications,
     lineups_effectively_same,
 )
-from services.lineup_handler import process_lineups
-from services.player_deltas_service import (
+from nba_sheet.services.lineup_handler import process_lineups
+from nba_sheet.services.player_deltas_service import (
     save_projection_data,
     update_and_get_player_deltas,
 )
-from services.types import OptimalLineups
+from nba_sheet.services.types import OptimalLineups
 from tests.typed_fixtures import lineup_change
 
 mock_old_lineups: OptimalLineups = {

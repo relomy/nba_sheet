@@ -1,4 +1,4 @@
-import services.run_setup as setup_mod
+import nba_sheet.services.run_setup as setup_mod
 
 
 def test_load_config_uses_env_overrides(monkeypatch):

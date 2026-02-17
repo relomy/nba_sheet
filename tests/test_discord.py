@@ -1,7 +1,7 @@
 from dfs_common import discord as common_discord
 
-import main as main_mod
-from bot.botinterface import BotInterface
+import nba_sheet.cli.main as main_mod
+from nba_sheet.bot.botinterface import BotInterface
 
 
 class _Resp:

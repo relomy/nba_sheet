@@ -1,9 +1,9 @@
 from datetime import datetime, timezone
 from typing import cast
 
-import services.run_setup as setup_mod
-from services.pipeline_types import SetupData
-from services.providers.models import ProviderUpdate
+import nba_sheet.services.run_setup as setup_mod
+from nba_sheet.services.pipeline_types import SetupData
+from nba_sheet.services.providers.models import ProviderUpdate
 
 
 class _EtrServiceFake:

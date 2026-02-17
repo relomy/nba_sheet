@@ -1,4 +1,4 @@
-from services.implementations.optimizer import Optimizer
+from nba_sheet.services.implementations.optimizer import Optimizer
 
 
 def test_optimizer_builds_lineup() -> None:

@@ -1,7 +1,7 @@
 import pytest
 
-import services.player_deltas_service as deltas_service
-from services import lineup_handler
+import nba_sheet.services.player_deltas_service as deltas_service
+from nba_sheet.services import lineup_handler
 
 
 @pytest.fixture

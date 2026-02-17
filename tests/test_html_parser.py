@@ -1,4 +1,4 @@
-from services.html_parser import parse_html
+from nba_sheet.services.html_parser import parse_html
 
 
 def test_parse_html_returns_soup() -> None:

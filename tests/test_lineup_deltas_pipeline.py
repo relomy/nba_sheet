@@ -1,9 +1,9 @@
 import datetime
 from zoneinfo import ZoneInfo
 
-from services.lineup_handler import process_lineups
-from services.lineup_pipeline import optimize_lineups
-from services.player_deltas_service import save_projection_data
+from nba_sheet.services.lineup_handler import process_lineups
+from nba_sheet.services.lineup_pipeline import optimize_lineups
+from nba_sheet.services.player_deltas_service import save_projection_data
 from tests.typed_fixtures import minimal_setup_data
 
 
