@@ -1,5 +1,5 @@
-from services.dfs_sheet_domain import build_lineup_values, build_player_list_values
-from services.types import OptimalLineups
+from nba_sheet.services.dfs_sheet_domain import build_lineup_values, build_player_list_values
+from nba_sheet.services.types import OptimalLineups
 
 
 def test_build_player_list_values():

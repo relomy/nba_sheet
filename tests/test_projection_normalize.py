@@ -1,4 +1,4 @@
-from services.projections.normalize import (
+from nba_sheet.services.projections.normalize import (
     get_metric_float,
     get_name,
     get_position,

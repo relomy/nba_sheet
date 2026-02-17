@@ -1,6 +1,6 @@
 from typing import Any, Dict, List
 
-from services.player_deltas_service import (
+from nba_sheet.services.player_deltas_service import (
     save_etr_player_data,
     update_and_get_player_deltas,
 )

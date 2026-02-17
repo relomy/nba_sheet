@@ -3,8 +3,8 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, cast
 
-from services.pipeline_types import SetupData
-from services.types import LineupChange
+from nba_sheet.services.pipeline_types import SetupData
+from nba_sheet.services.types import LineupChange
 
 
 def lineup_change(change: dict[str, Any]) -> LineupChange:

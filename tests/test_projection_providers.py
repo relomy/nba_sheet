@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 from typing import Any, cast
 
-from services.providers.etr_provider import EtrProvider
-from services.providers.flabs_provider import FlabsProvider
+from nba_sheet.services.providers.etr_provider import EtrProvider
+from nba_sheet.services.providers.flabs_provider import FlabsProvider
 
 
 class _Response:

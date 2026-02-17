@@ -1,4 +1,4 @@
-from services.implementations.etr.filters import filter_and_collapse
+from nba_sheet.services.implementations.etr.filters import filter_and_collapse
 
 
 def test_filter_and_collapse_handles_missing_headers() -> None:

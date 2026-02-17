@@ -3,7 +3,7 @@ from typing import Any
 
 import pytest
 
-from pipeline import PipelineDeps, run_pipeline
+from nba_sheet.pipeline import PipelineDeps, run_pipeline
 
 
 class _Recorder:

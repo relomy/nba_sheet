@@ -1,6 +1,6 @@
 import os
 
-from services.implementations.fantasylabs.FlabsCSVDownloader import FlabsCSVDownloader
+from nba_sheet.services.implementations.fantasylabs.FlabsCSVDownloader import FlabsCSVDownloader
 
 
 class _Resp:

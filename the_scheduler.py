@@ -1,70 +1,18 @@
-import logging
+from __future__ import annotations
 
-from apscheduler.schedulers.blocking import BlockingScheduler
-
-from main import main  # Assuming your script's main function is named `main`
-from services.logging_config import setup_logging
-
-logger = logging.getLogger(__name__)
-
-try:
-    from dotenv import load_dotenv
-except ImportError:  # pragma: no cover
-    def load_dotenv(*_args, **_kwargs):
-        return False
-
-# Special hours and intervals
-DEFAULT_INTERVAL_MINUTES = 5
-SPECIAL_INTERVAL_MINUTES = 2
-SPECIAL_HOURS = [18, 19, 20, 21, 22, 23]
+import sys
+from pathlib import Path
 
 
-def run_main_script():
-    """Wrapper to run the main function and log failures."""
-    try:
-        logger.info("Task started.")
-        main()
-    except Exception as ex:
-        logger.error("An error occurred during script execution: %s", ex)
-    else:
-        logger.info("Task completed successfully.")
+REPO_ROOT = Path(__file__).resolve().parent
+SRC_PATH = REPO_ROOT / "src"
+if SRC_PATH.is_dir():
+    src_str = str(SRC_PATH)
+    if src_str not in sys.path:
+        sys.path.insert(0, src_str)
 
-
-def schedule_tasks(scheduler):
-    """Schedule tasks using APScheduler."""
-    # Default 5-minute interval
-    scheduler.add_job(
-        run_main_script,
-        trigger="cron",
-        minute=f"*/{DEFAULT_INTERVAL_MINUTES}",
-        id="default_task",
-    )
-
-    # Special intervals for specific hours
-    for hour in SPECIAL_HOURS:
-        scheduler.add_job(
-            run_main_script,
-            trigger="cron",
-            hour=hour,
-            minute="50-59/2",  # Every 2 minutes during the last 10 minutes
-            id=f"special_task_{hour}",
-        )
-
-    logger.info("Tasks have been scheduled.")
-
-
-def start_scheduler():
-    """Start the APScheduler."""
-    scheduler = BlockingScheduler()
-    schedule_tasks(scheduler)
-    logger.info("Scheduler started.")
-    try:
-        scheduler.start()
-    except (KeyboardInterrupt, SystemExit):
-        logger.info("Scheduler stopped.")
+from nba_sheet.cli.the_scheduler import run_cli
 
 
 if __name__ == "__main__":
-    load_dotenv()
-    setup_logging()
-    start_scheduler()
+    run_cli()

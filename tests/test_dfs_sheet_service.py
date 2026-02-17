@@ -2,10 +2,10 @@ from __future__ import annotations
 
 from dfs_common.sheets import SheetClient
 
-from services.dfs_sheet_repository import DfsSheetRepository
-from services.dfs_sheet_service import DfsSheetService
-from services.sheet_config import SheetNames, SheetRanges
-from services.sheets_service import build_dfs_sheet_service
+from nba_sheet.services.dfs_sheet_repository import DfsSheetRepository
+from nba_sheet.services.dfs_sheet_service import DfsSheetService
+from nba_sheet.services.sheet_config import SheetNames, SheetRanges
+from nba_sheet.services.sheets_service import build_dfs_sheet_service
 
 
 class FakeService:

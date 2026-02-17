@@ -1,8 +1,8 @@
 from datetime import datetime, timezone
 
-import services.projections_pipeline as projections_module
-from services.data_fetch import enrich_with_schedule
-from services.projections_pipeline import process_flabs_projections
+import nba_sheet.services.projections_pipeline as projections_module
+from nba_sheet.services.data_fetch import enrich_with_schedule
+from nba_sheet.services.projections_pipeline import process_flabs_projections
 
 
 def test_enrich_with_schedule_sets_tipoff_fields():

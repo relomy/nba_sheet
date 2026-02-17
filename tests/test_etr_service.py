@@ -5,7 +5,7 @@ import time
 import requests
 import requests.cookies
 
-from services.implementations.etr_service import EtrService
+from nba_sheet.services.implementations.etr_service import EtrService
 
 
 def test_etr_service_load_cookies_valid(tmp_path, monkeypatch) -> None:

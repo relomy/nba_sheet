@@ -1,6 +1,6 @@
 import json
 
-from services.lineup_handler import process_lineups
+from nba_sheet.services.lineup_handler import process_lineups
 
 
 def test_preserves_missing_metric(temp_lineup_file) -> None:

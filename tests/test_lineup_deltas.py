@@ -1,11 +1,11 @@
-from services.lineup_comparison_handler import generate_change_summary
-from services.lineup_handler import process_lineups
-from services.player_deltas_service import (
+from nba_sheet.services.lineup_comparison_handler import generate_change_summary
+from nba_sheet.services.lineup_handler import process_lineups
+from nba_sheet.services.player_deltas_service import (
     PlayerDeltas,
     save_projection_data,
     update_and_get_player_deltas,
 )
-from services.types import OptimalLineups
+from nba_sheet.services.types import OptimalLineups
 
 
 def test_lineup_deltas_generate_changes(temp_lineup_file, temp_metric_cache) -> None:

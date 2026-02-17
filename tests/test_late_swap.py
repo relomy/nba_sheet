@@ -1,6 +1,6 @@
 from datetime import datetime, timezone
 
-from services.late_swap import _slots_multiset, rebalance_for_late_swap
+from nba_sheet.services.late_swap import _slots_multiset, rebalance_for_late_swap
 
 
 def test_slots_multiset_orders_least_to_most_flexible() -> None:

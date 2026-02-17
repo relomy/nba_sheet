@@ -2,7 +2,7 @@ import json
 import logging
 import os
 
-from services.player_name_resolver import resolve_flabs_names
+from nba_sheet.services.player_name_resolver import resolve_flabs_names
 
 
 def test_alias_map_resolution(tmp_path) -> None:

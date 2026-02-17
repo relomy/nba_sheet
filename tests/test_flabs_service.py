@@ -5,7 +5,7 @@ import time
 import requests
 import requests.cookies
 
-from services.implementations.flabs_service import FlabsService
+from nba_sheet.services.implementations.flabs_service import FlabsService
 
 
 def test_flabs_service_load_cookies_valid(tmp_path, monkeypatch):

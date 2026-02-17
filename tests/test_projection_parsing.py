@@ -1,4 +1,4 @@
-from services.projections.parsing import (
+from nba_sheet.services.projections.parsing import (
     normalize_salary_str,
     parse_metric,
     parse_salary_int_optional,

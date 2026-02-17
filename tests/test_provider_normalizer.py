@@ -1,4 +1,4 @@
-from services.projections.provider_normalizer import (
+from nba_sheet.services.projections.provider_normalizer import (
     normalize_projection_record,
     normalize_projection_table,
 )
