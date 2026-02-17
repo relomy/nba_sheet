@@ -1,7 +1,13 @@
 .vscode/
 __pycache__/
+.pytest_cache/
+.ruff_cache/
+.venv/
+*.egg-info/
+build/
 sources/
 .worktrees/
+.uv-cache/
 
 ~*.xlsx
 *.xlsx
