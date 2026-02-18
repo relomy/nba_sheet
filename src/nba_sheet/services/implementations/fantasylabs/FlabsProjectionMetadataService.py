@@ -59,9 +59,14 @@ class FlabsProjectionMetadataService:
                 "FLabs metadata missing timestamp fields; keys=%s. Falling back to current UTC time.",
                 keys,
             )
-            created_date = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
-                "+00:00",
-                "Z",
+            created_date = (
+                datetime.now(timezone.utc)
+                .replace(microsecond=0)
+                .isoformat()
+                .replace(
+                    "+00:00",
+                    "Z",
+                )
             )
             created_date_source = "fallback:now_utc"
 
