@@ -43,3 +43,18 @@ def test_flabs_metadata_service_csv_date_str() -> None:
     assert data["path"] == "/path"
     assert data["created_date"] == "2026-01-02T05:00:00Z"
     assert data["csv_date_str"] == "1_2_2026"
+
+
+def test_flabs_metadata_service_uses_updated_date_when_created_missing() -> None:
+    payload = [
+        {
+            "Key": "fantasylabs",
+            "Path": "/path",
+            "UpdatedDate": "2026-01-02T05:00:00Z",
+        }
+    ]
+    service = FlabsProjectionMetadataService(_Session(payload), _Logger())
+    data = service.fetch()
+    assert data["path"] == "/path"
+    assert data["created_date"] == "2026-01-02T05:00:00Z"
+    assert data["csv_date_str"] == "1_2_2026"
