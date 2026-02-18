@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import cast
+from typing import Any, cast
 
 import nba_sheet.services.run_setup as setup_mod
 from nba_sheet.services.pipeline_types import SetupData
@@ -12,6 +12,10 @@ class _EtrServiceFake:
             text = "<html></html>"
 
         return _Resp()
+
+
+class _FlabsServiceFake:
+    session = object()
 
 
 def _base_setup_data(constraints_changed: bool) -> SetupData:
@@ -63,6 +67,39 @@ def test_check_update_conditions_runs_when_constraints_changed(monkeypatch) -> N
     setup_data = _base_setup_data(constraints_changed=True)
     should_run = setup_mod.check_update_conditions(setup_data)
     assert should_run is True
+
+
+def test_check_update_conditions_skips_with_flabs_fallback_timestamp(monkeypatch) -> None:
+    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        setup_mod.EtrProvider,
+        "check_update",
+        lambda _self, previous_updated_at: ProviderUpdate(
+            changed=False,
+            updated_at=previous_updated_at,
+            metadata={"response": _EtrServiceFake().get("")},
+        ),
+    )
+    monkeypatch.setattr(
+        setup_mod.FlabsProvider,
+        "check_update",
+        lambda _self, previous_updated_at: ProviderUpdate(
+            changed=False,
+            updated_at=previous_updated_at,
+            metadata={
+                "path": "/unused",
+                "csv_date_str": "2_8_2026",
+                "created_date": "2026-02-08T12:30:00Z",
+                "created_date_source": "fallback:now_utc",
+            },
+        ),
+    )
+
+    setup_data = _base_setup_data(constraints_changed=False)
+    setup_data["flabs_service"] = cast(Any, _FlabsServiceFake())
+    setup_data["last_updated_flabs"] = stamp
+    should_run = setup_mod.check_update_conditions(setup_data)
+    assert should_run is False
 
 
 def test_resolve_player_constraint_conflicts_ignored_wins() -> None:

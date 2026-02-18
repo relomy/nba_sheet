@@ -29,7 +29,13 @@ class FlabsProvider:
         metadata_service = FlabsProjectionMetadataService(self._session, self._logger)
         metadata = metadata_service.fetch()
         updated_at = _parse_flabs_created_date(metadata["created_date"]).astimezone(timezone.utc)
-        changed = previous_updated_at is None or updated_at > previous_updated_at
+        created_date_source = str(metadata.get("created_date_source", ""))
+        if created_date_source.startswith("fallback:"):
+            changed = False
+            if previous_updated_at is not None:
+                updated_at = previous_updated_at
+        else:
+            changed = previous_updated_at is None or updated_at > previous_updated_at
         return ProviderUpdate(changed=changed, updated_at=updated_at, metadata=metadata)
 
     def fetch(

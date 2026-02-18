@@ -80,6 +80,27 @@ def test_flabs_provider_check_update_uses_metadata_timestamp(monkeypatch) -> Non
     assert update.metadata["csv_date_str"] == "2_8_2026"
 
 
+def test_flabs_provider_check_update_treats_fallback_timestamp_as_unchanged(monkeypatch) -> None:
+    previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
+    fallback_now = "2026-02-08T18:30:00Z"
+
+    monkeypatch.setattr(
+        "nba_sheet.services.providers.flabs_provider.FlabsProjectionMetadataService.fetch",
+        lambda _self: {
+            "created_date": fallback_now,
+            "created_date_source": "fallback:now_utc",
+            "csv_date_str": "2_8_2026",
+            "path": "unused",
+        },
+    )
+
+    provider = FlabsProvider(session=cast(Any, _SessionFake()))
+    update = provider.check_update(previous_updated_at=previous)
+
+    assert update.changed is False
+    assert update.updated_at == previous
+
+
 def test_flabs_provider_fetch_parses_csv_bytes(monkeypatch) -> None:
     monkeypatch.setattr(
         "nba_sheet.services.providers.flabs_provider.FlabsCSVDownloader.download",
