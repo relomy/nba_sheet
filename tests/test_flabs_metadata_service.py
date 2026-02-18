@@ -29,6 +29,9 @@ class _Logger:
     def info(self, msg):
         self.messages.append(msg)
 
+    def warning(self, msg, *_args):
+        self.messages.append(msg)
+
 
 def test_flabs_metadata_service_csv_date_str() -> None:
     payload = [
@@ -58,3 +61,18 @@ def test_flabs_metadata_service_uses_updated_date_when_created_missing() -> None
     assert data["path"] == "/path"
     assert data["created_date"] == "2026-01-02T05:00:00Z"
     assert data["csv_date_str"] == "1_2_2026"
+
+
+def test_flabs_metadata_service_falls_back_when_timestamp_fields_missing() -> None:
+    payload = [
+        {
+            "Key": "fantasylabs",
+            "Path": "/path",
+        }
+    ]
+    service = FlabsProjectionMetadataService(_Session(payload), _Logger())
+    data = service.fetch()
+    assert data["path"] == "/path"
+    assert "T" in data["created_date"]
+    assert data["created_date"].endswith("Z")
+    assert data["csv_date_str"].count("_") == 2
