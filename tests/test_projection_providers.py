@@ -27,7 +27,7 @@ def test_etr_provider_check_update_exposes_response_metadata(monkeypatch) -> Non
     previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
 
     monkeypatch.setattr(
-        "services.providers.etr_provider.EtrParser.parse_projections_last_updated",
+        "nba_sheet.services.providers.etr_provider.EtrParser.parse_projections_last_updated",
         lambda _self, _html: current,
     )
 
@@ -47,11 +47,11 @@ def test_etr_provider_fetch_returns_main_and_all_tables(monkeypatch) -> None:
         return rows_main if filter_slates else rows_all
 
     monkeypatch.setattr(
-        "services.providers.etr_provider.EtrParser.parse_etr_data",
+        "nba_sheet.services.providers.etr_provider.EtrParser.parse_etr_data",
         _parse,
     )
     monkeypatch.setattr(
-        "services.providers.etr_provider.EtrParser.list_to_dict",
+        "nba_sheet.services.providers.etr_provider.EtrParser.list_to_dict",
         staticmethod(lambda rows: {row[0]: {"Name": row[0], "DK Points": row[1]} for row in rows[1:]}),
     )
 
@@ -68,7 +68,7 @@ def test_flabs_provider_check_update_uses_metadata_timestamp(monkeypatch) -> Non
     current = "2026-02-08T17:30:00Z"
 
     monkeypatch.setattr(
-        "services.providers.flabs_provider.FlabsProjectionMetadataService.fetch",
+        "nba_sheet.services.providers.flabs_provider.FlabsProjectionMetadataService.fetch",
         lambda _self: {"created_date": current, "csv_date_str": "2_8_2026", "path": "unused"},
     )
 
@@ -82,18 +82,17 @@ def test_flabs_provider_check_update_uses_metadata_timestamp(monkeypatch) -> Non
 
 def test_flabs_provider_fetch_parses_csv_bytes(monkeypatch) -> None:
     monkeypatch.setattr(
-        "services.providers.flabs_provider.FlabsCSVDownloader.download",
+        "nba_sheet.services.providers.flabs_provider.FlabsCSVDownloader.download",
         lambda _self, _metadata, save_to=None: (
-            b"PlayerName,Team,Opp,Position,Minutes,FantasyPointsDraftKings\n"
-            b"A,AAA,BBB,PG,30,25.5\n"
+            b"PlayerName,Team,Opp,Position,Minutes,FantasyPointsDraftKings\nA,AAA,BBB,PG,30,25.5\n"
         ),
     )
     monkeypatch.setattr(
-        "services.providers.flabs_provider.FlabsParser.read_csv_bytes",
+        "nba_sheet.services.providers.flabs_provider.FlabsParser.read_csv_bytes",
         staticmethod(lambda _bytes: [{"PlayerName": "A"}]),
     )
     monkeypatch.setattr(
-        "services.providers.flabs_provider.FlabsParser.parse",
+        "nba_sheet.services.providers.flabs_provider.FlabsParser.parse",
         lambda _self, _rows: {"A": {"Name": "A", "Team": "AAA", "DK Points": 25.5}},
     )
 

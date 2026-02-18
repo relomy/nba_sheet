@@ -53,10 +53,7 @@ def test_parse_injury_table() -> None:
 
 
 def test_parse_projections_last_updated() -> None:
-    html = (
-        '<div class="nba-dfs-projections" '
-        'data-updated-at="2026-01-01T12:00:00+0000"></div>'
-    )
+    html = '<div class="nba-dfs-projections" data-updated-at="2026-01-01T12:00:00+0000"></div>'
     parser = EtrParser()
     updated = parser.parse_projections_last_updated(html)
     assert updated is not None

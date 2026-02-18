@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 
+from nba_sheet import config as app_config
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 from nba_sheet.services.player_deltas_service import save_projection_data
 from nba_sheet.services.player_name_resolver import resolve_flabs_names
@@ -17,8 +18,8 @@ from nba_sheet.services.sheet_config import SheetNames, SheetRanges
 from nba_sheet.services.types import ProjectionTable, SheetValues, TeamMatchups, TeamTipoffs
 from nba_sheet.utils import to_float
 
-ALIAS_FILE = "player_aliases.json"
-UNMATCHED_FILE = "unmatched_players.json"
+ALIAS_FILE = str(app_config.alias_file_path())
+UNMATCHED_FILE = str(app_config.unmatched_players_path())
 
 
 def write_etr_sheet(

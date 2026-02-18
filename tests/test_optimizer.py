@@ -49,9 +49,7 @@ def test_optimizer_requires_players() -> None:
         "F": 1,
         "UTIL": 1,
     }
-    optimizer = Optimizer(
-        players, constraints, scoring_metric="DK Points", required_players=["PG1"]
-    )
+    optimizer = Optimizer(players, constraints, scoring_metric="DK Points", required_players=["PG1"])
     lineup = optimizer.get_optimal_lineup()
     assert lineup
     names = [p["Name"] for p in lineup["Lineup"]]
@@ -80,9 +78,7 @@ def test_optimizer_ignores_players() -> None:
         "F": 1,
         "UTIL": 1,
     }
-    optimizer = Optimizer(
-        players, constraints, scoring_metric="DK Points", ignored_players=["PG1"]
-    )
+    optimizer = Optimizer(players, constraints, scoring_metric="DK Points", ignored_players=["PG1"])
     lineup = optimizer.get_optimal_lineup()
     assert lineup
     names = [p["Name"] for p in lineup["Lineup"]]

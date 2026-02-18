@@ -30,9 +30,7 @@ METRIC_DISPLAY_MAP = {
 }
 
 
-def generate_change_summary(
-    changes: list[LineupChange], required_players: list[str] | None = None
-) -> str:
+def generate_change_summary(changes: list[LineupChange], required_players: list[str] | None = None) -> str:
     summary: list[str] = []
 
     for change in changes:
@@ -59,9 +57,7 @@ def generate_change_summary(
                 if old_position != new_position:
                     position_changes.append((player_name, old_position, new_position))
 
-        grouped_changes = group_changes_by_position(
-            list(added_dict.values()), list(removed_dict.values())
-        )
+        grouped_changes = group_changes_by_position(list(added_dict.values()), list(removed_dict.values()))
         sorted_positions = sorted(grouped_changes.keys(), key=POSITION_ORDER.index)
         for position in sorted_positions:
             changes_for_position = grouped_changes[position]
@@ -91,9 +87,7 @@ def generate_change_summary(
                 summary.append(f"   **Moved:** {player_name} (*{old_pos} → {new_pos}*)")
 
         summary.append("\n**📝 Updated Full Lineup:**")
-        sorted_lineup = sorted(
-            new_lineup, key=lambda x: POSITION_ORDER.index(x["Position"])
-        )
+        sorted_lineup = sorted(new_lineup, key=lambda x: POSITION_ORDER.index(x["Position"]))
 
         total_points = 0.0
         total_salary = 0
@@ -119,9 +113,7 @@ def generate_change_summary(
         summary.append(
             f"- **Total {metric}: {total_points:.1f}{f' ({delta_points:+.1f})' if delta_points != 0 else ''}**"
         )
-        summary.append(
-            f"- **Total Salary: ${total_salary:,}{f' ({delta_salary:+,})' if delta_salary != 0 else ''}**"
-        )
+        summary.append(f"- **Total Salary: ${total_salary:,}{f' ({delta_salary:+,})' if delta_salary != 0 else ''}**")
 
     if required_players:
         summary.append("\n**🔹 Required Players:**")
@@ -153,10 +145,7 @@ def _build_changes_rows(
                 emoji, value = parse_delta(delta.points)
                 delta_display = format_delta_value(emoji, value)
                 if delta_display:
-                    added_text = (
-                        f"➕ {short_name(added_player['Name'])} "
-                        f"({added_player[metric]:.1f} {delta_display})"
-                    )
+                    added_text = f"➕ {short_name(added_player['Name'])} ({added_player[metric]:.1f} {delta_display})"
                 else:
                     added_text = f"➕ {short_name(added_player['Name'])} ({added_player[metric]:.1f})"
             if removed_player:
@@ -181,10 +170,7 @@ def generate_compact_change_notifications(
     computed_conflicts = [name for name in required_players if name in ignored_set]
     filtered_required_players = [name for name in required_players if name not in ignored_set]
     final_conflicts = list(dict.fromkeys((constraint_conflicts or []) + computed_conflicts))
-    data_age = (
-        f"ETR {format_relative_age(etr_last_updated, now)} | "
-        f"FL {format_relative_age(flabs_last_updated, now)}"
-    )
+    data_age = f"ETR {format_relative_age(etr_last_updated, now)} | FL {format_relative_age(flabs_last_updated, now)}"
 
     for change in changes:
         metric = change["metric"]
@@ -229,9 +215,7 @@ def generate_compact_change_notifications(
                 formatted_changes = []
                 for pos, added_text, removed_text in changes_rows:
                     formatted_changes.append(
-                        f"{pad_display(pos, pos_width)} "
-                        f"{pad_display(added_text, added_width)} "
-                        f"{removed_text}".rstrip()
+                        f"{pad_display(pos, pos_width)} {pad_display(added_text, added_width)} {removed_text}".rstrip()
                     )
                 lines.extend(["```text"] + formatted_changes + ["```"])
 

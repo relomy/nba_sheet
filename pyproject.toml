@@ -14,6 +14,7 @@ dependencies = [
   "apscheduler==3.*",
   "nba_api",
   "jellyfish",
+  "python-dotenv",
   "dfs-common",
 ]
 
@@ -32,7 +33,7 @@ where = ["src"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
-pythonpath = ["src"]
+pythonpath = ["src", "."]
 addopts = "-q"
 filterwarnings = [
   "ignore:.*setName.*:DeprecationWarning",

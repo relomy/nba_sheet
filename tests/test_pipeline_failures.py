@@ -92,9 +92,7 @@ class _DepsFactory:
 
         def optimize(a, b, c, etr_available, setup_data, tips, matchups):
             self.rec.record("optimize")
-            return {
-                "ETR DK Points": {"Lineup": [], "Total DK Points": 0, "Total Salary": 0}
-            }
+            return {"ETR DK Points": {"Lineup": [], "Total DK Points": 0, "Total Salary": 0}}
 
         def notify(
             optimal,

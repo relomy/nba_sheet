@@ -14,9 +14,7 @@ ETR_PROJECTIONS_URL = "https://establishtherun.com/draftkings-nba-projections/"
 
 
 class EtrProvider:
-    def __init__(
-        self, etr_service: EtrService, logger: logging.Logger | None = None
-    ) -> None:
+    def __init__(self, etr_service: EtrService, logger: logging.Logger | None = None) -> None:
         self._etr_service = etr_service
         self._logger = logger or logging.getLogger(__name__)
         self._parser = EtrParser()

@@ -26,11 +26,7 @@ def build_position_maps(
 
 
 def moved_names(old_positions: dict[str, str], new_positions: dict[str, str]) -> list[str]:
-    return [
-        name
-        for name in new_positions
-        if name in old_positions and new_positions[name] != old_positions[name]
-    ]
+    return [name for name in new_positions if name in old_positions and new_positions[name] != old_positions[name]]
 
 
 def filter_moved_players(

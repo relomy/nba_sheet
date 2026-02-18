@@ -4,9 +4,9 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, cast
 
-from dfs_common import config as common_config
 from dfs_common.discord import WebhookSender
 
+from nba_sheet import config as app_config
 from nba_sheet.services.file_handler import read_last_updated
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
@@ -16,21 +16,11 @@ from nba_sheet.services.providers.flabs_provider import FlabsProvider
 from nba_sheet.services.sheets_service import build_dfs_sheet_service
 from nba_sheet.services.types import Config
 
-LAST_UPDATED_FILE = "last_updated.json"
+LAST_UPDATED_FILE = str(app_config.last_updated_path())
 
 
 def load_config() -> Config:
-    config_data = common_config.load_json_config("config.json")
-    settings = common_config.resolve_nba_sheet_settings(config_data)
-    merged = dict(config_data)
-    merged["etr_username"] = settings.etr_username
-    merged["etr_password"] = settings.etr_password
-    merged["flabs_username"] = settings.flabs_username
-    merged["flabs_password"] = settings.flabs_password
-    merged["spreadsheet_id"] = settings.spreadsheet_id
-    merged["discord_webhook"] = settings.discord_webhook
-    merged["send_notifications"] = settings.send_notifications
-    return cast(Config, merged)
+    return app_config.load_config()
 
 
 def _players_signature(players: list[str]) -> str:

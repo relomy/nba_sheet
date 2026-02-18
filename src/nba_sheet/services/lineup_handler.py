@@ -1,10 +1,11 @@
 import json
 import logging
 
+from nba_sheet import config as app_config
 from nba_sheet.services.player_deltas_service import update_and_get_player_deltas
 from nba_sheet.services.types import LineupChange, OptimalLineups, StoredLineups
 
-LINEUP_FILE: str = "optimized_lineups.json"
+LINEUP_FILE: str = str(app_config.optimized_lineups_path())
 logger = logging.getLogger(__name__)
 
 

@@ -27,7 +27,6 @@ class EcrParser:
         pattern = re.compile("var ecrData = (.*?);")
 
         for i, script in enumerate(all_scripts):
-
             if script is None or script.string is None:
                 continue
 
@@ -78,8 +77,6 @@ class EcrParser:
                     data.append(new_cols)
         else:
             if self.logger:
-                self.logger.warning(
-                    "Table with id 'rank-data' not found in the HTML content."
-                )
+                self.logger.warning("Table with id 'rank-data' not found in the HTML content.")
 
         return data

@@ -12,6 +12,7 @@ import requests.cookies
 
 class CookieSessionService:
     """Base class for session-based services that persist cookies to disk."""
+
     COOKIE_FILE: str
     COOKIE_EXPIRATION: int
 
@@ -45,9 +46,7 @@ class CookieSessionService:
                 with open(self.COOKIE_FILE, "rb") as fp:
                     cookies, timestamp = pickle.load(fp)
 
-                if not isinstance(cookies, requests.cookies.RequestsCookieJar) or not isinstance(
-                    timestamp, float
-                ):
+                if not isinstance(cookies, requests.cookies.RequestsCookieJar) or not isinstance(timestamp, float):
                     raise ValueError("Invalid cookie file format.")
 
                 if time.time() - timestamp < self.COOKIE_EXPIRATION:

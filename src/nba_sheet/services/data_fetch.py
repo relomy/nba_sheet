@@ -5,6 +5,7 @@ import os
 from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
+from nba_sheet import config as app_config
 from nba_sheet.services.implementations.schedule.nba_schedule_service import (
     get_team_matchups,
     get_team_tipoffs,
@@ -25,9 +26,9 @@ from nba_sheet.services.types import (
     TeamTipoffs,
 )
 
-ETR_CACHE_FILE = "etr_player_data.json"
+ETR_CACHE_FILE = str(app_config.etr_player_data_path())
 ETR_CACHE_MAX_AGE_SECONDS = 3600
-FLABS_CSV_CACHE = "flabs_projections.csv"
+FLABS_CSV_CACHE = str(app_config.flabs_csv_cache_path())
 
 
 def _cache_age_seconds(path: str) -> float | None:

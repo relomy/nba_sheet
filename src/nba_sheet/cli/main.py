@@ -5,6 +5,8 @@ import logging
 
 from dfs_common.discord import WebhookSender
 
+from nba_sheet import config as app_config
+from nba_sheet.logging import configure_logging
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
 from nba_sheet.services.data_fetch import (
     enrich_with_schedule,
@@ -15,7 +17,6 @@ from nba_sheet.services.data_fetch import (
 from nba_sheet.services.file_handler import write_last_updated
 from nba_sheet.services.final_outputs import write_final_outputs
 from nba_sheet.services.lineup_pipeline import optimize_lineups
-from nba_sheet.services.logging_config import setup_logging
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.projections_pipeline import (
     create_combined_projections,
@@ -26,12 +27,12 @@ from nba_sheet.services.projections_pipeline import (
 )
 from nba_sheet.services.run_setup import check_update_conditions, setup_services_and_config
 
-LAST_UPDATED_FILE = "last_updated.json"
 __all__ = ["WebhookSender", "main", "parse_arguments", "run_cli"]
 
 try:
     from dotenv import load_dotenv
 except ImportError:  # pragma: no cover
+
     def load_dotenv(*_args, **_kwargs):
         return False
 
@@ -70,12 +71,16 @@ def main(force_update: bool = False) -> None:
         write_last_updated=write_last_updated,
     )
 
-    run_pipeline(deps, force_update=force_update, last_updated_file=LAST_UPDATED_FILE)
+    run_pipeline(
+        deps,
+        force_update=force_update,
+        last_updated_file=str(app_config.last_updated_path()),
+    )
 
 
 def run_cli(argv: list[str] | None = None) -> None:
     load_dotenv()
-    setup_logging()
+    configure_logging()
     logger = logging.getLogger(__name__)
     try:
         args = parse_arguments(argv)

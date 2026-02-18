@@ -17,11 +17,7 @@ def extract_html_rows(container: BeautifulSoup) -> Optional[List[List[str]]]:
     Legacy fallback: first <table> (or role=table/grid) inside the projections container.
     Returns [header, *rows] or None.
     """
-    table = (
-        container.find("table")
-        or container.find(attrs={"role": "table"})
-        or container.find(attrs={"role": "grid"})
-    )
+    table = container.find("table") or container.find(attrs={"role": "table"}) or container.find(attrs={"role": "grid"})
     if not table:
         return None
 
@@ -33,9 +29,8 @@ def extract_html_rows(container: BeautifulSoup) -> Optional[List[List[str]]]:
             hdr_cells = header_rows[-1].find_all(["th", "td"])
             headers = [canonicalize_header(clean_text(c)) for c in hdr_cells]
     if not headers:
-        first_row = (
-            table.find("tbody").find("tr") if table.find("tbody") else table.find("tr")
-        )
+        tbody = table.find("tbody")
+        first_row = tbody.find("tr") if tbody else table.find("tr")
         if first_row:
             cols = first_row.find_all(["td", "th"])
             headers = [f"Col{i + 1}" for i in range(len(cols))]

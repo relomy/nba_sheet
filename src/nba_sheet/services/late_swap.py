@@ -42,20 +42,14 @@ def _slots_multiset(lineup: List[Dict[str, object]]) -> List[str]:
     return result
 
 
-def _tipoff_for_player(
-    player: Dict[str, object], team_tipoffs: Dict[str, datetime]
-) -> Optional[datetime]:
+def _tipoff_for_player(player: Dict[str, object], team_tipoffs: Dict[str, datetime]) -> Optional[datetime]:
     team = str(player.get("Team", "")).upper()
     return team_tipoffs.get(team)
 
 
 def _eligibility_source(player: Dict[str, object]) -> str:
     return str(
-        player.get("Eligible")
-        or player.get("DK Position")
-        or player.get("YPosition")
-        or player.get("Position")
-        or ""
+        player.get("Eligible") or player.get("DK Position") or player.get("YPosition") or player.get("Position") or ""
     )
 
 
@@ -64,9 +58,7 @@ def _primaries_for_player(player: Dict[str, object]) -> List[str]:
     return _eligible_positions(_eligibility_source(player))
 
 
-def _tipoff_key(
-    player: Dict[str, object], team_tipoffs: Dict[str, datetime]
-) -> tuple[bool, datetime]:
+def _tipoff_key(player: Dict[str, object], team_tipoffs: Dict[str, datetime]) -> tuple[bool, datetime]:
     dt = _tipoff_for_player(player, team_tipoffs)
     return (dt is None, dt or datetime.min.replace(tzinfo=timezone.utc))
 
@@ -85,12 +77,7 @@ def _same_tipoff_swap_blocked(
         return False
     origin_name, origin_tip = origin
     cand_tip = _tipoff_for_player(player, team_tipoffs)
-    return bool(
-        origin_tip
-        and cand_tip
-        and cand_tip == origin_tip
-        and str(player.get("Name", "")) != origin_name
-    )
+    return bool(origin_tip and cand_tip and cand_tip == origin_tip and str(player.get("Name", "")) != origin_name)
 
 
 def _slot_origin_info(
@@ -121,28 +108,18 @@ def rebalance_for_late_swap(
 
     try:
         # Sort players by tipoff ascending; unknown tipoff treated as early (conservative).
-        players_sorted = sorted(
-            lineup, key=lambda p: _tipoff_key(p, team_tipoffs)
-        )
+        players_sorted = sorted(lineup, key=lambda p: _tipoff_key(p, team_tipoffs))
 
         # Determine target slots (same multiset as current lineup), least→most flexible
         target_slots = _slots_multiset(lineup)
 
         logger = logger or logging.getLogger(__name__)
         if logger.isEnabledFor(logging.DEBUG):
-            missing_elig = [
-                str(p.get("Name", ""))
-                for p in lineup
-                if not _eligibility_source(p)
-            ]
+            missing_elig = [str(p.get("Name", "")) for p in lineup if not _eligibility_source(p)]
             if missing_elig:
-                logger.debug(
-                    "Late-swap: missing eligibility for players: %s", missing_elig
-                )
+                logger.debug("Late-swap: missing eligibility for players: %s", missing_elig)
         if logger.isEnabledFor(logging.DEBUG):
-            logger.debug(
-                "Late-swap target slots (least→most flexible): %s", target_slots
-            )
+            logger.debug("Late-swap target slots (least→most flexible): %s", target_slots)
             dbg_rows = []
             for p in players_sorted:
                 dbg_rows.append(
@@ -181,10 +158,7 @@ def rebalance_for_late_swap(
             if logger.isEnabledFor(logging.WARNING):
                 logger.warning(
                     "Late-swap infeasible: slot eligibility counts %s",
-                    {
-                        slot: (len(eligible_by_slot.get(slot, [])), slot_counts[slot])
-                        for slot in infeasible_slots
-                    },
+                    {slot: (len(eligible_by_slot.get(slot, [])), slot_counts[slot]) for slot in infeasible_slots},
                 )
             return lineup
 
@@ -204,9 +178,7 @@ def rebalance_for_late_swap(
         if tight_slots:
             for slot in sorted(tight_slots, key=lambda s: (len(eligible_by_slot[s]), s)):
                 required = slot_counts.get(slot, 0)
-                candidates = [
-                    i for i in eligible_by_slot.get(slot, []) if i not in locked_players
-                ]
+                candidates = [i for i in eligible_by_slot.get(slot, []) if i not in locked_players]
                 if len(candidates) == required:
                     for i in candidates:
                         new_p = dict(players_sorted[i])
@@ -241,9 +213,7 @@ def rebalance_for_late_swap(
                     if _can_fill(slot, primaries):
                         count += 1
                 eligible_counts[slot] = count
-            remaining_slots.sort(
-                key=lambda s: (eligible_counts.get(s, 0), -FLEX_PRIORITY.index(s))
-            )
+            remaining_slots.sort(key=lambda s: (eligible_counts.get(s, 0), -FLEX_PRIORITY.index(s)))
             target_slots = remaining_slots
 
         # Greedy assignment: walk players in *earliest first* order and fill least-flex slots first
@@ -284,9 +254,7 @@ def rebalance_for_late_swap(
             return _finalize_late_swap(lineup, assigned, logger)
 
         # Fallback: choose the most constrained eligible player per slot, tie-break by earliest tipoff.
-        locked_positions = {
-            str(p.get("Position", "")) for p in assigned if p.get("Position")
-        }
+        locked_positions = {str(p.get("Position", "")) for p in assigned if p.get("Position")}
         for allow_same_tipoff_swaps in (False, True):
             if assigned:
                 assigned = assigned[:]
@@ -327,8 +295,7 @@ def rebalance_for_late_swap(
                     candidates,
                     key=lambda c: (
                         len(c[2]),
-                        _tipoff_for_player(c[1], team_tipoffs)
-                        or datetime.min.replace(tzinfo=timezone.utc),
+                        _tipoff_for_player(c[1], team_tipoffs) or datetime.min.replace(tzinfo=timezone.utc),
                     ),
                 )
                 new_p = dict(player)
@@ -337,9 +304,7 @@ def rebalance_for_late_swap(
                 used[i] = True
             if not failed:
                 if allow_same_tipoff_swaps and logger.isEnabledFor(logging.DEBUG):
-                    logger.debug(
-                        "Late-swap fallback allowed same-tipoff swaps to complete assignment."
-                    )
+                    logger.debug("Late-swap fallback allowed same-tipoff swaps to complete assignment.")
                 return _finalize_late_swap(lineup, assigned, logger)
 
         if logger.isEnabledFor(logging.WARNING):
@@ -371,9 +336,7 @@ def _finalize_late_swap(
 
     # Sanity check passed; print BEFORE → AFTER when a slot actually changed
     try:
-        before_by_name = {
-            str(p.get("Name")): str(p.get("Position", "")) for p in lineup
-        }
+        before_by_name = {str(p.get("Name")): str(p.get("Position", "")) for p in lineup}
         any_changes = False
         for p in assigned:
             name = str(p.get("Name"))

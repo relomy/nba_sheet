@@ -12,6 +12,8 @@ from nba_api.live.nba.endpoints import scoreboard as live_scoreboard
 from nba_api.stats.endpoints import scoreboardv2 as stats_scoreboard
 from nba_api.stats.static import teams as teams_static
 
+from nba_sheet import config as app_config
+
 # Time zones
 ET = ZoneInfo("America/New_York")
 UTC = ZoneInfo("UTC")
@@ -30,7 +32,7 @@ class _CachePaths:
 
 
 def _cache_paths_for(slate_date: date) -> _CachePaths:
-    root = Path("sources") / "schedule_cache"
+    root = app_config.schedule_cache_dir_path()
     root.mkdir(parents=True, exist_ok=True)
     file = root / f"{slate_date.isoformat()}.json"
     return _CachePaths(root=root, file=file)
@@ -41,9 +43,7 @@ def _normalize_team_abbr(abbr: str) -> str:
     return TEAM_ABBR_NORMALIZATIONS.get(v, v)
 
 
-def _load_cached(
-    paths_file: Path, logger: logging.Logger | None
-) -> Tuple[Dict[str, str], Dict[str, str]]:
+def _load_cached(paths_file: Path, logger: logging.Logger | None) -> Tuple[Dict[str, str], Dict[str, str]]:
     try:
         if paths_file.exists() and paths_file.stat().st_size > 0:
             with paths_file.open("r", encoding="utf-8") as f:
@@ -111,9 +111,7 @@ def _try_live_scoreboard_for(
             if not iso_utc:
                 continue
             try:
-                dt_utc = datetime.fromisoformat(
-                    iso_utc.replace("Z", "+00:00")
-                ).astimezone(UTC)
+                dt_utc = datetime.fromisoformat(iso_utc.replace("Z", "+00:00")).astimezone(UTC)
             except Exception:
                 continue
             home = _normalize_team_abbr(g.get("homeTeam", {}).get("teamTricode", ""))
@@ -150,11 +148,7 @@ def _try_stats_scoreboard_for(
         for _, row in df.iterrows():
             txt = str(row.get("GAME_STATUS_TEXT", "") or "").strip().upper()
             # Only handle '7:30 PM ET' style. Ignore 'FINAL', 'HALFTIME', etc.
-            if (
-                not txt
-                or "ET" not in txt
-                or any(w in txt for w in ("FINAL", "HALF", "Q", "OT"))
-            ):
+            if not txt or "ET" not in txt or any(w in txt for w in ("FINAL", "HALF", "Q", "OT")):
                 continue
             try:
                 tstr = txt.replace("ET", "").strip()  # '7:30 PM'
@@ -190,17 +184,13 @@ def _try_stats_scoreboard_for(
     return tipoffs, matchups
 
 
-def get_team_tipoffs(
-    slate_date: date, logger: logging.Logger | None = None
-) -> Dict[str, datetime]:
+def get_team_tipoffs(slate_date: date, logger: logging.Logger | None = None) -> Dict[str, datetime]:
     """Public API: {TEAM: tipoff_utc_dt} with caching."""
     tip, _ = get_team_schedule(slate_date, logger=logger)
     return tip
 
 
-def get_team_matchups(
-    slate_date: date, logger: logging.Logger | None = None
-) -> Dict[str, str]:
+def get_team_matchups(slate_date: date, logger: logging.Logger | None = None) -> Dict[str, str]:
     """Public API: {TEAM: 'AWY@HOME'} with caching."""
     _, mat = get_team_schedule(slate_date, logger=logger)
     return mat
@@ -226,17 +216,9 @@ def get_team_schedule(
     if paths.file.exists():
         cache_dt = datetime.fromtimestamp(paths.file.stat().st_mtime, timezone.utc)
         cache_age = (datetime.now(timezone.utc) - cache_dt).total_seconds()
-    if (
-        cached_tip_iso
-        and cached_matchups
-        and cache_age is not None
-        and cache_age <= 3600
-    ):
+    if cached_tip_iso and cached_matchups and cache_age is not None and cache_age <= 3600:
         try:
-            tipoffs = {
-                k: datetime.fromisoformat(v).astimezone(UTC)
-                for k, v in cached_tip_iso.items()
-            }
+            tipoffs = {k: datetime.fromisoformat(v).astimezone(UTC) for k, v in cached_tip_iso.items()}
             return tipoffs, cached_matchups
         except Exception:
             # continue to refetch

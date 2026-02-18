@@ -54,10 +54,8 @@ def test_process_flabs_projections_fallback_to_all_dict():
     }
     team_matchups = {"LAL": "LAL vs BOS", "ORL": "ORL vs MIA"}
 
-    with patch("services.projections_pipeline.resolve_flabs_names", return_value=flabs_dict):
-        result = process_flabs_projections(
-            flabs_dict, data_dict, etr_all_dict, True, team_tipoffs, team_matchups
-        )
+    with patch("nba_sheet.services.projections_pipeline.resolve_flabs_names", return_value=flabs_dict):
+        result = process_flabs_projections(flabs_dict, data_dict, etr_all_dict, True, team_tipoffs, team_matchups)
 
     # Player A should be included with salary from data_dict
     assert "Player A" in result
@@ -129,10 +127,8 @@ def test_process_flabs_projections_no_fallback_if_in_main():
     }
     team_matchups = {"LAL": "LAL vs BOS", "ORL": "ORL vs MIA"}
 
-    with patch("services.projections_pipeline.resolve_flabs_names", return_value=flabs_dict):
-        result = process_flabs_projections(
-            flabs_dict, data_dict, etr_all_dict, True, team_tipoffs, team_matchups
-        )
+    with patch("nba_sheet.services.projections_pipeline.resolve_flabs_names", return_value=flabs_dict):
+        result = process_flabs_projections(flabs_dict, data_dict, etr_all_dict, True, team_tipoffs, team_matchups)
 
     # Should use data_dict (main slate) since Wendell is in it
     assert result["Wendell Carter Jr."]["DK Salary"] == "8000"

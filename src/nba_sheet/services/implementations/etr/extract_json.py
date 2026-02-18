@@ -56,11 +56,7 @@ def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[st
                 logger.info(f"ETR projections not yet available: {msg}")
             raise ProjectionsNotAvailable(msg)
 
-        if (
-            not isinstance(players, list)
-            or not players
-            or not isinstance(players[0], dict)
-        ):
+        if not isinstance(players, list) or not players or not isinstance(players[0], dict):
             continue
 
         present: Set[str] = set()
@@ -71,14 +67,8 @@ def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[st
         header = build_canonical_header(present)
         rows: List[List[str]] = [header]
         for p in players:
-            rec: Dict[str, object] = {
-                SOURCE_TO_CANON.get(k, canonicalize_header(k)): p[k] for k in p.keys()
-            }
-            if (
-                "YPosition" in header
-                and "YPosition" not in rec
-                and "DK Position" in rec
-            ):
+            rec: Dict[str, object] = {SOURCE_TO_CANON.get(k, canonicalize_header(k)): p[k] for k in p.keys()}
+            if "YPosition" in header and "YPosition" not in rec and "DK Position" in rec:
                 rec["YPosition"] = rec["DK Position"]
             if "DK Salary" in rec:
                 rec["DK Salary"] = clean_salary(str(rec["DK Salary"]))
@@ -95,9 +85,7 @@ def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[st
         txt = s.string or s.get_text()
         if not txt:
             continue
-        if not any(
-            k in txt for k in ('"players"', '"rows"', '"projections"', '"data"')
-        ):
+        if not any(k in txt for k in ('"players"', '"rows"', '"projections"', '"data"')):
             continue
         try:
             candidates.append(json.loads(txt))
@@ -131,10 +119,7 @@ def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[st
                         if (
                             obj
                             and isinstance(obj[0], dict)
-                            and any(
-                                key in obj[0].keys()
-                                for key in ("name", "player", "team")
-                            )
+                            and any(key in obj[0].keys() for key in ("name", "player", "team"))
                         ):
                             return obj
                         for v in obj:
@@ -145,11 +130,7 @@ def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[st
 
                 players = find_players(blob)
 
-        if (
-            not players
-            or not isinstance(players, list)
-            or not isinstance(players[0], dict)
-        ):
+        if not players or not isinstance(players, list) or not isinstance(players[0], dict):
             continue
 
         key_pool: Set[str] = set()

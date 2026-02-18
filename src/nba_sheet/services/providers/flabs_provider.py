@@ -21,18 +21,14 @@ def _parse_flabs_created_date(value: str) -> datetime:
 
 
 class FlabsProvider:
-    def __init__(
-        self, session: requests.Session, logger: logging.Logger | None = None
-    ) -> None:
+    def __init__(self, session: requests.Session, logger: logging.Logger | None = None) -> None:
         self._session = session
         self._logger = logger or logging.getLogger(__name__)
 
     def check_update(self, previous_updated_at: datetime | None) -> ProviderUpdate:
         metadata_service = FlabsProjectionMetadataService(self._session, self._logger)
         metadata = metadata_service.fetch()
-        updated_at = _parse_flabs_created_date(metadata["created_date"]).astimezone(
-            timezone.utc
-        )
+        updated_at = _parse_flabs_created_date(metadata["created_date"]).astimezone(timezone.utc)
         changed = previous_updated_at is None or updated_at > previous_updated_at
         return ProviderUpdate(changed=changed, updated_at=updated_at, metadata=metadata)
 

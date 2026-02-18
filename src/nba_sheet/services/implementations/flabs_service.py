@@ -3,17 +3,17 @@ from typing import Any, Mapping
 
 import requests
 
+from nba_sheet import config as app_config
 from nba_sheet.services.cookie_session_service import CookieSessionService
 
 
 class FlabsService(CookieSessionService):
     """FantasyLabs login/session helper backed by cookie persistence."""
-    COOKIE_FILE = "cookies_flabs.pkl"
+
+    COOKIE_FILE = str(app_config.flabs_cookie_path())
     COOKIE_EXPIRATION = 24 * 60 * 60  # 24 hours in seconds
 
-    def __init__(
-        self, username: str, password: str, logger: logging.Logger | None = None
-    ) -> None:
+    def __init__(self, username: str, password: str, logger: logging.Logger | None = None) -> None:
         service_logger = logger or logging.getLogger("services.flabs.cookie_session")
         super().__init__(logger=service_logger)
         self.login_url = "https://www.fantasylabs.com/token/?afmc="
@@ -62,9 +62,7 @@ class FlabsService(CookieSessionService):
         response = self.session.get(url)
         return response
 
-    def post(
-        self, url: str, data: Mapping[str, Any] | None = None
-    ) -> requests.Response:
+    def post(self, url: str, data: Mapping[str, Any] | None = None) -> requests.Response:
         """Perform a POST request with the stored session."""
         # Perform a POST request to the specified URL with stored session cookies
         if not self.is_logged_in:
