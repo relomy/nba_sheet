@@ -82,5 +82,6 @@ class FlabsProjectionMetadataService:
         return {
             "path": path,
             "created_date": created_date,
+            "created_date_source": created_date_source,
             "csv_date_str": csv_date_str,
         }

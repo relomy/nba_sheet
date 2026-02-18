@@ -45,6 +45,7 @@ def test_flabs_metadata_service_csv_date_str() -> None:
     data = service.fetch()
     assert data["path"] == "/path"
     assert data["created_date"] == "2026-01-02T05:00:00Z"
+    assert data["created_date_source"] == "CreatedDate"
     assert data["csv_date_str"] == "1_2_2026"
 
 
@@ -60,6 +61,7 @@ def test_flabs_metadata_service_uses_updated_date_when_created_missing() -> None
     data = service.fetch()
     assert data["path"] == "/path"
     assert data["created_date"] == "2026-01-02T05:00:00Z"
+    assert data["created_date_source"] == "UpdatedDate"
     assert data["csv_date_str"] == "1_2_2026"
 
 
@@ -75,4 +77,5 @@ def test_flabs_metadata_service_falls_back_when_timestamp_fields_missing() -> No
     assert data["path"] == "/path"
     assert "T" in data["created_date"]
     assert data["created_date"].endswith("Z")
+    assert data["created_date_source"] == "fallback:now_utc"
     assert data["csv_date_str"].count("_") == 2
