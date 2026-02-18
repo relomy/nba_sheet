@@ -30,13 +30,15 @@ class FlabsProjectionMetadataService:
             raise RuntimeError("FLabs metadata missing fantasylabs projection set.")
 
         path = fantasylabs_record.get("Path")
-        created_date = fantasylabs_record.get("CreatedDate")
+        created_date = fantasylabs_record.get("CreatedDate") or fantasylabs_record.get(
+            "UpdatedDate"
+        )
 
         if not path:
             raise RuntimeError("FLabs metadata missing Path.")
 
         if not created_date:
-            raise RuntimeError("FLabs metadata missing CreatedDate.")
+            raise RuntimeError("FLabs metadata missing CreatedDate/UpdatedDate.")
 
         created_utc = datetime.fromisoformat(created_date.replace("Z", "+00:00"))
         created_et = created_utc.astimezone(ZoneInfo("America/New_York"))
