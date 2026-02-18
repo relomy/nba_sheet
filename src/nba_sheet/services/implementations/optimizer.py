@@ -68,24 +68,16 @@ class Optimizer:
             # Create decision variable for each eligible position
             roster_positions = player_data["DK Position"].split("/")
             for pos in roster_positions:
-                selected_players[(player, pos)] = pl.LpVariable(
-                    f"{player}_{pos}", 0, 1, pl.LpInteger
-                )
+                selected_players[(player, pos)] = pl.LpVariable(f"{player}_{pos}", 0, 1, pl.LpInteger)
 
             # Create additional decision variables for G and F if applicable
             if "PG" in roster_positions or "SG" in roster_positions:
-                selected_players[(player, "G")] = pl.LpVariable(
-                    f"{player}_G", 0, 1, pl.LpInteger
-                )
+                selected_players[(player, "G")] = pl.LpVariable(f"{player}_G", 0, 1, pl.LpInteger)
             if "SF" in roster_positions or "PF" in roster_positions:
-                selected_players[(player, "F")] = pl.LpVariable(
-                    f"{player}_F", 0, 1, pl.LpInteger
-                )
+                selected_players[(player, "F")] = pl.LpVariable(f"{player}_F", 0, 1, pl.LpInteger)
 
             # Create a decision variable for UTIL position
-            selected_players[(player, "UTIL")] = pl.LpVariable(
-                f"{player}_UTIL", 0, 1, pl.LpInteger
-            )
+            selected_players[(player, "UTIL")] = pl.LpVariable(f"{player}_UTIL", 0, 1, pl.LpInteger)
         return selected_players
 
     def define_required_players_constraint(self, selected_players):
@@ -94,8 +86,7 @@ class Optimizer:
             self.prob += (
                 sum(
                     selected_players[(player, pos)]
-                    for pos in self.players[player]["DK Position"].split("/")
-                    + ["UTIL", "G", "F"]
+                    for pos in self.players[player]["DK Position"].split("/") + ["UTIL", "G", "F"]
                     if (player, pos) in selected_players
                 )
                 >= 1,
@@ -105,14 +96,11 @@ class Optimizer:
     def define_budget_constraint(self, selected_players):
         budget = 50000
         total_salary = sum(
-            parse_salary_int_required(self.players[player]["DK Salary"])
-            * selected_players[(player, pos)]
+            parse_salary_int_required(self.players[player]["DK Salary"]) * selected_players[(player, pos)]
             for player in self.players
             if self.players[player]["DK Salary"]  # Only include players with a salary
-            for pos in self.players[player]["DK Position"].split("/")
-            + ["UTIL", "G", "F"]
-            if (player, pos)
-            in selected_players  # Only include if decision variable exists
+            for pos in self.players[player]["DK Position"].split("/") + ["UTIL", "G", "F"]
+            if (player, pos) in selected_players  # Only include if decision variable exists
         )
         # Apply the budget constraint
         self.prob += (total_salary <= budget, "Budget Constraint")
@@ -125,10 +113,8 @@ class Optimizer:
             self.prob += (
                 sum(
                     selected_players[(player, pos)]
-                    for pos in self.players[player]["DK Position"].split("/")
-                    + ["UTIL", "G", "F"]
-                    if (player, pos)
-                    in selected_players  # Only include if decision variable exists
+                    for pos in self.players[player]["DK Position"].split("/") + ["UTIL", "G", "F"]
+                    if (player, pos) in selected_players  # Only include if decision variable exists
                 )
                 <= 1,
                 f"Only one position for player {player}",
@@ -138,36 +124,16 @@ class Optimizer:
         # Use the selected scoring metric for optimization, ignoring players with a zero metric
         self.prob += (
             sum(
-                parse_metric(self.players[player][self.scoring_metric])
-                * selected_players[(player, pos)]
+                parse_metric(self.players[player][self.scoring_metric]) * selected_players[(player, pos)]
                 for player in self.players
-                if self.players[player][
-                    "DK Salary"
-                ]  # Only include players with a salary
-                and parse_metric(self.players[player][self.scoring_metric])
-                > 0  # Only include if metric > 0
-                for pos in self.players[player]["DK Position"].split("/")
-                + ["UTIL", "G", "F"]
+                if self.players[player]["DK Salary"]  # Only include players with a salary
+                and parse_metric(self.players[player][self.scoring_metric]) > 0  # Only include if metric > 0
+                for pos in self.players[player]["DK Position"].split("/") + ["UTIL", "G", "F"]
                 if (
-                    (
-                        pos in self.players[player]["DK Position"].split("/")
-                    )  # Original position
-                    or (
-                        pos == "G"
-                        and any(
-                            p in ["PG", "SG"]
-                            for p in self.players[player]["DK Position"].split("/")
-                        )
-                    )
-                    or (
-                        pos == "F"
-                        and any(
-                            p in ["SF", "PF"]
-                            for p in self.players[player]["DK Position"].split("/")
-                        )
-                    )
-                    or pos
-                    == "UTIL"  # Include UTIL as an additional option for any player
+                    (pos in self.players[player]["DK Position"].split("/"))  # Original position
+                    or (pos == "G" and any(p in ["PG", "SG"] for p in self.players[player]["DK Position"].split("/")))
+                    or (pos == "F" and any(p in ["SF", "PF"] for p in self.players[player]["DK Position"].split("/")))
+                    or pos == "UTIL"  # Include UTIL as an additional option for any player
                 )
                 and (player, pos) in selected_players  # Ensure decision variable exists
             ),
@@ -186,18 +152,12 @@ class Optimizer:
                     for player in self.players
                     if position in self.players[player]["DK Position"].split("/")
                     and self.players[player]["DK Salary"]
-                    and parse_metric(self.players[player].get(self.scoring_metric, 0))
-                    > 0
+                    and parse_metric(self.players[player].get(self.scoring_metric, 0)) > 0
                 ]
                 if print_eligibility:
-                    self.logger.debug(
-                        f"Eligible {position} players with {self.scoring_metric}: {eligible_primary}"
-                    )
+                    self.logger.debug(f"Eligible {position} players with {self.scoring_metric}: {eligible_primary}")
 
-                position_constraint = sum(
-                    selected_players[(player, position)]
-                    for player, _ in eligible_primary
-                )
+                position_constraint = sum(selected_players[(player, position)] for player, _ in eligible_primary)
                 self.prob += (
                     position_constraint == count,
                     f"{count} players required for {position}",
@@ -215,14 +175,10 @@ class Optimizer:
             and parse_metric(self.players[player].get(self.scoring_metric, 0)) > 0
         ]
         if print_eligibility:
-            self.logger.debug(
-                f"Eligible G players with {self.scoring_metric}: {eligible_g}"
-            )
+            self.logger.debug(f"Eligible G players with {self.scoring_metric}: {eligible_g}")
 
         g_constraint = sum(
-            selected_players[(player, "G")]
-            for player, _ in eligible_g
-            if (player, "G") in selected_players
+            selected_players[(player, "G")] for player, _ in eligible_g if (player, "G") in selected_players
         )
         self.prob += (
             g_constraint == self.positions_constraints["G"],
@@ -241,14 +197,10 @@ class Optimizer:
             and parse_metric(self.players[player].get(self.scoring_metric, 0)) > 0
         ]
         if print_eligibility:
-            self.logger.debug(
-                f"Eligible F players with {self.scoring_metric}: {eligible_f}"
-            )
+            self.logger.debug(f"Eligible F players with {self.scoring_metric}: {eligible_f}")
 
         f_constraint = sum(
-            selected_players[(player, "F")]
-            for player, _ in eligible_f
-            if (player, "F") in selected_players
+            selected_players[(player, "F")] for player, _ in eligible_f if (player, "F") in selected_players
         )
         self.prob += (
             f_constraint == self.positions_constraints["F"],
@@ -259,18 +211,13 @@ class Optimizer:
         eligible_util = [
             (player, parse_metric(self.players[player].get(self.scoring_metric, 0)))
             for player in self.players
-            if self.players[player]["DK Salary"]
-            and parse_metric(self.players[player].get(self.scoring_metric, 0)) > 0
+            if self.players[player]["DK Salary"] and parse_metric(self.players[player].get(self.scoring_metric, 0)) > 0
         ]
         if print_eligibility:
-            self.logger.debug(
-                f"Eligible UTIL players with {self.scoring_metric}: {eligible_util}"
-            )
+            self.logger.debug(f"Eligible UTIL players with {self.scoring_metric}: {eligible_util}")
 
         util_constraint = sum(
-            selected_players[(player, "UTIL")]
-            for player, _ in eligible_util
-            if (player, "UTIL") in selected_players
+            selected_players[(player, "UTIL")] for player, _ in eligible_util if (player, "UTIL") in selected_players
         )
         self.prob += (
             util_constraint == self.positions_constraints["UTIL"],
@@ -302,21 +249,16 @@ class Optimizer:
                                 "Name": player,
                                 "Position": pos,
                                 "Team": player_data.get("Team", ""),
-                                "Salary": parse_salary_int_required(
-                                    player_data["DK Salary"]
-                                ),
+                                "Salary": parse_salary_int_required(player_data["DK Salary"]),
                                 self.scoring_metric: metric_value,  # Use scoring metric as key
                                 "Minutes": minutes,
                             }
                         )
                         total_points += metric_value
-                        total_salary += parse_salary_int_required(
-                            player_data["DK Salary"]
-                        )
+                        total_salary += parse_salary_int_required(player_data["DK Salary"])
             return {
                 "Lineup": optimal_players,
-                "Total "
-                + self.scoring_metric: total_points,  # Label reflects the selected scoring metric
+                "Total " + self.scoring_metric: total_points,  # Label reflects the selected scoring metric
                 "Total Salary": total_salary,
             }
         else:

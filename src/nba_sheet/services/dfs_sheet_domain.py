@@ -5,6 +5,7 @@ from typing import TYPE_CHECKING, Any
 if TYPE_CHECKING:
     from nba_sheet.services.types import OptimalLineups
 
+
 def build_player_list_values(players_info: list[str]) -> list[list[Any]]:
     values: list[list[Any]] = [["Name"]]
     for player in players_info:

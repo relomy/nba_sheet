@@ -5,6 +5,7 @@ from typing import Any
 
 from dfs_common.sheets import SheetClient, service_account_provider
 
+from nba_sheet import config as app_config
 from nba_sheet.services.dfs_sheet_repository import DfsSheetRepository
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 
@@ -20,7 +21,7 @@ def make_sheet_client(
 ) -> SheetClient:
     resolved_spreadsheet_id = spreadsheet_id or DEFAULT_SPREADSHEET_ID
     if credentials_provider is None and service is None:
-        credentials_provider = service_account_provider("client_secret.json")
+        credentials_provider = service_account_provider(str(app_config.service_account_path()))
     return SheetClient(
         spreadsheet_id=resolved_spreadsheet_id,
         service=service,

@@ -66,9 +66,7 @@ def _write_unmatched(path: str, unmatched: list[dict[str, Any]]) -> None:
         json.dump(unmatched, file, indent=2)
 
 
-def _best_matches(
-    name_norm: str, candidates: list[dict[str, str]]
-) -> list[dict[str, str]]:
+def _best_matches(name_norm: str, candidates: list[dict[str, str]]) -> list[dict[str, str]]:
     scored = []
     for cand in candidates:
         ratio = jellyfish.jaro_winkler_similarity(name_norm, cand["norm"])
@@ -144,9 +142,7 @@ def resolve_flabs_names(
                     "flabs_name": fl_name,
                     "team": team,
                     "position": fl_pos,
-                    "candidates": _best_matches(
-                        norm_name, etr_by_team.get(team, etr_all)
-                    ),
+                    "candidates": _best_matches(norm_name, etr_by_team.get(team, etr_all)),
                 }
             )
             resolved_name = fl_name

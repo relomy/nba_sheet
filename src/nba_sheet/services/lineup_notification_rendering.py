@@ -7,13 +7,12 @@ import unicodedata
 from datetime import datetime, timezone
 from functools import lru_cache
 
+from nba_sheet import config as app_config
 from nba_sheet.services.types import LineupEntry
 
 logger = logging.getLogger(__name__)
 
-_DELTA_PATTERN = re.compile(
-    r"\((?P<emoji>🟢|🔻)\s*(?P<value>[+-]?\d+(?:\.\d+)?)\s+(?P<label>Pts|Min)\)"
-)
+_DELTA_PATTERN = re.compile(r"\((?P<emoji>🟢|🔻)\s*(?P<value>[+-]?\d+(?:\.\d+)?)\s+(?P<label>Pts|Min)\)")
 
 
 def parse_delta(delta_str: str) -> tuple[str | None, float | None]:
@@ -130,7 +129,7 @@ def format_salary(value: float | None) -> str:
 
 @lru_cache(maxsize=1)
 def _load_name_shortcuts() -> dict[str, str]:
-    path = "name_shortcuts.json"
+    path = str(app_config.name_shortcuts_path())
     try:
         with open(path, "r", encoding="utf-8") as file:
             data = json.load(file)
@@ -143,9 +142,7 @@ def _load_name_shortcuts() -> dict[str, str]:
     return {}
 
 
-def build_lineup_table(
-    new_lineup: list[LineupEntry], metric: str, position_order: list[str]
-) -> list[str]:
+def build_lineup_table(new_lineup: list[LineupEntry], metric: str, position_order: list[str]) -> list[str]:
     rows: list[dict[str, str]] = []
     for player in sorted(new_lineup, key=lambda x: position_order.index(x["Position"])):
         rows.append(

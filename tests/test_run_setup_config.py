@@ -11,7 +11,7 @@ def test_load_config_uses_env_overrides(monkeypatch):
         "discord_webhook": "cfg_hook",
         "send_notifications": True,
     }
-    monkeypatch.setattr(setup_mod.common_config, "load_json_config", lambda _p: base)
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
     monkeypatch.setenv("SPREADSHEET_ID", "env_sheet")
     monkeypatch.setenv("SEND_NOTIFICATIONS", "0")
 
@@ -32,7 +32,7 @@ def test_load_config_uses_file_values_when_env_missing(monkeypatch):
         "discord_webhook": "cfg_hook",
         "send_notifications": True,
     }
-    monkeypatch.setattr(setup_mod.common_config, "load_json_config", lambda _p: base)
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
     monkeypatch.delenv("SPREADSHEET_ID", raising=False)
     monkeypatch.delenv("SEND_NOTIFICATIONS", raising=False)
 

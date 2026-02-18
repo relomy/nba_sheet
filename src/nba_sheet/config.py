@@ -1,11 +1,14 @@
-"""Central config defaults and environment overrides for nba_sheet."""
+"""Central config defaults, file paths, and environment overrides for nba_sheet."""
 
 from __future__ import annotations
 
 import os
 from pathlib import Path
 
+from dfs_common import config as common_config
+
 from nba_sheet.paths import repo_file
+from nba_sheet.services.types import Config
 
 
 def _path_from_env(var_name: str, default: Path) -> Path:
@@ -37,3 +40,56 @@ def service_account_path() -> Path:
 def name_shortcuts_path() -> Path:
     return _path_from_env("NBA_SHEET_NAME_SHORTCUTS_FILE", repo_file("name_shortcuts.json"))
 
+
+def alias_file_path() -> Path:
+    return _path_from_env("NBA_SHEET_ALIAS_FILE", repo_file("player_aliases.json"))
+
+
+def unmatched_players_path() -> Path:
+    return _path_from_env("NBA_SHEET_UNMATCHED_FILE", repo_file("unmatched_players.json"))
+
+
+def optimized_lineups_path() -> Path:
+    return _path_from_env("NBA_SHEET_LINEUPS_FILE", repo_file("optimized_lineups.json"))
+
+
+def etr_player_data_path() -> Path:
+    return _path_from_env("NBA_SHEET_ETR_DATA_FILE", repo_file("etr_player_data.json"))
+
+
+def flabs_player_data_path() -> Path:
+    return _path_from_env("NBA_SHEET_FLABS_DATA_FILE", repo_file("flabs_player_data.json"))
+
+
+def averaged_player_data_path() -> Path:
+    return _path_from_env("NBA_SHEET_AVERAGED_DATA_FILE", repo_file("averaged_player_data.json"))
+
+
+def flabs_csv_cache_path() -> Path:
+    return _path_from_env("NBA_SHEET_FLABS_CSV_CACHE_FILE", repo_file("flabs_projections.csv"))
+
+
+def schedule_cache_dir_path() -> Path:
+    return _path_from_env("NBA_SHEET_SCHEDULE_CACHE_DIR", repo_file("sources", "schedule_cache"))
+
+
+def etr_cookie_path() -> Path:
+    return _path_from_env("NBA_SHEET_ETR_COOKIE_FILE", repo_file("cookies_etr.pkl"))
+
+
+def flabs_cookie_path() -> Path:
+    return _path_from_env("NBA_SHEET_FLABS_COOKIE_FILE", repo_file("cookies_flabs.pkl"))
+
+
+def load_config() -> Config:
+    config_data = common_config.load_json_config(str(config_json_path()))
+    settings = common_config.resolve_nba_sheet_settings(config_data)
+    merged: Config = dict(config_data)
+    merged["etr_username"] = settings.etr_username
+    merged["etr_password"] = settings.etr_password
+    merged["flabs_username"] = settings.flabs_username
+    merged["flabs_password"] = settings.flabs_password
+    merged["spreadsheet_id"] = settings.spreadsheet_id
+    merged["discord_webhook"] = settings.discord_webhook
+    merged["send_notifications"] = settings.send_notifications
+    return merged

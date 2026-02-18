@@ -1,4 +1,4 @@
-name: Typed Boundaries
+name: CI
 
 on:
   pull_request:
@@ -8,8 +8,11 @@ on:
       - master
 
 jobs:
-  typed-boundaries:
-    runs-on: ubuntu-latest
+  verify:
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -18,35 +21,19 @@ jobs:
         uses: astral-sh/setup-uv@v5
 
       - name: Setup Python
-        run: uv python install 3.12
+        run: uv python install 3.11
 
       - name: Install dependencies
-        run: uv sync --extra dev
+        run: uv sync
 
-      - name: Ruff Boundary Check
-        run: >
-          uv run ruff check
-          services/pipeline_types.py
-          services/run_setup.py
-          services/data_fetch.py
-          services/projections_pipeline.py
-          services/lineup_pipeline.py
-          services/lineup_handler.py
-          services/lineup_comparison_handler.py
-          services/notifications_pipeline.py
-          services/schedule_enrichment.py
-          services/late_swap.py
+      - name: Ruff Format Check
+        run: uv run ruff format --check .
 
-      - name: Ty Boundary Check
-        run: >
-          uv run ty check
-          services/pipeline_types.py
-          services/run_setup.py
-          services/data_fetch.py
-          services/projections_pipeline.py
-          services/lineup_pipeline.py
-          services/lineup_handler.py
-          services/lineup_comparison_handler.py
-          services/notifications_pipeline.py
-          services/schedule_enrichment.py
-          services/late_swap.py
+      - name: Ruff Check
+        run: uv run ruff check .
+
+      - name: Ty Check
+        run: uv run ty check
+
+      - name: Pytest
+        run: uv run pytest

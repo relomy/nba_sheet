@@ -14,9 +14,7 @@ def _str_value(value: Any, default: str = "") -> str:
     return str(value)
 
 
-def normalize_projection_record(
-    record: dict[str, Any], player_name: str | None = None
-) -> ProjectionRecord:
+def normalize_projection_record(record: dict[str, Any], player_name: str | None = None) -> ProjectionRecord:
     name = _str_value(record.get("Name"), default=player_name or "")
     salary_str = normalize_salary_str(record.get("DK Salary", "0"), default="0")
 

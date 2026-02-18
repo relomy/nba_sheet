@@ -8,9 +8,7 @@ CANONICAL_KEY = str  # alias for readability
 class PlayerRow(TypedDict, total=False):
     Name: str
     Team: str
-    DK_Position: (
-        str  # internal note: we keep headers in canonical form at the table layer
-    )
+    DK_Position: str  # internal note: we keep headers in canonical form at the table layer
     YPosition: str
     DK_Salary: str
     Minutes: str

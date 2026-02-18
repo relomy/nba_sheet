@@ -25,9 +25,7 @@ class FlabsProjectionMetadataService:
         if not data:
             raise RuntimeError("Unexpected metadata response from FLabs: Empty list")
 
-        fantasylabs_record = next(
-            (x for x in data if x.get("Key") == "fantasylabs"), None
-        )
+        fantasylabs_record = next((x for x in data if x.get("Key") == "fantasylabs"), None)
         if not fantasylabs_record:
             raise RuntimeError("FLabs metadata missing fantasylabs projection set.")
 

@@ -11,9 +11,7 @@ from nba_sheet.services.implementations.etr.normalizers import clean_salary
 from nba_sheet.utils import to_float
 
 
-def filter_and_collapse(
-    header: List[str], body: List[List[str]], filter_slates: bool = True
-) -> List[List[str]]:
+def filter_and_collapse(header: List[str], body: List[List[str]], filter_slates: bool = True) -> List[List[str]]:
     """
     Filter to DK / MAIN / default rows and collapse to best row per player (by DK Points).
     Returns [header, *filtered_rows].
@@ -37,9 +35,7 @@ def filter_and_collapse(
         is_default = cell(r, "isDefault")
         if is_default in ("", None):
             scenario = cell(r, "scenario").lower()
-            is_def_flag = ("default" in scenario) or (
-                "hedged" in scenario and "default" in scenario
-            )
+            is_def_flag = ("default" in scenario) or ("hedged" in scenario and "default" in scenario)
         else:
             is_def_flag = is_default in DEFAULT_FLAGS
         if not is_def_flag:
@@ -49,12 +45,7 @@ def filter_and_collapse(
         if "DK Points" in idx and "fpts" in idx:
             dk_idx = idx["DK Points"]
             fidx = idx["fpts"]
-            if (
-                dk_idx < len(r)
-                and fidx < len(r)
-                and not str(r[dk_idx]).strip()
-                and str(r[fidx]).strip()
-            ):
+            if dk_idx < len(r) and fidx < len(r) and not str(r[dk_idx]).strip() and str(r[fidx]).strip():
                 r[dk_idx] = r[fidx]
 
         if "DK Salary" in idx:
@@ -70,11 +61,7 @@ def filter_and_collapse(
 
     for r in kept:
         name = r[name_col] if name_col < len(r) else ""
-        score = (
-            to_float(r[points_col])
-            if points_col is not None and points_col < len(r)
-            else 0.0
-        )
+        score = to_float(r[points_col]) if points_col is not None and points_col < len(r) else 0.0
         if not name:
             continue
         prev = best_by_name.get(name)

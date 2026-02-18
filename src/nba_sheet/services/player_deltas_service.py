@@ -3,11 +3,12 @@ import os
 from dataclasses import dataclass
 from typing import cast
 
+from nba_sheet import config as app_config
 from nba_sheet.services.types import LineupEntry, ProjectionRecord, ProjectionTable
 
-ETR_PLAYER_DATA_FILE = "etr_player_data.json"
-FLABS_PLAYER_DATA_FILE = "flabs_player_data.json"
-AVERAGED_PLAYER_DATA_FILE = "averaged_player_data.json"
+ETR_PLAYER_DATA_FILE = str(app_config.etr_player_data_path())
+FLABS_PLAYER_DATA_FILE = str(app_config.flabs_player_data_path())
+AVERAGED_PLAYER_DATA_FILE = str(app_config.averaged_player_data_path())
 
 METRIC_CACHE_FILES = {
     "ETR DK Points": ETR_PLAYER_DATA_FILE,
@@ -69,9 +70,7 @@ def compute_delta(
     return f" ({emoji} {sign}{delta:.1f} {label})"
 
 
-def update_and_get_player_deltas(
-    current_players: list[LineupEntry], metric: str
-) -> dict[str, PlayerDeltas]:
+def update_and_get_player_deltas(current_players: list[LineupEntry], metric: str) -> dict[str, PlayerDeltas]:
     """
     Compare current players to previously saved ETR data and compute deltas.
 
@@ -93,10 +92,7 @@ def update_and_get_player_deltas(
 
         prev_entry: ProjectionRecord = previous_data.get(name, {}) if name else {}
         prev_pts: float = float(
-            prev_entry.get(points_key)
-            or prev_entry.get("DK Points")
-            or prev_entry.get("Avg DK Points")
-            or 0
+            prev_entry.get(points_key) or prev_entry.get("DK Points") or prev_entry.get("Avg DK Points") or 0
         )
         prev_min_raw = prev_entry.get("Minutes", 0)
         try:

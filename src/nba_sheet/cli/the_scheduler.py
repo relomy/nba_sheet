@@ -3,15 +3,17 @@ import logging
 from apscheduler.schedulers.blocking import BlockingScheduler
 
 from nba_sheet.cli.main import main
-from nba_sheet.services.logging_config import setup_logging
+from nba_sheet.logging import configure_logging
 
 logger = logging.getLogger(__name__)
 
 try:
     from dotenv import load_dotenv
 except ImportError:  # pragma: no cover
+
     def load_dotenv(*_args, **_kwargs):
         return False
+
 
 # Special hours and intervals
 DEFAULT_INTERVAL_MINUTES = 5
@@ -66,7 +68,7 @@ def start_scheduler():
 
 def run_cli() -> None:
     load_dotenv()
-    setup_logging()
+    configure_logging()
     start_scheduler()
 
 
