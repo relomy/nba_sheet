@@ -1,6 +1,6 @@
 # services/implementations/fantasylabs/FlabsProjectionMetadataService.py
 
-from datetime import datetime
+from datetime import datetime, timezone
 from zoneinfo import ZoneInfo
 
 
@@ -10,6 +10,24 @@ class FlabsProjectionMetadataService:
     def __init__(self, session, logger):
         self.session = session
         self.logger = logger
+
+    @staticmethod
+    def _pick_timestamp(record: dict) -> tuple[str | None, str | None]:
+        for key in (
+            "CreatedDate",
+            "UpdatedDate",
+            "DateUpdated",
+            "createdDate",
+            "updatedDate",
+            "LastUpdated",
+            "lastUpdated",
+            "UpdatedOn",
+            "CreatedOn",
+        ):
+            value = record.get(key)
+            if value:
+                return str(value), key
+        return None, None
 
     def fetch(self):
         today = datetime.now()
@@ -30,15 +48,22 @@ class FlabsProjectionMetadataService:
             raise RuntimeError("FLabs metadata missing fantasylabs projection set.")
 
         path = fantasylabs_record.get("Path")
-        created_date = fantasylabs_record.get("CreatedDate") or fantasylabs_record.get(
-            "UpdatedDate"
-        )
+        created_date, created_date_source = self._pick_timestamp(fantasylabs_record)
 
         if not path:
             raise RuntimeError("FLabs metadata missing Path.")
 
         if not created_date:
-            raise RuntimeError("FLabs metadata missing CreatedDate/UpdatedDate.")
+            keys = ", ".join(sorted(fantasylabs_record.keys()))
+            self.logger.warning(
+                "FLabs metadata missing timestamp fields; keys=%s. Falling back to current UTC time.",
+                keys,
+            )
+            created_date = datetime.now(timezone.utc).replace(microsecond=0).isoformat().replace(
+                "+00:00",
+                "Z",
+            )
+            created_date_source = "fallback:now_utc"
 
         created_utc = datetime.fromisoformat(created_date.replace("Z", "+00:00"))
         created_et = created_utc.astimezone(ZoneInfo("America/New_York"))
@@ -51,6 +76,7 @@ class FlabsProjectionMetadataService:
 
         self.logger.info(f"FLabs Path = {path}")
         self.logger.info(f"FLabs CreatedDate = {created_date}")
+        self.logger.info(f"FLabs CreatedDate source = {created_date_source}")
         self.logger.info(f"FLabs csv_date_str = {csv_date_str}")
 
         return {
