@@ -6,6 +6,7 @@ import logging
 import os
 
 NOISY_LIBRARY_LOGGERS = ("googleapiclient.discovery", "urllib3")
+_HANDLER_MARKER = "_nba_sheet_configured_handler"
 
 
 def _resolve_level(default: str = "DEBUG") -> int:
@@ -20,9 +21,16 @@ def _configure_library_log_levels() -> None:
 
 def configure_logging() -> logging.Logger:
     logger = logging.getLogger()
+    for handler in logger.handlers:
+        if getattr(handler, _HANDLER_MARKER, False):
+            logger.setLevel(_resolve_level())
+            _configure_library_log_levels()
+            return logger
+
     if not logger.handlers:
         handler = logging.StreamHandler()
-        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s %(name)s %(message)s"))
+        handler.setFormatter(logging.Formatter("%(asctime)s %(levelname)s [%(name)s] %(message)s"))
+        setattr(handler, _HANDLER_MARKER, True)
         logger.addHandler(handler)
     logger.setLevel(_resolve_level())
     _configure_library_log_levels()
