@@ -40,3 +40,76 @@ def test_load_config_uses_file_values_when_env_missing(monkeypatch):
 
     assert cfg["spreadsheet_id"] == "cfg_sheet"
     assert cfg["send_notifications"] is True
+
+
+def test_load_config_defaults_fetch_flabs_data_to_true(monkeypatch):
+    base = {
+        "etr_username": "cfg_etr_u",
+        "etr_password": "cfg_etr_p",
+        "spreadsheet_id": "cfg_sheet",
+        "discord_webhook": "cfg_hook",
+        "send_notifications": True,
+    }
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
+
+    class _Settings:
+        etr_username = "cfg_etr_u"
+        etr_password = "cfg_etr_p"
+        flabs_username = "resolved_flabs_u"
+        flabs_password = "resolved_flabs_p"
+        spreadsheet_id = "cfg_sheet"
+        discord_webhook = "cfg_hook"
+        send_notifications = True
+
+    monkeypatch.setattr(setup_mod.app_config.common_config, "resolve_nba_sheet_settings", lambda _cfg: _Settings())
+
+    cfg = setup_mod.load_config()
+
+    assert cfg["fetch_flabs_data"] is True
+
+
+def test_load_config_skips_flabs_resolution_when_disabled(monkeypatch):
+    base = {
+        "etr_username": "cfg_etr_u",
+        "etr_password": "cfg_etr_p",
+        "spreadsheet_id": "cfg_sheet",
+        "discord_webhook": "cfg_hook",
+        "send_notifications": True,
+        "fetch_flabs_data": False,
+    }
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
+
+    def fail_if_called(_cfg):
+        raise AssertionError("resolve_nba_sheet_settings should not be used when FLabs is disabled")
+
+    monkeypatch.setattr(setup_mod.app_config.common_config, "resolve_nba_sheet_settings", fail_if_called)
+
+    cfg = setup_mod.load_config()
+
+    assert cfg["fetch_flabs_data"] is False
+    assert cfg["spreadsheet_id"] == "cfg_sheet"
+
+
+def test_load_config_preserves_non_flabs_env_overrides_when_disabled(monkeypatch):
+    base = {
+        "etr_username": "cfg_etr_u",
+        "etr_password": "cfg_etr_p",
+        "spreadsheet_id": "cfg_sheet",
+        "discord_webhook": "cfg_hook",
+        "send_notifications": True,
+        "fetch_flabs_data": False,
+    }
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
+    monkeypatch.setenv("SPREADSHEET_ID", "env_sheet")
+    monkeypatch.setenv("SEND_NOTIFICATIONS", "0")
+
+    def fail_if_called(_cfg):
+        raise AssertionError("resolve_nba_sheet_settings should not be used when FLabs is disabled")
+
+    monkeypatch.setattr(setup_mod.app_config.common_config, "resolve_nba_sheet_settings", fail_if_called)
+
+    cfg = setup_mod.load_config()
+
+    assert cfg["spreadsheet_id"] == "env_sheet"
+    assert cfg["send_notifications"] is False
+    assert cfg["etr_username"] == "cfg_etr_u"
