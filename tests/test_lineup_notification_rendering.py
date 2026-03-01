@@ -23,6 +23,6 @@ def test_build_lineup_table_formats_tipoff_and_blanks_invalid_values() -> None:
 
     lines = build_lineup_table(lineup, "ETR DK Points", ["PG", "UTIL"])
 
-    assert lines[0] == "PS  PLAYER  TEAM  TIP    SAL   PTS"
-    assert "PG  P. One  LAL   730p  5000  30.0" in lines
-    assert "UT  P. Two  BOS         5100  28.0" in lines
+    assert lines[0] == "PS  PLAYER  TM   TIP    SAL   PTS"
+    assert "PG  P. One  LAL  730p  5000  30.0" in lines
+    assert "UT  P. Two  BOS        5100  28.0" in lines

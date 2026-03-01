@@ -317,7 +317,7 @@ def test_compact_change_notifications_output(temp_lineup_file, temp_metric_cache
     assert "```text" in message
     assert "ΔPTS" not in message
     assert "ΔMIN" not in message
-    assert "TEAM" in message
+    assert "TM" in message
     assert "TIP" in message
     assert "730p" in message
     assert "UT" in message
@@ -525,9 +525,9 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
         "```\n"
         "Full lineup:\n"
         "```text\n"
-        "PS  PLAYER     TEAM  TIP    SAL   PTS\n"
-        "PG  N. Player        730p  5000  25.0\n"
-        "SG  Z. LaVine        800p  8000  40.0\n"
+        "PS  PLAYER     TM  TIP    SAL   PTS\n"
+        "PG  N. Player      730p  5000  25.0\n"
+        "SG  Z. LaVine      800p  8000  40.0\n"
         "```"
     )
     assert message == expected
@@ -569,8 +569,8 @@ def test_compact_notifications_snapshot_conflict_note() -> None:
         "\n"
         "Full lineup:\n"
         "```text\n"
-        "PS  PLAYER  TEAM  TIP    SAL   PTS\n"
-        "PG  P. A    LAL   800p  5000  30.0\n"
+        "PS  PLAYER  TM   TIP    SAL   PTS\n"
+        "PG  P. A    LAL  800p  5000  30.0\n"
         "```\n"
         "Ignored players:\n"
         "```text\n"
