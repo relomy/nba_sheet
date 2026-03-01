@@ -162,18 +162,18 @@ def build_lineup_table(new_lineup: list[LineupEntry], metric: str, position_orde
             {
                 "PS": short_position(player["Position"]),
                 "PLAYER": short_name(player["Name"]),
-                "TEAM": team_initials(player.get("Team")),
+                "TM": team_initials(player.get("Team")),
                 "TIP": compact_tipoff(player.get("Tipoff (ET)")),
                 "SAL": format_salary(player.get("Salary")),
                 "PTS": f"{player[metric]:.1f}",
             }
         )
-    headers = ["PS", "PLAYER", "TEAM", "TIP", "SAL", "PTS"]
+    headers = ["PS", "PLAYER", "TM", "TIP", "SAL", "PTS"]
     widths = {h: len(h) for h in headers}
     for row in rows:
         widths["PS"] = max(widths["PS"], len(row["PS"]))
         widths["PLAYER"] = max(widths["PLAYER"], len(row["PLAYER"]))
-        widths["TEAM"] = max(widths["TEAM"], len(row["TEAM"]))
+        widths["TM"] = max(widths["TM"], len(row["TM"]))
         widths["TIP"] = max(widths["TIP"], len(row["TIP"]))
         widths["SAL"] = max(widths["SAL"], len(row["SAL"]))
         widths["PTS"] = max(widths["PTS"], len(row["PTS"]))
@@ -181,7 +181,7 @@ def build_lineup_table(new_lineup: list[LineupEntry], metric: str, position_orde
     lines = [
         f"{headers[0]:<{widths['PS']}}  "
         f"{headers[1]:<{widths['PLAYER']}}  "
-        f"{headers[2]:<{widths['TEAM']}}  "
+        f"{headers[2]:<{widths['TM']}}  "
         f"{headers[3]:<{widths['TIP']}}  "
         f"{headers[4]:>{widths['SAL']}}  "
         f"{headers[5]:>{widths['PTS']}}"
@@ -190,7 +190,7 @@ def build_lineup_table(new_lineup: list[LineupEntry], metric: str, position_orde
         lines.append(
             f"{row['PS']:<{widths['PS']}}  "
             f"{row['PLAYER']:<{widths['PLAYER']}}  "
-            f"{row['TEAM']:<{widths['TEAM']}}  "
+            f"{row['TM']:<{widths['TM']}}  "
             f"{row['TIP']:<{widths['TIP']}}  "
             f"{row['SAL']:>{widths['SAL']}}  "
             f"{row['PTS']:>{widths['PTS']}}"
