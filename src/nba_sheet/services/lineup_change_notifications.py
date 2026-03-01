@@ -161,6 +161,7 @@ def generate_compact_change_notifications(
     constraint_conflicts: list[str] | None = None,
     etr_last_updated: datetime | None = None,
     flabs_last_updated: datetime | None = None,
+    flabs_status: str = "available",
     now: datetime | None = None,
 ) -> list[str]:
     messages: list[str] = []
@@ -170,7 +171,8 @@ def generate_compact_change_notifications(
     computed_conflicts = [name for name in required_players if name in ignored_set]
     filtered_required_players = [name for name in required_players if name not in ignored_set]
     final_conflicts = list(dict.fromkeys((constraint_conflicts or []) + computed_conflicts))
-    data_age = f"ETR {format_relative_age(etr_last_updated, now)} | FL {format_relative_age(flabs_last_updated, now)}"
+    flabs_age = "disabled" if flabs_status == "disabled" else format_relative_age(flabs_last_updated, now)
+    data_age = f"ETR {format_relative_age(etr_last_updated, now)} | FL {flabs_age}"
 
     for change in changes:
         metric = change["metric"]

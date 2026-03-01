@@ -84,5 +84,5 @@ class LineupChange(TypedDict):
 
 
 EtrFetchResult: TypeAlias = tuple[ProjectionTable, ProjectionTable, bool, datetime]
-FlabsFetchResult: TypeAlias = tuple[ProjectionTable, datetime]
+FlabsFetchResult: TypeAlias = tuple[ProjectionTable, datetime | None]
 ScheduleResult: TypeAlias = tuple[TeamTipoffs, TeamMatchups]

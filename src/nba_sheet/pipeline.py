@@ -74,6 +74,7 @@ class PipelineDeps(NamedTuple):
             bool,
             datetime | None,
             datetime | None,
+            str,
         ],
         None,
     ]
@@ -139,6 +140,12 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
 
     send_notifications = setup_data.get("send_notifications", True)
     notify_lineups: NotifyLineups = setup_data["notify_lineups"]
+    if setup_data.get("flabs_disabled", False):
+        flabs_status = "disabled"
+    elif setup_data.get("flabs_service") is None:
+        flabs_status = "unavailable"
+    else:
+        flabs_status = "available"
     try:
         deps.handle_notifications_and_changes(
             optimal_lineups,
@@ -152,6 +159,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             send_notifications,
             last_updated_on_etr,
             flabs_created_dt,
+            flabs_status,
         )
     except Exception:
         logger.exception(

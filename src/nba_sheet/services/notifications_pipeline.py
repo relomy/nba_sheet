@@ -22,6 +22,7 @@ def _dispatch_metric_notifications(
     constraint_conflicts: list[str],
     etr_last_updated: datetime | None,
     flabs_last_updated: datetime | None,
+    flabs_status: str,
     bot: WebhookSender,
     send_notifications: bool,
     logger: logging.Logger,
@@ -36,6 +37,7 @@ def _dispatch_metric_notifications(
                 constraint_conflicts=constraint_conflicts,
                 etr_last_updated=etr_last_updated,
                 flabs_last_updated=flabs_last_updated,
+                flabs_status=flabs_status,
             )
             for notification in notifications:
                 logger.info(notification)
@@ -60,6 +62,7 @@ def handle_notifications_and_changes(
     send_notifications: bool = False,
     etr_last_updated: datetime | None = None,
     flabs_last_updated: datetime | None = None,
+    flabs_status: str = "available",
 ) -> None:
     """Handle lineup changes and send notifications."""
     logger = logging.getLogger(__name__)
@@ -83,6 +86,7 @@ def handle_notifications_and_changes(
         constraint_conflicts=constraint_conflicts,
         etr_last_updated=etr_last_updated,
         flabs_last_updated=flabs_last_updated,
+        flabs_status=flabs_status,
         bot=bot,
         send_notifications=send_notifications,
         logger=logger,
@@ -100,6 +104,7 @@ def handle_notifications_and_changes(
         constraint_conflicts=constraint_conflicts,
         etr_last_updated=etr_last_updated,
         flabs_last_updated=flabs_last_updated,
+        flabs_status=flabs_status,
         bot=bot,
         send_notifications=send_notifications,
         logger=logger,
@@ -124,6 +129,7 @@ def handle_notifications_and_changes(
         constraint_conflicts=constraint_conflicts,
         etr_last_updated=etr_last_updated,
         flabs_last_updated=flabs_last_updated,
+        flabs_status=flabs_status,
         bot=bot,
         send_notifications=send_notifications,
         logger=logger,

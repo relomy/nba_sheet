@@ -71,6 +71,8 @@ class _DepsFactory:
                 "notify_lineups": {"ETR DK Points": True},
                 "send_notifications": send_notifications,
                 "etr_changed": True,
+                "flabs_service": object(),
+                "flabs_disabled": False,
                 "force_update": force_update,
             }
 
@@ -126,6 +128,7 @@ class _DepsFactory:
             send_notifications=True,
             etr_last_updated=None,
             flabs_last_updated=None,
+            flabs_status="available",
         ):
             self.rec.record(
                 "notify",
@@ -140,6 +143,7 @@ class _DepsFactory:
                 send_notifications,
                 etr_last_updated,
                 flabs_last_updated,
+                flabs_status,
             )
 
         def final_out(sheet, optimal, ignored, required):
@@ -242,6 +246,7 @@ def test_pipeline_contract_data_flow_and_order():
     assert notify_call[1][8] is True
     assert notify_call[1][9] == "etr_dt"
     assert notify_call[1][10] == "flabs_dt"
+    assert notify_call[1][11] == "available"
 
     final_out = call_named("final_out")
     assert final_out[1][2] == ["Skip"]
@@ -274,3 +279,31 @@ def test_pipeline_notifications_flag_passes_through():
     assert notify_call[1][8] is False
     assert notify_call[1][9] == "etr_dt"
     assert notify_call[1][10] == "flabs_dt"
+    assert notify_call[1][11] == "available"
+
+
+def test_pipeline_passes_disabled_flabs_state_to_notifications_and_persistence():
+    factory = _DepsFactory()
+
+    def setup(force_update):
+        data = factory.deps().setup_services_and_config(force_update)
+        data["flabs_disabled"] = True
+        return data
+
+    def fetch_flabs(_data):
+        factory.rec.record("fetch_flabs", _data)
+        return ({}, None)
+
+    deps = factory.deps()._replace(
+        setup_services_and_config=setup,
+        fetch_flabs_data=fetch_flabs,
+    )
+
+    run_pipeline(deps, force_update=False, last_updated_file="last.json")
+
+    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    assert notify_call[1][10] is None
+    assert notify_call[1][11] == "disabled"
+
+    last = [c for c in factory.rec.calls if c[0] == "write_last"][0]
+    assert last[1][2] is None

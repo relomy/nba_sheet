@@ -114,3 +114,32 @@ def test_fetch_flabs_data_normalizes_provider_output(monkeypatch) -> None:
     assert flabs_dict["Player B"]["Salary"] == 0
     assert flabs_dict["Player B"]["Minutes"] == 28.5
     assert flabs_dict["Player B"]["DK Points"] == 30.1
+
+
+def test_fetch_flabs_data_returns_empty_and_none_timestamp_when_disabled(monkeypatch) -> None:
+    def fail_if_provider_used(*_args, **_kwargs):
+        raise AssertionError("FlabsProvider should not be constructed when disabled")
+
+    monkeypatch.setattr(data_fetch, "FlabsProvider", fail_if_provider_used)
+
+    def fail_exists(_path: str) -> bool:
+        raise AssertionError("cache should not be checked when FLabs is disabled")
+
+    monkeypatch.setattr(data_fetch.os.path, "exists", fail_exists)
+
+    setup_data = cast(
+        SetupData,
+        {
+            "flabs_disabled": True,
+            "flabs_changed": False,
+            "force_update": False,
+            "metadata": {},
+            "flabs_created_dt": datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc),
+            "flabs_service": None,
+        },
+    )
+
+    flabs_dict, returned_dt = data_fetch.fetch_flabs_data(setup_data)
+
+    assert flabs_dict == {}
+    assert returned_dt is None
