@@ -142,39 +142,56 @@ def _load_name_shortcuts() -> dict[str, str]:
     return {}
 
 
+def compact_tipoff(value: str | None) -> str:
+    if not value:
+        return ""
+    try:
+        tipoff = datetime.strptime(value, "%Y-%m-%d %H:%M")
+    except ValueError:
+        return ""
+    hour = tipoff.strftime("%I").lstrip("0") or "0"
+    minute = tipoff.strftime("%M")
+    suffix = tipoff.strftime("%p").lower()[0]
+    return f"{hour}{minute}{suffix}"
+
+
 def build_lineup_table(new_lineup: list[LineupEntry], metric: str, position_order: list[str]) -> list[str]:
     rows: list[dict[str, str]] = []
     for player in sorted(new_lineup, key=lambda x: position_order.index(x["Position"])):
         rows.append(
             {
-                "POS": short_position(player["Position"]),
+                "PS": short_position(player["Position"]),
                 "PLAYER": short_name(player["Name"]),
                 "TEAM": team_initials(player.get("Team")),
+                "TIP": compact_tipoff(player.get("Tipoff (ET)")),
                 "SAL": format_salary(player.get("Salary")),
                 "PTS": f"{player[metric]:.1f}",
             }
         )
-    headers = ["POS", "PLAYER", "TEAM", "SAL", "PTS"]
+    headers = ["PS", "PLAYER", "TEAM", "TIP", "SAL", "PTS"]
     widths = {h: len(h) for h in headers}
     for row in rows:
-        widths["POS"] = max(widths["POS"], len(row["POS"]))
+        widths["PS"] = max(widths["PS"], len(row["PS"]))
         widths["PLAYER"] = max(widths["PLAYER"], len(row["PLAYER"]))
         widths["TEAM"] = max(widths["TEAM"], len(row["TEAM"]))
+        widths["TIP"] = max(widths["TIP"], len(row["TIP"]))
         widths["SAL"] = max(widths["SAL"], len(row["SAL"]))
         widths["PTS"] = max(widths["PTS"], len(row["PTS"]))
 
     lines = [
-        f"{headers[0]:<{widths['POS']}}  "
+        f"{headers[0]:<{widths['PS']}}  "
         f"{headers[1]:<{widths['PLAYER']}}  "
         f"{headers[2]:<{widths['TEAM']}}  "
-        f"{headers[3]:>{widths['SAL']}}  "
-        f"{headers[4]:>{widths['PTS']}}"
+        f"{headers[3]:<{widths['TIP']}}  "
+        f"{headers[4]:>{widths['SAL']}}  "
+        f"{headers[5]:>{widths['PTS']}}"
     ]
     for row in rows:
         lines.append(
-            f"{row['POS']:<{widths['POS']}}  "
+            f"{row['PS']:<{widths['PS']}}  "
             f"{row['PLAYER']:<{widths['PLAYER']}}  "
             f"{row['TEAM']:<{widths['TEAM']}}  "
+            f"{row['TIP']:<{widths['TIP']}}  "
             f"{row['SAL']:>{widths['SAL']}}  "
             f"{row['PTS']:>{widths['PTS']}}"
         )
