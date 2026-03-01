@@ -66,9 +66,8 @@ def setup_services_and_config(force_update: bool) -> SetupData:
     config: Config = load_config()
     etr_username: str = config["etr_username"]
     etr_password: str = config["etr_password"]
-    flabs_username: str = config["flabs_username"]
-    flabs_password: str = config["flabs_password"]
     spreadsheet_id: str = config["spreadsheet_id"]
+    fetch_flabs_data = bool(config.get("fetch_flabs_data", True))
 
     sheet = build_dfs_sheet_service(spreadsheet_id=spreadsheet_id)
 
@@ -106,13 +105,20 @@ def setup_services_and_config(force_update: bool) -> SetupData:
             ", ".join(constraint_conflicts),
         )
 
-    flabs_service: FlabsService | None = FlabsService(flabs_username, flabs_password)
-    flabs_service.login()
+    flabs_service: FlabsService | None = None
+    flabs_disabled = not fetch_flabs_data
+    logger = logging.getLogger(__name__)
+    if flabs_disabled:
+        logger.info("FLabs disabled by config; skipping login and fetch.")
+    else:
+        flabs_username: str = config["flabs_username"]
+        flabs_password: str = config["flabs_password"]
+        flabs_service = FlabsService(flabs_username, flabs_password)
+        flabs_service.login()
 
-    if not flabs_service.is_logged_in:
-        logger = logging.getLogger(__name__)
-        logger.error("FantasyLabs Login failed; continuing without FLabs data.")
-        flabs_service = None
+        if not flabs_service.is_logged_in:
+            logger.error("FantasyLabs Login failed; continuing without FLabs data.")
+            flabs_service = None
 
     etr_service: EtrService = EtrService(etr_username, etr_password)
     etr_service.login()
@@ -132,6 +138,7 @@ def setup_services_and_config(force_update: bool) -> SetupData:
         "ignored_players_signature": constraint_state["ignored_players_signature"],
         "constraints_changed": constraint_state["constraints_changed"],
         "flabs_service": flabs_service,
+        "flabs_disabled": flabs_disabled,
         "etr_service": etr_service,
         "force_update": force_update,
     }
@@ -145,19 +152,25 @@ def check_update_conditions(setup_data: SetupData) -> bool:
     last_updated_etr = setup_data["last_updated_etr"]
     last_updated_flabs = setup_data["last_updated_flabs"]
 
-    flabs_service = setup_data["flabs_service"]
-    if flabs_service is None:
+    if setup_data.get("flabs_disabled", False):
         metadata = {}
-        flabs_created_dt = last_updated_flabs or datetime.now(timezone.utc)
+        flabs_created_dt = None
         flabs_changed = False
-        logger.warning("Skipping FLabs metadata check; not logged in.")
+        logger.info("FLabs disabled by config; skipping metadata check.")
     else:
-        flabs_provider = FlabsProvider(flabs_service.session, logger)
-        flabs_update = flabs_provider.check_update(previous_updated_at=last_updated_flabs)
-        metadata = flabs_update.metadata
-        logger.info(f"Metadata received: {metadata}")
-        flabs_created_dt = cast(datetime, flabs_update.updated_at)
-        flabs_changed = flabs_update.changed
+        flabs_service = setup_data["flabs_service"]
+        if flabs_service is None:
+            metadata = {}
+            flabs_created_dt = last_updated_flabs or datetime.now(timezone.utc)
+            flabs_changed = False
+            logger.warning("Skipping FLabs metadata check; not logged in.")
+        else:
+            flabs_provider = FlabsProvider(flabs_service.session, logger)
+            flabs_update = flabs_provider.check_update(previous_updated_at=last_updated_flabs)
+            metadata = flabs_update.metadata
+            logger.info(f"Metadata received: {metadata}")
+            flabs_created_dt = cast(datetime, flabs_update.updated_at)
+            flabs_changed = flabs_update.changed
 
     etr_service = setup_data["etr_service"]
     etr_provider = EtrProvider(etr_service, logger)

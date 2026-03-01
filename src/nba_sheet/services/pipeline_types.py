@@ -28,9 +28,10 @@ class SetupData(TypedDict):
     ignored_players_signature: str
     constraints_changed: bool
     flabs_service: FlabsService | None
+    flabs_disabled: NotRequired[bool]
     etr_service: EtrService
     force_update: bool
-    flabs_created_dt: NotRequired[datetime]
+    flabs_created_dt: NotRequired[datetime | None]
     flabs_changed: NotRequired[bool]
     last_updated_on_etr: NotRequired[datetime]
     etr_changed: NotRequired[bool]

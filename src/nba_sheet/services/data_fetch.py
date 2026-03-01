@@ -81,6 +81,10 @@ def fetch_etr_data(setup_data: SetupData) -> EtrFetchResult:
 def fetch_flabs_data(setup_data: SetupData) -> FlabsFetchResult:
     """Fetch or load cached FLabs data."""
     logger = logging.getLogger(__name__)
+    if setup_data.get("flabs_disabled", False):
+        logger.info("FLabs disabled by config; skipping fetch.")
+        return {}, None
+
     flabs_changed = setup_data["flabs_changed"]
     force_update = setup_data["force_update"]
     metadata = setup_data["metadata"]
