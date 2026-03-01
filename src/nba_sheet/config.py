@@ -83,13 +83,56 @@ def flabs_cookie_path() -> Path:
 
 def load_config() -> Config:
     config_data = common_config.load_json_config(str(config_json_path()))
-    settings = common_config.resolve_nba_sheet_settings(config_data)
     merged: Config = dict(config_data)
-    merged["etr_username"] = settings.etr_username
-    merged["etr_password"] = settings.etr_password
-    merged["flabs_username"] = settings.flabs_username
-    merged["flabs_password"] = settings.flabs_password
-    merged["spreadsheet_id"] = settings.spreadsheet_id
-    merged["discord_webhook"] = settings.discord_webhook
-    merged["send_notifications"] = settings.send_notifications
+    fetch_flabs_data = common_config.resolve_setting(
+        name="fetch_flabs_data",
+        env_name="FETCH_FLABS_DATA",
+        config=config_data,
+        default=True,
+        parser=common_config.parse_bool,
+    )
+    merged["fetch_flabs_data"] = fetch_flabs_data
+
+    if fetch_flabs_data:
+        settings = common_config.resolve_nba_sheet_settings(config_data)
+        merged["etr_username"] = settings.etr_username
+        merged["etr_password"] = settings.etr_password
+        merged["flabs_username"] = settings.flabs_username
+        merged["flabs_password"] = settings.flabs_password
+        merged["spreadsheet_id"] = settings.spreadsheet_id
+        merged["discord_webhook"] = settings.discord_webhook
+        merged["send_notifications"] = settings.send_notifications
+        return merged
+
+    merged["etr_username"] = common_config.resolve_setting(
+        name="etr_username",
+        env_name="ETR_USERNAME",
+        config=config_data,
+        required=True,
+    )
+    merged["etr_password"] = common_config.resolve_setting(
+        name="etr_password",
+        env_name="ETR_PASSWORD",
+        config=config_data,
+        required=True,
+    )
+    merged["spreadsheet_id"] = common_config.resolve_setting(
+        name="spreadsheet_id",
+        env_name="SPREADSHEET_ID",
+        config=config_data,
+        required=True,
+    )
+    merged["discord_webhook"] = common_config.resolve_setting(
+        name="discord_webhook",
+        env_name="DISCORD_WEBHOOK",
+        config=config_data,
+        required=True,
+    )
+    merged["send_notifications"] = common_config.resolve_setting(
+        name="send_notifications",
+        env_name="SEND_NOTIFICATIONS",
+        config=config_data,
+        default=True,
+        parser=common_config.parse_bool,
+    )
     return merged
