@@ -15,8 +15,19 @@ Resolution precedence is: `env var > config.json > default`.
 
 **Keep In `config.json` (non-secrets)**
 - `spreadsheet_id` (required)
+- `fetch_flabs_data` (optional, defaults to `true`)
 - `send_notifications` (optional, defaults to `true`)
 - `notify_lineups` (optional)
+
+When `fetch_flabs_data` is `false`, the app:
+- skips FLabs credential resolution and login
+- skips FLabs metadata checks and projection fetches
+- does not read the FLabs CSV cache
+- does not generate `FL DK Points` lineups
+- writes `flabs_last_updated` as `null`
+- renders `FL disabled` in lineup change notifications
+
+FLabs credentials are not required while `fetch_flabs_data` is `false`.
 
 `config.json.sample` and `.env.example` are provided at repo root.
 

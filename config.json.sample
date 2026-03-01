@@ -1,5 +1,6 @@
 {
   "spreadsheet_id": "your-spreadsheet-id",
+  "fetch_flabs_data": true,
   "send_notifications": true,
   "notify_lineups": {
     "ETR DK Points": true,
