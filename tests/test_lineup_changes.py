@@ -134,6 +134,7 @@ mock_new_lineups: OptimalLineups = {
                 "Salary": 10200,
                 "ETR DK Points": 47.5,
                 "Minutes": 37.0,
+                "Tipoff (ET)": "2026-02-08 19:30",
             },
             {
                 "Name": "Tyrese Haliburton",
@@ -142,6 +143,7 @@ mock_new_lineups: OptimalLineups = {
                 "Salary": 7400,
                 "ETR DK Points": 30.0,
                 "Minutes": 33.0,
+                "Tipoff (ET)": "2026-02-08 19:30",
             },
             {
                 "Name": "LeBron James",
@@ -150,6 +152,7 @@ mock_new_lineups: OptimalLineups = {
                 "Salary": 6800,
                 "ETR DK Points": 27.0,
                 "Minutes": 32.0,
+                "Tipoff (ET)": "2026-02-08 22:00",
             },
             {
                 "Name": "Giannis Antetokounmpo",
@@ -158,6 +161,7 @@ mock_new_lineups: OptimalLineups = {
                 "Salary": 6700,
                 "ETR DK Points": 25.5,
                 "Minutes": 31.0,
+                "Tipoff (ET)": "2026-02-08 20:00",
             },
             {
                 "Name": "Joel Embiid",
@@ -166,6 +170,7 @@ mock_new_lineups: OptimalLineups = {
                 "Salary": 7500,
                 "ETR DK Points": 31.0,
                 "Minutes": 34.0,
+                "Tipoff (ET)": "2026-02-08 19:00",
             },
             {
                 "Name": "Kevin Porter Jr",
@@ -174,6 +179,7 @@ mock_new_lineups: OptimalLineups = {
                 "Salary": 5200,
                 "ETR DK Points": 26.2,
                 "Minutes": 28.0,
+                "Tipoff (ET)": "2026-02-08 20:30",
             },
             {
                 "Name": "Jimmy Butler",
@@ -182,6 +188,7 @@ mock_new_lineups: OptimalLineups = {
                 "Salary": 5600,
                 "ETR DK Points": 24.0,
                 "Minutes": 29.5,
+                "Tipoff (ET)": "2026-02-08 20:30",
             },
             {
                 "Name": "Bam Adebayo",
@@ -190,6 +197,7 @@ mock_new_lineups: OptimalLineups = {
                 "Salary": 4900,
                 "ETR DK Points": 22.0,
                 "Minutes": 28.0,
+                "Tipoff (ET)": "2026-02-08 20:30",
             },
         ],
         "Total Salary": 54200,
@@ -309,7 +317,9 @@ def test_compact_change_notifications_output(temp_lineup_file, temp_metric_cache
     assert "```text" in message
     assert "ΔPTS" not in message
     assert "ΔMIN" not in message
-    assert "TEAM" in message
+    assert "TM" in message
+    assert "TIP" in message
+    assert "730p" in message
     assert "UT" in message
     assert "Lineup Summary" not in message
     assert "Required players:" in message
@@ -465,6 +475,7 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
                 "Salary": 8000,
                 "ETR DK Points": 40.0,
                 "Minutes": 34.0,
+                "Tipoff (ET)": "2026-02-08 20:00",
             },
             {
                 "Name": "New Player",
@@ -472,6 +483,7 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
                 "Salary": 5000,
                 "ETR DK Points": 25.0,
                 "Minutes": 30.0,
+                "Tipoff (ET)": "2026-02-08 19:30",
             },
         ],
         "old_lineup": [
@@ -513,9 +525,9 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
         "```\n"
         "Full lineup:\n"
         "```text\n"
-        "POS  PLAYER     TEAM   SAL   PTS\n"
-        "PG   N. Player        5000  25.0\n"
-        "SG   Z. LaVine        8000  40.0\n"
+        "PS  PLAYER     TM  TIP    SAL   PTS\n"
+        "PG  N. Player      730p  5000  25.0\n"
+        "SG  Z. LaVine      800p  8000  40.0\n"
         "```"
     )
     assert message == expected
@@ -535,6 +547,7 @@ def test_compact_notifications_snapshot_conflict_note() -> None:
                 "Salary": 5000,
                 "ETR DK Points": 30.0,
                 "Minutes": 32.0,
+                "Tipoff (ET)": "2026-02-08 20:00",
             }
         ],
         "old_lineup": [],
@@ -556,8 +569,8 @@ def test_compact_notifications_snapshot_conflict_note() -> None:
         "\n"
         "Full lineup:\n"
         "```text\n"
-        "POS  PLAYER  TEAM   SAL   PTS\n"
-        "PG   P. A    LAL   5000  30.0\n"
+        "PS  PLAYER  TM   TIP    SAL   PTS\n"
+        "PG  P. A    LAL  800p  5000  30.0\n"
         "```\n"
         "Ignored players:\n"
         "```text\n"
