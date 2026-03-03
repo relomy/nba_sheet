@@ -636,7 +636,9 @@ def test_compact_notifications_data_age_renders_fl_disabled() -> None:
         flabs_status="disabled",
         now=now,
     )[0]
-    assert "🚨 ETR Opto changed (ETR 2m | FL disabled)" in message
+    assert "🚨 ETR Opto changed (ETR 2m)" in message
+    assert "FL disabled" not in message
+    assert "| FL" not in message
 
 
 def test_compact_notifications_data_age_uses_na_for_non_disabled_missing_flabs() -> None:

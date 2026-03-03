@@ -171,8 +171,12 @@ def generate_compact_change_notifications(
     computed_conflicts = [name for name in required_players if name in ignored_set]
     filtered_required_players = [name for name in required_players if name not in ignored_set]
     final_conflicts = list(dict.fromkeys((constraint_conflicts or []) + computed_conflicts))
-    flabs_age = "disabled" if flabs_status == "disabled" else format_relative_age(flabs_last_updated, now)
-    data_age = f"ETR {format_relative_age(etr_last_updated, now)} | FL {flabs_age}"
+    etr_age = format_relative_age(etr_last_updated, now)
+    if flabs_status == "disabled":
+        data_age = f"ETR {etr_age}"
+    else:
+        flabs_age = format_relative_age(flabs_last_updated, now)
+        data_age = f"ETR {etr_age} | FL {flabs_age}"
 
     for change in changes:
         metric = change["metric"]
