@@ -11,6 +11,26 @@ from nba_sheet.paths import repo_file
 from nba_sheet.services.types import Config
 
 
+def _parse_non_negative_float(value: object) -> float:
+    try:
+        parsed = float(str(value).strip())
+    except (TypeError, ValueError) as exc:
+        raise RuntimeError("lineup_notification_delta_threshold must be a valid number") from exc
+    if parsed < 0:
+        raise RuntimeError("lineup_notification_delta_threshold must be non-negative")
+    return parsed
+
+
+def _resolve_lineup_notification_delta_threshold(config_data: dict[str, object]) -> float:
+    return common_config.resolve_setting(
+        name="lineup_notification_delta_threshold",
+        env_name="LINEUP_NOTIFICATION_DELTA_THRESHOLD",
+        config=config_data,
+        default=0.0,
+        parser=_parse_non_negative_float,
+    )
+
+
 def _path_from_env(var_name: str, default: Path) -> Path:
     raw = os.getenv(var_name)
     if not raw:
@@ -84,6 +104,7 @@ def flabs_cookie_path() -> Path:
 def load_config() -> Config:
     config_data = common_config.load_json_config(str(config_json_path()))
     merged: Config = dict(config_data)
+    merged["lineup_notification_delta_threshold"] = _resolve_lineup_notification_delta_threshold(config_data)
     fetch_flabs_data = common_config.resolve_setting(
         name="fetch_flabs_data",
         env_name="FETCH_FLABS_DATA",
