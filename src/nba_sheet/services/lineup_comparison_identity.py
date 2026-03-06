@@ -47,3 +47,9 @@ def lineups_effectively_same(a: list[LineupEntry], b: list[LineupEntry]) -> bool
     if key_a is None or key_b is None:
         return False
     return key_a == key_b
+
+
+def lineups_have_same_players(a: list[LineupEntry], b: list[LineupEntry]) -> bool:
+    names_a = {name for player in a if (name := player.get("Name"))}
+    names_b = {name for player in b if (name := player.get("Name"))}
+    return names_a == names_b
