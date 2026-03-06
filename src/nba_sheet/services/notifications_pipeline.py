@@ -150,7 +150,9 @@ def handle_notifications_and_changes(
     if etr_data_available:
         no_change_messages["ETR DK Points"] = "No changes detected in the optimized lineups for ETR DK Points."
     if combined_dict:
-        no_change_messages["Averaged DK Points"] = "No changes detected in the optimized lineups for Averaged DK Points."
+        no_change_messages["Averaged DK Points"] = (
+            "No changes detected in the optimized lineups for Averaged DK Points."
+        )
 
     for metric, new_lineup in optimal_lineups.items():
         metric_state = state.get(
