@@ -18,6 +18,7 @@ class SetupData(TypedDict):
     sheet: DfsSheetService
     bot: WebhookSender
     send_notifications: bool
+    lineup_notification_delta_threshold: float
     notify_lineups: NotifyLineups
     last_updated_etr: datetime | None
     last_updated_flabs: datetime | None

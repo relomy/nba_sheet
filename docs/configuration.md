@@ -17,7 +17,15 @@ Resolution precedence is: `env var > config.json > default`.
 - `spreadsheet_id` (required)
 - `fetch_flabs_data` (optional, defaults to `true`)
 - `send_notifications` (optional, defaults to `true`)
+- `lineup_notification_delta_threshold` (optional, defaults to `0.0`, non-negative)
 - `notify_lineups` (optional)
+
+`lineup_notification_delta_threshold` controls when changed-player lineup notifications are sent.
+- Notify when `abs(new_total - last_notified_total) > threshold`
+- Suppress when delta is `<= threshold`
+- `0.5` means suppress within `[-0.5, +0.5]`
+
+Environment override is supported via `LINEUP_NOTIFICATION_DELTA_THRESHOLD`.
 
 When `fetch_flabs_data` is `false`, the app:
 - skips FLabs credential resolution and login

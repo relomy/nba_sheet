@@ -6,7 +6,7 @@
 - `flabs_projections.csv` caches the FantasyLabs CSV download. (`main.py:FLABS_CSV_CACHE`, `main.py:fetch_flabs_data`)
 - `flabs_player_data.json` stores FLabs projection snapshots for deltas. (`services/player_deltas_service.py:FLABS_PLAYER_DATA_FILE`, `services/player_deltas_service.py:save_projection_data`)
 - `averaged_player_data.json` stores averaged projection snapshots for deltas. (`services/player_deltas_service.py:AVERAGED_PLAYER_DATA_FILE`, `services/player_deltas_service.py:save_projection_data`)
-- `optimized_lineups.json` stores the most recent lineups used for change detection and notifications. (`services/lineup_handler.py:LINEUP_FILE`, `services/lineup_handler.py:load_lineups`, `services/lineup_handler.py:save_lineups`)
+- `optimized_lineups.json` stores canonical per-metric notification state with `current_lineup`, `last_notified_lineup`, and `pending_bootstrap_notification` fields. (`services/lineup_handler.py:LINEUP_FILE`, `services/lineup_handler.py:load_notification_state`, `services/lineup_handler.py:save_notification_state`)
 - `unmatched_players.json` stores unmatched FantasyLabs players with candidate matches when name resolution fails. (`main.py:UNMATCHED_FILE`, `services/player_name_resolver.py:_write_unmatched`)
 - `cookies_etr.pkl` and `cookies_flabs.pkl` store session cookies for ETR and FantasyLabs logins. (`services/implementations/etr_service.py:COOKIE_FILE`, `services/implementations/flabs_service.py:COOKIE_FILE`, `services/cookie_session_service.py:save_cookies`)
 - Daily logs are written under `logs/` with date-based filenames. (`services/logging_config.py:setup_logging`)

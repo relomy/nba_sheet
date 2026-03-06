@@ -45,6 +45,7 @@ class _DepsFactory:
                 "constraints_changed": True,
                 "notify_lineups": {"ETR DK Points": True},
                 "send_notifications": True,
+                "lineup_notification_delta_threshold": 0.5,
                 "etr_changed": True,
                 "force_update": force_update,
             }
@@ -104,6 +105,10 @@ class _DepsFactory:
             combined,
             notify_lineups,
             send_notifications=True,
+            etr_last_updated=None,
+            flabs_last_updated=None,
+            flabs_status="available",
+            lineup_notification_delta_threshold=0.0,
             **kwargs,
         ):
             self.rec.record("notify")
