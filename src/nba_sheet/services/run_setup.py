@@ -74,6 +74,7 @@ def setup_services_and_config(force_update: bool) -> SetupData:
     webhook = config["discord_webhook"]
     bot = WebhookSender(webhook, chunk_messages=True)
     send_notifications = bool(config.get("send_notifications", True))
+    lineup_notification_delta_threshold = float(config.get("lineup_notification_delta_threshold", 0.0))
     notify_lineups = config.get(
         "notify_lineups",
         {
@@ -128,6 +129,7 @@ def setup_services_and_config(force_update: bool) -> SetupData:
         "sheet": sheet,
         "bot": bot,
         "send_notifications": send_notifications,
+        "lineup_notification_delta_threshold": lineup_notification_delta_threshold,
         "notify_lineups": notify_lineups,
         "last_updated_etr": last_updated_etr,
         "last_updated_flabs": last_updated_flabs,

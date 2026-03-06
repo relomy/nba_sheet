@@ -75,6 +75,7 @@ class PipelineDeps(NamedTuple):
             datetime | None,
             datetime | None,
             str,
+            float,
         ],
         None,
     ]
@@ -139,6 +140,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     )
 
     send_notifications = setup_data.get("send_notifications", True)
+    lineup_notification_delta_threshold = setup_data.get("lineup_notification_delta_threshold", 0.0)
     notify_lineups: NotifyLineups = setup_data["notify_lineups"]
     if setup_data.get("flabs_disabled", False):
         flabs_status = "disabled"
@@ -160,6 +162,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             last_updated_on_etr,
             flabs_created_dt,
             flabs_status,
+            lineup_notification_delta_threshold,
         )
     except Exception:
         logger.exception(

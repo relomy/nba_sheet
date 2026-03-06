@@ -70,6 +70,7 @@ class _DepsFactory:
                 "constraints_changed": True,
                 "notify_lineups": {"ETR DK Points": True},
                 "send_notifications": send_notifications,
+                "lineup_notification_delta_threshold": 0.5,
                 "etr_changed": True,
                 "flabs_service": object(),
                 "flabs_disabled": False,
@@ -129,6 +130,7 @@ class _DepsFactory:
             etr_last_updated=None,
             flabs_last_updated=None,
             flabs_status="available",
+            lineup_notification_delta_threshold=0.0,
         ):
             self.rec.record(
                 "notify",
@@ -144,6 +146,7 @@ class _DepsFactory:
                 etr_last_updated,
                 flabs_last_updated,
                 flabs_status,
+                lineup_notification_delta_threshold,
             )
 
         def final_out(sheet, optimal, ignored, required):
@@ -247,6 +250,7 @@ def test_pipeline_contract_data_flow_and_order():
     assert notify_call[1][9] == "etr_dt"
     assert notify_call[1][10] == "flabs_dt"
     assert notify_call[1][11] == "available"
+    assert notify_call[1][12] == 0.5
 
     final_out = call_named("final_out")
     assert final_out[1][2] == ["Skip"]
@@ -280,6 +284,7 @@ def test_pipeline_notifications_flag_passes_through():
     assert notify_call[1][9] == "etr_dt"
     assert notify_call[1][10] == "flabs_dt"
     assert notify_call[1][11] == "available"
+    assert notify_call[1][12] == 0.5
 
 
 def test_pipeline_passes_disabled_flabs_state_to_notifications_and_persistence():
@@ -304,6 +309,7 @@ def test_pipeline_passes_disabled_flabs_state_to_notifications_and_persistence()
     notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
     assert notify_call[1][10] is None
     assert notify_call[1][11] == "disabled"
+    assert notify_call[1][12] == 0.5
 
     last = [c for c in factory.rec.calls if c[0] == "write_last"][0]
     assert last[1][2] is None

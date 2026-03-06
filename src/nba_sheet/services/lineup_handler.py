@@ -1,32 +1,116 @@
 import json
 import logging
+from typing import Any
 
 from nba_sheet import config as app_config
 from nba_sheet.services.player_deltas_service import update_and_get_player_deltas
-from nba_sheet.services.types import LineupChange, OptimalLineups, StoredLineups
+from nba_sheet.services.types import (
+    LineupChange,
+    MetricNotificationState,
+    NotificationStateByMetric,
+    OptimalLineups,
+    StoredLineups,
+)
 
 LINEUP_FILE: str = str(app_config.optimized_lineups_path())
 logger = logging.getLogger(__name__)
 
 
 def load_lineups() -> StoredLineups:
-    """Load the previous lineups from the JSON file."""
+    """Load the previous lineups (current snapshots) from persisted lineup state."""
+    state = load_notification_state()
+    return extract_current_lineups(state)
+
+
+def save_lineups(lineups: StoredLineups) -> None:
+    """Compatibility writer that persists lineups via canonical notification-state schema."""
+    state = load_notification_state()
+    merged_state = merge_current_lineups_into_state(state, lineups)
+    save_notification_state(merged_state)
+
+
+def _normalize_metric_state(raw_metric_state: Any) -> MetricNotificationState:
+    if not isinstance(raw_metric_state, dict):
+        return {
+            "current_lineup": {},
+            "last_notified_lineup": None,
+            "pending_bootstrap_notification": False,
+        }
+
+    if "current_lineup" in raw_metric_state:
+        current_lineup = raw_metric_state.get("current_lineup")
+        current_lineup_dict = current_lineup if isinstance(current_lineup, dict) else {}
+        last_notified = raw_metric_state.get("last_notified_lineup")
+        if last_notified is not None and not isinstance(last_notified, dict):
+            last_notified = None
+        return {
+            "current_lineup": current_lineup_dict,
+            "last_notified_lineup": last_notified,
+            "pending_bootstrap_notification": bool(raw_metric_state.get("pending_bootstrap_notification", False)),
+        }
+
+    return {
+        "current_lineup": raw_metric_state,
+        "last_notified_lineup": None,
+        "pending_bootstrap_notification": False,
+    }
+
+
+def load_notification_state() -> NotificationStateByMetric:
+    """Load and normalize persisted lineup notification state."""
     try:
         with open(LINEUP_FILE, "r", encoding="utf-8") as file:
-            return json.load(file)
+            raw = json.load(file)
     except (FileNotFoundError, json.JSONDecodeError):
         logger.warning("No valid lineups file found. Treating as first run.")
         return {}
 
+    if not isinstance(raw, dict):
+        logger.warning("Invalid lineup state shape. Treating as empty state.")
+        return {}
 
-def save_lineups(lineups: StoredLineups) -> None:
-    """Save the current lineups to the JSON file."""
+    normalized: NotificationStateByMetric = {}
+    for metric, raw_metric_state in raw.items():
+        if not isinstance(metric, str):
+            continue
+        normalized[metric] = _normalize_metric_state(raw_metric_state)
+    return normalized
+
+
+def save_notification_state(state: NotificationStateByMetric) -> None:
+    """Save canonical lineup notification state."""
     try:
         with open(LINEUP_FILE, "w", encoding="utf-8") as file:
-            json.dump(lineups, file, indent=4)
+            json.dump(state, file, indent=4)
         logger.info("Lineups successfully saved to %s.", LINEUP_FILE)
     except Exception as e:
         logger.error("Failed to save lineups: %s", e)
+
+
+def extract_current_lineups(state: NotificationStateByMetric) -> StoredLineups:
+    """Extract current lineups by metric from canonical notification state."""
+    return {
+        metric: metric_state.get("current_lineup", {})
+        for metric, metric_state in state.items()
+        if metric_state.get("current_lineup") is not None
+    }
+
+
+def merge_current_lineups_into_state(
+    state: NotificationStateByMetric, lineups: StoredLineups
+) -> NotificationStateByMetric:
+    """Merge latest current lineups into canonical state while preserving baseline fields."""
+    merged: NotificationStateByMetric = dict(state)
+    for metric, lineup in lineups.items():
+        existing = state.get(metric)
+        last_notified = existing.get("last_notified_lineup") if existing else None
+        pending_bootstrap = bool(existing.get("pending_bootstrap_notification", False)) if existing else False
+        merged[metric] = {
+            "current_lineup": lineup,
+            "last_notified_lineup": last_notified,
+            "pending_bootstrap_notification": pending_bootstrap,
+        }
+    return merged
 
 
 def compare_lineups(old_lineups: StoredLineups, new_lineups: OptimalLineups) -> list[LineupChange]:

@@ -66,6 +66,15 @@ LineupResult = TypedDict(
 )
 OptimalLineups: TypeAlias = dict[str, LineupResult]
 StoredLineups: TypeAlias = dict[str, LineupResult]
+
+
+class MetricNotificationState(TypedDict):
+    current_lineup: LineupResult
+    last_notified_lineup: LineupResult | None
+    pending_bootstrap_notification: bool
+
+
+NotificationStateByMetric: TypeAlias = dict[str, MetricNotificationState]
 TeamTipoffs: TypeAlias = dict[str, datetime]
 TeamMatchups: TypeAlias = dict[str, str]
 NotifyLineups: TypeAlias = dict[str, bool]

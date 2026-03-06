@@ -2,6 +2,7 @@
   "spreadsheet_id": "your-spreadsheet-id",
   "fetch_flabs_data": true,
   "send_notifications": true,
+  "lineup_notification_delta_threshold": 0.0,
   "notify_lineups": {
     "ETR DK Points": true,
     "FL DK Points": false,
