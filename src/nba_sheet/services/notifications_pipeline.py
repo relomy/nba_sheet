@@ -70,7 +70,10 @@ def handle_notifications_and_changes(
         logger.warning("No optimal lineups generated; skipping lineup processing.")
         return
 
-    changes = process_lineups(optimal_lineups)
+    persist_metrics = {
+        metric for metric in optimal_lineups if send_notifications and notify_lineups.get(metric, True)
+    }
+    changes = process_lineups(optimal_lineups, persist_metrics=persist_metrics)
     changes_by_metric: dict[str, list[LineupChange]] = {
         "ETR DK Points": [c for c in changes if c["metric"] == "ETR DK Points"],
         "FL DK Points": [c for c in changes if c["metric"] == "FL DK Points"],
