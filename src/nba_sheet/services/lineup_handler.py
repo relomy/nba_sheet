@@ -173,7 +173,23 @@ def inject_deltas(new_lineups: OptimalLineups) -> None:
                     player["delta_minutes"] = deltas.minutes
 
 
-def process_lineups(new_lineups: OptimalLineups) -> list[LineupChange]:
+def _merge_lineups(
+    old_lineups: StoredLineups,
+    new_lineups: OptimalLineups,
+    persist_metrics: set[str] | None = None,
+) -> StoredLineups:
+    if persist_metrics is None:
+        return {**old_lineups, **new_lineups}
+
+    merged = dict(old_lineups)
+    for metric in persist_metrics:
+        lineup = new_lineups.get(metric)
+        if lineup is not None:
+            merged[metric] = lineup
+    return merged
+
+
+def process_lineups(new_lineups: OptimalLineups, persist_metrics: set[str] | None = None) -> list[LineupChange]:
     """
     Handle the lineup processing flow.
 
@@ -190,6 +206,6 @@ def process_lineups(new_lineups: OptimalLineups) -> list[LineupChange]:
     changes = compare_lineups(old_lineups, new_lineups)
 
     # preserve any prior metrics that weren't produced this run (e.g., missing FLabs)
-    merged_lineups = {**old_lineups, **new_lineups}
+    merged_lineups = _merge_lineups(old_lineups, new_lineups, persist_metrics=persist_metrics)
     save_lineups(merged_lineups)
     return changes
