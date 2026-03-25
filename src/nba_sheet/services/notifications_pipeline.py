@@ -30,6 +30,9 @@ class MetricDecision:
     clear_pending_bootstrap: bool = False
 
 
+ZERO_DELTA_EPSILON = 1e-9
+
+
 def _should_notify_metric(
     *,
     players_changed: bool,
@@ -209,7 +212,7 @@ def handle_notifications_and_changes(
         force_debug_send = (
             decision.reason == "under_threshold"
             and delta_total is not None
-            and abs(delta_total) > 0
+            and abs(delta_total) > ZERO_DELTA_EPSILON
             and notifications_enabled
         )
         if not decision.notify:

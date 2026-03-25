@@ -135,6 +135,78 @@ def test_changed_players_subthreshold_sends_debug_notification_and_advances_base
     assert saved["pending_bootstrap_notification"] is False
 
 
+def test_changed_players_exact_zero_delta_stays_suppressed(
+    temp_lineup_file, temp_metric_cache, monkeypatch
+) -> None:
+    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
+    new = _lineup(METRIC, [("A", 50.0), ("C", 50.0)])
+    state: NotificationStateByMetric = {
+        METRIC: {
+            "current_lineup": old,
+            "last_notified_lineup": old,
+            "pending_bootstrap_notification": False,
+        }
+    }
+    lineup_handler.save_notification_state(state)
+
+    monkeypatch.setattr(
+        notifications_pipeline,
+        "generate_compact_change_notifications",
+        lambda *args, **kwargs: ["msg"],
+    )
+
+    bot = _BotFake()
+    _run(
+        optimal_lineups={METRIC: new},
+        bot=bot,
+        send_notifications=True,
+        notify_lineups={METRIC: True},
+        threshold=0.5,
+    )
+
+    saved = lineup_handler.load_notification_state()[METRIC]
+    assert bot.messages == []
+    assert saved["current_lineup"] == new
+    assert saved["last_notified_lineup"] == old
+    assert saved["pending_bootstrap_notification"] is False
+
+
+def test_changed_players_tiny_delta_noise_stays_suppressed(
+    temp_lineup_file, temp_metric_cache, monkeypatch
+) -> None:
+    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
+    new = _lineup(METRIC, [("A", 50.0), ("C", 50.000000000001)])
+    state: NotificationStateByMetric = {
+        METRIC: {
+            "current_lineup": old,
+            "last_notified_lineup": old,
+            "pending_bootstrap_notification": False,
+        }
+    }
+    lineup_handler.save_notification_state(state)
+
+    monkeypatch.setattr(
+        notifications_pipeline,
+        "generate_compact_change_notifications",
+        lambda *args, **kwargs: ["msg"],
+    )
+
+    bot = _BotFake()
+    _run(
+        optimal_lineups={METRIC: new},
+        bot=bot,
+        send_notifications=True,
+        notify_lineups={METRIC: True},
+        threshold=0.5,
+    )
+
+    saved = lineup_handler.load_notification_state()[METRIC]
+    assert bot.messages == []
+    assert saved["current_lineup"] == new
+    assert saved["last_notified_lineup"] == old
+    assert saved["pending_bootstrap_notification"] is False
+
+
 def test_changed_players_over_threshold_notifies_and_advances_baseline(
     temp_lineup_file, temp_metric_cache, monkeypatch
 ) -> None:
