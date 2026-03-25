@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import logging
 from typing import Any, cast
 
 from nba_sheet.services import lineup_handler, notifications_pipeline
@@ -97,7 +98,7 @@ def test_same_players_updates_current_without_notify(temp_lineup_file, temp_metr
     assert saved["pending_bootstrap_notification"] is False
 
 
-def test_changed_players_subthreshold_suppresses_and_updates_current(
+def test_changed_players_subthreshold_sends_debug_notification_and_advances_baseline(
     temp_lineup_file, temp_metric_cache, monkeypatch
 ) -> None:
     old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
@@ -127,9 +128,10 @@ def test_changed_players_subthreshold_suppresses_and_updates_current(
     )
 
     saved = lineup_handler.load_notification_state()[METRIC]
-    assert bot.messages == []
+    assert len(bot.messages) == 1
+    assert "DEBUG: Sent despite delta threshold" in bot.messages[0]
     assert saved["current_lineup"] == new
-    assert saved["last_notified_lineup"] == old
+    assert saved["last_notified_lineup"] == new
     assert saved["pending_bootstrap_notification"] is False
 
 
@@ -167,6 +169,78 @@ def test_changed_players_over_threshold_notifies_and_advances_baseline(
     assert saved["current_lineup"] == new
     assert saved["last_notified_lineup"] == new
     assert saved["pending_bootstrap_notification"] is False
+
+
+def test_delta_threshold_logs_sent_with_debug_when_under_threshold(
+    temp_lineup_file, temp_metric_cache, monkeypatch, caplog
+) -> None:
+    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
+    new = _lineup(METRIC, [("A", 50.0), ("C", 50.4)])
+    state: NotificationStateByMetric = {
+        METRIC: {
+            "current_lineup": old,
+            "last_notified_lineup": old,
+            "pending_bootstrap_notification": False,
+        }
+    }
+    lineup_handler.save_notification_state(state)
+
+    monkeypatch.setattr(
+        notifications_pipeline,
+        "generate_compact_change_notifications",
+        lambda *args, **kwargs: ["msg"],
+    )
+    caplog.set_level(logging.INFO, logger="nba_sheet.services.notifications_pipeline")
+
+    bot = _BotFake()
+    _run(
+        optimal_lineups={METRIC: new},
+        bot=bot,
+        send_notifications=True,
+        notify_lineups={METRIC: True},
+        threshold=0.5,
+    )
+
+    assert len(bot.messages) == 1
+    assert "DEBUG: Sent despite delta threshold" in bot.messages[0]
+    assert any(
+        "Sending debug visibility lineup notification for ETR DK Points" in record.message
+        for record in caplog.records
+    )
+
+
+def test_delta_threshold_logs_sent_when_over_threshold(
+    temp_lineup_file, temp_metric_cache, monkeypatch, caplog
+) -> None:
+    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
+    new = _lineup(METRIC, [("A", 50.0), ("C", 50.7)])
+    state: NotificationStateByMetric = {
+        METRIC: {
+            "current_lineup": old,
+            "last_notified_lineup": old,
+            "pending_bootstrap_notification": False,
+        }
+    }
+    lineup_handler.save_notification_state(state)
+
+    monkeypatch.setattr(
+        notifications_pipeline,
+        "generate_compact_change_notifications",
+        lambda *args, **kwargs: ["msg"],
+    )
+    caplog.set_level(logging.INFO, logger="nba_sheet.services.notifications_pipeline")
+
+    bot = _BotFake()
+    _run(
+        optimal_lineups={METRIC: new},
+        bot=bot,
+        send_notifications=True,
+        notify_lineups={METRIC: True},
+        threshold=0.5,
+    )
+
+    assert bot.messages == ["msg"]
+    assert any("Sending lineup notification for ETR DK Points" in record.message for record in caplog.records)
 
 
 def test_missing_baseline_disabled_sets_pending_bootstrap(temp_lineup_file, temp_metric_cache, monkeypatch) -> None:

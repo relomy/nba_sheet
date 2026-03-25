@@ -95,6 +95,7 @@ def _dispatch_metric_notifications(
     bot: WebhookSender,
     send_notifications: bool,
     logger: logging.Logger,
+    notification_prefix: str | None = None,
     no_change_message: str | None = None,
 ) -> None:
     if metric_changes:
@@ -109,9 +110,12 @@ def _dispatch_metric_notifications(
                 flabs_status=flabs_status,
             )
             for notification in notifications:
-                logger.info(notification)
+                rendered = notification
+                if notification_prefix:
+                    rendered = f"{notification_prefix}\n\n{notification}"
+                logger.info(rendered)
                 if send_notifications:
-                    bot.send_message(notification)
+                    bot.send_message(rendered)
                 else:
                     logger.info("Notifications disabled; would send %s lineup update.", metric)
         return
@@ -171,14 +175,29 @@ def handle_notifications_and_changes(
         players_changed = not lineups_have_same_players(old_players, new_players)
         notifications_enabled = bool(send_notifications and notify_lineups.get(metric, True))
         baseline_lineup = metric_state.get("last_notified_lineup")
+        baseline_total = _metric_total(baseline_lineup, metric) if baseline_lineup else None
+        new_total = _metric_total(new_lineup, metric)
+        delta_total = (new_total - baseline_total) if baseline_total is not None else None
         decision = _should_notify_metric(
             players_changed=players_changed,
-            baseline_total=_metric_total(baseline_lineup, metric) if baseline_lineup else None,
-            new_total=_metric_total(new_lineup, metric),
+            baseline_total=baseline_total,
+            new_total=new_total,
             threshold=lineup_notification_delta_threshold,
             notifications_enabled=notifications_enabled,
             pending_bootstrap_notification=bool(metric_state.get("pending_bootstrap_notification", False)),
         )
+        if players_changed and delta_total is not None:
+            logger.info(
+                "Lineup notification delta decision for %s: baseline=%.2f, new=%.2f, delta=%+.2f, "
+                "threshold=%.2f, notify=%s, reason=%s.",
+                metric,
+                baseline_total,
+                new_total,
+                delta_total,
+                lineup_notification_delta_threshold,
+                decision.notify,
+                decision.reason,
+            )
 
         metric_state["current_lineup"] = new_lineup
         if decision.set_pending_bootstrap:
@@ -186,11 +205,39 @@ def handle_notifications_and_changes(
         if decision.clear_pending_bootstrap:
             metric_state["pending_bootstrap_notification"] = False
 
+        notification_prefix: str | None = None
+        force_debug_send = (
+            decision.reason == "under_threshold"
+            and delta_total is not None
+            and abs(delta_total) > 0
+            and notifications_enabled
+        )
         if not decision.notify:
-            message = no_change_messages.get(metric)
-            if message and notify_lineups.get(metric, True) and decision.reason == "same_players":
-                logger.info(message)
-            continue
+            if force_debug_send:
+                delta_abs = abs(delta_total) if delta_total is not None else 0.0
+                notification_prefix = (
+                    "DEBUG: Sent despite delta threshold "
+                    f"(|delta|={delta_abs:.2f} <= threshold={lineup_notification_delta_threshold:.2f}); "
+                    "this would normally be suppressed."
+                )
+                logger.info(
+                    "Sending debug visibility lineup notification for %s: |delta|=%.2f <= threshold=%.2f.",
+                    metric,
+                    delta_abs,
+                    lineup_notification_delta_threshold,
+                )
+            else:
+                message = no_change_messages.get(metric)
+                if message and notify_lineups.get(metric, True) and decision.reason == "same_players":
+                    logger.info(message)
+                continue
+        if decision.reason == "threshold_exceeded" and delta_total is not None:
+            logger.info(
+                "Sending lineup notification for %s: |delta|=%.2f > threshold=%.2f.",
+                metric,
+                abs(delta_total),
+                lineup_notification_delta_threshold,
+            )
 
         metric_change = changes_by_metric.get(metric)
         if metric_change is None:
@@ -224,6 +271,7 @@ def handle_notifications_and_changes(
             bot=bot,
             send_notifications=send_notifications,
             logger=logger,
+            notification_prefix=notification_prefix,
         )
         metric_state["last_notified_lineup"] = new_lineup
         metric_state["pending_bootstrap_notification"] = False
