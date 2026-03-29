@@ -21,6 +21,21 @@ def _parse_non_negative_float(value: object) -> float:
     return parsed
 
 
+def _bounded_int_parser(setting_name: str, minimum: int, maximum: int | None = None):
+    def parser(value: object) -> int:
+        try:
+            parsed = int(str(value).strip())
+        except (TypeError, ValueError) as exc:
+            raise RuntimeError(f"{setting_name} must be a valid integer") from exc
+        if parsed < minimum:
+            raise RuntimeError(f"{setting_name} must be at least {minimum}")
+        if maximum is not None and parsed > maximum:
+            raise RuntimeError(f"{setting_name} must be at most {maximum}")
+        return parsed
+
+    return parser
+
+
 def _resolve_lineup_notification_delta_threshold(config_data: dict[str, object]) -> float:
     return common_config.resolve_setting(
         name="lineup_notification_delta_threshold",
@@ -28,6 +43,36 @@ def _resolve_lineup_notification_delta_threshold(config_data: dict[str, object])
         config=config_data,
         default=0.0,
         parser=_parse_non_negative_float,
+    )
+
+
+def _resolve_top_lineups_count(config_data: dict[str, object]) -> int:
+    return common_config.resolve_setting(
+        name="top_lineups_count",
+        env_name="TOP_LINEUPS_COUNT",
+        config=config_data,
+        default=5,
+        parser=_bounded_int_parser("top_lineups_count", 1),
+    )
+
+
+def _resolve_must_have_min_appearances(config_data: dict[str, object]) -> int:
+    return common_config.resolve_setting(
+        name="must_have_min_appearances",
+        env_name="MUST_HAVE_MIN_APPEARANCES",
+        config=config_data,
+        default=4,
+        parser=_bounded_int_parser("must_have_min_appearances", 1),
+    )
+
+
+def _resolve_min_lineup_diff(config_data: dict[str, object]) -> int:
+    return common_config.resolve_setting(
+        name="min_lineup_diff",
+        env_name="MIN_LINEUP_DIFF",
+        config=config_data,
+        default=2,
+        parser=_bounded_int_parser("min_lineup_diff", 1, 7),
     )
 
 
@@ -105,6 +150,9 @@ def load_config() -> Config:
     config_data = common_config.load_json_config(str(config_json_path()))
     merged: Config = dict(config_data)
     merged["lineup_notification_delta_threshold"] = _resolve_lineup_notification_delta_threshold(config_data)
+    merged["top_lineups_count"] = _resolve_top_lineups_count(config_data)
+    merged["must_have_min_appearances"] = _resolve_must_have_min_appearances(config_data)
+    merged["min_lineup_diff"] = _resolve_min_lineup_diff(config_data)
     fetch_flabs_data = common_config.resolve_setting(
         name="fetch_flabs_data",
         env_name="FETCH_FLABS_DATA",

@@ -3,6 +3,9 @@
   "fetch_flabs_data": true,
   "send_notifications": true,
   "lineup_notification_delta_threshold": 0.0,
+  "top_lineups_count": 5,
+  "must_have_min_appearances": 4,
+  "min_lineup_diff": 2,
   "notify_lineups": {
     "ETR DK Points": true,
     "FL DK Points": false,

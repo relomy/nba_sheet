@@ -75,6 +75,9 @@ def setup_services_and_config(force_update: bool) -> SetupData:
     bot = WebhookSender(webhook, chunk_messages=True)
     send_notifications = bool(config.get("send_notifications", True))
     lineup_notification_delta_threshold = float(config.get("lineup_notification_delta_threshold", 0.0))
+    top_lineups_count = int(config.get("top_lineups_count", 5))
+    must_have_min_appearances = int(config.get("must_have_min_appearances", 4))
+    min_lineup_diff = int(config.get("min_lineup_diff", 2))
     notify_lineups = config.get(
         "notify_lineups",
         {
@@ -130,6 +133,9 @@ def setup_services_and_config(force_update: bool) -> SetupData:
         "bot": bot,
         "send_notifications": send_notifications,
         "lineup_notification_delta_threshold": lineup_notification_delta_threshold,
+        "top_lineups_count": top_lineups_count,
+        "must_have_min_appearances": must_have_min_appearances,
+        "min_lineup_diff": min_lineup_diff,
         "notify_lineups": notify_lineups,
         "last_updated_etr": last_updated_etr,
         "last_updated_flabs": last_updated_flabs,
