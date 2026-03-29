@@ -38,13 +38,65 @@ def _baseline_data():
     }
 
 
+def _top_n_data():
+    return {
+        "PG1": _make_player("PG1", "PG", "AAA", 50),
+        "PG2": _make_player("PG2", "PG", "BBB", 49),
+        "SG1": _make_player("SG1", "SG", "CCC", 48),
+        "SG2": _make_player("SG2", "SG", "DDD", 47),
+        "SF1": _make_player("SF1", "SF", "EEE", 46),
+        "SF2": _make_player("SF2", "SF", "FFF", 45),
+        "PF1": _make_player("PF1", "PF", "GGG", 44),
+        "PF2": _make_player("PF2", "PF", "HHH", 43),
+        "C1": _make_player("C1", "C", "III", 42),
+        "C2": _make_player("C2", "C", "JJJ", 41),
+        "G1": _make_player("G1", "PG/SG", "KKK", 40),
+        "F1": _make_player("F1", "SF/PF", "LLL", 39),
+        "U1": _make_player("U1", "PG/SG/SF/PF", "MMM", 38),
+    }
+
+
 def _tipoffs():
     base = datetime.datetime(2026, 1, 1, 0, 0, tzinfo=ZoneInfo("UTC"))
-    return {tm: base for tm in ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG", "HHH"]}
+    return {
+        tm: base
+        for tm in [
+            "AAA",
+            "BBB",
+            "CCC",
+            "DDD",
+            "EEE",
+            "FFF",
+            "GGG",
+            "HHH",
+            "III",
+            "JJJ",
+            "KKK",
+            "LLL",
+            "MMM",
+        ]
+    }
 
 
 def _matchups():
-    return {tm: f"{tm}@{tm}" for tm in ["AAA", "BBB", "CCC", "DDD", "EEE", "FFF", "GGG", "HHH"]}
+    return {
+        tm: f"{tm}@{tm}"
+        for tm in [
+            "AAA",
+            "BBB",
+            "CCC",
+            "DDD",
+            "EEE",
+            "FFF",
+            "GGG",
+            "HHH",
+            "III",
+            "JJJ",
+            "KKK",
+            "LLL",
+            "MMM",
+        ]
+    }
 
 
 def test_optimize_and_process_lineups_adds_deltas(temp_metric_cache, temp_lineup_file):
@@ -54,7 +106,7 @@ def test_optimize_and_process_lineups_adds_deltas(temp_metric_cache, temp_lineup
 
     setup_data = minimal_setup_data(sheet=_SheetStub())
 
-    optimal = optimize_lineups(
+    optimal, _ = optimize_lineups(
         data_dict=_baseline_data(),
         combined_dict={},
         flabs_dict={},
@@ -71,3 +123,28 @@ def test_optimize_and_process_lineups_adds_deltas(temp_metric_cache, temp_lineup
         for player in lineup.get("Lineup", []):
             assert player.get("delta_points"), "delta_points should be populated"
             assert player.get("delta_minutes"), "delta_minutes should be populated"
+
+
+def test_optimize_lineups_uses_etr_top_n_rank_one_as_canonical_lineup():
+    setup_data = minimal_setup_data(sheet=_SheetStub())
+    setup_data["top_lineups_count"] = 3
+    setup_data["min_lineup_diff"] = 2
+    setup_data["must_have_min_appearances"] = 2
+
+    optimal, etr_analysis = optimize_lineups(
+        data_dict=_top_n_data(),
+        combined_dict={},
+        flabs_dict={},
+        etr_data_available=True,
+        setup_data=setup_data,
+        team_tipoffs=_tipoffs(),
+        team_matchups=_matchups(),
+    )
+
+    assert etr_analysis is not None
+    assert optimal["ETR DK Points"] == etr_analysis["ranked_lineups"][0]
+    assert etr_analysis["requested_count"] == 3
+    assert etr_analysis["found_count"] == 3
+    assert len(etr_analysis["ranked_lineups"]) == 3
+    assert etr_analysis["warning"] is None
+    assert etr_analysis["exposures"]

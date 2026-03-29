@@ -8,6 +8,8 @@ from nba_sheet.services.implementations.optimizer import Optimizer
 from nba_sheet.services.late_swap import rebalance_for_late_swap
 from nba_sheet.services.pipeline_types import SetupData
 from nba_sheet.services.types import (
+    EtrExposureRow,
+    EtrTopNAnalysis,
     LineupEntry,
     LineupResult,
     OptimalLineups,
@@ -61,6 +63,65 @@ def _finalize_lineup_for_output(
     return lineup_result
 
 
+def _build_etr_topn_analysis(
+    ranked_lineups: list[LineupResult],
+    requested_count: int,
+    min_lineup_diff: int,
+    must_have_min_appearances: int,
+) -> EtrTopNAnalysis:
+    found_count = len(ranked_lineups)
+    exposure_totals: dict[str, dict[str, float]] = {}
+
+    for lineup in ranked_lineups:
+        raw_lineup = lineup.get("Lineup")
+        if not isinstance(raw_lineup, list):
+            continue
+        lineup_entries = cast(list[LineupEntry], raw_lineup)
+        for player in lineup_entries:
+            name = str(player.get("Name", ""))
+            if not name:
+                continue
+            points = float(player.get("ETR DK Points", 0.0) or 0.0)
+            stats = exposure_totals.setdefault(name, {"appearances": 0.0, "total_points": 0.0})
+            stats["appearances"] += 1
+            stats["total_points"] += points
+
+    exposures: list[EtrExposureRow] = []
+    for name, stats in exposure_totals.items():
+        appearances = int(stats["appearances"])
+        exposure_pct = (appearances / found_count * 100.0) if found_count else 0.0
+        avg_points = (stats["total_points"] / appearances) if appearances else 0.0
+        exposures.append(
+            {
+                "name": name,
+                "appearances": appearances,
+                "exposure_pct": round(exposure_pct, 1),
+                "avg_points": round(avg_points, 2),
+            }
+        )
+
+    exposures.sort(key=lambda row: (-row["appearances"], -row["avg_points"], row["name"]))
+    core_locks = [row["name"] for row in exposures if found_count and row["appearances"] == found_count]
+    must_haves = [row["name"] for row in exposures if row["appearances"] >= must_have_min_appearances]
+    strong_pool = [row["name"] for row in exposures if row["appearances"] > 1]
+    warning = None
+    if found_count != requested_count:
+        warning = f"Requested {requested_count} ETR Top-N lineups but found {found_count}."
+
+    return {
+        "requested_count": requested_count,
+        "found_count": found_count,
+        "min_lineup_diff": min_lineup_diff,
+        "must_have_min_appearances": must_have_min_appearances,
+        "core_locks": core_locks,
+        "must_haves": must_haves,
+        "strong_pool": strong_pool,
+        "exposures": exposures,
+        "ranked_lineups": ranked_lineups,
+        "warning": warning,
+    }
+
+
 def optimize_lineups(
     data_dict: ProjectionTable,
     combined_dict: ProjectionTable,
@@ -69,7 +130,7 @@ def optimize_lineups(
     setup_data: SetupData,
     team_tipoffs: TeamTipoffs,
     team_matchups: TeamMatchups,
-) -> OptimalLineups:
+) -> tuple[OptimalLineups, EtrTopNAnalysis | None]:
     """Run lineup optimizations."""
     logger = logging.getLogger(__name__)
     constraints = {
@@ -83,8 +144,6 @@ def optimize_lineups(
         "UTIL": 1,
     }
     scoring_metrics = []
-    if etr_data_available:
-        scoring_metrics.append("DK Points")
     if combined_dict:
         scoring_metrics.append("Avg DK Points")
 
@@ -92,10 +151,46 @@ def optimize_lineups(
     required_players = setup_data["required_players"]
 
     optimal_lineups: OptimalLineups = {}
+    etr_topn_analysis: EtrTopNAnalysis | None = None
     metric_labels = {
-        "DK Points": "ETR DK Points",
         "Avg DK Points": "Averaged DK Points",
     }
+    if etr_data_available:
+        requested_count = int(setup_data.get("top_lineups_count", 5))
+        min_lineup_diff = int(setup_data.get("min_lineup_diff", 2))
+        must_have_min_appearances = int(setup_data.get("must_have_min_appearances", 4))
+        etr_optimizer = Optimizer(
+            data_dict,
+            constraints,
+            scoring_metric="DK Points",
+            ignored_players=ignored_players,
+            required_players=required_players,
+        )
+        top_lineups = etr_optimizer.get_top_lineups(count=requested_count, min_lineup_diff=min_lineup_diff)
+        ranked_lineups: list[LineupResult] = []
+        for lineup in top_lineups:
+            logger.debug("Rebalancing ETR Top-N lineup for late-swap flexibility...")
+            finalized = _finalize_lineup_for_output(
+                "ETR DK Points",
+                lineup,
+                "DK Points",
+                data_dict,
+                team_tipoffs=team_tipoffs,
+                team_matchups=team_matchups,
+                logger=logger,
+            )
+            if finalized:
+                ranked_lineups.append(finalized)
+
+        etr_topn_analysis = _build_etr_topn_analysis(
+            ranked_lineups,
+            requested_count=requested_count,
+            min_lineup_diff=min_lineup_diff,
+            must_have_min_appearances=must_have_min_appearances,
+        )
+        if ranked_lineups:
+            optimal_lineups["ETR DK Points"] = ranked_lineups[0]
+
     for metric in scoring_metrics:
         data = data_dict if metric == "DK Points" else combined_dict
         optimizer = Optimizer(
@@ -143,4 +238,4 @@ def optimize_lineups(
         if finalized_flabs:
             optimal_lineups["FL DK Points"] = finalized_flabs
 
-    return optimal_lineups
+    return optimal_lineups, etr_topn_analysis

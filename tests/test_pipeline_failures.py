@@ -93,7 +93,10 @@ class _DepsFactory:
 
         def optimize(a, b, c, etr_available, setup_data, tips, matchups):
             self.rec.record("optimize")
-            return {"ETR DK Points": {"Lineup": [], "Total DK Points": 0, "Total Salary": 0}}
+            return (
+                {"ETR DK Points": {"Lineup": [], "Total ETR DK Points": 0, "Total Salary": 0}},
+                None,
+            )
 
         def notify(
             optimal,
@@ -113,7 +116,7 @@ class _DepsFactory:
         ):
             self.rec.record("notify")
 
-        def final_out(sheet, optimal, ignored, required):
+        def final_out(sheet, optimal, etr_topn_analysis, ignored, required):
             self.rec.record("final_out")
 
         def write_last(

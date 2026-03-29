@@ -1,5 +1,25 @@
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
 
+ETR_ANALYSIS = {
+    "requested_count": 3,
+    "found_count": 3,
+    "min_lineup_diff": 2,
+    "must_have_min_appearances": 2,
+    "core_locks": ["PG1"],
+    "must_haves": ["PG1"],
+    "strong_pool": ["PG1", "PG2"],
+    "exposures": [
+        {
+            "name": "PG1",
+            "appearances": 3,
+            "exposure_pct": 100.0,
+            "avg_points": 50.0,
+        }
+    ],
+    "ranked_lineups": [{"Lineup": [], "Total Salary": 0, "Total ETR DK Points": 0}],
+    "warning": None,
+}
+
 
 class _Recorder:
     def __init__(self):
@@ -55,6 +75,7 @@ class _DepsFactory:
         self.matchups = {"MAT": "mat"}
         self.combined_values = ["combined_values"]
         self.combined_dict = {"combined_dict": True}
+        self.etr_topn_analysis = ETR_ANALYSIS
 
     def deps(self, send_notifications=True, allow_updates=True):
         def setup(force_update):
@@ -115,7 +136,10 @@ class _DepsFactory:
 
         def optimize(a, b, c, etr_available, setup_data, tips, matchups):
             self.rec.record("optimize", a, b, c, etr_available, setup_data, tips, matchups)
-            return {"ETR DK Points": {"Lineup": [], "Total DK Points": 0, "Total Salary": 0}}
+            return (
+                {"ETR DK Points": {"Lineup": [], "Total ETR DK Points": 0, "Total Salary": 0}},
+                self.etr_topn_analysis,
+            )
 
         def notify(
             optimal,
@@ -149,8 +173,8 @@ class _DepsFactory:
                 lineup_notification_delta_threshold,
             )
 
-        def final_out(sheet, optimal, ignored, required):
-            self.rec.record("final_out", sheet, optimal, ignored, required)
+        def final_out(sheet, optimal, etr_topn_analysis, ignored, required):
+            self.rec.record("final_out", sheet, optimal, etr_topn_analysis, ignored, required)
 
         def write_last(
             path,
@@ -253,8 +277,9 @@ def test_pipeline_contract_data_flow_and_order():
     assert notify_call[1][12] == 0.5
 
     final_out = call_named("final_out")
-    assert final_out[1][2] == ["Skip"]
-    assert final_out[1][3] == ["Req"]
+    assert final_out[1][2] is factory.etr_topn_analysis
+    assert final_out[1][3] == ["Skip"]
+    assert final_out[1][4] == ["Req"]
 
     last = call_named("write_last")
     assert last[1][0] == "last.json"
