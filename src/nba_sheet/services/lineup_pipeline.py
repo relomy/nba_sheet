@@ -28,6 +28,9 @@ def _finalize_lineup_for_output(
     team_matchups: TeamMatchups,
     logger: logging.Logger,
     eligibility_fallback: ProjectionTable | None = None,
+    *,
+    late_swap_debug_details: bool = True,
+    late_swap_log_position_changes: bool = True,
 ) -> LineupResult | None:
     if not lineup_result or "Lineup" not in lineup_result:
         return None
@@ -59,7 +62,13 @@ def _finalize_lineup_for_output(
     if total_key in lineup_result:
         lineup_result["Total " + metric_key] = lineup_result.pop(total_key)
 
-    lineup_result["Lineup"] = rebalance_for_late_swap(lineup_entries, team_tipoffs, logger=logger)
+    lineup_result["Lineup"] = rebalance_for_late_swap(
+        lineup_entries,
+        team_tipoffs,
+        logger=logger,
+        debug_details=late_swap_debug_details,
+        log_position_changes=late_swap_log_position_changes,
+    )
     return lineup_result
 
 
@@ -159,6 +168,12 @@ def optimize_lineups(
         requested_count = int(setup_data.get("top_lineups_count", 5))
         min_lineup_diff = int(setup_data.get("min_lineup_diff", 2))
         must_have_min_appearances = int(setup_data.get("must_have_min_appearances", 4))
+        logger.info(
+            "ETR Top-N optimization starting: requested=%d min_lineup_diff=%d must_have_min_appearances=%d",
+            requested_count,
+            min_lineup_diff,
+            must_have_min_appearances,
+        )
         etr_optimizer = Optimizer(
             data_dict,
             constraints,
@@ -169,7 +184,6 @@ def optimize_lineups(
         top_lineups = etr_optimizer.get_top_lineups(count=requested_count, min_lineup_diff=min_lineup_diff)
         ranked_lineups: list[LineupResult] = []
         for lineup in top_lineups:
-            logger.debug("Rebalancing ETR Top-N lineup for late-swap flexibility...")
             finalized = _finalize_lineup_for_output(
                 "ETR DK Points",
                 lineup,
@@ -178,6 +192,8 @@ def optimize_lineups(
                 team_tipoffs=team_tipoffs,
                 team_matchups=team_matchups,
                 logger=logger,
+                late_swap_debug_details=False,
+                late_swap_log_position_changes=False,
             )
             if finalized:
                 ranked_lineups.append(finalized)
@@ -188,8 +204,20 @@ def optimize_lineups(
             min_lineup_diff=min_lineup_diff,
             must_have_min_appearances=must_have_min_appearances,
         )
+        logger.info(
+            "ETR Top-N optimization completed: found=%d requested=%d",
+            etr_topn_analysis["found_count"],
+            etr_topn_analysis["requested_count"],
+        )
+        if etr_topn_analysis.get("warning"):
+            logger.warning("%s", etr_topn_analysis["warning"])
         if ranked_lineups:
             optimal_lineups["ETR DK Points"] = ranked_lineups[0]
+            logger.info(
+                "Canonical ETR lineup set from Top-N rank #1: total_points=%.2f salary=%s",
+                float(ranked_lineups[0].get("Total ETR DK Points", 0.0)),
+                ranked_lineups[0].get("Total Salary", 0),
+            )
 
     for metric in scoring_metrics:
         data = data_dict if metric == "DK Points" else combined_dict
@@ -201,7 +229,7 @@ def optimize_lineups(
             required_players=required_players,
         )
         lineup = optimizer.get_optimal_lineup()
-        logger.debug(f"Rebalancing {metric} lineup for late-swap flexibility...")
+        logger.debug("Rebalancing %s lineup for late-swap flexibility...", metric)
         finalized = _finalize_lineup_for_output(
             metric_labels[metric],
             lineup,
