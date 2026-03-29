@@ -64,6 +64,28 @@ LineupResult = TypedDict(
     },
     total=False,
 )
+
+
+class EtrExposureRow(TypedDict):
+    name: str
+    appearances: int
+    exposure_pct: float
+    avg_points: float
+
+
+class EtrTopNAnalysis(TypedDict):
+    requested_count: int
+    found_count: int
+    min_lineup_diff: int
+    must_have_min_appearances: int
+    core_locks: list[str]
+    must_haves: list[str]
+    strong_pool: list[str]
+    exposures: list[EtrExposureRow]
+    ranked_lineups: list[LineupResult]
+    warning: str | None
+
+
 OptimalLineups: TypeAlias = dict[str, LineupResult]
 StoredLineups: TypeAlias = dict[str, LineupResult]
 
