@@ -173,10 +173,10 @@ dependencies = [
 
 [package.metadata]
 requires-dist = [
-    { name = "cryptography", specifier = ">=46.0.5" },
+    { name = "cryptography", specifier = ">=46.0.6" },
     { name = "google-api-python-client" },
     { name = "google-auth" },
-    { name = "requests" },
+    { name = "requests", specifier = ">=2.33.0" },
 ]
 
 [package.metadata.requires-dev]
@@ -381,7 +381,7 @@ dev = [
 requires-dist = [
     { name = "apscheduler", specifier = "==3.*" },
     { name = "bs4" },
-    { name = "cryptography", specifier = ">=46.0.5" },
+    { name = "cryptography", specifier = ">=46.0.6" },
     { name = "dfs-common", editable = "../dfs_common" },
     { name = "google-api-python-client" },
     { name = "google-auth" },
@@ -391,7 +391,7 @@ requires-dist = [
     { name = "openpyxl" },
     { name = "pulp" },
     { name = "python-dotenv" },
-    { name = "requests" },
+    { name = "requests", specifier = ">=2.33.0" },
     { name = "urllib3" },
 ]
 
