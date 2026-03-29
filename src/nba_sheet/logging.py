@@ -9,7 +9,7 @@ from pathlib import Path
 
 from nba_sheet.paths import repo_file
 
-NOISY_LIBRARY_LOGGERS = ("googleapiclient.discovery", "urllib3")
+NOISY_LIBRARY_LOGGERS = ("googleapiclient.discovery", "urllib3", "pulp.apis.core")
 _HANDLER_MARKER = "_nba_sheet_configured_handler"
 _HANDLER_KIND = "_nba_sheet_handler_kind"
 _FORMAT = "%(asctime)s %(levelname)s [%(name)s] %(message)s"
