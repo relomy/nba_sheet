@@ -259,6 +259,93 @@ def test_optimizer_handles_salary_with_commas() -> None:
     assert lineup["Total Salary"] == 40000
 
 
+def _top_n_constraints() -> dict[str, int]:
+    return {
+        "PG": 1,
+        "SG": 1,
+        "SF": 1,
+        "PF": 1,
+        "C": 1,
+        "G": 1,
+        "F": 1,
+        "UTIL": 1,
+    }
+
+
+def _lineup_player_names(lineup: dict) -> set[str]:
+    return {player["Name"] for player in lineup["Lineup"]}
+
+
+def test_optimizer_get_top_lineups_returns_requested_count_when_feasible() -> None:
+    players = {
+        "PG1": {"DK Salary": "5000", "DK Position": "PG", "DK Points": 50, "Team": "A"},
+        "PG2": {"DK Salary": "5000", "DK Position": "PG", "DK Points": 49, "Team": "B"},
+        "SG1": {"DK Salary": "5000", "DK Position": "SG", "DK Points": 48, "Team": "C"},
+        "SG2": {"DK Salary": "5000", "DK Position": "SG", "DK Points": 47, "Team": "D"},
+        "SF1": {"DK Salary": "5000", "DK Position": "SF", "DK Points": 46, "Team": "E"},
+        "SF2": {"DK Salary": "5000", "DK Position": "SF", "DK Points": 45, "Team": "F"},
+        "PF1": {"DK Salary": "5000", "DK Position": "PF", "DK Points": 44, "Team": "G"},
+        "PF2": {"DK Salary": "5000", "DK Position": "PF", "DK Points": 43, "Team": "H"},
+        "C1": {"DK Salary": "5000", "DK Position": "C", "DK Points": 42, "Team": "I"},
+        "C2": {"DK Salary": "5000", "DK Position": "C", "DK Points": 41, "Team": "J"},
+        "G1": {"DK Salary": "5000", "DK Position": "PG/SG", "DK Points": 40, "Team": "K"},
+        "F1": {"DK Salary": "5000", "DK Position": "SF/PF", "DK Points": 39, "Team": "L"},
+        "U1": {"DK Salary": "5000", "DK Position": "PG/SG/SF/PF", "DK Points": 38, "Team": "M"},
+    }
+    optimizer = Optimizer(players, _top_n_constraints(), scoring_metric="DK Points")
+
+    lineups = optimizer.get_top_lineups(count=3, min_lineup_diff=2)
+
+    assert len(lineups) == 3
+    assert all(len(lineup["Lineup"]) == 8 for lineup in lineups)
+
+
+def test_optimizer_get_top_lineups_enforces_overlap_cap() -> None:
+    players = {
+        "PG1": {"DK Salary": "5000", "DK Position": "PG", "DK Points": 50, "Team": "A"},
+        "PG2": {"DK Salary": "5000", "DK Position": "PG", "DK Points": 49, "Team": "B"},
+        "SG1": {"DK Salary": "5000", "DK Position": "SG", "DK Points": 48, "Team": "C"},
+        "SG2": {"DK Salary": "5000", "DK Position": "SG", "DK Points": 47, "Team": "D"},
+        "SF1": {"DK Salary": "5000", "DK Position": "SF", "DK Points": 46, "Team": "E"},
+        "SF2": {"DK Salary": "5000", "DK Position": "SF", "DK Points": 45, "Team": "F"},
+        "PF1": {"DK Salary": "5000", "DK Position": "PF", "DK Points": 44, "Team": "G"},
+        "PF2": {"DK Salary": "5000", "DK Position": "PF", "DK Points": 43, "Team": "H"},
+        "C1": {"DK Salary": "5000", "DK Position": "C", "DK Points": 42, "Team": "I"},
+        "C2": {"DK Salary": "5000", "DK Position": "C", "DK Points": 41, "Team": "J"},
+        "G1": {"DK Salary": "5000", "DK Position": "PG/SG", "DK Points": 40, "Team": "K"},
+        "F1": {"DK Salary": "5000", "DK Position": "SF/PF", "DK Points": 39, "Team": "L"},
+        "U1": {"DK Salary": "5000", "DK Position": "PG/SG/SF/PF", "DK Points": 38, "Team": "M"},
+    }
+    optimizer = Optimizer(players, _top_n_constraints(), scoring_metric="DK Points")
+
+    lineups = optimizer.get_top_lineups(count=3, min_lineup_diff=2)
+    lineup_sets = [_lineup_player_names(lineup) for lineup in lineups]
+
+    assert len(lineup_sets) == 3
+    for index, lineup_a in enumerate(lineup_sets):
+        for lineup_b in lineup_sets[index + 1 :]:
+            assert len(lineup_a & lineup_b) <= 6
+
+
+def test_optimizer_get_top_lineups_returns_partial_results_when_infeasible() -> None:
+    players = {
+        "PG1": {"DK Salary": "5000", "DK Position": "PG", "DK Points": 30, "Team": "A"},
+        "SG1": {"DK Salary": "5000", "DK Position": "SG", "DK Points": 29, "Team": "B"},
+        "SF1": {"DK Salary": "5000", "DK Position": "SF", "DK Points": 28, "Team": "C"},
+        "PF1": {"DK Salary": "5000", "DK Position": "PF", "DK Points": 27, "Team": "D"},
+        "C1": {"DK Salary": "5000", "DK Position": "C", "DK Points": 26, "Team": "E"},
+        "G1": {"DK Salary": "5000", "DK Position": "PG", "DK Points": 25, "Team": "F"},
+        "F1": {"DK Salary": "5000", "DK Position": "PF", "DK Points": 24, "Team": "G"},
+        "U1": {"DK Salary": "5000", "DK Position": "SF", "DK Points": 23, "Team": "H"},
+    }
+    optimizer = Optimizer(players, _top_n_constraints(), scoring_metric="DK Points")
+
+    lineups = optimizer.get_top_lineups(count=5, min_lineup_diff=2)
+
+    assert len(lineups) == 1
+    assert _lineup_player_names(lineups[0]) == {"PG1", "SG1", "SF1", "PF1", "C1", "G1", "F1", "U1"}
+
+
 def test_optimizer_parses_metric_percent_values() -> None:
     players = {
         "PG1": {

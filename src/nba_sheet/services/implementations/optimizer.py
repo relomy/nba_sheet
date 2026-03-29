@@ -19,8 +19,6 @@ class Optimizer:
     ):
         self.logger = logger or logging.getLogger(__name__)
         self.scoring_metric = scoring_metric  # Scoring metric for optimization
-
-        # Define the lineup optimization problem
         self.prob = pl.LpProblem("DraftKings_Lineup_Optimization", pl.LpMaximize)
 
         # Store player data and positional constraints
@@ -46,16 +44,42 @@ class Optimizer:
         self.positions_constraints = positions_constraints
 
     def get_optimal_lineup(self) -> dict:
+        selected_players = self._build_problem()
+        self.solve_problem()
+        return self.extract_optimal_lineup(selected_players)
+
+    def get_top_lineups(self, count=5, min_lineup_diff=2) -> list[dict]:
+        if count <= 0:
+            return []
+
+        selected_players = self._build_problem()
+        top_lineups = []
+
+        for lineup_index in range(count):
+            self.solve_problem()
+            lineup = self.extract_optimal_lineup(selected_players)
+            if not lineup:
+                break
+
+            top_lineups.append(lineup)
+            self._add_lineup_diversity_constraint(
+                selected_players,
+                lineup,
+                min_lineup_diff,
+                lineup_index,
+            )
+
+        return top_lineups
+
+    def _build_problem(self):
+        self.prob = pl.LpProblem("DraftKings_Lineup_Optimization", pl.LpMaximize)
         selected_players = self.create_decision_variables()
         self.define_objective(selected_players)
         self.define_budget_constraint(selected_players)
         self.define_player_count_constraint(selected_players)
         self.define_position_constraints(selected_players)
-        self.define_required_players_constraint(selected_players)  # New constraint
-
-        self.solve_problem()
-
-        return self.extract_optimal_lineup(selected_players)
+        self.define_required_players_constraint(selected_players)
+        return selected_players
 
     # Helper methods
     def create_decision_variables(self):
@@ -84,14 +108,25 @@ class Optimizer:
         """Ensure that required players are included in the lineup."""
         for player in self.required_players:
             self.prob += (
-                sum(
-                    selected_players[(player, pos)]
-                    for pos in self.players[player]["DK Position"].split("/") + ["UTIL", "G", "F"]
-                    if (player, pos) in selected_players
-                )
-                >= 1,
+                self._player_selected_expression(selected_players, player) >= 1,
                 f"Required player {player} must be in the lineup",
             )
+
+    def _player_selected_expression(self, selected_players, player):
+        return sum(
+            selected_players[(player, pos)]
+            for pos in self.players[player]["DK Position"].split("/") + ["UTIL", "G", "F"]
+            if (player, pos) in selected_players
+        )
+
+    def _add_lineup_diversity_constraint(self, selected_players, lineup, min_lineup_diff, lineup_index):
+        lineup_player_names = {player["Name"] for player in lineup["Lineup"]}
+        max_overlap = len(lineup_player_names) - min_lineup_diff
+        self.prob += (
+            sum(self._player_selected_expression(selected_players, player) for player in lineup_player_names)
+            <= max_overlap,
+            f"Top lineup diversity {lineup_index + 1}",
+        )
 
     def define_budget_constraint(self, selected_players):
         budget = 50000
