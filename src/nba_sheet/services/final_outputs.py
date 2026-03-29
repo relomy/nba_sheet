@@ -13,10 +13,14 @@ def write_final_outputs(
     required_players: list[str],
 ) -> None:
     """Write final lineups and update sheet."""
-    del etr_topn_analysis
     if optimal_lineups:
+        sheet.clear_sheet_range(
+            cell_range=SheetRanges.ADAM_OPTO_OUTPUT_CLEAR,
+            sheet_name=SheetNames.ADAM_OPTO,
+        )
         sheet.write_lineups(
             optimal_lineups,
+            etr_topn_analysis=etr_topn_analysis,
             sheet_name=SheetNames.ADAM_OPTO,
             starting_cell=SheetRanges.ADAM_OPTO_LINEUPS_START,
         )
