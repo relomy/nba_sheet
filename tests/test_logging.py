@@ -16,6 +16,7 @@ def test_configure_logging_sets_level_and_squelches_noisy_loggers(monkeypatch, t
         monkeypatch.setenv("NBA_SHEET_LOG_DIR", str(tmp_path))
         logging.getLogger("googleapiclient.discovery").setLevel(logging.DEBUG)
         logging.getLogger("urllib3").setLevel(logging.DEBUG)
+        logging.getLogger("pulp.apis.core").setLevel(logging.DEBUG)
 
         logging_module.configure_logging()
 
@@ -30,6 +31,7 @@ def test_configure_logging_sets_level_and_squelches_noisy_loggers(monkeypatch, t
 
         assert logging.getLogger("googleapiclient.discovery").level == logging.INFO
         assert logging.getLogger("urllib3").level == logging.INFO
+        assert logging.getLogger("pulp.apis.core").level == logging.INFO
 
         logging_module.configure_logging()
         assert len(root_logger.handlers) == 2
