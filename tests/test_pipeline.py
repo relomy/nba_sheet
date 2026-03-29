@@ -1,10 +1,10 @@
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
 
 ETR_ANALYSIS = {
-    "requested_count": 3,
+    "requested_count": 5,
     "found_count": 3,
     "min_lineup_diff": 2,
-    "must_have_min_appearances": 2,
+    "must_have_min_appearances": 4,
     "core_locks": ["PG1"],
     "must_haves": ["PG1"],
     "strong_pool": ["PG1", "PG2"],
@@ -17,7 +17,7 @@ ETR_ANALYSIS = {
         }
     ],
     "ranked_lineups": [{"Lineup": [], "Total Salary": 0, "Total ETR DK Points": 0}],
-    "warning": None,
+    "warning": "Requested 5 ETR Top-N lineups but found 3.",
 }
 
 
@@ -92,6 +92,9 @@ class _DepsFactory:
                 "notify_lineups": {"ETR DK Points": True},
                 "send_notifications": send_notifications,
                 "lineup_notification_delta_threshold": 0.5,
+                "top_lineups_count": 5,
+                "must_have_min_appearances": 4,
+                "min_lineup_diff": 2,
                 "etr_changed": True,
                 "flabs_service": object(),
                 "flabs_disabled": False,
@@ -278,6 +281,8 @@ def test_pipeline_contract_data_flow_and_order():
 
     final_out = call_named("final_out")
     assert final_out[1][2] is factory.etr_topn_analysis
+    assert final_out[1][2]["requested_count"] == 5
+    assert final_out[1][2]["warning"] == "Requested 5 ETR Top-N lineups but found 3."
     assert final_out[1][3] == ["Skip"]
     assert final_out[1][4] == ["Req"]
 

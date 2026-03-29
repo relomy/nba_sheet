@@ -18,9 +18,9 @@ Resolution precedence is: `env var > config.json > default`.
 - `fetch_flabs_data` (optional, defaults to `true`)
 - `send_notifications` (optional, defaults to `true`)
 - `lineup_notification_delta_threshold` (optional, defaults to `0.0`, non-negative)
-- `top_lineups_count` (optional, defaults to `5`, minimum `1`)
-- `must_have_min_appearances` (optional, defaults to `4`, minimum `1`)
-- `min_lineup_diff` (optional, defaults to `2`, range `1` to `7`)
+- `top_lineups_count` (optional, defaults to `5`, must be `>=1`)
+- `must_have_min_appearances` (optional, defaults to `4`, must be `>=1`)
+- `min_lineup_diff` (optional, defaults to `2`, must be between `1` and `7`)
 - `notify_lineups` (optional)
 
 `lineup_notification_delta_threshold` controls when changed-player lineup notifications are sent.
@@ -35,9 +35,9 @@ Environment overrides are also supported via:
 - `MIN_LINEUP_DIFF`
 
 These settings control top-lineup exposure behavior:
-- `top_lineups_count` limits how many optimized lineups are kept for the exposure view.
-- `must_have_min_appearances` sets the minimum player appearance threshold used in lineup selection.
-- `min_lineup_diff` sets the minimum lineup difference threshold, with `7` as the upper bound.
+- `top_lineups_count` sets how many ETR Top-N lineups are requested for the AdamOpto exposure analysis.
+- `must_have_min_appearances` sets the appearance count required for a player to be listed in the `Must-Have` group.
+- `min_lineup_diff` sets the minimum lineup-to-lineup player difference enforced while selecting the Top-N set.
 
 When `fetch_flabs_data` is `false`, the app:
 - skips FLabs credential resolution and login
