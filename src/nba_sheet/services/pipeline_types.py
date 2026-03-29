@@ -19,6 +19,9 @@ class SetupData(TypedDict):
     bot: WebhookSender
     send_notifications: bool
     lineup_notification_delta_threshold: float
+    top_lineups_count: int
+    must_have_min_appearances: int
+    min_lineup_diff: int
     notify_lineups: NotifyLineups
     last_updated_etr: datetime | None
     last_updated_flabs: datetime | None
