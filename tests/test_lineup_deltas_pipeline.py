@@ -2,7 +2,7 @@ import datetime
 from zoneinfo import ZoneInfo
 
 from nba_sheet.services.lineup_handler import process_lineups
-from nba_sheet.services.lineup_pipeline import optimize_lineups
+from nba_sheet.services.lineup_pipeline import _build_etr_topn_analysis, optimize_lineups
 from nba_sheet.services.player_deltas_service import save_projection_data
 from tests.typed_fixtures import minimal_setup_data
 
@@ -54,6 +54,13 @@ def _top_n_data():
         "F1": _make_player("F1", "SF/PF", "LLL", 39),
         "U1": _make_player("U1", "PG/SG/SF/PF", "MMM", 38),
     }
+
+
+def _averaged_data():
+    data = _baseline_data()
+    for index, player in enumerate(data.values(), start=1):
+        player["Avg DK Points"] = float(100 - index)
+    return data
 
 
 def _tipoffs():
@@ -143,6 +150,7 @@ def test_optimize_lineups_uses_etr_top_n_rank_one_as_canonical_lineup():
 
     assert etr_analysis is not None
     assert optimal["ETR DK Points"] == etr_analysis["ranked_lineups"][0]
+    assert optimal["ETR DK Points"] is not etr_analysis["ranked_lineups"][0]
     assert etr_analysis["requested_count"] == 3
     assert etr_analysis["found_count"] == 3
     assert len(etr_analysis["ranked_lineups"]) == 3
@@ -154,3 +162,73 @@ def test_optimize_lineups_uses_etr_top_n_rank_one_as_canonical_lineup():
     first_exposure = etr_analysis["exposures"][0]
     assert first_exposure["team"]
     assert first_exposure["position"]
+
+    canonical_lineup = optimal["ETR DK Points"]
+    top_rank_lineup = etr_analysis["ranked_lineups"][0]
+    canonical_lineup["Lineup"][0]["Name"] = "Canonical Mutation"
+    assert top_rank_lineup["Lineup"][0]["Name"] != "Canonical Mutation"
+
+    top_rank_lineup["Lineup"][0]["Name"] = "Analysis Mutation"
+    assert canonical_lineup["Lineup"][0]["Name"] != "Analysis Mutation"
+
+
+def test_optimize_lineups_uses_explicit_averaged_metric_block():
+    setup_data = minimal_setup_data(sheet=_SheetStub())
+
+    optimal, etr_analysis = optimize_lineups(
+        data_dict=_baseline_data(),
+        combined_dict=_averaged_data(),
+        flabs_dict={},
+        etr_data_available=False,
+        setup_data=setup_data,
+        team_tipoffs=_tipoffs(),
+        team_matchups=_matchups(),
+    )
+
+    assert etr_analysis is None
+    assert "Averaged DK Points" in optimal
+    averaged_lineup = optimal["Averaged DK Points"]
+    assert averaged_lineup["Lineup"]
+    assert averaged_lineup["Total Averaged DK Points"] > 0
+
+
+def test_build_etr_topn_analysis_uses_first_observed_display_position():
+    ranked_lineups = [
+        {
+            "Lineup": [
+                {
+                    "Name": "Player A",
+                    "Team": "AAA",
+                    "Eligible": "PG/SG",
+                    "Position": "UTIL",
+                    "ETR DK Points": 10.0,
+                }
+            ],
+            "Total Salary": 5000,
+            "Total ETR DK Points": 10.0,
+        },
+        {
+            "Lineup": [
+                {
+                    "Name": "Player A",
+                    "Team": "AAA",
+                    "Eligible": "PG/SG",
+                    "Position": "PG",
+                    "ETR DK Points": 9.0,
+                }
+            ],
+            "Total Salary": 5000,
+            "Total ETR DK Points": 9.0,
+        },
+    ]
+
+    analysis = _build_etr_topn_analysis(
+        ranked_lineups,
+        requested_count=3,
+        min_lineup_diff=2,
+        must_have_min_appearances=2,
+    )
+
+    assert analysis["exposures"][0]["position"] == "PG/SG"
+    assert analysis["exposures"][0]["appearances"] == 2
+    assert analysis["warning"] == "Requested 3 ETR Top-N lineups but found 2."

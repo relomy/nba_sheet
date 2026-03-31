@@ -2,9 +2,15 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
+from enum import Enum
 from typing import Dict, List, Optional
 
 FLEX_PRIORITY = ["UTIL", "G", "F", "PG", "SG", "SF", "PF", "C"]  # most → least flexible
+
+
+class LateSwapLogMode(str, Enum):
+    QUIET = "quiet"
+    DEFAULT = "default"
 
 
 def _eligible_positions(eligible_str: str) -> List[str]:
@@ -92,13 +98,24 @@ def _slot_origin_info(
     return origin
 
 
+def _late_swap_logging_flags(mode: LateSwapLogMode) -> tuple[bool, bool]:
+    if mode is LateSwapLogMode.QUIET:
+        return False, False
+    return True, True
+
+
+def _normalize_late_swap_log_mode(log_mode: LateSwapLogMode | str) -> LateSwapLogMode:
+    if isinstance(log_mode, LateSwapLogMode):
+        return log_mode
+    return LateSwapLogMode(log_mode)
+
+
 def rebalance_for_late_swap(
     lineup: List[Dict[str, object]],
     team_tipoffs: Dict[str, datetime],
     logger: Optional[logging.Logger] = None,
     *,
-    debug_details: bool = True,
-    log_position_changes: bool = True,
+    log_mode: LateSwapLogMode | str = LateSwapLogMode.DEFAULT,
 ) -> List[Dict[str, object]]:
     """
     Reassign 'Position' to maximize late-swap flexibility:
@@ -109,7 +126,10 @@ def rebalance_for_late_swap(
     if not lineup:
         return lineup
 
+    log_mode = _normalize_late_swap_log_mode(log_mode)
+
     try:
+        debug_details, log_position_changes = _late_swap_logging_flags(log_mode)
         # Sort players by tipoff ascending; unknown tipoff treated as early (conservative).
         players_sorted = sorted(lineup, key=lambda p: _tipoff_key(p, team_tipoffs))
 
@@ -258,8 +278,7 @@ def rebalance_for_late_swap(
                 lineup,
                 assigned,
                 logger,
-                debug_details=debug_details,
-                log_position_changes=log_position_changes,
+                log_mode=log_mode,
             )
 
         # Fallback: choose the most constrained eligible player per slot, tie-break by earliest tipoff.
@@ -318,8 +337,7 @@ def rebalance_for_late_swap(
                     lineup,
                     assigned,
                     logger,
-                    debug_details=debug_details,
-                    log_position_changes=log_position_changes,
+                    log_mode=log_mode,
                 )
 
         if logger.isEnabledFor(logging.WARNING):
@@ -342,11 +360,12 @@ def _finalize_late_swap(
     assigned: List[Dict[str, object]],
     logger: Optional[logging.Logger],
     *,
-    debug_details: bool = True,
-    log_position_changes: bool = True,
+    log_mode: LateSwapLogMode | str = LateSwapLogMode.DEFAULT,
 ) -> List[Dict[str, object]]:
     if logger is None:
         logger = logging.getLogger(__name__)
+    log_mode = _normalize_late_swap_log_mode(log_mode)
+    debug_details, log_position_changes = _late_swap_logging_flags(log_mode)
     # Sanity check
     if len(assigned) != len(lineup):
         logger.warning("Late-swap assignment incomplete; returning original lineup.")

@@ -7,6 +7,7 @@ from typing import Callable, NamedTuple
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
+from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.pipeline_types import SetupData
 from nba_sheet.services.types import (
     EtrFetchResult,
@@ -80,7 +81,7 @@ class PipelineDeps(NamedTuple):
         ],
         None,
     ]
-    write_final_outputs: Callable[[DfsSheetService, OptimalLineups, EtrTopNAnalysis | None, list[str], list[str]], None]
+    write_final_outputs: FinalOutputsWriter
     write_last_updated: Callable[[str, datetime | None, datetime | None, str | None, str | None], None]
 
 
@@ -178,9 +179,9 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     deps.write_final_outputs(
         setup_data["sheet"],
         optimal_lineups,
-        etr_topn_analysis,
-        setup_data["sheet"].get_ignored_players(),
-        setup_data["required_players"],
+        etr_topn_analysis=etr_topn_analysis,
+        ignored_players=setup_data["sheet"].get_ignored_players(),
+        required_players=setup_data["required_players"],
     )
 
     deps.write_last_updated(
