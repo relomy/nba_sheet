@@ -1,4 +1,7 @@
+from typing import cast
+
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
+from nba_sheet.services.final_outputs import FinalOutputsWriter
 
 ETR_ANALYSIS = {
     "requested_count": 5,
@@ -178,8 +181,22 @@ class _DepsFactory:
                 lineup_notification_delta_threshold,
             )
 
-        def final_out(sheet, optimal, etr_topn_analysis, ignored, required):
-            self.rec.record("final_out", sheet, optimal, etr_topn_analysis, ignored, required)
+        def final_out(
+            sheet,
+            optimal,
+            *,
+            etr_topn_analysis=None,
+            ignored_players,
+            required_players,
+        ):
+            self.rec.record(
+                "final_out",
+                sheet,
+                optimal,
+                etr_topn_analysis=etr_topn_analysis,
+                ignored_players=ignored_players,
+                required_players=required_players,
+            )
 
         def write_last(
             path,
@@ -211,7 +228,7 @@ class _DepsFactory:
             write_combined_sheet=write_combined,
             optimize_lineups=optimize,
             handle_notifications_and_changes=notify,
-            write_final_outputs=final_out,
+            write_final_outputs=cast(FinalOutputsWriter, final_out),
             write_last_updated=write_last,
         )
 
@@ -282,11 +299,14 @@ def test_pipeline_contract_data_flow_and_order():
     assert notify_call[1][12] == 0.5
 
     final_out = call_named("final_out")
-    assert final_out[1][2] is factory.etr_topn_analysis
-    assert final_out[1][2]["requested_count"] == 5
-    assert final_out[1][2]["warning"] == "Requested 5 ETR Top-N lineups but found 3."
-    assert final_out[1][3] == ["Skip"]
-    assert final_out[1][4] == ["Req"]
+    assert final_out[1] == (factory.sheet, {"ETR DK Points": {"Lineup": [], "Total ETR DK Points": 0, "Total Salary": 0}})
+    assert final_out[2] == {
+        "etr_topn_analysis": factory.etr_topn_analysis,
+        "ignored_players": ["Skip"],
+        "required_players": ["Req"],
+    }
+    assert final_out[2]["etr_topn_analysis"]["requested_count"] == 5
+    assert final_out[2]["etr_topn_analysis"]["warning"] == "Requested 5 ETR Top-N lineups but found 3."
 
     last = call_named("write_last")
     assert last[1][0] == "last.json"

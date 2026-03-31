@@ -150,7 +150,7 @@ def test_build_lineup_values_appends_etr_topn_analysis_block():
             {
                 "name": "Alpha PG",
                 "team": "A",
-                "position": "PG",
+                "position": "PG/SG",
                 "appearances": 4,
                 "exposure_pct": 100.0,
                 "avg_points": 35.5,
@@ -193,7 +193,7 @@ def test_build_lineup_values_appends_etr_topn_analysis_block():
         ["Warning", "Requested 5 ETR Top-N lineups but found 4."],
         [],
         ["Player", "Team", "Pos", "Appearances", "Exposure %", "Avg ETR DK Points"],
-        ["Alpha PG", "A", "PG", 4, 100.0, 35.5],
+        ["Alpha PG", "A", "PG/SG", 4, 100.0, 35.5],
         ["Beta SG", "B", "SG", 3, 75.0, 31.0],
         [],
         ["Rank", "Total Points", "Salary"],

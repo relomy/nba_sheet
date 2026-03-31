@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from typing import cast
+from typing import Any, cast
+
+from pytest import raises
 
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 from nba_sheet.services.final_outputs import write_final_outputs
@@ -28,6 +30,19 @@ class FakeSheet:
         self.calls.append(("add_last_updated_timestamp", args, kwargs))
 
 
+def test_write_final_outputs_rejects_positional_tail_args() -> None:
+    sheet = FakeSheet()
+
+    with raises(TypeError):
+        cast(Any, write_final_outputs)(
+            cast(DfsSheetService, sheet),
+            {},
+            None,
+            ["Ignore Me"],
+            ["Lock Me"],
+        )
+
+
 def test_write_final_outputs_clears_before_writing_and_passes_analysis() -> None:
     sheet = FakeSheet()
     optimal_lineups = {
@@ -53,7 +68,7 @@ def test_write_final_outputs_clears_before_writing_and_passes_analysis() -> None
     write_final_outputs(
         cast(DfsSheetService, sheet),
         optimal_lineups,
-        etr_topn_analysis,
+        etr_topn_analysis=etr_topn_analysis,
         ignored_players=["Ignore Me"],
         required_players=["Lock Me"],
     )
