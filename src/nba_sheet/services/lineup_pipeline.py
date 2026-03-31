@@ -80,6 +80,8 @@ def _build_etr_topn_analysis(
 ) -> EtrTopNAnalysis:
     found_count = len(ranked_lineups)
     exposure_totals: dict[str, dict[str, float]] = {}
+    player_team: dict[str, str] = {}
+    player_position: dict[str, str] = {}
 
     for lineup in ranked_lineups:
         raw_lineup = lineup.get("Lineup")
@@ -90,6 +92,10 @@ def _build_etr_topn_analysis(
             name = str(player.get("Name", ""))
             if not name:
                 continue
+            if name not in player_team:
+                player_team[name] = str(player.get("Team", ""))
+            if name not in player_position:
+                player_position[name] = str(player.get("Eligible") or player.get("Position") or "")
             points = float(player.get("ETR DK Points", 0.0) or 0.0)
             stats = exposure_totals.setdefault(name, {"appearances": 0.0, "total_points": 0.0})
             stats["appearances"] += 1
@@ -103,6 +109,8 @@ def _build_etr_topn_analysis(
         exposures.append(
             {
                 "name": name,
+                "team": player_team.get(name, ""),
+                "position": player_position.get(name, ""),
                 "appearances": appearances,
                 "exposure_pct": round(exposure_pct, 1),
                 "avg_points": round(avg_points, 2),
@@ -111,8 +119,18 @@ def _build_etr_topn_analysis(
 
     exposures.sort(key=lambda row: (-row["appearances"], -row["avg_points"], row["name"]))
     core_locks = [row["name"] for row in exposures if found_count and row["appearances"] == found_count]
-    must_haves = [row["name"] for row in exposures if row["appearances"] >= must_have_min_appearances]
-    strong_pool = [row["name"] for row in exposures if row["appearances"] > 1]
+    core_set = set(core_locks)
+    must_haves = [
+        row["name"]
+        for row in exposures
+        if row["name"] not in core_set and row["appearances"] >= must_have_min_appearances
+    ]
+    must_have_set = set(must_haves)
+    strong_pool = [
+        row["name"]
+        for row in exposures
+        if row["name"] not in core_set and row["name"] not in must_have_set and row["appearances"] > 1
+    ]
     warning = None
     if found_count != requested_count:
         warning = f"Requested {requested_count} ETR Top-N lineups but found {found_count}."

@@ -6,11 +6,13 @@ ETR_ANALYSIS = {
     "min_lineup_diff": 2,
     "must_have_min_appearances": 4,
     "core_locks": ["PG1"],
-    "must_haves": ["PG1"],
-    "strong_pool": ["PG1", "PG2"],
+    "must_haves": [],
+    "strong_pool": ["PG2"],
     "exposures": [
         {
             "name": "PG1",
+            "team": "ABC",
+            "position": "PG",
             "appearances": 3,
             "exposure_pct": 100.0,
             "avg_points": 50.0,
