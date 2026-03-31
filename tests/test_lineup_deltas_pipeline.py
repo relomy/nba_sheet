@@ -148,3 +148,9 @@ def test_optimize_lineups_uses_etr_top_n_rank_one_as_canonical_lineup():
     assert len(etr_analysis["ranked_lineups"]) == 3
     assert etr_analysis["warning"] is None
     assert etr_analysis["exposures"]
+    assert set(etr_analysis["core_locks"]).isdisjoint(set(etr_analysis["must_haves"]))
+    assert set(etr_analysis["must_haves"]).isdisjoint(set(etr_analysis["strong_pool"]))
+    assert set(etr_analysis["core_locks"]).isdisjoint(set(etr_analysis["strong_pool"]))
+    first_exposure = etr_analysis["exposures"][0]
+    assert first_exposure["team"]
+    assert first_exposure["position"]

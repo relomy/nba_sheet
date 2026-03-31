@@ -68,6 +68,8 @@ LineupResult = TypedDict(
 
 class EtrExposureRow(TypedDict):
     name: str
+    team: str
+    position: str
     appearances: int
     exposure_pct: float
     avg_points: float

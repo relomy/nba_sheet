@@ -40,11 +40,13 @@ def _build_etr_topn_analysis_values(etr_topn_analysis: "EtrTopNAnalysis") -> lis
         values.append(["Warning", warning])
 
     values.append([])
-    values.append(["Player", "Appearances", "Exposure %", "Avg ETR DK Points"])
+    values.append(["Player", "Team", "Pos", "Appearances", "Exposure %", "Avg ETR DK Points"])
     for exposure in etr_topn_analysis["exposures"]:
         values.append(
             [
                 exposure["name"],
+                exposure["team"],
+                exposure["position"],
                 exposure["appearances"],
                 exposure["exposure_pct"],
                 exposure["avg_points"],
