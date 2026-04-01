@@ -1,9 +1,10 @@
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
 import pytest
 
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
+from nba_sheet.services.final_outputs import FinalOutputsWriter
 
 
 class _Recorder:
@@ -93,7 +94,10 @@ class _DepsFactory:
 
         def optimize(a, b, c, etr_available, setup_data, tips, matchups):
             self.rec.record("optimize")
-            return {"ETR DK Points": {"Lineup": [], "Total DK Points": 0, "Total Salary": 0}}
+            return (
+                {"ETR DK Points": {"Lineup": [], "Total ETR DK Points": 0, "Total Salary": 0}},
+                None,
+            )
 
         def notify(
             optimal,
@@ -113,8 +117,22 @@ class _DepsFactory:
         ):
             self.rec.record("notify")
 
-        def final_out(sheet, optimal, ignored, required):
-            self.rec.record("final_out")
+        def final_out(
+            sheet,
+            optimal,
+            *,
+            etr_topn_analysis=None,
+            ignored_players,
+            required_players,
+        ):
+            self.rec.record(
+                "final_out",
+                sheet,
+                optimal,
+                etr_topn_analysis=etr_topn_analysis,
+                ignored_players=ignored_players,
+                required_players=required_players,
+            )
 
         def write_last(
             path,
@@ -139,7 +157,7 @@ class _DepsFactory:
             write_combined_sheet=write_combined,
             optimize_lineups=optimize,
             handle_notifications_and_changes=notify,
-            write_final_outputs=final_out,
+            write_final_outputs=cast(FinalOutputsWriter, final_out),
             write_last_updated=write_last,
         )
         base.update(overrides)

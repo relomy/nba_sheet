@@ -7,9 +7,11 @@ from typing import Callable, NamedTuple
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
+from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.pipeline_types import SetupData
 from nba_sheet.services.types import (
     EtrFetchResult,
+    EtrTopNAnalysis,
     FlabsFetchResult,
     NotifyLineups,
     OptimalLineups,
@@ -59,7 +61,7 @@ class PipelineDeps(NamedTuple):
             TeamTipoffs,
             TeamMatchups,
         ],
-        OptimalLineups,
+        tuple[OptimalLineups, EtrTopNAnalysis | None],
     ]
     handle_notifications_and_changes: Callable[
         [
@@ -79,7 +81,7 @@ class PipelineDeps(NamedTuple):
         ],
         None,
     ]
-    write_final_outputs: Callable[[DfsSheetService, OptimalLineups, list[str], list[str]], None]
+    write_final_outputs: FinalOutputsWriter
     write_last_updated: Callable[[str, datetime | None, datetime | None, str | None, str | None], None]
 
 
@@ -129,7 +131,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     else:
         logger.warning("Skipping combined projections because ETR or FLabs data is unavailable.")
 
-    optimal_lineups = deps.optimize_lineups(
+    optimal_lineups, etr_topn_analysis = deps.optimize_lineups(
         data_dict,
         combined_dict,
         flabs_dict if flabs_available else _empty_projection_table(),
@@ -177,8 +179,9 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     deps.write_final_outputs(
         setup_data["sheet"],
         optimal_lineups,
-        setup_data["sheet"].get_ignored_players(),
-        setup_data["required_players"],
+        etr_topn_analysis=etr_topn_analysis,
+        ignored_players=setup_data["sheet"].get_ignored_players(),
+        required_players=setup_data["required_players"],
     )
 
     deps.write_last_updated(

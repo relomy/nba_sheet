@@ -1,6 +1,9 @@
+import logging
 from datetime import datetime, timezone
 
-from nba_sheet.services.late_swap import _slots_multiset, rebalance_for_late_swap
+import pytest
+
+from nba_sheet.services.late_swap import LateSwapLogMode, _slots_multiset, rebalance_for_late_swap
 
 
 def test_slots_multiset_orders_least_to_most_flexible() -> None:
@@ -27,6 +30,60 @@ def test_rebalance_for_late_swap_prefers_earliest_for_least_flex() -> None:
     positions = {p["Name"]: p["Position"] for p in result}
     assert positions["Early PG"] == "PG"
     assert positions["Late Any"] == "UTIL"
+
+
+@pytest.mark.parametrize("log_mode", [LateSwapLogMode.QUIET, "quiet"])
+def test_rebalance_for_late_swap_quiet_mode_suppresses_position_change_logs(caplog, log_mode) -> None:
+    lineup = [
+        {"Name": "Early PG", "Team": "AAA", "Position": "UTIL", "Eligible": "PG"},
+        {"Name": "Late Any", "Team": "BBB", "Position": "PG", "Eligible": "PG/SG"},
+    ]
+    team_tipoffs = {
+        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc),
+        "BBB": datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
+    }
+    caplog.set_level(logging.INFO)
+
+    result = rebalance_for_late_swap(lineup, team_tipoffs, log_mode=log_mode)
+    positions = {p["Name"]: p["Position"] for p in result}
+
+    assert positions["Early PG"] == "PG"
+    assert positions["Late Any"] == "UTIL"
+    assert not any("Late-swap:" in record.message for record in caplog.records)
+
+
+@pytest.mark.parametrize("log_mode", [LateSwapLogMode.DEFAULT, "default"])
+def test_rebalance_for_late_swap_default_mode_keeps_logging_and_rebalances(caplog, log_mode) -> None:
+    lineup = [
+        {"Name": "Early PG", "Team": "AAA", "Position": "UTIL", "Eligible": "PG"},
+        {"Name": "Late Any", "Team": "BBB", "Position": "PG", "Eligible": "PG/SG"},
+    ]
+    team_tipoffs = {
+        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc),
+        "BBB": datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
+    }
+    caplog.set_level(logging.INFO)
+
+    result = rebalance_for_late_swap(lineup, team_tipoffs, log_mode=log_mode)
+    positions = {p["Name"]: p["Position"] for p in result}
+
+    assert positions["Early PG"] == "PG"
+    assert positions["Late Any"] == "UTIL"
+    assert any("Late-swap:" in record.message for record in caplog.records)
+
+
+def test_rebalance_for_late_swap_rejects_invalid_log_mode() -> None:
+    lineup = [
+        {"Name": "Early PG", "Team": "AAA", "Position": "UTIL", "Eligible": "PG"},
+        {"Name": "Late Any", "Team": "BBB", "Position": "PG", "Eligible": "PG/SG"},
+    ]
+    team_tipoffs = {
+        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc),
+        "BBB": datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
+    }
+
+    with pytest.raises(ValueError):
+        rebalance_for_late_swap(lineup, team_tipoffs, log_mode="invalid")
 
 
 def test_rebalance_for_late_swap_returns_original_on_ineligible() -> None:

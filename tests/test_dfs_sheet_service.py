@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import pytest
 from dfs_common.sheets import SheetClient
 
 from nba_sheet.services.dfs_sheet_repository import DfsSheetRepository
@@ -96,6 +97,46 @@ def test_clear_players_calculates_range():
     sheet.clear_players(3, SheetNames.ADAM_OPTO, SheetRanges.IGNORED_CLEAR_START)
 
     assert service.cleared == ["AdamOpto!I15:I17"]
+
+
+def test_write_lineups_passes_analysis_to_domain_builder(monkeypatch: pytest.MonkeyPatch):
+    sheet, service = _make_service()
+    captured = {}
+
+    def fake_build_lineup_values(optimal_lineups, etr_topn_analysis=None):
+        captured["optimal_lineups"] = optimal_lineups
+        captured["etr_topn_analysis"] = etr_topn_analysis
+        return [["Rendered"]]
+
+    monkeypatch.setattr("nba_sheet.services.dfs_sheet_service.build_lineup_values", fake_build_lineup_values)
+
+    optimal_lineups = {
+        "ETR DK Points": {
+            "Lineup": [],
+            "Total Salary": 0,
+            "Total ETR DK Points": 0,
+        }
+    }
+    etr_topn_analysis = {
+        "requested_count": 5,
+        "found_count": 5,
+        "min_lineup_diff": 2,
+        "must_have_min_appearances": 3,
+        "core_locks": ["PG1"],
+        "must_haves": [],
+        "strong_pool": ["SG1"],
+        "exposures": [],
+        "ranked_lineups": [],
+        "warning": None,
+    }
+
+    sheet.write_lineups(optimal_lineups, etr_topn_analysis=etr_topn_analysis)
+
+    assert captured == {
+        "optimal_lineups": optimal_lineups,
+        "etr_topn_analysis": etr_topn_analysis,
+    }
+    assert service.updated[0] == ("AdamOpto!A1", {"values": [["Rendered"]]})
 
 
 def test_write_lineups_uses_default_range():
