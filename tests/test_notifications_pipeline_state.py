@@ -1,10 +1,20 @@
 from __future__ import annotations
 
 import logging
+from datetime import datetime, timezone
 from typing import Any, cast
 
+import pytest
+
 from nba_sheet.services import lineup_handler, notifications_pipeline
-from nba_sheet.services.types import LineupResult, NotificationStateByMetric, OptimalLineups
+from nba_sheet.services import topn_structure_notification_state as topn_state
+from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
+from nba_sheet.services.types import (
+    EtrTopNAnalysis,
+    LineupResult,
+    NotificationStateByMetric,
+    OptimalLineups,
+)
 
 METRIC = "ETR DK Points"
 AVERAGED_METRIC = "Averaged DK Points"
@@ -39,6 +49,52 @@ def _lineup(metric: str, entries: list[tuple[str, float]]) -> LineupResult:
     }
 
 
+@pytest.fixture(autouse=True)
+def _temp_topn_state_file(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", tmp_path / "topn_notification_state.json")
+
+
+def _topn_analysis(
+    *,
+    core_locks: list[str] | None = None,
+    must_haves: list[str] | None = None,
+    strong_pool: list[str] | None = None,
+    exposures: list[dict[str, object]] | None = None,
+) -> EtrTopNAnalysis:
+    return cast(
+        EtrTopNAnalysis,
+        {
+            "requested_count": 5,
+            "found_count": 5,
+            "min_lineup_diff": 2,
+            "must_have_min_appearances": 3,
+            "core_locks": core_locks or [],
+            "must_haves": must_haves or [],
+            "strong_pool": strong_pool or [],
+            "exposures": exposures
+            or [
+                {
+                    "name": "Alpha",
+                    "team": "MIN",
+                    "position": "PG",
+                    "appearances": 4,
+                    "exposure_pct": 75.0,
+                    "avg_points": 35.0,
+                }
+            ],
+            "ranked_lineups": [],
+            "warning": None,
+        },
+    )
+
+
+def _seed_topn_state(snapshot: EtrTopNAnalysis, *, alert_sent_at: datetime) -> None:
+    state = topn_state.default_notification_state()
+    state["last_sent_topn_snapshot"] = snapshot
+    state["last_topn_alert_sent_at"] = alert_sent_at
+    topn_state.save_notification_state(state)
+
+
 def _run(
     *,
     optimal_lineups: OptimalLineups,
@@ -46,6 +102,11 @@ def _run(
     send_notifications: bool,
     notify_lineups: dict[str, bool],
     threshold: float = 0.5,
+    etr_topn_analysis: EtrTopNAnalysis | None = None,
+    topn_structure_notification_enabled: bool = True,
+    topn_structure_notification_cooldown_minutes: int = 15,
+    topn_structure_exposure_move_threshold: float = 20.0,
+    topn_structure_stabilization_runs: int = 2,
 ) -> None:
     notifications_pipeline.handle_notifications_and_changes(
         optimal_lineups=optimal_lineups,
@@ -61,6 +122,11 @@ def _run(
         flabs_last_updated=None,
         flabs_status="available",
         lineup_notification_delta_threshold=threshold,
+        etr_topn_analysis=cast(Any, etr_topn_analysis),
+        topn_structure_notification_enabled=topn_structure_notification_enabled,
+        topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
+        topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
+        topn_structure_stabilization_runs=topn_structure_stabilization_runs,
     )
 
 
@@ -237,6 +303,84 @@ def test_changed_players_over_threshold_notifies_and_advances_baseline(
     assert saved["current_lineup"] == new
     assert saved["last_notified_lineup"] == new
     assert saved["pending_bootstrap_notification"] is False
+
+
+def test_topn_state_is_persisted_even_when_bot_send_is_suppressed(
+    temp_lineup_file, temp_metric_cache
+) -> None:
+    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
+    state: NotificationStateByMetric = {
+        METRIC: {
+            "current_lineup": old,
+            "last_notified_lineup": old,
+            "pending_bootstrap_notification": False,
+        }
+    }
+    lineup_handler.save_notification_state(state)
+
+    baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
+    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+
+    current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
+
+    bot = _BotFake()
+    _run(
+        optimal_lineups={METRIC: old},
+        bot=bot,
+        send_notifications=False,
+        notify_lineups={METRIC: False},
+        etr_topn_analysis=current_topn,
+        topn_structure_notification_enabled=True,
+        topn_structure_notification_cooldown_minutes=15,
+        topn_structure_exposure_move_threshold=5.0,
+        topn_structure_stabilization_runs=2,
+    )
+
+    saved_topn_state = topn_state.load_notification_state()
+    assert bot.messages == []
+    assert saved_topn_state["last_sent_topn_snapshot"] == build_topn_structure_snapshot(baseline_topn)
+    assert saved_topn_state["last_topn_alert_sent_at"] == datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
+    assert saved_topn_state["pending_stabilization"] == topn_state.default_stabilization_state()
+    assert saved_topn_state["deferred_cooldown"] == topn_state.default_cooldown_state()
+
+
+def test_topn_send_failure_does_not_commit_sent_state(temp_lineup_file, temp_metric_cache) -> None:
+    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
+    state: NotificationStateByMetric = {
+        METRIC: {
+            "current_lineup": old,
+            "last_notified_lineup": old,
+            "pending_bootstrap_notification": False,
+        }
+    }
+    lineup_handler.save_notification_state(state)
+
+    baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
+    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
+
+    class _FailingBot(_BotFake):
+        def send_message(self, message: str) -> None:
+            raise RuntimeError("discord down")
+
+    bot = _FailingBot()
+
+    with pytest.raises(RuntimeError, match="discord down"):
+        _run(
+            optimal_lineups={METRIC: old},
+            bot=bot,
+            send_notifications=True,
+            notify_lineups={METRIC: False},
+            etr_topn_analysis=current_topn,
+            topn_structure_notification_enabled=True,
+            topn_structure_notification_cooldown_minutes=15,
+            topn_structure_exposure_move_threshold=5.0,
+            topn_structure_stabilization_runs=2,
+        )
+
+    saved_topn_state = topn_state.load_notification_state()
+    assert saved_topn_state["last_sent_topn_snapshot"] == build_topn_structure_snapshot(baseline_topn)
+    assert saved_topn_state["last_topn_alert_sent_at"] == datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
 
 
 def test_delta_threshold_logs_sent_with_debug_when_under_threshold(
