@@ -299,7 +299,10 @@ def test_pipeline_contract_data_flow_and_order():
     assert notify_call[1][12] == 0.5
 
     final_out = call_named("final_out")
-    assert final_out[1] == (factory.sheet, {"ETR DK Points": {"Lineup": [], "Total ETR DK Points": 0, "Total Salary": 0}})
+    assert final_out[1] == (
+        factory.sheet,
+        {"ETR DK Points": {"Lineup": [], "Total ETR DK Points": 0, "Total Salary": 0}},
+    )
     assert final_out[2] == {
         "etr_topn_analysis": factory.etr_topn_analysis,
         "ignored_players": ["Skip"],
