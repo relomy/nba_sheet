@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Callable, NamedTuple
+from typing import Callable, NamedTuple, Protocol
 
 from dfs_common.discord import WebhookSender
 
@@ -25,6 +25,31 @@ from nba_sheet.services.types import (
 
 def _empty_projection_table() -> ProjectionTable:
     return {}
+
+
+class HandleNotificationsAndChanges(Protocol):
+    def __call__(
+        self,
+        optimal_lineups: OptimalLineups,
+        bot: WebhookSender,
+        required_players: list[str],
+        ignored_players: list[str],
+        constraint_conflicts: list[str],
+        etr_data_available: bool,
+        combined_dict: ProjectionTable,
+        notify_lineups: NotifyLineups,
+        send_notifications: bool = False,
+        etr_last_updated: datetime | None = None,
+        flabs_last_updated: datetime | None = None,
+        flabs_status: str = "available",
+        lineup_notification_delta_threshold: float = 0.0,
+        *,
+        etr_topn_analysis: EtrTopNAnalysis | None = None,
+        topn_structure_notification_enabled: bool = True,
+        topn_structure_notification_cooldown_minutes: int = 15,
+        topn_structure_exposure_move_threshold: float = 20.0,
+        topn_structure_stabilization_runs: int = 2,
+    ) -> None: ...
 
 
 class PipelineDeps(NamedTuple):
@@ -63,24 +88,7 @@ class PipelineDeps(NamedTuple):
         ],
         tuple[OptimalLineups, EtrTopNAnalysis | None],
     ]
-    handle_notifications_and_changes: Callable[
-        [
-            OptimalLineups,
-            WebhookSender,
-            list[str],
-            list[str],
-            list[str],
-            bool,
-            ProjectionTable,
-            NotifyLineups,
-            bool,
-            datetime | None,
-            datetime | None,
-            str,
-            float,
-        ],
-        None,
-    ]
+    handle_notifications_and_changes: HandleNotificationsAndChanges
     write_final_outputs: FinalOutputsWriter
     write_last_updated: Callable[[str, datetime | None, datetime | None, str | None, str | None], None]
 
@@ -151,6 +159,10 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     else:
         flabs_status = "available"
     try:
+        topn_structure_notification_enabled = setup_data.get("topn_structure_notification_enabled", True)
+        topn_structure_notification_cooldown_minutes = setup_data.get("topn_structure_notification_cooldown_minutes", 15)
+        topn_structure_exposure_move_threshold = setup_data.get("topn_structure_exposure_move_threshold", 20.0)
+        topn_structure_stabilization_runs = setup_data.get("topn_structure_stabilization_runs", 2)
         deps.handle_notifications_and_changes(
             optimal_lineups,
             setup_data["bot"],
@@ -165,6 +177,11 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             flabs_created_dt,
             flabs_status,
             lineup_notification_delta_threshold,
+            etr_topn_analysis=etr_topn_analysis,
+            topn_structure_notification_enabled=topn_structure_notification_enabled,
+            topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
+            topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
+            topn_structure_stabilization_runs=topn_structure_stabilization_runs,
         )
     except Exception:
         logger.exception(

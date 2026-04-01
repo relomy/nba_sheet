@@ -2,9 +2,11 @@ from datetime import datetime, timezone
 from typing import Any, cast
 
 import pytest
+from dfs_common.discord import WebhookSender
 
-from nba_sheet.pipeline import PipelineDeps, run_pipeline
+from nba_sheet.pipeline import HandleNotificationsAndChanges, PipelineDeps, run_pipeline
 from nba_sheet.services.final_outputs import FinalOutputsWriter
+from nba_sheet.services.types import EtrTopNAnalysis, NotifyLineups, OptimalLineups, ProjectionTable
 
 
 class _Recorder:
@@ -100,22 +102,34 @@ class _DepsFactory:
             )
 
         def notify(
-            optimal,
-            bot,
-            required,
-            ignored,
-            conflicts,
-            etr_available,
-            combined,
-            notify_lineups,
-            send_notifications=True,
-            etr_last_updated=None,
-            flabs_last_updated=None,
-            flabs_status="available",
-            lineup_notification_delta_threshold=0.0,
-            **kwargs,
-        ):
-            self.rec.record("notify")
+            optimal: OptimalLineups,
+            bot: WebhookSender,
+            required: list[str],
+            ignored: list[str],
+            conflicts: list[str],
+            etr_available: bool,
+            combined: ProjectionTable,
+            notify_lineups: NotifyLineups,
+            send_notifications: bool = False,
+            etr_last_updated: datetime | None = None,
+            flabs_last_updated: datetime | None = None,
+            flabs_status: str = "available",
+            lineup_notification_delta_threshold: float = 0.0,
+            *,
+            etr_topn_analysis: EtrTopNAnalysis | None = None,
+            topn_structure_notification_enabled: bool = True,
+            topn_structure_notification_cooldown_minutes: int = 15,
+            topn_structure_exposure_move_threshold: float = 20.0,
+            topn_structure_stabilization_runs: int = 2,
+        ) -> None:
+            self.rec.record(
+                "notify",
+                etr_topn_analysis=etr_topn_analysis,
+                topn_structure_notification_enabled=topn_structure_notification_enabled,
+                topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
+                topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
+                topn_structure_stabilization_runs=topn_structure_stabilization_runs,
+            )
 
         def final_out(
             sheet,
@@ -156,7 +170,7 @@ class _DepsFactory:
             create_combined_projections=create_combined,
             write_combined_sheet=write_combined,
             optimize_lineups=optimize,
-            handle_notifications_and_changes=notify,
+            handle_notifications_and_changes=cast(HandleNotificationsAndChanges, notify),
             write_final_outputs=cast(FinalOutputsWriter, final_out),
             write_last_updated=write_last,
         )
@@ -226,11 +240,31 @@ def test_pipeline_write_etr_failure_stops_pipeline():
 def test_pipeline_notification_failure_aborts_before_final_outputs(caplog):
     factory = _DepsFactory()
 
-    def notify(*_args, **_kwargs):
+    def notify(
+        optimal: OptimalLineups,
+        bot: WebhookSender,
+        required: list[str],
+        ignored: list[str],
+        conflicts: list[str],
+        etr_available: bool,
+        combined: ProjectionTable,
+        notify_lineups: NotifyLineups,
+        send_notifications: bool = False,
+        etr_last_updated: datetime | None = None,
+        flabs_last_updated: datetime | None = None,
+        flabs_status: str = "available",
+        lineup_notification_delta_threshold: float = 0.0,
+        *,
+        etr_topn_analysis: EtrTopNAnalysis | None = None,
+        topn_structure_notification_enabled: bool = True,
+        topn_structure_notification_cooldown_minutes: int = 15,
+        topn_structure_exposure_move_threshold: float = 20.0,
+        topn_structure_stabilization_runs: int = 2,
+    ) -> None:
         factory.rec.record("notify")
         raise RuntimeError("notify failed")
 
-    deps = factory.deps(handle_notifications_and_changes=notify)
+    deps = factory.deps(handle_notifications_and_changes=cast(HandleNotificationsAndChanges, notify))
 
     caplog.set_level("ERROR")
     with pytest.raises(RuntimeError, match="notify failed"):
