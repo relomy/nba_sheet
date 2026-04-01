@@ -135,9 +135,7 @@ def test_changed_players_subthreshold_sends_debug_notification_and_advances_base
     assert saved["pending_bootstrap_notification"] is False
 
 
-def test_changed_players_exact_zero_delta_stays_suppressed(
-    temp_lineup_file, temp_metric_cache, monkeypatch
-) -> None:
+def test_changed_players_exact_zero_delta_stays_suppressed(temp_lineup_file, temp_metric_cache, monkeypatch) -> None:
     old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
     new = _lineup(METRIC, [("A", 50.0), ("C", 50.0)])
     state: NotificationStateByMetric = {
@@ -171,9 +169,7 @@ def test_changed_players_exact_zero_delta_stays_suppressed(
     assert saved["pending_bootstrap_notification"] is False
 
 
-def test_changed_players_tiny_delta_noise_stays_suppressed(
-    temp_lineup_file, temp_metric_cache, monkeypatch
-) -> None:
+def test_changed_players_tiny_delta_noise_stays_suppressed(temp_lineup_file, temp_metric_cache, monkeypatch) -> None:
     old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
     new = _lineup(METRIC, [("A", 50.0), ("C", 50.000000000001)])
     state: NotificationStateByMetric = {
@@ -276,8 +272,7 @@ def test_delta_threshold_logs_sent_with_debug_when_under_threshold(
     assert len(bot.messages) == 1
     assert "DEBUG: Sent despite delta threshold" in bot.messages[0]
     assert any(
-        "Sending debug visibility lineup notification for ETR DK Points" in record.message
-        for record in caplog.records
+        "Sending debug visibility lineup notification for ETR DK Points" in record.message for record in caplog.records
     )
 
 

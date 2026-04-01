@@ -9,7 +9,7 @@ from nba_sheet.services.dfs_sheet_repository import DfsSheetRepository
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
 
 if TYPE_CHECKING:
-    from nba_sheet.services.types import OptimalLineups
+    from nba_sheet.services.types import EtrTopNAnalysis, OptimalLineups
 
 
 class DfsSheetService:
@@ -118,8 +118,9 @@ class DfsSheetService:
     def write_lineups(
         self,
         optimal_lineups: "OptimalLineups",
+        etr_topn_analysis: "EtrTopNAnalysis | None" = None,
         sheet_name: str = SheetNames.ADAM_OPTO,
         starting_cell: str = SheetRanges.ADAM_OPTO_LINEUPS_DEFAULT,
     ) -> None:
-        values = build_lineup_values(optimal_lineups)
+        values = build_lineup_values(optimal_lineups, etr_topn_analysis=etr_topn_analysis)
         self.write_values_to_sheet_range(values, starting_cell, sheet_name=sheet_name)

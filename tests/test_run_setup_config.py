@@ -164,3 +164,118 @@ def test_load_config_rejects_negative_threshold(monkeypatch):
 
     with pytest.raises(RuntimeError, match="lineup_notification_delta_threshold"):
         setup_mod.load_config()
+
+
+def test_load_config_defaults_top_lineup_settings(monkeypatch):
+    base = {
+        "etr_username": "cfg_etr_u",
+        "etr_password": "cfg_etr_p",
+        "spreadsheet_id": "cfg_sheet",
+        "discord_webhook": "cfg_hook",
+        "send_notifications": True,
+        "fetch_flabs_data": False,
+    }
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
+    monkeypatch.delenv("TOP_LINEUPS_COUNT", raising=False)
+    monkeypatch.delenv("MUST_HAVE_MIN_APPEARANCES", raising=False)
+    monkeypatch.delenv("MIN_LINEUP_DIFF", raising=False)
+
+    cfg = setup_mod.load_config()
+
+    assert cfg["top_lineups_count"] == 5
+    assert cfg["must_have_min_appearances"] == 4
+    assert cfg["min_lineup_diff"] == 2
+
+
+def test_load_config_uses_env_overrides_for_top_lineup_settings(monkeypatch):
+    base = {
+        "etr_username": "cfg_etr_u",
+        "etr_password": "cfg_etr_p",
+        "spreadsheet_id": "cfg_sheet",
+        "discord_webhook": "cfg_hook",
+        "send_notifications": True,
+        "fetch_flabs_data": False,
+        "top_lineups_count": 5,
+        "must_have_min_appearances": 4,
+        "min_lineup_diff": 2,
+    }
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
+    monkeypatch.setenv("TOP_LINEUPS_COUNT", "7")
+    monkeypatch.setenv("MUST_HAVE_MIN_APPEARANCES", "6")
+    monkeypatch.setenv("MIN_LINEUP_DIFF", "3")
+
+    cfg = setup_mod.load_config()
+
+    assert cfg["top_lineups_count"] == 7
+    assert cfg["must_have_min_appearances"] == 6
+    assert cfg["min_lineup_diff"] == 3
+
+
+@pytest.mark.parametrize(
+    ("env_name", "env_value", "message"),
+    [
+        ("TOP_LINEUPS_COUNT", "0", "top_lineups_count must be at least 1"),
+        ("MUST_HAVE_MIN_APPEARANCES", "0", "must_have_min_appearances must be at least 1"),
+        ("MIN_LINEUP_DIFF", "0", "min_lineup_diff must be at least 1"),
+        ("MIN_LINEUP_DIFF", "8", "min_lineup_diff must be at most 7"),
+    ],
+)
+def test_load_config_rejects_invalid_top_lineup_settings(monkeypatch, env_name, env_value, message):
+    base = {
+        "etr_username": "cfg_etr_u",
+        "etr_password": "cfg_etr_p",
+        "spreadsheet_id": "cfg_sheet",
+        "discord_webhook": "cfg_hook",
+        "send_notifications": True,
+        "fetch_flabs_data": False,
+    }
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
+    monkeypatch.setenv(env_name, env_value)
+
+    with pytest.raises(RuntimeError, match=message):
+        setup_mod.load_config()
+
+
+def test_setup_services_and_config_includes_top_lineup_settings(monkeypatch):
+    monkeypatch.setattr(
+        setup_mod,
+        "load_config",
+        lambda: {
+            "etr_username": "etr_u",
+            "etr_password": "etr_p",
+            "spreadsheet_id": "sheet",
+            "discord_webhook": "hook",
+            "send_notifications": True,
+            "notify_lineups": {},
+            "fetch_flabs_data": False,
+            "top_lineups_count": 9,
+            "must_have_min_appearances": 6,
+            "min_lineup_diff": 3,
+        },
+    )
+
+    class _SheetFake:
+        def get_required_players(self) -> list[str]:
+            return []
+
+        def get_ignored_players(self) -> list[str]:
+            return []
+
+    class _EtrServiceFake:
+        def __init__(self, username: str, password: str) -> None:
+            self.username = username
+            self.password = password
+
+        def login(self) -> None:
+            pass
+
+    monkeypatch.setattr(setup_mod, "build_dfs_sheet_service", lambda spreadsheet_id: _SheetFake())
+    monkeypatch.setattr(setup_mod, "read_last_updated", lambda _path: {})
+    monkeypatch.setattr(setup_mod, "WebhookSender", lambda webhook, chunk_messages=True: object())
+    monkeypatch.setattr(setup_mod, "EtrService", _EtrServiceFake)
+
+    setup_data = setup_mod.setup_services_and_config(force_update=False)
+
+    assert setup_data["top_lineups_count"] == 9
+    assert setup_data["must_have_min_appearances"] == 6
+    assert setup_data["min_lineup_diff"] == 3

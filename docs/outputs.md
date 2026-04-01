@@ -18,8 +18,8 @@
 
 **Sheets and Ranges**
 - Sheet tabs are named `AdamOpto`, `ETR Projections`, `FLabs Projections`, and `Combined Projections`. (`services/sheet_config.py:SheetNames`)
-- Optimized lineups are written starting at `A3` on `AdamOpto`. (`services/sheet_config.py:SheetRanges.ADAM_OPTO_LINEUPS_START`, `main.py:write_final_outputs`, `services/dfs_sheet_service.py:DfsSheetService.write_lineups`)
-- The `write_optimized_lineups_to_sheet` helper clears and writes over `A1:J999` on `AdamOpto`. (`services/sheet_config.py:SheetRanges.ADAM_OPTO_FULL`, `main.py:write_optimized_lineups_to_sheet`)
+- `write_final_outputs` clears `A3:H999` on `AdamOpto` before writing the final lineup block plus any appended ETR Top-N analysis rows starting at `A3`. (`services/final_outputs.py:write_final_outputs`, `services/sheet_config.py:SheetRanges.ADAM_OPTO_OUTPUT_CLEAR`, `services/sheet_config.py:SheetRanges.ADAM_OPTO_LINEUPS_START`, `services/dfs_sheet_domain.py:build_lineup_values`)
+- When the optimizer finds fewer lineups than requested, the appended ETR Top-N analysis includes a warning row noting the partial result. (`services/lineup_pipeline.py:_build_etr_topn_analysis`, `services/dfs_sheet_domain.py:_build_etr_topn_analysis_values`)
 - ETR projections are written to `A3:K999` on `ETR Projections`. (`services/sheet_config.py:SheetRanges.ETR_PROJECTIONS_BODY`, `main.py:write_etr_sheet`)
 - FLabs projections are written to `A3:I999` on `FLabs Projections`. (`services/sheet_config.py:SheetRanges.FLABS_PROJECTIONS_BODY`, `main.py:write_flabs_sheet`)
 - Combined projections are written to `A3:M999` on `Combined Projections`. (`services/sheet_config.py:SheetRanges.COMBINED_PROJECTIONS_BODY`, `main.py:write_combined_sheet`)

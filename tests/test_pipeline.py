@@ -1,4 +1,29 @@
+from typing import cast
+
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
+from nba_sheet.services.final_outputs import FinalOutputsWriter
+
+ETR_ANALYSIS = {
+    "requested_count": 5,
+    "found_count": 3,
+    "min_lineup_diff": 2,
+    "must_have_min_appearances": 4,
+    "core_locks": ["PG1"],
+    "must_haves": [],
+    "strong_pool": ["PG2"],
+    "exposures": [
+        {
+            "name": "PG1",
+            "team": "ABC",
+            "position": "PG",
+            "appearances": 3,
+            "exposure_pct": 100.0,
+            "avg_points": 50.0,
+        }
+    ],
+    "ranked_lineups": [{"Lineup": [], "Total Salary": 0, "Total ETR DK Points": 0}],
+    "warning": "Requested 5 ETR Top-N lineups but found 3.",
+}
 
 
 class _Recorder:
@@ -55,6 +80,7 @@ class _DepsFactory:
         self.matchups = {"MAT": "mat"}
         self.combined_values = ["combined_values"]
         self.combined_dict = {"combined_dict": True}
+        self.etr_topn_analysis = ETR_ANALYSIS
 
     def deps(self, send_notifications=True, allow_updates=True):
         def setup(force_update):
@@ -71,6 +97,9 @@ class _DepsFactory:
                 "notify_lineups": {"ETR DK Points": True},
                 "send_notifications": send_notifications,
                 "lineup_notification_delta_threshold": 0.5,
+                "top_lineups_count": 5,
+                "must_have_min_appearances": 4,
+                "min_lineup_diff": 2,
                 "etr_changed": True,
                 "flabs_service": object(),
                 "flabs_disabled": False,
@@ -115,7 +144,10 @@ class _DepsFactory:
 
         def optimize(a, b, c, etr_available, setup_data, tips, matchups):
             self.rec.record("optimize", a, b, c, etr_available, setup_data, tips, matchups)
-            return {"ETR DK Points": {"Lineup": [], "Total DK Points": 0, "Total Salary": 0}}
+            return (
+                {"ETR DK Points": {"Lineup": [], "Total ETR DK Points": 0, "Total Salary": 0}},
+                self.etr_topn_analysis,
+            )
 
         def notify(
             optimal,
@@ -149,8 +181,22 @@ class _DepsFactory:
                 lineup_notification_delta_threshold,
             )
 
-        def final_out(sheet, optimal, ignored, required):
-            self.rec.record("final_out", sheet, optimal, ignored, required)
+        def final_out(
+            sheet,
+            optimal,
+            *,
+            etr_topn_analysis=None,
+            ignored_players,
+            required_players,
+        ):
+            self.rec.record(
+                "final_out",
+                sheet,
+                optimal,
+                etr_topn_analysis=etr_topn_analysis,
+                ignored_players=ignored_players,
+                required_players=required_players,
+            )
 
         def write_last(
             path,
@@ -182,7 +228,7 @@ class _DepsFactory:
             write_combined_sheet=write_combined,
             optimize_lineups=optimize,
             handle_notifications_and_changes=notify,
-            write_final_outputs=final_out,
+            write_final_outputs=cast(FinalOutputsWriter, final_out),
             write_last_updated=write_last,
         )
 
@@ -253,8 +299,17 @@ def test_pipeline_contract_data_flow_and_order():
     assert notify_call[1][12] == 0.5
 
     final_out = call_named("final_out")
-    assert final_out[1][2] == ["Skip"]
-    assert final_out[1][3] == ["Req"]
+    assert final_out[1] == (
+        factory.sheet,
+        {"ETR DK Points": {"Lineup": [], "Total ETR DK Points": 0, "Total Salary": 0}},
+    )
+    assert final_out[2] == {
+        "etr_topn_analysis": factory.etr_topn_analysis,
+        "ignored_players": ["Skip"],
+        "required_players": ["Req"],
+    }
+    assert final_out[2]["etr_topn_analysis"]["requested_count"] == 5
+    assert final_out[2]["etr_topn_analysis"]["warning"] == "Requested 5 ETR Top-N lineups but found 3."
 
     last = call_named("write_last")
     assert last[1][0] == "last.json"
