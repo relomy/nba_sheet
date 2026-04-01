@@ -17,11 +17,15 @@ class SetupData(TypedDict):
     config: Config
     sheet: DfsSheetService
     bot: WebhookSender
-    send_notifications: bool
-    lineup_notification_delta_threshold: float
-    top_lineups_count: int
-    must_have_min_appearances: int
-    min_lineup_diff: int
+    send_notifications: NotRequired[bool]
+    lineup_notification_delta_threshold: NotRequired[float]
+    top_lineups_count: NotRequired[int]
+    must_have_min_appearances: NotRequired[int]
+    min_lineup_diff: NotRequired[int]
+    topn_structure_notification_enabled: NotRequired[bool]
+    topn_structure_notification_cooldown_minutes: NotRequired[int]
+    topn_structure_exposure_move_threshold: NotRequired[float]
+    topn_structure_stabilization_runs: NotRequired[int]
     notify_lineups: NotifyLineups
     last_updated_etr: datetime | None
     last_updated_flabs: datetime | None
