@@ -346,7 +346,7 @@ def test_cooldown_defers_then_sends_when_still_significant_after_cooldown() -> N
 
     assert later["action"] == "send"
     assert later["message"] is not None
-    assert later["message"].startswith("[Top-N Structure] 5/5 found | min diff 2")
+    assert later["message"].startswith("[Top-N] 5/5 | min diff 2")
 
 
 def test_cooldown_reversion_suppresses() -> None:
@@ -485,7 +485,7 @@ def test_exposure_threshold_filters_below_threshold_movers_and_reason() -> None:
 
     assert [move["name"] for move in diff["exposure_movers"]] == ["Bravo"]
     assert diff["exposure_movers"][0]["delta_pp"] == 7.0
-    assert "Alpha" not in render_topn_structure_message(current, diff, reasons=["exposure_threshold"])
+    assert "Movers (Top 5):" in render_topn_structure_message(current, diff, reasons=["exposure_threshold"])
 
 
 def test_exposure_threshold_omits_below_threshold_movers_and_reason() -> None:
@@ -551,56 +551,117 @@ def test_exposure_threshold_omits_below_threshold_movers_and_reason() -> None:
 
 
 def test_renderer_sections_and_notation() -> None:
-    snapshot = build_topn_structure_snapshot(_analysis(found_count=4, requested_count=5, min_lineup_diff=3))
+    previous = build_topn_structure_snapshot(
+        _analysis(
+            requested_count=5,
+            must_have_min_appearances=4,
+            exposures=[
+                {"name": "Collin Sexton", "team": "CHI", "position": "SG", "appearances": 4, "exposure_pct": 80.0, "avg_points": 35.0},
+                {"name": "Tre Jones", "team": "CHI", "position": "PG", "appearances": 4, "exposure_pct": 80.0, "avg_points": 24.0},
+                {"name": "Kobe Brown", "team": "IND", "position": "SF", "appearances": 2, "exposure_pct": 40.0, "avg_points": 20.0},
+            ],
+        )
+    )
+    snapshot = build_topn_structure_snapshot(
+        _analysis(
+            found_count=4,
+            requested_count=5,
+            min_lineup_diff=3,
+            must_have_min_appearances=4,
+            exposures=[
+                {"name": "Collin Sexton", "team": "CHI", "position": "SG", "appearances": 5, "exposure_pct": 100.0, "avg_points": 35.0},
+                {"name": "Jayson Tatum", "team": "BOS", "position": "PF", "appearances": 4, "exposure_pct": 80.0, "avg_points": 50.0},
+                {"name": "Tre Jones", "team": "CHI", "position": "PG", "appearances": 2, "exposure_pct": 40.0, "avg_points": 24.0},
+                {"name": "Kobe Brown", "team": "IND", "position": "SF", "appearances": 2, "exposure_pct": 40.0, "avg_points": 20.0},
+            ],
+        )
+    )
+    diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=20.0)
+    message = render_topn_structure_message(snapshot, diff, reasons=["core_changed"], previous_snapshot=previous)
+
+    assert message.splitlines()[0] == "[Top-N] 4/5 | min diff 3"
+    assert "Core: 🟢 C. Sexton" in message
+    assert "Must: J. Tatum" in message
+    assert "Pool: 🔴 T. Jones, K. Brown" in message
+    assert "Movers (Top 5):" in message
+    assert "T. Jones" in message
+    assert "CHI PG" in message
+    assert "Reasons:" not in message
+
+
+def test_renderer_empty_tiers_render_none() -> None:
+    snapshot = build_topn_structure_snapshot(
+        _analysis(
+            requested_count=5,
+            must_have_min_appearances=4,
+            exposures=[
+                {"name": "Alpha", "team": "A", "position": "PG", "appearances": 1, "exposure_pct": 20.0, "avg_points": 10.0},
+            ],
+        )
+    )
+    previous = build_topn_structure_snapshot(_analysis(exposures=[]))
+    diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=30.0)
+    message = render_topn_structure_message(snapshot, diff, reasons=["no_change"], previous_snapshot=previous)
+
+    assert "Core: none" in message
+    assert "Must: none" in message
+    assert "Pool: none" in message
+
+
+def test_renderer_missing_team_position_uses_fallback_placeholders() -> None:
+    previous = build_topn_structure_snapshot(
+        _analysis(
+            exposures=[
+                {"name": "Mystery Player", "team": "", "position": "", "appearances": 0, "exposure_pct": 0.0, "avg_points": 12.0},
+            ]
+        )
+    )
+    snapshot = build_topn_structure_snapshot(
+        _analysis(
+            exposures=[
+                {"name": "Mystery Player", "team": "", "position": "", "appearances": 2, "exposure_pct": 40.0, "avg_points": 12.0},
+            ]
+        )
+    )
+    diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=20.0)
+    message = render_topn_structure_message(snapshot, diff, reasons=["exposure_threshold"], previous_snapshot=previous)
+
+    assert "M. Player" in message
+    assert "--- ?" in message
+
+
+def test_renderer_tie_cutoff_respects_hard_cap_and_omitted_suffix() -> None:
+    snapshot = build_topn_structure_snapshot(_analysis(exposures=[]))
     diff = cast(
         TopNStructureDiff,
         {
-            "core_added": ["Delta"],
-            "core_removed": ["Alpha"],
-            "must_have_added": ["Echo"],
-            "must_have_removed": ["Beta"],
-            "strong_pool_added": ["Foxtrot"],
-            "strong_pool_removed": ["Gamma"],
-            "feasibility_toggled": True,
-            "feasibility_from": False,
+            "core_added": [],
+            "core_removed": [],
+            "must_have_added": [],
+            "must_have_removed": [],
+            "strong_pool_added": [],
+            "strong_pool_removed": [],
+            "feasibility_toggled": False,
+            "feasibility_from": True,
             "feasibility_to": True,
             "exposure_movers": [
-                {
-                    "name": "Bravo",
-                    "baseline_exposure_pct": 12.0,
-                    "current_exposure_pct": 18.5,
-                    "delta_pp": 6.5,
-                },
-                {
-                    "name": "Charlie",
-                    "baseline_exposure_pct": 30.0,
-                    "current_exposure_pct": 15.0,
-                    "delta_pp": -15.0,
-                },
+                {"name": "A", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
+                {"name": "B", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
+                {"name": "C", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
+                {"name": "D", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
+                {"name": "E", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
+                {"name": "F", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
+                {"name": "G", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
             ],
         },
     )
-
     message = render_topn_structure_message(
         snapshot,
         diff,
-        reasons=[
-            "core_changed",
-            "must_have_changed",
-            "strong_pool_changed",
-            "feasibility_toggled",
-            "exposure_threshold",
-        ],
+        reasons=["exposure_threshold"],
+        topn_structure_movers_count=5,
+        topn_structure_movers_hard_cap=5,
     )
 
-    assert message.splitlines()[0] == "[Top-N Structure] 4/5 found | min diff 3"
-    assert "Core Locks: +Delta -Alpha" in message
-    assert "Must-Haves: +Echo -Beta" in message
-    assert "Strong Pool: +Foxtrot -Gamma" in message
-    assert "Exposure Movers:" in message
-    assert "Charlie -15.0 pp" in message
-    assert "Bravo +6.5 pp" in message
-    assert (
-        "Reasons: core_changed, must_have_changed, strong_pool_changed, feasibility_toggled, exposure_threshold"
-        in message
-    )
+    assert "Movers (Top 5):" in message
+    assert "(+2 tied omitted)" in message
