@@ -119,6 +119,36 @@ def _resolve_topn_structure_stabilization_runs(config_data: dict[str, object]) -
     )
 
 
+def _resolve_topn_structure_movers_count(config_data: dict[str, object]) -> int:
+    return common_config.resolve_setting(
+        name="topn_structure_movers_count",
+        env_name="TOPN_STRUCTURE_MOVERS_COUNT",
+        config=config_data,
+        default=5,
+        parser=_bounded_int_parser("topn_structure_movers_count", 1),
+    )
+
+
+def _resolve_topn_structure_movers_hard_cap(config_data: dict[str, object], movers_count: int) -> int:
+    return common_config.resolve_setting(
+        name="topn_structure_movers_hard_cap",
+        env_name="TOPN_STRUCTURE_MOVERS_HARD_CAP",
+        config=config_data,
+        default=7,
+        parser=_bounded_int_parser("topn_structure_movers_hard_cap", movers_count),
+    )
+
+
+def _resolve_topn_structure_tier_max_names(config_data: dict[str, object]) -> int:
+    return common_config.resolve_setting(
+        name="topn_structure_tier_max_names",
+        env_name="TOPN_STRUCTURE_TIER_MAX_NAMES",
+        config=config_data,
+        default=8,
+        parser=_bounded_int_parser("topn_structure_tier_max_names", 1),
+    )
+
+
 def _path_from_env(var_name: str, default: Path) -> Path:
     raw = os.getenv(var_name)
     if not raw:
@@ -206,6 +236,11 @@ def load_config() -> Config:
     )
     merged["topn_structure_exposure_move_threshold"] = _resolve_topn_structure_exposure_move_threshold(config_data)
     merged["topn_structure_stabilization_runs"] = _resolve_topn_structure_stabilization_runs(config_data)
+    merged["topn_structure_movers_count"] = _resolve_topn_structure_movers_count(config_data)
+    merged["topn_structure_movers_hard_cap"] = _resolve_topn_structure_movers_hard_cap(
+        config_data, merged["topn_structure_movers_count"]
+    )
+    merged["topn_structure_tier_max_names"] = _resolve_topn_structure_tier_max_names(config_data)
     fetch_flabs_data = common_config.resolve_setting(
         name="fetch_flabs_data",
         env_name="FETCH_FLABS_DATA",

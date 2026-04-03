@@ -210,6 +210,27 @@ def test_load_config_defaults_topn_structure_notification_settings(monkeypatch):
     assert cfg["topn_structure_stabilization_runs"] == 2
 
 
+def test_load_config_defaults_topn_structure_format_settings(monkeypatch):
+    base = {
+        "etr_username": "cfg_etr_u",
+        "etr_password": "cfg_etr_p",
+        "spreadsheet_id": "cfg_sheet",
+        "discord_webhook": "cfg_hook",
+        "send_notifications": True,
+        "fetch_flabs_data": False,
+    }
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
+    monkeypatch.delenv("TOPN_STRUCTURE_MOVERS_COUNT", raising=False)
+    monkeypatch.delenv("TOPN_STRUCTURE_MOVERS_HARD_CAP", raising=False)
+    monkeypatch.delenv("TOPN_STRUCTURE_TIER_MAX_NAMES", raising=False)
+
+    cfg = setup_mod.load_config()
+
+    assert cfg["topn_structure_movers_count"] == 5
+    assert cfg["topn_structure_movers_hard_cap"] == 7
+    assert cfg["topn_structure_tier_max_names"] == 8
+
+
 def test_load_config_uses_env_overrides_for_top_lineup_settings(monkeypatch):
     base = {
         "etr_username": "cfg_etr_u",
@@ -259,6 +280,30 @@ def test_load_config_uses_env_overrides_for_topn_structure_notification_settings
     assert cfg["topn_structure_notification_cooldown_minutes"] == 30
     assert cfg["topn_structure_exposure_move_threshold"] == 12.5
     assert cfg["topn_structure_stabilization_runs"] == 4
+
+
+def test_load_config_uses_env_overrides_for_topn_structure_format_settings(monkeypatch):
+    base = {
+        "etr_username": "cfg_etr_u",
+        "etr_password": "cfg_etr_p",
+        "spreadsheet_id": "cfg_sheet",
+        "discord_webhook": "cfg_hook",
+        "send_notifications": True,
+        "fetch_flabs_data": False,
+        "topn_structure_movers_count": 5,
+        "topn_structure_movers_hard_cap": 7,
+        "topn_structure_tier_max_names": 8,
+    }
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
+    monkeypatch.setenv("TOPN_STRUCTURE_MOVERS_COUNT", "6")
+    monkeypatch.setenv("TOPN_STRUCTURE_MOVERS_HARD_CAP", "9")
+    monkeypatch.setenv("TOPN_STRUCTURE_TIER_MAX_NAMES", "10")
+
+    cfg = setup_mod.load_config()
+
+    assert cfg["topn_structure_movers_count"] == 6
+    assert cfg["topn_structure_movers_hard_cap"] == 9
+    assert cfg["topn_structure_tier_max_names"] == 10
 
 
 @pytest.mark.parametrize(
@@ -324,6 +369,39 @@ def test_load_config_rejects_invalid_topn_structure_notification_settings(
         setup_mod.load_config()
 
 
+@pytest.mark.parametrize(
+    ("env_name", "env_value", "message", "extra_env"),
+    [
+        ("TOPN_STRUCTURE_MOVERS_COUNT", "0", "topn_structure_movers_count must be at least 1", {}),
+        ("TOPN_STRUCTURE_TIER_MAX_NAMES", "0", "topn_structure_tier_max_names must be at least 1", {}),
+        (
+            "TOPN_STRUCTURE_MOVERS_HARD_CAP",
+            "5",
+            "topn_structure_movers_hard_cap must be at least 6",
+            {"TOPN_STRUCTURE_MOVERS_COUNT": "6"},
+        ),
+    ],
+)
+def test_load_config_rejects_invalid_topn_structure_format_settings(
+    monkeypatch, env_name, env_value, message, extra_env
+):
+    base = {
+        "etr_username": "cfg_etr_u",
+        "etr_password": "cfg_etr_p",
+        "spreadsheet_id": "cfg_sheet",
+        "discord_webhook": "cfg_hook",
+        "send_notifications": True,
+        "fetch_flabs_data": False,
+    }
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
+    for key, value in extra_env.items():
+        monkeypatch.setenv(key, value)
+    monkeypatch.setenv(env_name, env_value)
+
+    with pytest.raises(RuntimeError, match=message):
+        setup_mod.load_config()
+
+
 def test_setup_services_and_config_includes_top_lineup_settings(monkeypatch):
     monkeypatch.setattr(
         setup_mod,
@@ -343,6 +421,9 @@ def test_setup_services_and_config_includes_top_lineup_settings(monkeypatch):
             "topn_structure_notification_cooldown_minutes": 42,
             "topn_structure_exposure_move_threshold": 7.5,
             "topn_structure_stabilization_runs": 5,
+            "topn_structure_movers_count": 6,
+            "topn_structure_movers_hard_cap": 9,
+            "topn_structure_tier_max_names": 10,
         },
     )
 
@@ -375,3 +456,6 @@ def test_setup_services_and_config_includes_top_lineup_settings(monkeypatch):
     assert setup_data["topn_structure_notification_cooldown_minutes"] == 42
     assert setup_data["topn_structure_exposure_move_threshold"] == 7.5
     assert setup_data["topn_structure_stabilization_runs"] == 5
+    assert setup_data["topn_structure_movers_count"] == 6
+    assert setup_data["topn_structure_movers_hard_cap"] == 9
+    assert setup_data["topn_structure_tier_max_names"] == 10

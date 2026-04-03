@@ -26,6 +26,9 @@ class SetupData(TypedDict):
     topn_structure_notification_cooldown_minutes: NotRequired[int]
     topn_structure_exposure_move_threshold: NotRequired[float]
     topn_structure_stabilization_runs: NotRequired[int]
+    topn_structure_movers_count: NotRequired[int]
+    topn_structure_movers_hard_cap: NotRequired[int]
+    topn_structure_tier_max_names: NotRequired[int]
     notify_lineups: NotifyLineups
     last_updated_etr: datetime | None
     last_updated_flabs: datetime | None
