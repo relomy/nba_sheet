@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
+from nba_sheet.services.lineup_notification_rendering import short_name, short_position, team_initials
 from nba_sheet.services.topn_structure_notification_state import (
     default_cooldown_state,
     default_notification_state,
@@ -13,6 +14,7 @@ from nba_sheet.services.topn_structure_notification_state import (
     normalize_topn_snapshot,
 )
 from nba_sheet.services.types import (
+    EtrExposureRow,
     EtrTopNAnalysis,
     TopNExposureMove,
     TopNStabilizationState,
@@ -131,6 +133,11 @@ def diff_topn_structure_snapshots(
 
 derive_topn_structure_diff = diff_topn_structure_snapshots
 
+_TIER_CORE = 0
+_TIER_MUST = 1
+_TIER_POOL = 2
+_TIER_OUT = 3
+
 
 def _fingerprint_payload_for_reason(reason: str, diff: TopNStructureDiff) -> dict[str, object]:
     if reason == "core_changed":
@@ -175,50 +182,224 @@ def build_topn_structure_stabilization_fingerprint(
     return json.dumps({"reasons": normalized_reasons}, sort_keys=True, separators=(",", ":"))
 
 
-def _format_delta_section(label: str, added: list[str], removed: list[str]) -> str | None:
-    if not added and not removed:
-        return None
-    parts: list[str] = []
-    parts.extend(f"+{name}" for name in added)
-    parts.extend(f"-{name}" for name in removed)
-    return f"{label}: {' '.join(parts)}"
+def _as_int(value: object, default: int = 0) -> int:
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, int):
+        return value
+    if isinstance(value, float):
+        return int(value)
+    if isinstance(value, str):
+        try:
+            return int(float(value.strip()))
+        except ValueError:
+            return default
+    return default
+
+
+def _as_float(value: object, default: float = 0.0) -> float:
+    if isinstance(value, bool):
+        return default
+    if isinstance(value, (int, float)):
+        return float(value)
+    if isinstance(value, str):
+        try:
+            return float(value.strip())
+        except ValueError:
+            return default
+    return default
+
+
+def _tier_for_appearances(*, appearances: int, requested_count: int, must_have_min_appearances: int) -> int:
+    if appearances == requested_count:
+        return _TIER_CORE
+    if must_have_min_appearances <= appearances < requested_count:
+        return _TIER_MUST
+    if 2 <= appearances < must_have_min_appearances:
+        return _TIER_POOL
+    return _TIER_OUT
+
+
+def _exposure_row_by_name(snapshot: TopNStructureSnapshot, player_name: str) -> EtrExposureRow | None:
+    for row in snapshot.get("exposures", []):
+        name = str(row.get("name", "")).strip()
+        if name == player_name:
+            return row
+    return None
+
+
+def _tier_rank_for_player(snapshot: TopNStructureSnapshot | None, player_name: str) -> int:
+    if snapshot is None:
+        return _TIER_OUT
+    exposure_row = _exposure_row_by_name(snapshot, player_name)
+    if exposure_row is None:
+        return _TIER_OUT
+
+    appearances = _as_int(exposure_row.get("appearances", 0))
+    requested_count = _as_int(snapshot.get("requested_count", 0))
+    must_have_min_appearances = _as_int(snapshot.get("must_have_min_appearances", 0))
+    return _tier_for_appearances(
+        appearances=appearances,
+        requested_count=requested_count,
+        must_have_min_appearances=must_have_min_appearances,
+    )
+
+
+def _movement_marker(previous_tier_rank: int, current_tier_rank: int) -> str:
+    if previous_tier_rank == _TIER_OUT:
+        return ""
+    if current_tier_rank < previous_tier_rank:
+        return "🟢 "
+    if current_tier_rank > previous_tier_rank:
+        return "🔴 "
+    return ""
+
+
+def _render_tier_line(
+    *,
+    snapshot: TopNStructureSnapshot,
+    previous_snapshot: TopNStructureSnapshot | None,
+    tier_rank: int,
+    tier_max_names: int,
+) -> str:
+    requested_count = _as_int(snapshot.get("requested_count", 0))
+    must_have_min_appearances = _as_int(snapshot.get("must_have_min_appearances", 0))
+    rows = snapshot.get("exposures", [])
+
+    candidates: list[dict[str, object]] = []
+    for row in rows:
+        name = str(row.get("name", "")).strip()
+        if not name:
+            continue
+        appearances = _as_int(row.get("appearances", 0))
+        current_tier_rank = _tier_for_appearances(
+            appearances=appearances,
+            requested_count=requested_count,
+            must_have_min_appearances=must_have_min_appearances,
+        )
+        if current_tier_rank != tier_rank:
+            continue
+
+        previous_tier_rank = _tier_rank_for_player(previous_snapshot, name)
+        marker = _movement_marker(previous_tier_rank, current_tier_rank)
+        compact_name = short_name(name)
+        label = f"{marker}{compact_name}" if marker else compact_name
+        candidates.append(
+            {
+                "label": label,
+                "short_name": compact_name,
+                "appearances": appearances,
+                "avg_points": _as_float(row.get("avg_points", 0.0)),
+            }
+        )
+
+    candidates.sort(key=lambda item: (-_as_int(item["appearances"]), -_as_float(item["avg_points"]), str(item["short_name"])))
+    labels = [str(item["label"]) for item in candidates]
+    if not labels:
+        return "none"
+    if len(labels) > tier_max_names:
+        shown = labels[:tier_max_names]
+        omitted = len(labels) - tier_max_names
+        return ", ".join(shown + [f"... (+{omitted} more)"])
+    return ", ".join(labels)
+
+
+def _mover_context(
+    player_name: str,
+    snapshot: TopNStructureSnapshot,
+    previous_snapshot: TopNStructureSnapshot | None,
+) -> tuple[str, str]:
+    row = _exposure_row_by_name(snapshot, player_name)
+    if row is None and previous_snapshot is not None:
+        row = _exposure_row_by_name(previous_snapshot, player_name)
+
+    if row is None:
+        return ("---", "?")
+
+    team_raw = str(row.get("team", "")).strip()
+    team = team_initials(team_raw) if team_raw else ""
+    if not team:
+        team = "---"
+
+    position_raw = str(row.get("position", "")).strip()
+    position = short_position(position_raw) if position_raw else ""
+    if not position:
+        position = "?"
+    return (team, position)
+
+
+def _select_movers_with_tie_expansion(
+    movers: list[TopNExposureMove],
+    *,
+    base_count: int,
+    hard_cap: int,
+) -> tuple[list[TopNExposureMove], int]:
+    if not movers:
+        return ([], 0)
+
+    base = max(1, base_count)
+    cap = max(base, hard_cap)
+
+    if len(movers) <= base:
+        return (movers[:cap], 0)
+
+    cutoff_abs_delta = abs(movers[base - 1]["delta_pp"])
+    selected = [move for move in movers if abs(move["delta_pp"]) >= cutoff_abs_delta]
+    if len(selected) <= cap:
+        return (selected, 0)
+    omitted = len(selected) - cap
+    return (selected[:cap], omitted)
 
 
 def render_topn_structure_message(
     snapshot: TopNStructureSnapshot,
     diff: TopNStructureDiff,
     reasons: list[str],
+    *,
+    previous_snapshot: TopNStructureSnapshot | None = None,
+    topn_structure_movers_count: int = 5,
+    topn_structure_movers_hard_cap: int = 7,
+    topn_structure_tier_max_names: int = 8,
 ) -> str:
-    lines = [
-        f"[Top-N Structure] {int(snapshot.get('found_count', 0))}/{int(snapshot.get('requested_count', 0))} found | "
-        f"min diff {int(snapshot.get('min_lineup_diff', 0))}"
-    ]
+    del reasons
+    tier_max_names = max(1, int(topn_structure_tier_max_names))
+    movers_count = max(1, int(topn_structure_movers_count))
+    movers_hard_cap = max(movers_count, int(topn_structure_movers_hard_cap))
 
-    for label, added, removed in (
-        ("Core Locks", diff["core_added"], diff["core_removed"]),
-        ("Must-Haves", diff["must_have_added"], diff["must_have_removed"]),
-        ("Strong Pool", diff["strong_pool_added"], diff["strong_pool_removed"]),
-    ):
-        rendered = _format_delta_section(label, added, removed)
-        if rendered:
-            lines.append(rendered)
+    found = _as_int(snapshot.get("found_count", 0))
+    requested = _as_int(snapshot.get("requested_count", 0))
+    min_diff = _as_int(snapshot.get("min_lineup_diff", 0))
+    lines = [f"[Top-N] {found}/{requested} | min diff {min_diff}"]
+    lines.append(
+        f"Core: {_render_tier_line(snapshot=snapshot, previous_snapshot=previous_snapshot, tier_rank=_TIER_CORE, tier_max_names=tier_max_names)}"
+    )
+    lines.append(
+        f"Must: {_render_tier_line(snapshot=snapshot, previous_snapshot=previous_snapshot, tier_rank=_TIER_MUST, tier_max_names=tier_max_names)}"
+    )
+    lines.append(
+        f"Pool: {_render_tier_line(snapshot=snapshot, previous_snapshot=previous_snapshot, tier_rank=_TIER_POOL, tier_max_names=tier_max_names)}"
+    )
+    lines.append("")
+    lines.append(f"Movers (Top {movers_count}):")
 
-    if diff["feasibility_toggled"]:
-        from_text = "yes" if diff["feasibility_from"] else "no"
-        to_text = "yes" if diff["feasibility_to"] else "no"
-        lines.append(f"Feasibility: {from_text} -> {to_text}")
+    selected_movers, omitted_tied = _select_movers_with_tie_expansion(
+        diff["exposure_movers"],
+        base_count=movers_count,
+        hard_cap=movers_hard_cap,
+    )
+    if not selected_movers:
+        lines.append("none")
+        return "\n".join(lines)
 
-    if diff["exposure_movers"]:
-        lines.append("Exposure Movers:")
-        for mover in diff["exposure_movers"]:
-            sign = "+" if mover["delta_pp"] > 0 else ""
-            lines.append(
-                f"- {mover['name']} {sign}{mover['delta_pp']:.1f} pp "
-                f"({mover['baseline_exposure_pct']:.1f} -> {mover['current_exposure_pct']:.1f})"
-            )
-
-    if reasons:
-        lines.append(f"Reasons: {', '.join(reasons)}")
+    names = [short_name(move["name"]) for move in selected_movers]
+    name_width = max(len(name) for name in names)
+    for move, compact_name in zip(selected_movers, names):
+        team, position = _mover_context(move["name"], snapshot, previous_snapshot)
+        lines.append(
+            f"{compact_name:<{name_width}}  {team:>3} {position:<3} {move['current_exposure_pct']:>4.0f}% ({move['delta_pp']:+.0f})"
+        )
+    if omitted_tied > 0:
+        lines.append(f"(+{omitted_tied} tied omitted)")
 
     return "\n".join(lines)
 
@@ -339,6 +520,9 @@ def decide_topn_structure_notification(
     topn_structure_notification_cooldown_minutes: int = 15,
     topn_structure_exposure_move_threshold: float = 20.0,
     topn_structure_stabilization_runs: int = 2,
+    topn_structure_movers_count: int = 5,
+    topn_structure_movers_hard_cap: int = 7,
+    topn_structure_tier_max_names: int = 8,
 ) -> TopNStructureNotificationDecision:
     current_snapshot = build_topn_structure_snapshot(etr_topn_analysis)
     current_state = _clone_state(state)
@@ -416,7 +600,15 @@ def decide_topn_structure_notification(
             "snapshot": current_snapshot,
             "until": now + timedelta(minutes=topn_structure_notification_cooldown_minutes),
         }
-        message = render_topn_structure_message(current_snapshot, diff, reasons)
+        message = render_topn_structure_message(
+            current_snapshot,
+            diff,
+            reasons,
+            previous_snapshot=baseline_snapshot,
+            topn_structure_movers_count=topn_structure_movers_count,
+            topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
+            topn_structure_tier_max_names=topn_structure_tier_max_names,
+        )
         return {
             "action": "send",
             "reasons": reasons,
@@ -462,7 +654,15 @@ def decide_topn_structure_notification(
             "snapshot": current_snapshot,
             "until": now + timedelta(minutes=topn_structure_notification_cooldown_minutes),
         }
-        message = render_topn_structure_message(current_snapshot, diff, reasons)
+        message = render_topn_structure_message(
+            current_snapshot,
+            diff,
+            reasons,
+            previous_snapshot=baseline_snapshot,
+            topn_structure_movers_count=topn_structure_movers_count,
+            topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
+            topn_structure_tier_max_names=topn_structure_tier_max_names,
+        )
         return {
             "action": "send",
             "reasons": reasons,
