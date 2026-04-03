@@ -49,6 +49,9 @@ class HandleNotificationsAndChanges(Protocol):
         topn_structure_notification_cooldown_minutes: int = 15,
         topn_structure_exposure_move_threshold: float = 20.0,
         topn_structure_stabilization_runs: int = 2,
+        topn_structure_movers_count: int = 5,
+        topn_structure_movers_hard_cap: int = 7,
+        topn_structure_tier_max_names: int = 8,
     ) -> None: ...
 
 
@@ -163,6 +166,9 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         topn_structure_notification_cooldown_minutes = setup_data.get("topn_structure_notification_cooldown_minutes", 15)
         topn_structure_exposure_move_threshold = setup_data.get("topn_structure_exposure_move_threshold", 20.0)
         topn_structure_stabilization_runs = setup_data.get("topn_structure_stabilization_runs", 2)
+        topn_structure_movers_count = setup_data.get("topn_structure_movers_count", 5)
+        topn_structure_movers_hard_cap = setup_data.get("topn_structure_movers_hard_cap", 7)
+        topn_structure_tier_max_names = setup_data.get("topn_structure_tier_max_names", 8)
         deps.handle_notifications_and_changes(
             optimal_lineups,
             setup_data["bot"],
@@ -182,6 +188,9 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
             topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
             topn_structure_stabilization_runs=topn_structure_stabilization_runs,
+            topn_structure_movers_count=topn_structure_movers_count,
+            topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
+            topn_structure_tier_max_names=topn_structure_tier_max_names,
         )
     except Exception:
         logger.exception(
