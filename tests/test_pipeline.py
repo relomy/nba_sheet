@@ -173,6 +173,9 @@ class _DepsFactory:
             topn_structure_notification_cooldown_minutes: int = 15,
             topn_structure_exposure_move_threshold: float = 20.0,
             topn_structure_stabilization_runs: int = 2,
+            topn_structure_movers_count: int = 5,
+            topn_structure_movers_hard_cap: int = 7,
+            topn_structure_tier_max_names: int = 8,
         ) -> None:
             self.rec.record(
                 "notify",
@@ -194,6 +197,9 @@ class _DepsFactory:
                 topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
                 topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
                 topn_structure_stabilization_runs=topn_structure_stabilization_runs,
+                topn_structure_movers_count=topn_structure_movers_count,
+                topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
+                topn_structure_tier_max_names=topn_structure_tier_max_names,
             )
 
         def final_out(
@@ -317,6 +323,9 @@ def test_pipeline_contract_data_flow_and_order():
     assert notify_call[2]["topn_structure_notification_cooldown_minutes"] == 15
     assert notify_call[2]["topn_structure_exposure_move_threshold"] == 20.0
     assert notify_call[2]["topn_structure_stabilization_runs"] == 2
+    assert notify_call[2]["topn_structure_movers_count"] == 5
+    assert notify_call[2]["topn_structure_movers_hard_cap"] == 7
+    assert notify_call[2]["topn_structure_tier_max_names"] == 8
 
     final_out = call_named("final_out")
     assert final_out[1] == (
@@ -365,6 +374,9 @@ def test_pipeline_notifications_flag_passes_through():
     assert notify_call[2]["topn_structure_notification_cooldown_minutes"] == 15
     assert notify_call[2]["topn_structure_exposure_move_threshold"] == 20.0
     assert notify_call[2]["topn_structure_stabilization_runs"] == 2
+    assert notify_call[2]["topn_structure_movers_count"] == 5
+    assert notify_call[2]["topn_structure_movers_hard_cap"] == 7
+    assert notify_call[2]["topn_structure_tier_max_names"] == 8
 
 
 def test_pipeline_passes_disabled_flabs_state_to_notifications_and_persistence():
@@ -395,6 +407,9 @@ def test_pipeline_passes_disabled_flabs_state_to_notifications_and_persistence()
     assert notify_call[2]["topn_structure_notification_cooldown_minutes"] == 15
     assert notify_call[2]["topn_structure_exposure_move_threshold"] == 20.0
     assert notify_call[2]["topn_structure_stabilization_runs"] == 2
+    assert notify_call[2]["topn_structure_movers_count"] == 5
+    assert notify_call[2]["topn_structure_movers_hard_cap"] == 7
+    assert notify_call[2]["topn_structure_tier_max_names"] == 8
 
     last = [c for c in factory.rec.calls if c[0] == "write_last"][0]
     assert last[1][2] is None

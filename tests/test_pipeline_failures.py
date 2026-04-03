@@ -121,6 +121,9 @@ class _DepsFactory:
             topn_structure_notification_cooldown_minutes: int = 15,
             topn_structure_exposure_move_threshold: float = 20.0,
             topn_structure_stabilization_runs: int = 2,
+            topn_structure_movers_count: int = 5,
+            topn_structure_movers_hard_cap: int = 7,
+            topn_structure_tier_max_names: int = 8,
         ) -> None:
             self.rec.record(
                 "notify",
@@ -129,6 +132,9 @@ class _DepsFactory:
                 topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
                 topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
                 topn_structure_stabilization_runs=topn_structure_stabilization_runs,
+                topn_structure_movers_count=topn_structure_movers_count,
+                topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
+                topn_structure_tier_max_names=topn_structure_tier_max_names,
             )
 
         def final_out(
@@ -260,6 +266,9 @@ def test_pipeline_notification_failure_aborts_before_final_outputs(caplog):
         topn_structure_notification_cooldown_minutes: int = 15,
         topn_structure_exposure_move_threshold: float = 20.0,
         topn_structure_stabilization_runs: int = 2,
+        topn_structure_movers_count: int = 5,
+        topn_structure_movers_hard_cap: int = 7,
+        topn_structure_tier_max_names: int = 8,
     ) -> None:
         factory.rec.record("notify")
         raise RuntimeError("notify failed")
