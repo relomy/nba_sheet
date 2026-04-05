@@ -201,7 +201,9 @@ def test_topn_notifications_send_independently_of_canonical_notifications(
 
     saved = topn_state.load_notification_state()
     assert len(bot.messages) == 1
-    assert bot.messages[0].startswith("[Top-N]")
+    assert bot.messages[0].startswith("```text\n[Top-N]")
+    assert bot.messages[0].count("```") == 2
+    assert bot.messages[0].endswith("\n```")
     assert "Top-N structure notification decision: action=send" in caplog.text
     assert saved["last_sent_topn_snapshot"] == build_topn_structure_snapshot(current_topn)
 
@@ -292,7 +294,9 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
     )
 
     assert len(bot.messages) == 1
-    assert bot.messages[0].startswith("[Top-N]")
+    assert bot.messages[0].startswith("```text\n[Top-N]")
+    assert bot.messages[0].count("```") == 2
+    assert bot.messages[0].endswith("\n```")
     assert "Top-N structure notification decision: action=send" in caplog.text
 
 

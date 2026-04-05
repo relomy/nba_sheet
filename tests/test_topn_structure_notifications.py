@@ -346,7 +346,7 @@ def test_cooldown_defers_then_sends_when_still_significant_after_cooldown() -> N
 
     assert later["action"] == "send"
     assert later["message"] is not None
-    assert later["message"].startswith("[Top-N] 5/5 | min diff 2")
+    assert later["message"].startswith("```text\n[Top-N] 5/5 | min diff 2")
 
 
 def test_cooldown_reversion_suppresses() -> None:
@@ -579,7 +579,10 @@ def test_renderer_sections_and_notation() -> None:
     diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=20.0)
     message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous)
 
-    assert message.splitlines()[0] == "[Top-N] 4/5 | min diff 3"
+    assert message.splitlines()[0] == "```text"
+    assert message.splitlines()[1] == "[Top-N] 4/5 | min diff 3"
+    assert message.count("```") == 2
+    assert message.endswith("\n```")
     assert "Core: 🟢 C. Sexton" in message
     assert "Must: J. Tatum" in message
     assert "Pool: 🔴 T. Jones, K. Brown" in message
@@ -603,6 +606,9 @@ def test_renderer_empty_tiers_render_none() -> None:
     diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=30.0)
     message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous)
 
+    assert message.splitlines()[0] == "```text"
+    assert message.count("```") == 2
+    assert message.endswith("\n```")
     assert "Core: none" in message
     assert "Must: none" in message
     assert "Pool: none" in message
@@ -626,6 +632,8 @@ def test_renderer_missing_team_position_uses_fallback_placeholders() -> None:
     diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=20.0)
     message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous)
 
+    assert message.count("```") == 2
+    assert message.endswith("\n```")
     assert "M. Player" in message
     assert "--- ?" in message
 
@@ -662,5 +670,8 @@ def test_renderer_tie_cutoff_respects_hard_cap_and_omitted_suffix() -> None:
         topn_structure_movers_hard_cap=5,
     )
 
+    assert message.splitlines()[0] == "```text"
+    assert message.count("```") == 2
+    assert message.endswith("\n```")
     assert "Movers (Top 5):" in message
     assert "(+2 tied omitted)" in message

@@ -4,6 +4,7 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
+from nba_sheet.services.discord_notification_builder import NotificationSection, render_full_block_discord_notification
 from nba_sheet.services.lineup_notification_rendering import short_name, short_position, team_initials
 from nba_sheet.services.topn_structure_notification_state import (
     default_cooldown_state,
@@ -382,7 +383,7 @@ def render_topn_structure_message(
     )
     if not selected_movers:
         lines.append("none")
-        return "\n".join(lines)
+        return render_full_block_discord_notification([NotificationSection(title=None, lines=lines)])
 
     names = [short_name(move["name"]) for move in selected_movers]
     name_width = max(len(name) for name in names)
@@ -394,7 +395,7 @@ def render_topn_structure_message(
     if omitted_tied > 0:
         lines.append(f"(+{omitted_tied} tied omitted)")
 
-    return "\n".join(lines)
+    return render_full_block_discord_notification([NotificationSection(title=None, lines=lines)])
 
 
 def _is_unseeded_state(state: TopNStructureNotificationState | None) -> bool:
