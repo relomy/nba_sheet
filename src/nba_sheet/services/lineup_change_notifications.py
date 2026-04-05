@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from datetime import datetime
 
+from nba_sheet.services.discord_notification_builder import NotificationSection, render_sectioned_discord_notification
 from nba_sheet.services.lineup_notification_derivation import (
     POSITION_ORDER,
     build_position_maps,
@@ -196,18 +197,24 @@ def generate_compact_change_notifications(
 
         display_name = METRIC_DISPLAY_MAP.get(metric, metric)
         conflict_names = [short_name(name) for name in final_conflicts if name]
+        sections: list[NotificationSection] = []
         if same_as_etr:
-            lines = [
-                f"🚨 {display_name} Opto changed ({data_age})",
-                "Note: ETR/FL averaged lineup is the same as ETR (players + salary).",
-            ]
+            sections.append(
+                NotificationSection(
+                    title=None,
+                    lines=[
+                        f"🚨 {display_name} Opto changed ({data_age})",
+                        "Note: ETR/FL averaged lineup is the same as ETR (players + salary).",
+                    ],
+                )
+            )
         else:
-            lines = [f"🚨 {display_name} Opto changed ({data_age})"]
+            header_lines = [f"🚨 {display_name} Opto changed ({data_age})"]
             if conflict_names:
-                lines.append(f"Note: ignored overrides required for {', '.join(conflict_names)}.")
-            lines.extend([f"Total: {total_points:.1f} pts (Δ {delta_points:+.1f}) | ${total_salary:,}", ""])
+                header_lines.append(f"Note: ignored overrides required for {', '.join(conflict_names)}.")
+            header_lines.extend([f"Total: {total_points:.1f} pts (Δ {delta_points:+.1f}) | ${total_salary:,}", ""])
+            sections.append(NotificationSection(title=None, lines=header_lines))
 
-        if not same_as_etr:
             old_positions, new_positions = build_position_maps(old_lineup, new_lineup)
             move_names = moved_names(old_positions, new_positions)
             added, removed = filter_moved_players(added, removed, move_names)
@@ -215,33 +222,32 @@ def generate_compact_change_notifications(
             changes_rows = _build_changes_rows(metric, deltas_dict, grouped_changes) if grouped_changes else []
 
             if changes_rows:
-                lines.append("Changes:")
                 pos_width = max(display_width(p) for p, _, _ in changes_rows)
                 added_width = max(display_width(a) for _, a, _ in changes_rows)
-                formatted_changes = []
+                formatted_changes: list[str] = []
                 for pos, added_text, removed_text in changes_rows:
                     formatted_changes.append(
                         f"{pad_display(pos, pos_width)} {pad_display(added_text, added_width)} {removed_text}".rstrip()
                     )
-                lines.extend(["```text"] + formatted_changes + ["```"])
+                sections.append(NotificationSection(title="Changes:", lines=formatted_changes, fenced=True))
 
             if move_names:
-                lines.append("Moves:")
-                lines.append("```text")
+                move_lines: list[str] = []
                 for name in move_names:
                     old_pos = short_position(old_positions.get(name, ""))
                     new_pos = short_position(new_positions.get(name, ""))
-                    lines.append(f"🔁 {short_name(name)}: {old_pos} → {new_pos}")
-                lines.append("```")
+                    move_lines.append(f"🔁 {short_name(name)}: {old_pos} → {new_pos}")
+                sections.append(NotificationSection(title="Moves:", lines=move_lines, fenced=True))
 
-        if not same_as_etr:
-            lines.append("Full lineup:")
-            lines.append("```text")
-            lines.extend(build_lineup_table(new_lineup, metric, POSITION_ORDER))
-            lines.append("```")
+            sections.append(
+                NotificationSection(
+                    title="Full lineup:",
+                    lines=build_lineup_table(new_lineup, metric, POSITION_ORDER),
+                    fenced=True,
+                )
+            )
 
         if filtered_required_players and not same_as_etr:
-            lines.append("Required players:")
             required_rows: list[tuple[str, str]] = []
             for player in filtered_required_players:
                 display_name = short_name(player)
@@ -253,13 +259,12 @@ def generate_compact_change_notifications(
                 required_rows.append((display_name, team))
             if required_rows:
                 name_width = max(display_width(n) for n, _ in required_rows)
-                lines.append("```text")
+                required_lines: list[str] = []
                 for name, team in required_rows:
-                    lines.append(f"{pad_display(name, name_width)}  {team}".rstrip())
-                lines.append("```")
+                    required_lines.append(f"{pad_display(name, name_width)}  {team}".rstrip())
+                sections.append(NotificationSection(title="Required players:", lines=required_lines, fenced=True))
 
         if ignored_players and not same_as_etr:
-            lines.append("Ignored players:")
             in_lineup_rows: list[tuple[str, str]] = []
             other_rows: list[tuple[str, str]] = []
             for player in ignored_players:
@@ -277,11 +282,11 @@ def generate_compact_change_notifications(
             ignored_rows = in_lineup_rows + other_rows
             if ignored_rows:
                 name_width = max(display_width(n) for n, _ in ignored_rows)
-                lines.append("```text")
+                ignored_lines = []
                 for name, team in ignored_rows:
-                    lines.append(f"{pad_display(name, name_width)}  {team}".rstrip())
-                lines.append("```")
+                    ignored_lines.append(f"{pad_display(name, name_width)}  {team}".rstrip())
+                sections.append(NotificationSection(title="Ignored players:", lines=ignored_lines, fenced=True))
 
-        messages.append("\n".join(lines))
+        messages.append(render_sectioned_discord_notification(sections))
 
     return messages
