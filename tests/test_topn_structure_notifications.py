@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from datetime import datetime, timedelta, timezone
 from typing import cast
 
@@ -588,7 +589,7 @@ def test_renderer_sections_and_notation() -> None:
     assert "Pool: 🔴 T. Jones, K. Brown" in message
     assert "Movers (Top 5):" in message
     assert "T. Jones" in message
-    assert "CHI PG" in message
+    assert re.search(r"CHI\s+PG", message)
     assert "Reasons:" not in message
 
 
@@ -635,7 +636,7 @@ def test_renderer_missing_team_position_uses_fallback_placeholders() -> None:
     assert message.count("```") == 2
     assert message.endswith("\n```")
     assert "M. Player" in message
-    assert "--- ?" in message
+    assert re.search(r"---\s+\?", message)
 
 
 def test_renderer_tie_cutoff_respects_hard_cap_and_omitted_suffix() -> None:
@@ -675,3 +676,97 @@ def test_renderer_tie_cutoff_respects_hard_cap_and_omitted_suffix() -> None:
     assert message.endswith("\n```")
     assert "Movers (Top 5):" in message
     assert "(+2 tied omitted)" in message
+
+
+def test_renderer_movers_use_fixed_column_alignment() -> None:
+    previous = build_topn_structure_snapshot(
+        _analysis(
+            exposures=[
+                {
+                    "name": "Wendell Carter Jr",
+                    "team": "ORL",
+                    "position": "C",
+                    "appearances": 5,
+                    "exposure_pct": 100.0,
+                    "avg_points": 30.0,
+                },
+                {
+                    "name": "Darius Queen",
+                    "team": "NOP",
+                    "position": "PF",
+                    "appearances": 0,
+                    "exposure_pct": 0.0,
+                    "avg_points": 20.0,
+                },
+                {
+                    "name": "Anthony Edwards",
+                    "team": "MIN",
+                    "position": "PG/SG",
+                    "appearances": 1,
+                    "exposure_pct": 20.0,
+                    "avg_points": 35.0,
+                },
+            ]
+        )
+    )
+    snapshot = build_topn_structure_snapshot(
+        _analysis(
+            exposures=[
+                {
+                    "name": "Wendell Carter Jr",
+                    "team": "ORL",
+                    "position": "C",
+                    "appearances": 2,
+                    "exposure_pct": 40.0,
+                    "avg_points": 30.0,
+                },
+                {
+                    "name": "Darius Queen",
+                    "team": "NOP",
+                    "position": "PF",
+                    "appearances": 5,
+                    "exposure_pct": 100.0,
+                    "avg_points": 20.0,
+                },
+                {
+                    "name": "Anthony Edwards",
+                    "team": "MIN",
+                    "position": "PG/SG",
+                    "appearances": 4,
+                    "exposure_pct": 80.0,
+                    "avg_points": 35.0,
+                },
+            ]
+        )
+    )
+    diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=20.0)
+    message = render_topn_structure_message(snapshot, diff, reasons=["exposure_threshold"], previous_snapshot=previous)
+
+    lines = message.splitlines()
+    start = lines.index("Movers (Top 5):") + 1
+    mover_lines: list[str] = []
+    for line in lines[start:]:
+        if line == "```" or line.startswith("(+"):
+            break
+        mover_lines.append(line)
+
+    assert len(mover_lines) == 3
+    split_rows = [re.split(r" {2,}", line.strip()) for line in mover_lines]
+    assert all(len(row) == 5 for row in split_rows)
+
+    def _column_positions(row: str, parts: list[str]) -> tuple[int, int, int, int, int, int]:
+        team_idx = row.find(parts[1])
+        pos_idx = row.find(parts[2], team_idx + len(parts[1]))
+        exp_idx = row.find(parts[3], pos_idx + len(parts[2]))
+        delta_idx = row.find(parts[4], exp_idx + len(parts[3]))
+        exp_end = exp_idx + len(parts[3])
+        delta_end = delta_idx + len(parts[4])
+        return (team_idx, pos_idx, exp_idx, exp_end, delta_idx, delta_end)
+
+    first = _column_positions(mover_lines[0], split_rows[0])
+    for line, parts in zip(mover_lines[1:], split_rows[1:], strict=True):
+        current = _column_positions(line, parts)
+        assert current[0] == first[0]  # team left edge
+        assert current[1] == first[1]  # position left edge
+        assert current[3] == first[3]  # exposure right edge
+        assert current[5] == first[5]  # delta right edge

@@ -5,7 +5,12 @@ from datetime import datetime, timedelta, timezone
 from typing import Literal
 
 from nba_sheet.services.discord_notification_builder import NotificationSection, render_full_block_discord_notification
-from nba_sheet.services.lineup_notification_rendering import short_name, short_position, team_initials
+from nba_sheet.services.lineup_notification_rendering import (
+    pad_display,
+    short_name,
+    short_position,
+    team_initials,
+)
 from nba_sheet.services.topn_structure_notification_state import (
     default_cooldown_state,
     default_notification_state,
@@ -347,6 +352,40 @@ def _select_movers_with_tie_expansion(
     return (selected[:cap], omitted)
 
 
+def _render_mover_rows(
+    movers: list[TopNExposureMove],
+    snapshot: TopNStructureSnapshot,
+    previous_snapshot: TopNStructureSnapshot | None,
+) -> list[str]:
+    names = [short_name(move["name"]) for move in movers]
+    teams_positions = [_mover_context(move["name"], snapshot, previous_snapshot) for move in movers]
+    exposures = [f"{move['current_exposure_pct']:.0f}%" for move in movers]
+    deltas = [f"({move['delta_pp']:+.0f})" for move in movers]
+
+    name_width = max(len(name) for name in names)
+    team_width = max(len(team) for team, _ in teams_positions)
+    position_width = max(len(position) for _, position in teams_positions)
+    exposure_width = max(len(exposure) for exposure in exposures)
+    delta_width = max(len(delta) for delta in deltas)
+
+    rows: list[str] = []
+    for compact_name, (team, position), exposure, delta in zip(
+        names, teams_positions, exposures, deltas, strict=True
+    ):
+        rows.append(
+            "  ".join(
+                [
+                    pad_display(compact_name, name_width),
+                    pad_display(team, team_width),
+                    pad_display(position, position_width),
+                    exposure.rjust(exposure_width),
+                    delta.rjust(delta_width),
+                ]
+            )
+        )
+    return rows
+
+
 def render_topn_structure_message(
     snapshot: TopNStructureSnapshot,
     diff: TopNStructureDiff,
@@ -385,13 +424,7 @@ def render_topn_structure_message(
         lines.append("none")
         return render_full_block_discord_notification([NotificationSection(title=None, lines=lines)])
 
-    names = [short_name(move["name"]) for move in selected_movers]
-    name_width = max(len(name) for name in names)
-    for move, compact_name in zip(selected_movers, names):
-        team, position = _mover_context(move["name"], snapshot, previous_snapshot)
-        lines.append(
-            f"{compact_name:<{name_width}}  {team:>3} {position:<3} {move['current_exposure_pct']:>4.0f}% ({move['delta_pp']:+.0f})"
-        )
+    lines.extend(_render_mover_rows(selected_movers, snapshot, previous_snapshot))
     if omitted_tied > 0:
         lines.append(f"(+{omitted_tied} tied omitted)")
 
