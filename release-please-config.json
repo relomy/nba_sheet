@@ -4,7 +4,8 @@
     ".": {
       "release-type": "python",
       "package-name": "nba_sheet",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "skip-changelog": true
     }
   }
 }
