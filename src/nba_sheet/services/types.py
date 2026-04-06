@@ -88,7 +88,15 @@ class EtrTopNAnalysis(TypedDict):
     warning: str | None
 
 
-TopNStructureSnapshot: TypeAlias = EtrTopNAnalysis
+class TopNStructureSnapshot(TypedDict):
+    requested_count: int
+    found_count: int
+    min_lineup_diff: int
+    must_have_min_appearances: int
+    core_locks: list[str]
+    must_haves: list[str]
+    strong_pool: list[str]
+    exposures: list[EtrExposureRow]
 
 
 class TopNStabilizationState(TypedDict):
