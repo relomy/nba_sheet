@@ -485,7 +485,7 @@ def test_exposure_threshold_filters_below_threshold_movers_and_reason() -> None:
 
     assert [move["name"] for move in diff["exposure_movers"]] == ["Bravo"]
     assert diff["exposure_movers"][0]["delta_pp"] == 7.0
-    assert "Movers (Top 5):" in render_topn_structure_message(current, diff, reasons=["exposure_threshold"])
+    assert "Movers (Top 5):" in render_topn_structure_message(current, diff)
 
 
 def test_exposure_threshold_omits_below_threshold_movers_and_reason() -> None:
@@ -577,7 +577,7 @@ def test_renderer_sections_and_notation() -> None:
         )
     )
     diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=20.0)
-    message = render_topn_structure_message(snapshot, diff, reasons=["core_changed"], previous_snapshot=previous)
+    message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous)
 
     assert message.splitlines()[0] == "[Top-N] 4/5 | min diff 3"
     assert "Core: 🟢 C. Sexton" in message
@@ -601,7 +601,7 @@ def test_renderer_empty_tiers_render_none() -> None:
     )
     previous = build_topn_structure_snapshot(_analysis(exposures=[]))
     diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=30.0)
-    message = render_topn_structure_message(snapshot, diff, reasons=["no_change"], previous_snapshot=previous)
+    message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous)
 
     assert "Core: none" in message
     assert "Must: none" in message
@@ -624,7 +624,7 @@ def test_renderer_missing_team_position_uses_fallback_placeholders() -> None:
         )
     )
     diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=20.0)
-    message = render_topn_structure_message(snapshot, diff, reasons=["exposure_threshold"], previous_snapshot=previous)
+    message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous)
 
     assert "M. Player" in message
     assert "--- ?" in message
@@ -658,7 +658,6 @@ def test_renderer_tie_cutoff_respects_hard_cap_and_omitted_suffix() -> None:
     message = render_topn_structure_message(
         snapshot,
         diff,
-        reasons=["exposure_threshold"],
         topn_structure_movers_count=5,
         topn_structure_movers_hard_cap=5,
     )

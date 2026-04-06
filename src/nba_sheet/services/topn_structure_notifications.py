@@ -42,9 +42,6 @@ def build_topn_structure_snapshot(etr_topn_analysis: EtrTopNAnalysis) -> TopNStr
     return normalize_topn_snapshot(etr_topn_analysis)
 
 
-extract_topn_structure_snapshot = build_topn_structure_snapshot
-
-
 def _sorted_unique(values: list[str]) -> list[str]:
     return sorted({value for value in values if value})
 
@@ -130,8 +127,6 @@ def diff_topn_structure_snapshots(
         "exposure_movers": exposure_movers,
     }
 
-
-derive_topn_structure_diff = diff_topn_structure_snapshots
 
 _TIER_CORE = 0
 _TIER_MUST = 1
@@ -354,14 +349,12 @@ def _select_movers_with_tie_expansion(
 def render_topn_structure_message(
     snapshot: TopNStructureSnapshot,
     diff: TopNStructureDiff,
-    reasons: list[str],
     *,
     previous_snapshot: TopNStructureSnapshot | None = None,
     topn_structure_movers_count: int = 5,
     topn_structure_movers_hard_cap: int = 7,
     topn_structure_tier_max_names: int = 8,
 ) -> str:
-    del reasons
     tier_max_names = max(1, int(topn_structure_tier_max_names))
     movers_count = max(1, int(topn_structure_movers_count))
     movers_hard_cap = max(movers_count, int(topn_structure_movers_hard_cap))
@@ -603,7 +596,6 @@ def decide_topn_structure_notification(
         message = render_topn_structure_message(
             current_snapshot,
             diff,
-            reasons,
             previous_snapshot=baseline_snapshot,
             topn_structure_movers_count=topn_structure_movers_count,
             topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
@@ -657,7 +649,6 @@ def decide_topn_structure_notification(
         message = render_topn_structure_message(
             current_snapshot,
             diff,
-            reasons,
             previous_snapshot=baseline_snapshot,
             topn_structure_movers_count=topn_structure_movers_count,
             topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
@@ -682,17 +673,10 @@ def decide_topn_structure_notification(
         "diff": diff,
     }
 
-
-evaluate_topn_structure_notification = decide_topn_structure_notification
-
-
 __all__ = [
     "build_topn_structure_snapshot",
     "build_topn_structure_stabilization_fingerprint",
     "decide_topn_structure_notification",
-    "derive_topn_structure_diff",
     "diff_topn_structure_snapshots",
-    "evaluate_topn_structure_notification",
-    "extract_topn_structure_snapshot",
     "render_topn_structure_message",
 ]
