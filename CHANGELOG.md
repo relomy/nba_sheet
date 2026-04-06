@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.1.0](https://github.com/relomy/nba_sheet/compare/nba_sheet-v0.0.1...nba_sheet-v0.1.0) (2026-04-06)
 
 ### Added
 - Add top-n lineup optimization with diversity constraints and Discord notification output.
