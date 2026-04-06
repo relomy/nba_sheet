@@ -78,6 +78,17 @@ def setup_services_and_config(force_update: bool) -> SetupData:
     top_lineups_count = int(config.get("top_lineups_count", 5))
     must_have_min_appearances = int(config.get("must_have_min_appearances", 4))
     min_lineup_diff = int(config.get("min_lineup_diff", 2))
+    topn_structure_notification_enabled = bool(config.get("topn_structure_notification_enabled", True))
+    topn_structure_notification_cooldown_minutes = int(
+        config.get("topn_structure_notification_cooldown_minutes", 15)
+    )
+    topn_structure_exposure_move_threshold = float(
+        config.get("topn_structure_exposure_move_threshold", 20.0)
+    )
+    topn_structure_stabilization_runs = int(config.get("topn_structure_stabilization_runs", 2))
+    topn_structure_movers_count = int(config.get("topn_structure_movers_count", 5))
+    topn_structure_movers_hard_cap = int(config.get("topn_structure_movers_hard_cap", 7))
+    topn_structure_tier_max_names = int(config.get("topn_structure_tier_max_names", 8))
     notify_lineups = config.get(
         "notify_lineups",
         {
@@ -136,6 +147,13 @@ def setup_services_and_config(force_update: bool) -> SetupData:
         "top_lineups_count": top_lineups_count,
         "must_have_min_appearances": must_have_min_appearances,
         "min_lineup_diff": min_lineup_diff,
+        "topn_structure_notification_enabled": topn_structure_notification_enabled,
+        "topn_structure_notification_cooldown_minutes": topn_structure_notification_cooldown_minutes,
+        "topn_structure_exposure_move_threshold": topn_structure_exposure_move_threshold,
+        "topn_structure_stabilization_runs": topn_structure_stabilization_runs,
+        "topn_structure_movers_count": topn_structure_movers_count,
+        "topn_structure_movers_hard_cap": topn_structure_movers_hard_cap,
+        "topn_structure_tier_max_names": topn_structure_tier_max_names,
         "notify_lineups": notify_lineups,
         "last_updated_etr": last_updated_etr,
         "last_updated_flabs": last_updated_flabs,

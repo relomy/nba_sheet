@@ -1,10 +1,17 @@
 from __future__ import annotations
 
+import logging
+from datetime import datetime, timedelta, timezone
 from typing import cast
 
+import pytest
 from dfs_common.discord import WebhookSender
 
+from nba_sheet.services import lineup_handler, notifications_pipeline
+from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
+from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
+from nba_sheet.services.types import EtrTopNAnalysis
 
 
 class _BotFake:
@@ -12,6 +19,18 @@ class _BotFake:
         self.messages: list[str] = []
 
     def send_message(self, message: str) -> None:
+        self.messages.append(message)
+
+
+class _BotFailTopNSend:
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+        self._send_count = 0
+
+    def send_message(self, message: str) -> None:
+        self._send_count += 1
+        if self._send_count >= 2:
+            raise RuntimeError("topn send failed")
         self.messages.append(message)
 
 
@@ -29,6 +48,59 @@ def _player(name: str, position: str, points: float, salary: int = 5000) -> dict
 
 def _etr_optimal(lineup: list[dict[str, object]]) -> dict[str, dict[str, object]]:
     return {"ETR DK Points": {"Lineup": lineup, "Total Salary": 49800, "Total ETR DK Points": 266.9}}
+
+
+@pytest.fixture(autouse=True)
+def _temp_topn_state_file(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", tmp_path / "topn_notification_state.json")
+
+
+def _topn_analysis(
+    *,
+    core_locks: list[str] | None = None,
+    must_haves: list[str] | None = None,
+    strong_pool: list[str] | None = None,
+    exposures: list[dict[str, object]] | None = None,
+    requested_count: int = 5,
+    found_count: int = 5,
+) -> EtrTopNAnalysis:
+    return cast(
+        EtrTopNAnalysis,
+        {
+            "requested_count": requested_count,
+            "found_count": found_count,
+            "min_lineup_diff": 2,
+            "must_have_min_appearances": 3,
+            "core_locks": core_locks or [],
+            "must_haves": must_haves or [],
+            "strong_pool": strong_pool or [],
+            "exposures": exposures
+            or [
+                {
+                    "name": "Alpha",
+                    "team": "MIN",
+                    "position": "PG",
+                    "appearances": 4,
+                    "exposure_pct": 75.0,
+                    "avg_points": 35.0,
+                }
+            ],
+            "ranked_lineups": [],
+            "warning": None,
+        },
+    )
+
+
+def _seed_topn_state(snapshot: EtrTopNAnalysis, *, alert_sent_at: datetime, cooldown_until: datetime | None = None) -> None:
+    state = topn_state.default_notification_state()
+    state["last_sent_topn_snapshot"] = snapshot
+    state["last_topn_alert_sent_at"] = alert_sent_at
+    if cooldown_until is not None:
+        state["deferred_cooldown"] = {
+            "snapshot": snapshot,
+            "until": cooldown_until,
+        }
+    topn_state.save_notification_state(state)
 
 
 def test_notifications_use_last_sent_baseline_when_intermediate_run_not_sent(
@@ -99,3 +171,338 @@ def test_notifications_use_last_sent_baseline_when_intermediate_run_not_sent(
         send_notifications=True,
     )
     assert len(bot.messages) == 1
+
+
+def test_topn_notifications_send_independently_of_canonical_notifications(
+    temp_lineup_file, temp_metric_cache, caplog
+) -> None:
+    bot = _BotFake()
+    baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
+    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
+
+    caplog.set_level(logging.INFO)
+    handle_notifications_and_changes(
+        _etr_optimal([_player("A", "PG", 10.0)]),
+        cast(WebhookSender, bot),
+        required_players=[],
+        ignored_players=[],
+        constraint_conflicts=[],
+        etr_data_available=True,
+        combined_dict={},
+        notify_lineups={"ETR DK Points": False},
+        send_notifications=True,
+        etr_topn_analysis=current_topn,
+        topn_structure_notification_enabled=True,
+        topn_structure_notification_cooldown_minutes=15,
+        topn_structure_exposure_move_threshold=5.0,
+        topn_structure_stabilization_runs=2,
+    )
+
+    saved = topn_state.load_notification_state()
+    assert len(bot.messages) == 1
+    assert bot.messages[0].startswith("```text\n[Top-N]")
+    assert bot.messages[0].count("```") == 2
+    assert bot.messages[0].endswith("\n```")
+    assert "Top-N structure notification decision: action=send" in caplog.text
+    assert saved["last_sent_topn_snapshot"] == build_topn_structure_snapshot(current_topn)
+
+
+def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldown(
+    temp_lineup_file, temp_metric_cache, monkeypatch, caplog
+) -> None:
+    bot = _BotFake()
+    start = datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc)
+    baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
+    current_topn = _topn_analysis(
+        core_locks=["Alpha"],
+        must_haves=["Beta", "Delta"],
+        strong_pool=["Gamma", "Echo"],
+        exposures=[
+            {
+                "name": "Alpha",
+                "team": "MIN",
+                "position": "PG",
+                "appearances": 4,
+                "exposure_pct": 75.0,
+                "avg_points": 35.0,
+            },
+            {
+                "name": "Bravo",
+                "team": "MIN",
+                "position": "SG",
+                "appearances": 2,
+                "exposure_pct": 55.0,
+                "avg_points": 18.0,
+            },
+        ],
+    )
+
+    _seed_topn_state(
+        baseline_topn,
+        alert_sent_at=start - timedelta(minutes=10),
+        cooldown_until=start + timedelta(minutes=15),
+    )
+
+    class _FrozenDateTime:
+        current = start
+
+        @classmethod
+        def now(cls, tz=None):
+            return cls.current
+
+    monkeypatch.setattr(notifications_pipeline, "datetime", _FrozenDateTime)
+    caplog.set_level(logging.INFO)
+
+    handle_notifications_and_changes(
+        _etr_optimal([_player("A", "PG", 10.0)]),
+        cast(WebhookSender, bot),
+        required_players=[],
+        ignored_players=[],
+        constraint_conflicts=[],
+        etr_data_available=True,
+        combined_dict={},
+        notify_lineups={"ETR DK Points": False},
+        send_notifications=True,
+        etr_topn_analysis=current_topn,
+        topn_structure_notification_enabled=True,
+        topn_structure_notification_cooldown_minutes=15,
+        topn_structure_exposure_move_threshold=5.0,
+        topn_structure_stabilization_runs=2,
+    )
+
+    assert len(bot.messages) == 0
+    assert "Top-N structure notification decision: action=defer" in caplog.text
+    assert topn_state.load_notification_state()["pending_stabilization"]["run_count"] == 1
+
+    _FrozenDateTime.current = start + timedelta(minutes=16)
+    handle_notifications_and_changes(
+        _etr_optimal([_player("A", "PG", 10.0)]),
+        cast(WebhookSender, bot),
+        required_players=[],
+        ignored_players=[],
+        constraint_conflicts=[],
+        etr_data_available=True,
+        combined_dict={},
+        notify_lineups={"ETR DK Points": False},
+        send_notifications=True,
+        etr_topn_analysis=current_topn,
+        topn_structure_notification_enabled=True,
+        topn_structure_notification_cooldown_minutes=15,
+        topn_structure_exposure_move_threshold=5.0,
+        topn_structure_stabilization_runs=2,
+    )
+
+    assert len(bot.messages) == 1
+    assert bot.messages[0].startswith("```text\n[Top-N]")
+    assert bot.messages[0].count("```") == 2
+    assert bot.messages[0].endswith("\n```")
+    assert "Top-N structure notification decision: action=send" in caplog.text
+
+
+def test_topn_notifications_missing_analysis_suppresses_without_crashing(
+    temp_lineup_file, temp_metric_cache, caplog
+) -> None:
+    bot = _BotFake()
+    caplog.set_level(logging.INFO)
+
+    handle_notifications_and_changes(
+        _etr_optimal([_player("A", "PG", 10.0)]),
+        cast(WebhookSender, bot),
+        required_players=[],
+        ignored_players=[],
+        constraint_conflicts=[],
+        etr_data_available=True,
+        combined_dict={},
+        notify_lineups={"ETR DK Points": False},
+        send_notifications=True,
+        etr_topn_analysis=None,
+        topn_structure_notification_enabled=True,
+        topn_structure_notification_cooldown_minutes=15,
+        topn_structure_exposure_move_threshold=5.0,
+        topn_structure_stabilization_runs=2,
+    )
+
+    assert bot.messages == []
+    assert "invalid_topn_analysis" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("payload", "expected_fragment"),
+    [
+        (
+            {
+                "found_count": 5,
+                "min_lineup_diff": 2,
+            },
+            "invalid_topn_analysis",
+        ),
+        (
+            {
+                "requested_count": 0,
+                "found_count": 5,
+                "min_lineup_diff": 2,
+            },
+            "invalid_topn_analysis",
+        ),
+        (
+            {
+                "requested_count": 5,
+                "found_count": -1,
+                "min_lineup_diff": 2,
+            },
+            "invalid_topn_analysis",
+        ),
+        (
+            {
+                "requested_count": 5,
+                "found_count": 5,
+                "min_lineup_diff": -1,
+            },
+            "invalid_topn_analysis",
+        ),
+    ],
+)
+def test_topn_notifications_malformed_dict_suppresses_without_invoking_decision_engine(
+    temp_lineup_file, temp_metric_cache, monkeypatch, caplog, payload, expected_fragment
+) -> None:
+    bot = _BotFake()
+    baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
+    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+
+    def _boom(*args: object, **kwargs: object) -> None:
+        raise AssertionError("decision engine should not be called for malformed payloads")
+
+    monkeypatch.setattr(notifications_pipeline, "decide_topn_structure_notification", _boom)
+    caplog.set_level(logging.INFO)
+
+    handle_notifications_and_changes(
+        _etr_optimal([_player("A", "PG", 10.0)]),
+        cast(WebhookSender, bot),
+        required_players=[],
+        ignored_players=[],
+        constraint_conflicts=[],
+        etr_data_available=True,
+        combined_dict={},
+        notify_lineups={"ETR DK Points": False},
+        send_notifications=True,
+        etr_topn_analysis=cast(EtrTopNAnalysis, payload),
+        topn_structure_notification_enabled=True,
+        topn_structure_notification_cooldown_minutes=15,
+        topn_structure_exposure_move_threshold=5.0,
+        topn_structure_stabilization_runs=2,
+    )
+
+    saved = topn_state.load_notification_state()
+    assert bot.messages == []
+    assert expected_fragment in caplog.text
+    assert saved["last_sent_topn_snapshot"] == build_topn_structure_snapshot(baseline_topn)
+
+
+def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision_engine(
+    temp_lineup_file, temp_metric_cache, monkeypatch, caplog
+) -> None:
+    bot = _BotFake()
+    baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
+    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    payload = cast(
+        EtrTopNAnalysis,
+        {
+            "requested_count": 5,
+            "found_count": 5,
+            "min_lineup_diff": 2,
+            "core_locks": ["Alpha", "Delta"],
+            "must_haves": ["Beta"],
+            "strong_pool": ["Gamma"],
+            "exposures": [
+                {
+                    "name": "Alpha",
+                    "exposure_pct": 75.0,
+                }
+            ],
+            "ranked_lineups": "bad",
+        },
+    )
+    calls: list[EtrTopNAnalysis] = []
+
+    def _fake_decide(
+        etr_topn_analysis: EtrTopNAnalysis,
+        state,
+        **kwargs: object,
+    ) -> dict[str, object]:
+        calls.append(etr_topn_analysis)
+        return {
+            "action": "suppress",
+            "reasons": ["no_significant_change"],
+            "message": None,
+            "next_state": state,
+            "snapshot": payload,
+            "diff": {
+                "core_added": [],
+                "core_removed": [],
+                "must_have_added": [],
+                "must_have_removed": [],
+                "strong_pool_added": [],
+                "strong_pool_removed": [],
+                "feasibility_toggled": False,
+                "feasibility_from": True,
+                "feasibility_to": True,
+                "exposure_movers": [],
+            },
+        }
+
+    monkeypatch.setattr(notifications_pipeline, "decide_topn_structure_notification", _fake_decide)
+    caplog.set_level(logging.INFO)
+
+    handle_notifications_and_changes(
+        _etr_optimal([_player("A", "PG", 10.0)]),
+        cast(WebhookSender, bot),
+        required_players=[],
+        ignored_players=[],
+        constraint_conflicts=[],
+        etr_data_available=True,
+        combined_dict={},
+        notify_lineups={"ETR DK Points": False},
+        send_notifications=True,
+        etr_topn_analysis=payload,
+        topn_structure_notification_enabled=True,
+        topn_structure_notification_cooldown_minutes=15,
+        topn_structure_exposure_move_threshold=5.0,
+        topn_structure_stabilization_runs=2,
+    )
+
+    assert calls == [payload]
+    assert "invalid_topn_analysis" not in caplog.text
+    assert bot.messages == []
+
+
+def test_metric_state_is_persisted_when_topn_send_raises(temp_lineup_file, temp_metric_cache) -> None:
+    bot = _BotFailTopNSend()
+    baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
+    _seed_topn_state(
+        baseline_topn,
+        alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc),
+    )
+    current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
+
+    with pytest.raises(RuntimeError, match="topn send failed"):
+        handle_notifications_and_changes(
+            _etr_optimal([_player("A", "PG", 10.0)]),
+            cast(WebhookSender, bot),
+            required_players=[],
+            ignored_players=[],
+            constraint_conflicts=[],
+            etr_data_available=True,
+            combined_dict={},
+            notify_lineups={"ETR DK Points": True},
+            send_notifications=True,
+            etr_topn_analysis=current_topn,
+            topn_structure_notification_enabled=True,
+            topn_structure_notification_cooldown_minutes=15,
+            topn_structure_exposure_move_threshold=5.0,
+            topn_structure_stabilization_runs=2,
+        )
+
+    metric_state = lineup_handler.load_notification_state()["ETR DK Points"]
+    assert metric_state["last_notified_lineup"] is not None
+    assert metric_state["pending_bootstrap_notification"] is False

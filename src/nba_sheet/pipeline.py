@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import Callable, NamedTuple
+from typing import Callable, NamedTuple, Protocol
 
 from dfs_common.discord import WebhookSender
 
@@ -25,6 +25,34 @@ from nba_sheet.services.types import (
 
 def _empty_projection_table() -> ProjectionTable:
     return {}
+
+
+class HandleNotificationsAndChanges(Protocol):
+    def __call__(
+        self,
+        optimal_lineups: OptimalLineups,
+        bot: WebhookSender,
+        required_players: list[str],
+        ignored_players: list[str],
+        constraint_conflicts: list[str],
+        etr_data_available: bool,
+        combined_dict: ProjectionTable,
+        notify_lineups: NotifyLineups,
+        send_notifications: bool = False,
+        etr_last_updated: datetime | None = None,
+        flabs_last_updated: datetime | None = None,
+        flabs_status: str = "available",
+        lineup_notification_delta_threshold: float = 0.0,
+        *,
+        etr_topn_analysis: EtrTopNAnalysis | None = None,
+        topn_structure_notification_enabled: bool = True,
+        topn_structure_notification_cooldown_minutes: int = 15,
+        topn_structure_exposure_move_threshold: float = 20.0,
+        topn_structure_stabilization_runs: int = 2,
+        topn_structure_movers_count: int = 5,
+        topn_structure_movers_hard_cap: int = 7,
+        topn_structure_tier_max_names: int = 8,
+    ) -> None: ...
 
 
 class PipelineDeps(NamedTuple):
@@ -63,24 +91,7 @@ class PipelineDeps(NamedTuple):
         ],
         tuple[OptimalLineups, EtrTopNAnalysis | None],
     ]
-    handle_notifications_and_changes: Callable[
-        [
-            OptimalLineups,
-            WebhookSender,
-            list[str],
-            list[str],
-            list[str],
-            bool,
-            ProjectionTable,
-            NotifyLineups,
-            bool,
-            datetime | None,
-            datetime | None,
-            str,
-            float,
-        ],
-        None,
-    ]
+    handle_notifications_and_changes: HandleNotificationsAndChanges
     write_final_outputs: FinalOutputsWriter
     write_last_updated: Callable[[str, datetime | None, datetime | None, str | None, str | None], None]
 
@@ -141,8 +152,8 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         team_matchups,
     )
 
-    send_notifications = setup_data.get("send_notifications", True)
-    lineup_notification_delta_threshold = setup_data.get("lineup_notification_delta_threshold", 0.0)
+    send_notifications = setup_data["send_notifications"]
+    lineup_notification_delta_threshold = setup_data["lineup_notification_delta_threshold"]
     notify_lineups: NotifyLineups = setup_data["notify_lineups"]
     if setup_data.get("flabs_disabled", False):
         flabs_status = "disabled"
@@ -165,6 +176,14 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             flabs_created_dt,
             flabs_status,
             lineup_notification_delta_threshold,
+            etr_topn_analysis=etr_topn_analysis,
+            topn_structure_notification_enabled=setup_data["topn_structure_notification_enabled"],
+            topn_structure_notification_cooldown_minutes=setup_data["topn_structure_notification_cooldown_minutes"],
+            topn_structure_exposure_move_threshold=setup_data["topn_structure_exposure_move_threshold"],
+            topn_structure_stabilization_runs=setup_data["topn_structure_stabilization_runs"],
+            topn_structure_movers_count=setup_data["topn_structure_movers_count"],
+            topn_structure_movers_hard_cap=setup_data["topn_structure_movers_hard_cap"],
+            topn_structure_tier_max_names=setup_data["topn_structure_tier_max_names"],
         )
     except Exception:
         logger.exception(

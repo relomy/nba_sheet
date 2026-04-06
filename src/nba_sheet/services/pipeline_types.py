@@ -22,6 +22,13 @@ class SetupData(TypedDict):
     top_lineups_count: int
     must_have_min_appearances: int
     min_lineup_diff: int
+    topn_structure_notification_enabled: bool
+    topn_structure_notification_cooldown_minutes: int
+    topn_structure_exposure_move_threshold: float
+    topn_structure_stabilization_runs: int
+    topn_structure_movers_count: int
+    topn_structure_movers_hard_cap: int
+    topn_structure_tier_max_names: int
     notify_lineups: NotifyLineups
     last_updated_etr: datetime | None
     last_updated_flabs: datetime | None

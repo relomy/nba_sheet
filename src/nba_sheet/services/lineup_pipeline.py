@@ -41,7 +41,8 @@ def _finalize_lineup_for_output(
 ) -> LineupResult | None:
     if not lineup_result or "Lineup" not in lineup_result:
         return None
-    raw_lineup = lineup_result.get("Lineup")
+    finalized_lineup_result = deepcopy(lineup_result)
+    raw_lineup = finalized_lineup_result.get("Lineup")
     if not isinstance(raw_lineup, list) or not raw_lineup:
         return None
     lineup_entries = cast(list[LineupEntry], raw_lineup)
@@ -66,16 +67,16 @@ def _finalize_lineup_for_output(
             player[metric_key] = player.pop(delta_metric)
 
     total_key = "Total " + delta_metric
-    if total_key in lineup_result:
-        lineup_result["Total " + metric_key] = lineup_result.pop(total_key)
+    if total_key in finalized_lineup_result:
+        finalized_lineup_result["Total " + metric_key] = finalized_lineup_result.pop(total_key)
 
-    lineup_result["Lineup"] = rebalance_for_late_swap(
+    finalized_lineup_result["Lineup"] = rebalance_for_late_swap(
         lineup_entries,
         team_tipoffs,
         logger=logger,
         log_mode=late_swap_log_mode,
     )
-    return lineup_result
+    return finalized_lineup_result
 
 
 def _build_etr_topn_analysis(
