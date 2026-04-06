@@ -138,7 +138,9 @@ def normalize_topn_snapshot(raw_snapshot: object) -> TopNStructureSnapshot:
     snapshot["strong_pool"] = _normalize_str_list(raw_dict.get("strong_pool"))
     exposures_raw = raw_dict.get("exposures")
     if isinstance(exposures_raw, list):
-        snapshot["exposures"] = [row for row in (_normalize_exposure_row(item) for item in exposures_raw) if row is not None]
+        snapshot["exposures"] = [
+            row for row in (_normalize_exposure_row(item) for item in exposures_raw) if row is not None
+        ]
     return snapshot
 
 
@@ -201,7 +203,9 @@ def normalize_notification_state(raw_state: object) -> TopNStructureNotification
     raw_dict = cast(dict[str, Any], raw_state)
 
     last_snapshot = raw_dict.get("last_sent_topn_snapshot")
-    state["last_sent_topn_snapshot"] = normalize_topn_snapshot(last_snapshot) if isinstance(last_snapshot, dict) else default_topn_snapshot()
+    state["last_sent_topn_snapshot"] = (
+        normalize_topn_snapshot(last_snapshot) if isinstance(last_snapshot, dict) else default_topn_snapshot()
+    )
     state["last_topn_alert_sent_at"] = _parse_datetime(raw_dict.get("last_topn_alert_sent_at"))
     state["pending_stabilization"] = normalize_stabilization_state(raw_dict.get("pending_stabilization"))
     state["deferred_cooldown"] = normalize_cooldown_state(raw_dict.get("deferred_cooldown"))

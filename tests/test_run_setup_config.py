@@ -351,9 +351,7 @@ def test_load_config_rejects_invalid_top_lineup_settings(monkeypatch, env_name, 
         ),
     ],
 )
-def test_load_config_rejects_invalid_topn_structure_notification_settings(
-    monkeypatch, env_name, env_value, message
-):
+def test_load_config_rejects_invalid_topn_structure_notification_settings(monkeypatch, env_name, env_value, message):
     base = {
         "etr_username": "cfg_etr_u",
         "etr_password": "cfg_etr_p",
