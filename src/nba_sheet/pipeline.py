@@ -152,8 +152,8 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         team_matchups,
     )
 
-    send_notifications = setup_data.get("send_notifications", True)
-    lineup_notification_delta_threshold = setup_data.get("lineup_notification_delta_threshold", 0.0)
+    send_notifications = setup_data["send_notifications"]
+    lineup_notification_delta_threshold = setup_data["lineup_notification_delta_threshold"]
     notify_lineups: NotifyLineups = setup_data["notify_lineups"]
     if setup_data.get("flabs_disabled", False):
         flabs_status = "disabled"
@@ -162,13 +162,6 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     else:
         flabs_status = "available"
     try:
-        topn_structure_notification_enabled = setup_data.get("topn_structure_notification_enabled", True)
-        topn_structure_notification_cooldown_minutes = setup_data.get("topn_structure_notification_cooldown_minutes", 15)
-        topn_structure_exposure_move_threshold = setup_data.get("topn_structure_exposure_move_threshold", 20.0)
-        topn_structure_stabilization_runs = setup_data.get("topn_structure_stabilization_runs", 2)
-        topn_structure_movers_count = setup_data.get("topn_structure_movers_count", 5)
-        topn_structure_movers_hard_cap = setup_data.get("topn_structure_movers_hard_cap", 7)
-        topn_structure_tier_max_names = setup_data.get("topn_structure_tier_max_names", 8)
         deps.handle_notifications_and_changes(
             optimal_lineups,
             setup_data["bot"],
@@ -184,13 +177,13 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             flabs_status,
             lineup_notification_delta_threshold,
             etr_topn_analysis=etr_topn_analysis,
-            topn_structure_notification_enabled=topn_structure_notification_enabled,
-            topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
-            topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
-            topn_structure_stabilization_runs=topn_structure_stabilization_runs,
-            topn_structure_movers_count=topn_structure_movers_count,
-            topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
-            topn_structure_tier_max_names=topn_structure_tier_max_names,
+            topn_structure_notification_enabled=setup_data["topn_structure_notification_enabled"],
+            topn_structure_notification_cooldown_minutes=setup_data["topn_structure_notification_cooldown_minutes"],
+            topn_structure_exposure_move_threshold=setup_data["topn_structure_exposure_move_threshold"],
+            topn_structure_stabilization_runs=setup_data["topn_structure_stabilization_runs"],
+            topn_structure_movers_count=setup_data["topn_structure_movers_count"],
+            topn_structure_movers_hard_cap=setup_data["topn_structure_movers_hard_cap"],
+            topn_structure_tier_max_names=setup_data["topn_structure_tier_max_names"],
         )
     except Exception:
         logger.exception(
