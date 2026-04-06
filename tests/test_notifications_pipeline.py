@@ -91,7 +91,9 @@ def _topn_analysis(
     )
 
 
-def _seed_topn_state(snapshot: EtrTopNAnalysis, *, alert_sent_at: datetime, cooldown_until: datetime | None = None) -> None:
+def _seed_topn_state(
+    snapshot: EtrTopNAnalysis, *, alert_sent_at: datetime, cooldown_until: datetime | None = None
+) -> None:
     state = topn_state.default_notification_state()
     state["last_sent_topn_snapshot"] = snapshot
     state["last_topn_alert_sent_at"] = alert_sent_at

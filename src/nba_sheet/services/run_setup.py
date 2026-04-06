@@ -79,12 +79,8 @@ def setup_services_and_config(force_update: bool) -> SetupData:
     must_have_min_appearances = int(config.get("must_have_min_appearances", 4))
     min_lineup_diff = int(config.get("min_lineup_diff", 2))
     topn_structure_notification_enabled = bool(config.get("topn_structure_notification_enabled", True))
-    topn_structure_notification_cooldown_minutes = int(
-        config.get("topn_structure_notification_cooldown_minutes", 15)
-    )
-    topn_structure_exposure_move_threshold = float(
-        config.get("topn_structure_exposure_move_threshold", 20.0)
-    )
+    topn_structure_notification_cooldown_minutes = int(config.get("topn_structure_notification_cooldown_minutes", 15))
+    topn_structure_exposure_move_threshold = float(config.get("topn_structure_exposure_move_threshold", 20.0))
     topn_structure_stabilization_runs = int(config.get("topn_structure_stabilization_runs", 2))
     topn_structure_movers_count = int(config.get("topn_structure_movers_count", 5))
     topn_structure_movers_hard_cap = int(config.get("topn_structure_movers_hard_cap", 7))

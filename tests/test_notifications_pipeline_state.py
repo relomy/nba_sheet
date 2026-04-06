@@ -305,9 +305,7 @@ def test_changed_players_over_threshold_notifies_and_advances_baseline(
     assert saved["pending_bootstrap_notification"] is False
 
 
-def test_topn_state_is_persisted_even_when_bot_send_is_suppressed(
-    temp_lineup_file, temp_metric_cache
-) -> None:
+def test_topn_state_is_persisted_even_when_bot_send_is_suppressed(temp_lineup_file, temp_metric_cache) -> None:
     old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
     state: NotificationStateByMetric = {
         METRIC: {

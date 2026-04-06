@@ -294,7 +294,9 @@ def _render_tier_line(
             }
         )
 
-    candidates.sort(key=lambda item: (-_as_int(item["appearances"]), -_as_float(item["avg_points"]), str(item["short_name"])))
+    candidates.sort(
+        key=lambda item: (-_as_int(item["appearances"]), -_as_float(item["avg_points"]), str(item["short_name"]))
+    )
     labels = [str(item["label"]) for item in candidates]
     if not labels:
         return "none"
@@ -369,9 +371,7 @@ def _render_mover_rows(
     delta_width = max(len(delta) for delta in deltas)
 
     rows: list[str] = []
-    for compact_name, (team, position), exposure, delta in zip(
-        names, teams_positions, exposures, deltas, strict=True
-    ):
+    for compact_name, (team, position), exposure, delta in zip(names, teams_positions, exposures, deltas, strict=True):
         rows.append(
             "  ".join(
                 [
@@ -706,6 +706,7 @@ def decide_topn_structure_notification(
         "snapshot": current_snapshot,
         "diff": diff,
     }
+
 
 __all__ = [
     "build_topn_structure_snapshot",
