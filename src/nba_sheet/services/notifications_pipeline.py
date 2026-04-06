@@ -2,11 +2,12 @@ from __future__ import annotations
 
 import logging
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import cast
 
 from dfs_common.discord import WebhookSender
 
+from nba_sheet.services import topn_structure_notification_state as topn_notification_state
 from nba_sheet.services.lineup_comparison_handler import (
     generate_compact_change_notifications,
     lineups_effectively_same,
@@ -19,7 +20,15 @@ from nba_sheet.services.lineup_handler import (
     load_notification_state,
     save_notification_state,
 )
-from nba_sheet.services.types import LineupChange, LineupResult, NotifyLineups, OptimalLineups, ProjectionTable
+from nba_sheet.services.topn_structure_notifications import decide_topn_structure_notification
+from nba_sheet.services.types import (
+    EtrTopNAnalysis,
+    LineupChange,
+    LineupResult,
+    NotifyLineups,
+    OptimalLineups,
+    ProjectionTable,
+)
 
 
 @dataclass(frozen=True)
@@ -85,6 +94,29 @@ def _metric_total(lineup: LineupResult | None, metric: str) -> float:
     return total
 
 
+def _log_topn_structure_decision(logger: logging.Logger, *, action: str, reasons: list[str]) -> None:
+    reason_text = ",".join(reasons) if reasons else "none"
+    logger.info("Top-N structure notification decision: action=%s reasons=%s", action, reason_text)
+
+
+def _is_valid_topn_analysis_payload(payload: object) -> bool:
+    if not isinstance(payload, dict):
+        return False
+
+    normalized = topn_notification_state.normalize_topn_snapshot(payload)
+    requested_count = int(normalized.get("requested_count", 0))
+    found_count = int(normalized.get("found_count", 0))
+    min_lineup_diff = int(normalized.get("min_lineup_diff", 0))
+    if requested_count <= 0:
+        return False
+    if found_count < 0:
+        return False
+    if min_lineup_diff < 0:
+        return False
+
+    return True
+
+
 def _dispatch_metric_notifications(
     metric: str,
     metric_changes: list[LineupChange],
@@ -140,6 +172,15 @@ def handle_notifications_and_changes(
     flabs_last_updated: datetime | None = None,
     flabs_status: str = "available",
     lineup_notification_delta_threshold: float = 0.0,
+    *,
+    etr_topn_analysis: EtrTopNAnalysis | None = None,
+    topn_structure_notification_enabled: bool = True,
+    topn_structure_notification_cooldown_minutes: int = 15,
+    topn_structure_exposure_move_threshold: float = 20.0,
+    topn_structure_stabilization_runs: int = 2,
+    topn_structure_movers_count: int = 5,
+    topn_structure_movers_hard_cap: int = 7,
+    topn_structure_tier_max_names: int = 8,
 ) -> None:
     """Handle lineup changes and send notifications."""
     logger = logging.getLogger(__name__)
@@ -279,4 +320,39 @@ def handle_notifications_and_changes(
         metric_state["last_notified_lineup"] = new_lineup
         metric_state["pending_bootstrap_notification"] = False
 
+    # Persist metric notification state before Top-N messaging so metric baselines
+    # are not lost if a downstream Top-N send raises.
     save_notification_state(state)
+
+    if etr_topn_analysis is None:
+        logger.warning("Top-N structure notification decision: action=suppress reasons=invalid_topn_analysis")
+    elif not _is_valid_topn_analysis_payload(etr_topn_analysis):
+        logger.warning("Top-N structure notification decision: action=suppress reasons=invalid_topn_analysis")
+    else:
+        topn_state = topn_notification_state.load_notification_state()
+        topn_decision = decide_topn_structure_notification(
+            etr_topn_analysis,
+            topn_state,
+            now=datetime.now(timezone.utc),
+            topn_structure_notification_enabled=topn_structure_notification_enabled,
+            topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
+            topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
+            topn_structure_stabilization_runs=topn_structure_stabilization_runs,
+            topn_structure_movers_count=topn_structure_movers_count,
+            topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
+            topn_structure_tier_max_names=topn_structure_tier_max_names,
+        )
+        _log_topn_structure_decision(
+            logger,
+            action=cast(str, topn_decision["action"]),
+            reasons=topn_decision["reasons"],
+        )
+        if topn_decision["action"] == "send" and topn_decision["message"] is not None:
+            logger.info(topn_decision["message"])
+            if send_notifications:
+                bot.send_message(topn_decision["message"])
+                topn_notification_state.save_notification_state(topn_decision["next_state"])
+            else:
+                logger.info("Notifications disabled; would send Top-N structure update.")
+        else:
+            topn_notification_state.save_notification_state(topn_decision["next_state"])

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, NotRequired, TypeAlias, TypedDict
+from typing import Any, Literal, NotRequired, TypeAlias, TypedDict
 
 ProjectionMetricValue: TypeAlias = str | int | float
 ProjectionRecord = TypedDict(
@@ -86,6 +86,68 @@ class EtrTopNAnalysis(TypedDict):
     exposures: list[EtrExposureRow]
     ranked_lineups: list[LineupResult]
     warning: str | None
+
+
+class TopNStructureSnapshot(TypedDict):
+    requested_count: int
+    found_count: int
+    min_lineup_diff: int
+    must_have_min_appearances: int
+    core_locks: list[str]
+    must_haves: list[str]
+    strong_pool: list[str]
+    exposures: list[EtrExposureRow]
+
+
+class TopNStabilizationState(TypedDict):
+    snapshot: TopNStructureSnapshot | None
+    started_at: datetime | None
+    fingerprint: str | None
+    run_count: int
+
+
+class TopNCooldownState(TypedDict):
+    snapshot: TopNStructureSnapshot | None
+    until: datetime | None
+
+
+class TopNStructureNotificationState(TypedDict):
+    last_sent_topn_snapshot: TopNStructureSnapshot
+    last_topn_alert_sent_at: datetime | None
+    pending_stabilization: TopNStabilizationState
+    deferred_cooldown: TopNCooldownState
+
+
+class TopNExposureMove(TypedDict):
+    name: str
+    baseline_exposure_pct: float
+    current_exposure_pct: float
+    delta_pp: float
+
+
+class TopNStructureDiff(TypedDict):
+    core_added: list[str]
+    core_removed: list[str]
+    must_have_added: list[str]
+    must_have_removed: list[str]
+    strong_pool_added: list[str]
+    strong_pool_removed: list[str]
+    feasibility_toggled: bool
+    feasibility_from: bool
+    feasibility_to: bool
+    exposure_movers: list[TopNExposureMove]
+
+
+TopNStructureNotificationAction: TypeAlias = Literal["send", "defer", "suppress"]
+
+
+class TopNStructureNotificationDecision(TypedDict):
+    action: TopNStructureNotificationAction
+    reasons: list[str]
+    message: str | None
+    next_state: TopNStructureNotificationState
+    snapshot: TopNStructureSnapshot
+    diff: TopNStructureDiff
 
 
 OptimalLineups: TypeAlias = dict[str, LineupResult]
