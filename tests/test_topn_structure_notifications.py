@@ -129,7 +129,7 @@ def test_no_change_without_candidate_context_uses_no_change_reason() -> None:
     current = state["last_sent_topn_snapshot"]
 
     decision = decide_topn_structure_notification(
-        current,
+        cast(EtrTopNAnalysis, current),
         state,
         now=datetime(2026, 3, 30, 9, 30, tzinfo=timezone.utc),
         topn_structure_stabilization_runs=2,
@@ -361,7 +361,7 @@ def test_cooldown_reversion_suppresses() -> None:
     }
 
     decision = decide_topn_structure_notification(
-        reverted,
+        cast(EtrTopNAnalysis, reverted),
         state,
         now=datetime(2026, 3, 30, 10, 16, tzinfo=timezone.utc),
         topn_structure_notification_cooldown_minutes=15,
@@ -539,7 +539,7 @@ def test_exposure_threshold_omits_below_threshold_movers_and_reason() -> None:
 
     diff = diff_topn_structure_snapshots(baseline, current, exposure_move_threshold=5.0)
     decision = decide_topn_structure_notification(
-        current,
+        cast(EtrTopNAnalysis, current),
         state,
         now=datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc),
         topn_structure_exposure_move_threshold=5.0,
