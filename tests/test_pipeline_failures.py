@@ -49,6 +49,13 @@ class _DepsFactory:
                 "notify_lineups": {"ETR DK Points": True},
                 "send_notifications": True,
                 "lineup_notification_delta_threshold": 0.5,
+                "topn_structure_notification_enabled": True,
+                "topn_structure_notification_cooldown_minutes": 15,
+                "topn_structure_exposure_move_threshold": 20.0,
+                "topn_structure_stabilization_runs": 2,
+                "topn_structure_movers_count": 5,
+                "topn_structure_movers_hard_cap": 7,
+                "topn_structure_tier_max_names": 8,
                 "etr_changed": True,
                 "force_update": force_update,
             }
