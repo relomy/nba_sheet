@@ -740,7 +740,7 @@ def test_renderer_movers_use_fixed_column_alignment() -> None:
         )
     )
     diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=20.0)
-    message = render_topn_structure_message(snapshot, diff, reasons=["exposure_threshold"], previous_snapshot=previous)
+    message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous)
 
     lines = message.splitlines()
     start = lines.index("Movers (Top 5):") + 1
