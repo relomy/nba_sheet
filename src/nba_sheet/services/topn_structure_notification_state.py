@@ -9,8 +9,6 @@ from typing import Any, cast
 from nba_sheet import config as app_config
 from nba_sheet.services.types import (
     EtrExposureRow,
-    LineupEntry,
-    LineupResult,
     TopNCooldownState,
     TopNStabilizationState,
     TopNStructureNotificationState,
@@ -86,78 +84,6 @@ def _normalize_str_list(raw: object) -> list[str]:
     return normalized
 
 
-def _default_lineup_entry() -> LineupEntry:
-    return {
-        "Name": "",
-        "Position": "",
-        "Team": "",
-        "Salary": 0,
-        "Minutes": 0.0,
-        "Eligible": "",
-        "Game": "",
-        "Tipoff (ET)": "",
-        "TipoffUtc": "",
-        "TipoffSortKey": "",
-        "DK Points": 0.0,
-        "ETR DK Points": 0.0,
-        "FL DK Points": 0.0,
-        "Averaged DK Points": 0.0,
-    }
-
-
-def _normalize_lineup_entry(raw: object) -> LineupEntry | None:
-    if not isinstance(raw, dict):
-        return None
-    entry = _default_lineup_entry()
-    raw_dict = cast(dict[str, Any], raw)
-
-    entry["Name"] = _to_str(raw_dict.get("Name"))
-    entry["Position"] = _to_str(raw_dict.get("Position"))
-    entry["Team"] = _to_str(raw_dict.get("Team"))
-    entry["Salary"] = _to_int(raw_dict.get("Salary"))
-    entry["Minutes"] = _to_float(raw_dict.get("Minutes"))
-    entry["Eligible"] = _to_str(raw_dict.get("Eligible"))
-    entry["Game"] = _to_str(raw_dict.get("Game"))
-    entry["Tipoff (ET)"] = _to_str(raw_dict.get("Tipoff (ET)"))
-    entry["TipoffUtc"] = _to_str(raw_dict.get("TipoffUtc"))
-    entry["TipoffSortKey"] = _to_str(raw_dict.get("TipoffSortKey"))
-    entry["DK Points"] = _to_float(raw_dict.get("DK Points"))
-    entry["ETR DK Points"] = _to_float(raw_dict.get("ETR DK Points"))
-    entry["FL DK Points"] = _to_float(raw_dict.get("FL DK Points"))
-    entry["Averaged DK Points"] = _to_float(raw_dict.get("Averaged DK Points"))
-    return entry
-
-
-def _default_lineup_result() -> LineupResult:
-    return {
-        "Lineup": [],
-        "Total Salary": 0,
-        "Total DK Points": 0.0,
-        "Total ETR DK Points": 0.0,
-        "Total FL DK Points": 0.0,
-        "Total Averaged DK Points": 0.0,
-    }
-
-
-def _normalize_lineup_result(raw: object) -> LineupResult:
-    result = _default_lineup_result()
-    if not isinstance(raw, dict):
-        return result
-    raw_dict = cast(dict[str, Any], raw)
-
-    lineup_raw = raw_dict.get("Lineup")
-    lineup: list[LineupEntry] = []
-    if isinstance(lineup_raw, list):
-        lineup = [player for player in (_normalize_lineup_entry(item) for item in lineup_raw) if player is not None]
-    result["Lineup"] = lineup
-    result["Total Salary"] = _to_int(raw_dict.get("Total Salary"))
-    result["Total DK Points"] = _to_float(raw_dict.get("Total DK Points"))
-    result["Total ETR DK Points"] = _to_float(raw_dict.get("Total ETR DK Points"))
-    result["Total FL DK Points"] = _to_float(raw_dict.get("Total FL DK Points"))
-    result["Total Averaged DK Points"] = _to_float(raw_dict.get("Total Averaged DK Points"))
-    return result
-
-
 def _default_exposure_row() -> EtrExposureRow:
     return {
         "name": "",
@@ -194,8 +120,6 @@ def default_topn_snapshot() -> TopNStructureSnapshot:
         "must_haves": [],
         "strong_pool": [],
         "exposures": [],
-        "ranked_lineups": [],
-        "warning": None,
     }
 
 
@@ -215,11 +139,6 @@ def normalize_topn_snapshot(raw_snapshot: object) -> TopNStructureSnapshot:
     exposures_raw = raw_dict.get("exposures")
     if isinstance(exposures_raw, list):
         snapshot["exposures"] = [row for row in (_normalize_exposure_row(item) for item in exposures_raw) if row is not None]
-    ranked_raw = raw_dict.get("ranked_lineups")
-    if isinstance(ranked_raw, list):
-        snapshot["ranked_lineups"] = [_normalize_lineup_result(lineup) for lineup in ranked_raw if isinstance(lineup, dict)]
-    warning = raw_dict.get("warning")
-    snapshot["warning"] = _to_str(warning) if warning is not None else None
     return snapshot
 
 

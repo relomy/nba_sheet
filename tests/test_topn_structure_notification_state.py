@@ -8,10 +8,10 @@ import pytest
 from nba_sheet import config as app_config
 from nba_sheet.paths import repo_file
 from nba_sheet.services import topn_structure_notification_state as topn_state
-from nba_sheet.services.types import EtrTopNAnalysis, TopNStructureNotificationState
+from nba_sheet.services.types import TopNStructureNotificationState, TopNStructureSnapshot
 
 
-def _snapshot() -> EtrTopNAnalysis:
+def _snapshot() -> TopNStructureSnapshot:
     return {
         "requested_count": 5,
         "found_count": 4,
@@ -30,34 +30,6 @@ def _snapshot() -> EtrTopNAnalysis:
                 "avg_points": 35.5,
             }
         ],
-        "ranked_lineups": [
-            {
-                "Lineup": [
-                    {
-                        "Name": "Alpha",
-                        "Position": "PG",
-                        "Team": "A",
-                        "Salary": 6000,
-                        "Minutes": 34.0,
-                        "Eligible": "PG",
-                        "Game": "A@B",
-                        "Tipoff (ET)": "2026-03-30 19:30",
-                        "TipoffUtc": "2026-03-30T23:30:00+00:00",
-                        "TipoffSortKey": "1774913400",
-                        "DK Points": 35.5,
-                        "ETR DK Points": 35.5,
-                        "FL DK Points": 0.0,
-                        "Averaged DK Points": 0.0,
-                    }
-                ],
-                "Total Salary": 6000,
-                "Total DK Points": 0.0,
-                "Total ETR DK Points": 35.5,
-                "Total FL DK Points": 0.0,
-                "Total Averaged DK Points": 0.0,
-            }
-        ],
-        "warning": None,
     }
 
 
@@ -148,8 +120,8 @@ def test_load_normalizes_missing_keys(tmp_path, monkeypatch) -> None:
     assert state["last_sent_topn_snapshot"]["must_haves"] == []
     assert state["last_sent_topn_snapshot"]["strong_pool"] == []
     assert state["last_sent_topn_snapshot"]["exposures"] == []
-    assert state["last_sent_topn_snapshot"]["ranked_lineups"] == []
-    assert state["last_sent_topn_snapshot"]["warning"] is None
+    assert "ranked_lineups" not in state["last_sent_topn_snapshot"]
+    assert "warning" not in state["last_sent_topn_snapshot"]
     assert state["last_topn_alert_sent_at"] is None
     assert state["pending_stabilization"]["started_at"] == datetime(2026, 3, 30, 9, 10, tzinfo=timezone.utc)
     assert state["pending_stabilization"]["snapshot"] is None
@@ -213,37 +185,6 @@ def test_load_drops_malformed_nested_list_entries(tmp_path, monkeypatch) -> None
                         },
                         "bad",
                     ],
-                    "ranked_lineups": [
-                        None,
-                        {
-                            "Lineup": [
-                                None,
-                                {
-                                    "Name": "Alpha",
-                                    "Position": "PG",
-                                    "Team": "A",
-                                    "Salary": 6000,
-                                    "Minutes": 34.0,
-                                    "Eligible": "PG",
-                                    "Game": "A@B",
-                                    "Tipoff (ET)": "2026-03-30 19:30",
-                                    "TipoffUtc": "2026-03-30T23:30:00+00:00",
-                                    "TipoffSortKey": "1774913400",
-                                    "DK Points": 35.5,
-                                    "ETR DK Points": 35.5,
-                                    "FL DK Points": 0.0,
-                                    "Averaged DK Points": 0.0,
-                                },
-                                3,
-                            ],
-                            "Total Salary": 6000,
-                            "Total DK Points": 0.0,
-                            "Total ETR DK Points": 35.5,
-                            "Total FL DK Points": 0.0,
-                            "Total Averaged DK Points": 0.0,
-                        },
-                        "bad",
-                    ],
                     "warning": None,
                 },
                 "pending_stabilization": {
@@ -266,8 +207,42 @@ def test_load_drops_malformed_nested_list_entries(tmp_path, monkeypatch) -> None
     assert state["last_sent_topn_snapshot"]["strong_pool"] == ["Gamma"]
     assert len(state["last_sent_topn_snapshot"]["exposures"]) == 1
     assert state["last_sent_topn_snapshot"]["exposures"][0]["name"] == "Alpha"
-    assert len(state["last_sent_topn_snapshot"]["ranked_lineups"]) == 1
-    assert len(state["last_sent_topn_snapshot"]["ranked_lineups"][0]["Lineup"]) == 1
-    assert state["last_sent_topn_snapshot"]["ranked_lineups"][0]["Lineup"][0]["Name"] == "Alpha"
+    assert "ranked_lineups" not in state["last_sent_topn_snapshot"]
+    assert "warning" not in state["last_sent_topn_snapshot"]
     assert state["pending_stabilization"]["snapshot"] is None
     assert state["deferred_cooldown"]["snapshot"] is None
+
+
+def test_load_drops_ranked_lineups_from_snapshot_state(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "topn_notification_state.json"
+    monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", path)
+    path.write_text(
+        json.dumps(
+            {
+                "last_sent_topn_snapshot": {
+                    "requested_count": 5,
+                    "found_count": 5,
+                    "min_lineup_diff": 2,
+                    "must_have_min_appearances": 3,
+                    "core_locks": ["Alpha"],
+                    "must_haves": ["Beta"],
+                    "strong_pool": ["Gamma"],
+                    "exposures": [],
+                    "ranked_lineups": [
+                        {
+                            "Lineup": [
+                                {"Name": "Alpha"},
+                            ]
+                        }
+                    ],
+                    "warning": "unused",
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    state = topn_state.load_notification_state()
+
+    assert "ranked_lineups" not in state["last_sent_topn_snapshot"]
+    assert "warning" not in state["last_sent_topn_snapshot"]
