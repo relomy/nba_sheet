@@ -99,57 +99,19 @@ def _log_topn_structure_decision(logger: logging.Logger, *, action: str, reasons
     logger.info("Top-N structure notification decision: action=%s reasons=%s", action, reason_text)
 
 
-def _is_basic_int(value: object) -> bool:
-    return isinstance(value, int) and not isinstance(value, bool)
-
-
-def _is_optional_string(value: object) -> bool:
-    return value is None or isinstance(value, str)
-
-
-def _is_basic_number(value: object) -> bool:
-    return isinstance(value, (int, float)) and not isinstance(value, bool)
-
-
-def _is_list_of_strings(value: object) -> bool:
-    return isinstance(value, list) and all(isinstance(item, str) for item in value)
-
-
-def _is_topn_exposure_row(value: object) -> bool:
-    if not isinstance(value, dict):
-        return False
-
-    raw_value = cast(dict[str, object], value)
-    if "name" not in raw_value or not isinstance(raw_value["name"], str):
-        return False
-    if "exposure_pct" not in raw_value or not _is_basic_number(raw_value["exposure_pct"]):
-        return False
-    return True
-
-
 def _is_valid_topn_analysis_payload(payload: object) -> bool:
     if not isinstance(payload, dict):
         return False
 
-    raw_payload = cast(dict[str, object], payload)
-    required_int_keys = ("requested_count", "found_count", "min_lineup_diff")
-
-    for key in required_int_keys:
-        if key not in raw_payload or not _is_basic_int(raw_payload[key]):
-            return False
-
-    if "core_locks" not in raw_payload or not _is_list_of_strings(raw_payload["core_locks"]):
+    normalized = topn_notification_state.normalize_topn_snapshot(payload)
+    requested_count = int(normalized.get("requested_count", 0))
+    found_count = int(normalized.get("found_count", 0))
+    min_lineup_diff = int(normalized.get("min_lineup_diff", 0))
+    if requested_count <= 0:
         return False
-    if "must_haves" not in raw_payload or not _is_list_of_strings(raw_payload["must_haves"]):
+    if found_count < 0:
         return False
-    if "strong_pool" not in raw_payload or not _is_list_of_strings(raw_payload["strong_pool"]):
-        return False
-    if "exposures" not in raw_payload or not isinstance(raw_payload["exposures"], list):
-        return False
-    if not all(_is_topn_exposure_row(item) for item in raw_payload["exposures"]):
-        return False
-
-    if "warning" in raw_payload and not _is_optional_string(raw_payload["warning"]):
+    if min_lineup_diff < 0:
         return False
 
     return True
@@ -358,6 +320,10 @@ def handle_notifications_and_changes(
         metric_state["last_notified_lineup"] = new_lineup
         metric_state["pending_bootstrap_notification"] = False
 
+    # Persist metric notification state before Top-N messaging so metric baselines
+    # are not lost if a downstream Top-N send raises.
+    save_notification_state(state)
+
     if etr_topn_analysis is None:
         logger.warning("Top-N structure notification decision: action=suppress reasons=invalid_topn_analysis")
     elif not _is_valid_topn_analysis_payload(etr_topn_analysis):
@@ -390,5 +356,3 @@ def handle_notifications_and_changes(
                 logger.info("Notifications disabled; would send Top-N structure update.")
         else:
             topn_notification_state.save_notification_state(topn_decision["next_state"])
-
-    save_notification_state(state)

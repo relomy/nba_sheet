@@ -7,7 +7,7 @@ from typing import cast
 import pytest
 from dfs_common.discord import WebhookSender
 
-from nba_sheet.services import notifications_pipeline
+from nba_sheet.services import lineup_handler, notifications_pipeline
 from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
@@ -19,6 +19,18 @@ class _BotFake:
         self.messages: list[str] = []
 
     def send_message(self, message: str) -> None:
+        self.messages.append(message)
+
+
+class _BotFailTopNSend:
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+        self._send_count = 0
+
+    def send_message(self, message: str) -> None:
+        self._send_count += 1
+        if self._send_count >= 2:
+            raise RuntimeError("topn send failed")
         self.messages.append(message)
 
 
@@ -318,11 +330,22 @@ def test_topn_notifications_missing_analysis_suppresses_without_crashing(
             {
                 "found_count": 5,
                 "min_lineup_diff": 2,
-                "core_locks": ["Alpha"],
-                "must_haves": ["Beta"],
-                "strong_pool": ["Gamma"],
-                "exposures": [],
-                "warning": None,
+            },
+            "invalid_topn_analysis",
+        ),
+        (
+            {
+                "requested_count": 0,
+                "found_count": 5,
+                "min_lineup_diff": 2,
+            },
+            "invalid_topn_analysis",
+        ),
+        (
+            {
+                "requested_count": 5,
+                "found_count": -1,
+                "min_lineup_diff": 2,
             },
             "invalid_topn_analysis",
         ),
@@ -330,69 +353,7 @@ def test_topn_notifications_missing_analysis_suppresses_without_crashing(
             {
                 "requested_count": 5,
                 "found_count": 5,
-                "min_lineup_diff": 2,
-                "must_have_min_appearances": 3,
-                "core_locks": ["Alpha"],
-                "must_haves": ["Beta"],
-                "strong_pool": ["Gamma"],
-                "exposures": "bad",
-                "warning": None,
-            },
-            "invalid_topn_analysis",
-        ),
-        (
-            {
-                "requested_count": 5,
-                "found_count": 5,
-                "min_lineup_diff": 2,
-                "must_have_min_appearances": 3,
-                "core_locks": ["Alpha"],
-                "must_haves": ["Beta"],
-                "strong_pool": ["Gamma"],
-                "exposures": [{"name": "Alpha"}],
-                "warning": None,
-            },
-            "invalid_topn_analysis",
-        ),
-        (
-            {
-                "requested_count": 5,
-                "found_count": 5,
-                "min_lineup_diff": 2,
-                "must_have_min_appearances": 3,
-                "core_locks": ["Alpha"],
-                "must_haves": ["Beta"],
-                "strong_pool": ["Gamma"],
-                "exposures": [None],
-                "warning": None,
-            },
-            "invalid_topn_analysis",
-        ),
-        (
-            {
-                "requested_count": 5,
-                "found_count": 5,
-                "min_lineup_diff": 2,
-                "must_have_min_appearances": 3,
-                "core_locks": [1],
-                "must_haves": ["Beta"],
-                "strong_pool": ["Gamma"],
-                "exposures": [],
-                "warning": None,
-            },
-            "invalid_topn_analysis",
-        ),
-        (
-            {
-                "requested_count": 5,
-                "found_count": "5",
-                "min_lineup_diff": 2,
-                "must_have_min_appearances": 3,
-                "core_locks": ["Alpha"],
-                "must_haves": ["Beta"],
-                "strong_pool": ["Gamma"],
-                "exposures": [],
-                "warning": None,
+                "min_lineup_diff": -1,
             },
             "invalid_topn_analysis",
         ),
@@ -509,3 +470,35 @@ def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision
     assert calls == [payload]
     assert "invalid_topn_analysis" not in caplog.text
     assert bot.messages == []
+
+
+def test_metric_state_is_persisted_when_topn_send_raises(temp_lineup_file, temp_metric_cache) -> None:
+    bot = _BotFailTopNSend()
+    baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
+    _seed_topn_state(
+        baseline_topn,
+        alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc),
+    )
+    current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
+
+    with pytest.raises(RuntimeError, match="topn send failed"):
+        handle_notifications_and_changes(
+            _etr_optimal([_player("A", "PG", 10.0)]),
+            cast(WebhookSender, bot),
+            required_players=[],
+            ignored_players=[],
+            constraint_conflicts=[],
+            etr_data_available=True,
+            combined_dict={},
+            notify_lineups={"ETR DK Points": True},
+            send_notifications=True,
+            etr_topn_analysis=current_topn,
+            topn_structure_notification_enabled=True,
+            topn_structure_notification_cooldown_minutes=15,
+            topn_structure_exposure_move_threshold=5.0,
+            topn_structure_stabilization_runs=2,
+        )
+
+    metric_state = lineup_handler.load_notification_state()["ETR DK Points"]
+    assert metric_state["last_notified_lineup"] is not None
+    assert metric_state["pending_bootstrap_notification"] is False
