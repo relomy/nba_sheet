@@ -20,6 +20,8 @@ logs/
 *.log
 *.txt
 *.json
+!release-please-config.json
+!.release-please-manifest.json
 *.html
 *.xml
 .DS_Store

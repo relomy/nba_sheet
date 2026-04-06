@@ -1,10 +1,9 @@
 # AGENTS.md
 
 ## Scope
-These instructions are self-contained for this repository.
-Apply them for all work under `nba_sheet/`.
+Apply these instructions for all work under `nba_sheet/`.
 
-## Repository Context
+## Repository Facts
 - Stack: Python
 - Python: `>=3.11,<3.12`
 - Package manager / runner: `uv`
@@ -18,8 +17,8 @@ Apply them for all work under `nba_sheet/`.
 - Avoid unrelated refactors.
 - Ask before changing behavior that affects downstream workflows.
 
-## Preferred Commands (Enforced-Lite)
-Use these defaults unless blocked by an environment issue:
+## Default Commands
+Use these unless blocked by an environment issue:
 1. `uv sync`
 2. `uv run pytest`
 3. `uv run ruff format --check --exclude .ci .`
@@ -35,7 +34,8 @@ Before claiming completion:
 1. Run relevant tests for touched functionality.
 2. Mandatory pre-merge gate: run `uv run ruff format --check --exclude .ci .` with the same priority as tests.
 3. Run lint and type checks relevant to touched files.
-4. Report any failing checks with exact commands and failure summaries.
+4. For docs-only changes, tests may be skipped; still run formatting/lint/type checks that are relevant.
+5. Report any failing checks with exact commands and failure summaries.
 
 ## Commit Message Style
 - Required format: `type(scope): short summary`
