@@ -4,8 +4,6 @@
 FantasyLabs) projections, writes sheet outputs, optimizes lineups, and posts Discord updates
 for lineup and exposure changes.
 
-Current package version: `0.0.1`.
-
 ## Features
 
 - End-to-end projection pipeline with optional FLabs integration.
