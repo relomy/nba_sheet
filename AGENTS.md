@@ -9,7 +9,8 @@ Apply these instructions for all work under `nba_sheet/`.
 - Package manager / runner: `uv`
 - Source code: `src/`
 - Tests: `tests/`
-- Local dependency: `dfs-common` from `../dfs_common` (editable source)
+- Dependency: `dfs-common` from `relomy/dfs-common` (git dependency tracking
+  `main`; see `pyproject.toml:[tool.uv.sources]`)
 
 ## Working Style
 - Make the smallest safe change that solves the request.
@@ -21,13 +22,33 @@ Apply these instructions for all work under `nba_sheet/`.
 Use these unless blocked by an environment issue:
 1. `uv sync`
 2. `uv run pytest`
-3. `uv run ruff format --check --exclude .ci .`
+3. `uv run ruff format --check .`
 4. `uv run ruff check`
 5. `uv run ty check`
 
+## dfs-common dependency
+
+`dfs-common` installs from `relomy/dfs-common` over git; no sibling checkout
+is needed. `uv sync` installs whatever commit `uv.lock` has recorded — it does
+not silently advance to newer `main` commits. To refresh:
+
+```bash
+uv lock --upgrade-package dfs-common
+uv sync
+uv run pytest
+```
+
+Commit the resulting `uv.lock` diff once the refreshed dependency has been
+tested. Use `uv sync --locked` for verification that must fail on lockfile
+drift instead of rewriting it (this is what CI runs).
+
+For temporary local development against unpublished `dfs_common` changes,
+`[tool.uv.sources]` can be swapped for an editable sibling path
+(`{ path = "../dfs_common", editable = true }`) — revert it before committing.
+
 ## Change Boundaries
 - Keep edits in this repository unless the user explicitly asks for cross-repo changes.
-- If a fix appears to require changes in `../dfs_common`, stop and ask first.
+- If a fix appears to require changes in `dfs_common`, stop and ask first.
 
 ## Verification Before Completion
 Before claiming completion:
