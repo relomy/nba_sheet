@@ -53,7 +53,7 @@ For temporary local development against unpublished `dfs_common` changes,
 ## Verification Before Completion
 Before claiming completion:
 1. Run relevant tests for touched functionality.
-2. Mandatory pre-merge gate: run `uv run ruff format --check --exclude .ci .` with the same priority as tests.
+2. Mandatory pre-merge gate: run `uv run ruff format --check .` with the same priority as tests.
 3. Run lint and type checks relevant to touched files.
 4. For docs-only changes, tests may be skipped; still run formatting/lint/type checks that are relevant.
 5. Report any failing checks with exact commands and failure summaries.
