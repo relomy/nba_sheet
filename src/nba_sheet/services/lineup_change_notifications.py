@@ -327,6 +327,45 @@ def _build_ignored_players_section(
     return NotificationSection(title="Ignored players:", lines=ignored_lines, fenced=True)
 
 
+def _compute_totals(
+    new_lineup: list[LineupEntry], old_lineup: list[LineupEntry], metric: str
+) -> tuple[float, int, float]:
+    total_points = sum(player[metric] for player in new_lineup)
+    total_salary = sum(player["Salary"] for player in new_lineup)
+    delta_points = 0.0
+    if old_lineup:
+        old_total_points = sum(player[metric] for player in old_lineup)
+        delta_points = total_points - old_total_points
+    return total_points, total_salary, delta_points
+
+
+def _build_same_as_etr_sections(display_name: str, data_age: str) -> list[NotificationSection]:
+    return [
+        NotificationSection(
+            title=None,
+            lines=[
+                f"🚨 {display_name} Opto changed ({data_age})",
+                "Note: ETR/FL averaged lineup is the same as ETR (players + salary).",
+            ],
+        )
+    ]
+
+
+def _append_optional_player_sections(
+    sections: list[NotificationSection],
+    filtered_required_players: list[str],
+    ignored_players: list[str],
+    new_lineup: list[LineupEntry],
+) -> None:
+    required_section = _build_required_players_section(filtered_required_players, new_lineup)
+    if required_section is not None:
+        sections.append(required_section)
+
+    ignored_section = _build_ignored_players_section(ignored_players, new_lineup)
+    if ignored_section is not None:
+        sections.append(ignored_section)
+
+
 def _build_notification_for_change(
     change: LineupChange,
     data_age: str,
@@ -336,33 +375,16 @@ def _build_notification_for_change(
 ) -> str:
     metric = change["metric"]
     same_as_etr = bool(change.get("same_as_etr")) and metric == "Averaged DK Points"
-    added = change["added"]
-    removed = change["removed"]
     new_lineup = change.get("new_lineup", [])
     old_lineup = change.get("old_lineup", [])
-    deltas_dict = update_and_get_player_deltas(new_lineup, metric)
-
-    total_points = sum(player[metric] for player in new_lineup)
-    total_salary = sum(player["Salary"] for player in new_lineup)
-    delta_points = 0.0
-    if old_lineup:
-        old_total_points = sum(player[metric] for player in old_lineup)
-        delta_points = total_points - old_total_points
-
     display_name = METRIC_DISPLAY_MAP.get(metric, metric)
-    conflict_names = [short_name(name) for name in final_conflicts if name]
 
     if same_as_etr:
-        sections: list[NotificationSection] = [
-            NotificationSection(
-                title=None,
-                lines=[
-                    f"🚨 {display_name} Opto changed ({data_age})",
-                    "Note: ETR/FL averaged lineup is the same as ETR (players + salary).",
-                ],
-            )
-        ]
+        sections = _build_same_as_etr_sections(display_name, data_age)
     else:
+        deltas_dict = update_and_get_player_deltas(new_lineup, metric)
+        total_points, total_salary, delta_points = _compute_totals(new_lineup, old_lineup, metric)
+        conflict_names = [short_name(name) for name in final_conflicts if name]
         sections, _old_positions, _new_positions = _build_change_sections(
             display_name,
             data_age,
@@ -372,21 +394,13 @@ def _build_notification_for_change(
             total_salary,
             metric,
             deltas_dict,
-            added,
-            removed,
+            change["added"],
+            change["removed"],
             old_lineup,
             new_lineup,
         )
-
-    if filtered_required_players and not same_as_etr:
-        required_section = _build_required_players_section(filtered_required_players, new_lineup)
-        if required_section is not None:
-            sections.append(required_section)
-
-    if ignored_players and not same_as_etr:
-        ignored_section = _build_ignored_players_section(ignored_players, new_lineup)
-        if ignored_section is not None:
-            sections.append(ignored_section)
+        if filtered_required_players or ignored_players:
+            _append_optional_player_sections(sections, filtered_required_players, ignored_players, new_lineup)
 
     return render_sectioned_discord_notification(sections)
 

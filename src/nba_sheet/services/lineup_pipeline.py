@@ -132,22 +132,36 @@ def _build_exposure_rows(exposure_stats: dict[str, _EtrTopNExposureStats], found
     return exposures
 
 
-def _classify_exposure_tiers(
-    exposures: list[EtrExposureRow], found_count: int, must_have_min_appearances: int
-) -> tuple[list[str], list[str], list[str]]:
-    core_locks = [row["name"] for row in exposures if found_count and row["appearances"] == found_count]
-    core_set = set(core_locks)
-    must_haves = [
+def _compute_core_locks(exposures: list[EtrExposureRow], found_count: int) -> list[str]:
+    return [row["name"] for row in exposures if found_count and row["appearances"] == found_count]
+
+
+def _compute_must_haves(
+    exposures: list[EtrExposureRow], core_set: set[str], must_have_min_appearances: int
+) -> list[str]:
+    return [
         row["name"]
         for row in exposures
         if row["name"] not in core_set and row["appearances"] >= must_have_min_appearances
     ]
-    must_have_set = set(must_haves)
-    strong_pool = [
+
+
+def _compute_strong_pool(exposures: list[EtrExposureRow], core_set: set[str], must_have_set: set[str]) -> list[str]:
+    return [
         row["name"]
         for row in exposures
         if row["name"] not in core_set and row["name"] not in must_have_set and row["appearances"] > 1
     ]
+
+
+def _classify_exposure_tiers(
+    exposures: list[EtrExposureRow], found_count: int, must_have_min_appearances: int
+) -> tuple[list[str], list[str], list[str]]:
+    core_locks = _compute_core_locks(exposures, found_count)
+    core_set = set(core_locks)
+    must_haves = _compute_must_haves(exposures, core_set, must_have_min_appearances)
+    must_have_set = set(must_haves)
+    strong_pool = _compute_strong_pool(exposures, core_set, must_have_set)
     return core_locks, must_haves, strong_pool
 
 

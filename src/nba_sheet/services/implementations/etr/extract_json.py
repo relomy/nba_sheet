@@ -29,24 +29,32 @@ def _script_text(script) -> str:
     return script.string or script.get_text()
 
 
-def _build_dataset_rows(players: List[dict]) -> List[List[str]]:
+def _dataset_header(players: List[dict]) -> List[str]:
     present: Set[str] = set()
     for p in players[:200]:
         for k in p.keys():
             present.add(SOURCE_TO_CANON.get(k, canonicalize_header(k)))
+    return build_canonical_header(present)
 
-    header = build_canonical_header(present)
+
+def _dataset_record(p: dict, header: List[str]) -> Dict[str, object]:
+    rec: Dict[str, object] = {SOURCE_TO_CANON.get(k, canonicalize_header(k)): p[k] for k in p.keys()}
+    if "YPosition" in header and "YPosition" not in rec and "DK Position" in rec:
+        rec["YPosition"] = rec["DK Position"]
+    if "DK Salary" in rec:
+        rec["DK Salary"] = clean_salary(str(rec["DK Salary"]))
+    if "Team" in rec:
+        rec["Team"] = normalize_team(str(rec["Team"]))
+    if "DK Points" not in rec and "fpts" in p:
+        rec["DK Points"] = p["fpts"]
+    return rec
+
+
+def _build_dataset_rows(players: List[dict]) -> List[List[str]]:
+    header = _dataset_header(players)
     rows: List[List[str]] = [header]
     for p in players:
-        rec: Dict[str, object] = {SOURCE_TO_CANON.get(k, canonicalize_header(k)): p[k] for k in p.keys()}
-        if "YPosition" in header and "YPosition" not in rec and "DK Position" in rec:
-            rec["YPosition"] = rec["DK Position"]
-        if "DK Salary" in rec:
-            rec["DK Salary"] = clean_salary(str(rec["DK Salary"]))
-        if "Team" in rec:
-            rec["Team"] = normalize_team(str(rec["Team"]))
-        if "DK Points" not in rec and "fpts" in p:
-            rec["DK Points"] = p["fpts"]
+        rec = _dataset_record(p, header)
         rows.append([str(rec.get(col, "")) for col in header])
     return rows
 
@@ -112,19 +120,25 @@ def _collect_candidates(scripts) -> List[dict]:
     return candidates
 
 
+def _looks_like_players_list(obj: list) -> bool:
+    return bool(obj) and isinstance(obj[0], dict) and any(key in obj[0].keys() for key in ("name", "player", "team"))
+
+
+def _search_children(children) -> Optional[list]:
+    for v in children:
+        found = _find_players_list(v)
+        if found is not None:
+            return found
+    return None
+
+
 def _find_players_list(obj: object) -> Optional[list]:
     if isinstance(obj, dict):
-        for v in obj.values():
-            found = _find_players_list(v)
-            if found is not None:
-                return found
-    elif isinstance(obj, list):
-        if obj and isinstance(obj[0], dict) and any(key in obj[0].keys() for key in ("name", "player", "team")):
+        return _search_children(obj.values())
+    if isinstance(obj, list):
+        if _looks_like_players_list(obj):
             return obj
-        for v in obj:
-            found = _find_players_list(v)
-            if found is not None:
-                return found
+        return _search_children(obj)
     return None
 
 
