@@ -62,16 +62,30 @@ def _filter_rows(body: List[List[str]], idx: Dict[str, int], filter_slates: bool
     return kept
 
 
+def _row_value(r: List[str], col: int | None, default: str = "") -> str:
+    if col is None or col >= len(r):
+        return default
+    return r[col]
+
+
+def _name_column(idx: Dict[str, int]) -> int:
+    return idx.get("Name") or idx.get("Player") or 0
+
+
+def _points_column(idx: Dict[str, int]) -> int | None:
+    return idx.get("DK Points") if "DK Points" in idx else idx.get("fpts")
+
+
 def _collapse_best_per_name(kept: List[List[str]], idx: Dict[str, int]) -> List[List[str]]:
     best_by_name: Dict[str, Tuple[float, List[str]]] = {}
-    name_col = idx.get("Name") or idx.get("Player") or 0
-    points_col = idx.get("DK Points") if "DK Points" in idx else idx.get("fpts")
+    name_col = _name_column(idx)
+    points_col = _points_column(idx)
 
     for r in kept:
-        name = r[name_col] if name_col < len(r) else ""
-        score = to_float(r[points_col]) if points_col is not None and points_col < len(r) else 0.0
+        name = _row_value(r, name_col)
         if not name:
             continue
+        score = to_float(_row_value(r, points_col, "0"))
         prev = best_by_name.get(name)
         if prev is None or score > prev[0]:
             best_by_name[name] = (score, r)

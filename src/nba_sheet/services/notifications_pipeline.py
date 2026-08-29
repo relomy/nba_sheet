@@ -222,6 +222,53 @@ def _decide_metric(
     return decision, delta_total, notifications_enabled
 
 
+def _log_threshold_exceeded(
+    metric: str, delta_total: float | None, lineup_notification_delta_threshold: float, logger: logging.Logger
+) -> None:
+    if delta_total is not None:
+        logger.info(
+            "Sending lineup notification for %s: |delta|=%.2f > threshold=%.2f.",
+            metric,
+            abs(delta_total),
+            lineup_notification_delta_threshold,
+        )
+
+
+def _is_force_debug_send(decision: MetricDecision, delta_total: float | None, notifications_enabled: bool) -> bool:
+    return (
+        decision.reason == "under_threshold"
+        and delta_total is not None
+        and abs(delta_total) > ZERO_DELTA_EPSILON
+        and notifications_enabled
+    )
+
+
+def _build_debug_prefix(
+    metric: str, delta_total: float | None, lineup_notification_delta_threshold: float, logger: logging.Logger
+) -> str:
+    delta_abs = abs(delta_total) if delta_total is not None else 0.0
+    notification_prefix = (
+        "DEBUG: Sent despite delta threshold "
+        f"(|delta|={delta_abs:.2f} <= threshold={lineup_notification_delta_threshold:.2f}); "
+        "this would normally be suppressed."
+    )
+    logger.info(
+        "Sending debug visibility lineup notification for %s: |delta|=%.2f <= threshold=%.2f.",
+        metric,
+        delta_abs,
+        lineup_notification_delta_threshold,
+    )
+    return notification_prefix
+
+
+def _log_no_change_message(
+    metric: str, decision: MetricDecision, no_change_messages: dict[str, str], notify_lineups: NotifyLineups, logger
+) -> None:
+    message = no_change_messages.get(metric)
+    if message and notify_lineups.get(metric, True) and decision.reason == "same_players":
+        logger.info(message)
+
+
 def _resolve_skip(
     metric: str,
     decision: MetricDecision,
@@ -234,39 +281,14 @@ def _resolve_skip(
 ) -> tuple[bool, str | None]:
     """Returns (skip, notification_prefix)."""
     if decision.notify:
-        if decision.reason == "threshold_exceeded" and delta_total is not None:
-            logger.info(
-                "Sending lineup notification for %s: |delta|=%.2f > threshold=%.2f.",
-                metric,
-                abs(delta_total),
-                lineup_notification_delta_threshold,
-            )
+        if decision.reason == "threshold_exceeded":
+            _log_threshold_exceeded(metric, delta_total, lineup_notification_delta_threshold, logger)
         return False, None
 
-    force_debug_send = (
-        decision.reason == "under_threshold"
-        and delta_total is not None
-        and abs(delta_total) > ZERO_DELTA_EPSILON
-        and notifications_enabled
-    )
-    if force_debug_send:
-        delta_abs = abs(delta_total) if delta_total is not None else 0.0
-        notification_prefix = (
-            "DEBUG: Sent despite delta threshold "
-            f"(|delta|={delta_abs:.2f} <= threshold={lineup_notification_delta_threshold:.2f}); "
-            "this would normally be suppressed."
-        )
-        logger.info(
-            "Sending debug visibility lineup notification for %s: |delta|=%.2f <= threshold=%.2f.",
-            metric,
-            delta_abs,
-            lineup_notification_delta_threshold,
-        )
-        return False, notification_prefix
+    if _is_force_debug_send(decision, delta_total, notifications_enabled):
+        return False, _build_debug_prefix(metric, delta_total, lineup_notification_delta_threshold, logger)
 
-    message = no_change_messages.get(metric)
-    if message and notify_lineups.get(metric, True) and decision.reason == "same_players":
-        logger.info(message)
+    _log_no_change_message(metric, decision, no_change_messages, notify_lineups, logger)
     return True, None
 
 
