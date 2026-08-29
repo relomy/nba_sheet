@@ -6,6 +6,7 @@ from enum import Enum
 from typing import Dict, List, Optional
 
 FLEX_PRIORITY = ["UTIL", "G", "F", "PG", "SG", "SF", "PF", "C"]  # most → least flexible
+HARD_SLOTS = {"PG", "SG", "SF", "PF", "C"}
 
 
 class LateSwapLogMode(str, Enum):
@@ -110,6 +111,294 @@ def _normalize_late_swap_log_mode(log_mode: LateSwapLogMode | str) -> LateSwapLo
     return LateSwapLogMode(log_mode)
 
 
+def _log_late_swap_setup_debug(
+    lineup: List[Dict[str, object]],
+    players_sorted: List[Dict[str, object]],
+    target_slots: List[str],
+    logger: logging.Logger,
+    debug_details: bool,
+) -> None:
+    if not (debug_details and logger.isEnabledFor(logging.DEBUG)):
+        return
+    missing_elig = [str(p.get("Name", "")) for p in lineup if not _eligibility_source(p)]
+    if missing_elig:
+        logger.debug("Late-swap: missing eligibility for players: %s", missing_elig)
+    logger.debug("Late-swap target slots (least→most flexible): %s", target_slots)
+    dbg_rows = [
+        {
+            "Name": p.get("Name"),
+            "Team": p.get("Team"),
+            "Current": p.get("Position"),
+            "Eligible": _eligibility_source(p),
+            "TipET": p.get("Tipoff (ET)"),
+        }
+        for p in players_sorted
+    ]
+    logger.debug("Late-swap player order (earliest→latest): %s", dbg_rows)
+
+
+def _eligible_indices_by_hard_slot(players_sorted: List[Dict[str, object]]) -> Dict[str, List[int]]:
+    eligible_by_slot: Dict[str, List[int]] = {s: [] for s in HARD_SLOTS}
+    for i, player in enumerate(players_sorted):
+        primaries = _primaries_for_player(player)
+        for slot in HARD_SLOTS:
+            if slot in primaries:
+                eligible_by_slot[slot].append(i)
+    return eligible_by_slot
+
+
+def _hard_slot_counts(target_slots: List[str]) -> Dict[str, int]:
+    slot_counts: Dict[str, int] = {}
+    for slot in target_slots:
+        if slot in HARD_SLOTS:
+            slot_counts[slot] = slot_counts.get(slot, 0) + 1
+    return slot_counts
+
+
+def _infeasible_slots(slot_counts: Dict[str, int], eligible_by_slot: Dict[str, List[int]]) -> List[str]:
+    return [
+        slot
+        for slot, required in slot_counts.items()
+        if required > 0 and len(eligible_by_slot.get(slot, [])) < required
+    ]
+
+
+def _find_tight_slots(slot_counts: Dict[str, int], eligible_by_slot: Dict[str, List[int]]) -> List[str]:
+    return [
+        slot
+        for slot, required in slot_counts.items()
+        if required > 0 and len(eligible_by_slot.get(slot, [])) == required
+    ]
+
+
+def _lock_players_into_tight_slots(
+    tight_slots: List[str],
+    slot_counts: Dict[str, int],
+    eligible_by_slot: Dict[str, List[int]],
+    players_sorted: List[Dict[str, object]],
+    logger: logging.Logger,
+    debug_details: bool,
+) -> tuple[List[Dict[str, object]], List[bool]]:
+    assigned: List[Dict[str, object]] = []
+    used = [False] * len(players_sorted)
+    locked_players: set[int] = set()
+
+    for slot in sorted(tight_slots, key=lambda s: (len(eligible_by_slot[s]), s)):
+        required = slot_counts.get(slot, 0)
+        candidates = [i for i in eligible_by_slot.get(slot, []) if i not in locked_players]
+        if len(candidates) == required:
+            for i in candidates:
+                new_p = dict(players_sorted[i])
+                new_p["Position"] = slot
+                assigned.append(new_p)
+                used[i] = True
+                locked_players.add(i)
+        elif debug_details and logger.isEnabledFor(logging.DEBUG):
+            logger.debug(
+                "Late-swap tight slot %s not locked; needed %d, available %d after locks.",
+                slot,
+                required,
+                len(candidates),
+            )
+
+    return assigned, used
+
+
+def _remove_assigned_slots(target_slots: List[str], assigned: List[Dict[str, object]]) -> List[str]:
+    remaining_slots = target_slots[:]
+    if assigned:
+        for slot in {str(p.get("Position", "")) for p in assigned if p.get("Position")}:
+            remove_count = sum(1 for p in assigned if str(p.get("Position", "")) == slot)
+            for _ in range(remove_count):
+                remaining_slots.remove(slot)
+    return remaining_slots
+
+
+def _lock_tight_slots(
+    target_slots: List[str],
+    slot_counts: Dict[str, int],
+    eligible_by_slot: Dict[str, List[int]],
+    players_sorted: List[Dict[str, object]],
+    logger: logging.Logger,
+    debug_details: bool,
+) -> tuple[List[Dict[str, object]], List[bool], List[str]]:
+    """Lock players into slots whose eligible-candidate count exactly matches demand."""
+    tight_slots = _find_tight_slots(slot_counts, eligible_by_slot)
+
+    if debug_details and logger.isEnabledFor(logging.DEBUG) and tight_slots:
+        logger.debug(
+            "Late-swap tight slots detected: %s",
+            {s: len(eligible_by_slot[s]) for s in tight_slots},
+        )
+
+    assigned, used = _lock_players_into_tight_slots(
+        tight_slots, slot_counts, eligible_by_slot, players_sorted, logger, debug_details
+    )
+    remaining_slots = _remove_assigned_slots(target_slots, assigned)
+
+    return assigned, used, remaining_slots
+
+
+def _order_by_scarcity(
+    remaining_slots: List[str],
+    players_sorted: List[Dict[str, object]],
+    used: List[bool],
+) -> List[str]:
+    if not remaining_slots:
+        return remaining_slots
+    eligible_counts: Dict[str, int] = {}
+    for slot in set(remaining_slots):
+        count = 0
+        for i, player in enumerate(players_sorted):
+            if used[i]:
+                continue
+            if _can_fill(slot, _primaries_for_player(player)):
+                count += 1
+        eligible_counts[slot] = count
+    ordered = remaining_slots[:]
+    ordered.sort(key=lambda s: (eligible_counts.get(s, 0), -FLEX_PRIORITY.index(s)))
+    return ordered
+
+
+def _greedy_fill(
+    target_slots: List[str],
+    players_sorted: List[Dict[str, object]],
+    used: List[bool],
+    assigned: List[Dict[str, object]],
+    origin_by_slot: Dict[str, tuple[str, Optional[datetime]]],
+    team_tipoffs: Dict[str, datetime],
+    logger: logging.Logger,
+) -> Optional[str]:
+    """Attempt greedy earliest-first assignment. Returns the failing slot, or None on success."""
+    for slot in target_slots:
+        placed = False
+        for i, player in enumerate(players_sorted):
+            if used[i]:
+                continue
+            if _same_tipoff_swap_blocked(slot, player, origin_by_slot, team_tipoffs, False):
+                continue
+            primaries = _primaries_for_player(player)
+            if not primaries:
+                continue
+            if _can_fill(slot, primaries):
+                new_p = dict(player)
+                new_p["Position"] = slot
+                assigned.append(new_p)
+                used[i] = True
+                placed = True
+                break
+        if not placed:
+            if logger.isEnabledFor(logging.WARNING):
+                logger.warning(
+                    "Late-swap greedy assignment failed at slot %s; attempting constrained fallback.",
+                    slot,
+                )
+            return slot
+    return None
+
+
+def _constrained_candidates(
+    slot: str,
+    players_sorted: List[Dict[str, object]],
+    used: List[bool],
+    origin_by_slot: Dict[str, tuple[str, Optional[datetime]]],
+    team_tipoffs: Dict[str, datetime],
+    allow_same_tipoff_swaps: bool,
+) -> List[tuple[int, Dict[str, object], List[str]]]:
+    candidates = []
+    for i, player in enumerate(players_sorted):
+        if used[i]:
+            continue
+        if _same_tipoff_swap_blocked(slot, player, origin_by_slot, team_tipoffs, allow_same_tipoff_swaps):
+            continue
+        primaries = _primaries_for_player(player)
+        if not primaries:
+            continue
+        if _can_fill(slot, primaries):
+            candidates.append((i, player, primaries))
+    return candidates
+
+
+def _fill_remaining_constrained(
+    remaining_slots: List[str],
+    players_sorted: List[Dict[str, object]],
+    assigned: List[Dict[str, object]],
+    used: List[bool],
+    origin_by_slot: Dict[str, tuple[str, Optional[datetime]]],
+    team_tipoffs: Dict[str, datetime],
+    allow_same_tipoff_swaps: bool,
+) -> bool:
+    """Fill each slot with the most-constrained eligible candidate. Returns True on failure."""
+    for slot in remaining_slots:
+        candidates = _constrained_candidates(
+            slot, players_sorted, used, origin_by_slot, team_tipoffs, allow_same_tipoff_swaps
+        )
+        if not candidates:
+            return True
+        i, player, primaries = min(
+            candidates,
+            key=lambda c: (
+                len(c[2]),
+                _tipoff_for_player(c[1], team_tipoffs) or datetime.min.replace(tzinfo=timezone.utc),
+            ),
+        )
+        new_p = dict(player)
+        new_p["Position"] = slot
+        assigned.append(new_p)
+        used[i] = True
+    return False
+
+
+def _reset_fallback_state(
+    target_slots: List[str],
+    assigned: List[Dict[str, object]],
+    used: List[bool],
+    players_sorted: List[Dict[str, object]],
+    locked_positions: set[str],
+) -> tuple[List[Dict[str, object]], List[bool], List[str]]:
+    if not assigned:
+        return [], [False] * len(players_sorted), target_slots
+
+    assigned = assigned[:]
+    used = used[:]
+    remaining_slots = target_slots[:]
+    for slot in locked_positions:
+        remove_count = sum(1 for p in assigned if p["Position"] == slot)
+        for _ in range(remove_count):
+            if slot in remaining_slots:
+                remaining_slots.remove(slot)
+    return assigned, used, remaining_slots
+
+
+def _constrained_fallback(
+    target_slots: List[str],
+    players_sorted: List[Dict[str, object]],
+    assigned: List[Dict[str, object]],
+    used: List[bool],
+    origin_by_slot: Dict[str, tuple[str, Optional[datetime]]],
+    team_tipoffs: Dict[str, datetime],
+    logger: logging.Logger,
+    debug_details: bool,
+) -> Optional[List[Dict[str, object]]]:
+    """Choose the most-constrained eligible player per slot, tie-break by earliest tipoff."""
+    locked_positions = {str(p.get("Position", "")) for p in assigned if p.get("Position")}
+    for allow_same_tipoff_swaps in (False, True):
+        assigned, used, remaining_slots = _reset_fallback_state(
+            target_slots, assigned, used, players_sorted, locked_positions
+        )
+
+        failed = _fill_remaining_constrained(
+            remaining_slots, players_sorted, assigned, used, origin_by_slot, team_tipoffs, allow_same_tipoff_swaps
+        )
+
+        if not failed:
+            if allow_same_tipoff_swaps and debug_details and logger.isEnabledFor(logging.DEBUG):
+                logger.debug("Late-swap fallback allowed same-tipoff swaps to complete assignment.")
+            return assigned
+
+    return None
+
+
 def rebalance_for_late_swap(
     lineup: List[Dict[str, object]],
     team_tipoffs: Dict[str, datetime],
@@ -127,56 +416,23 @@ def rebalance_for_late_swap(
         return lineup
 
     log_mode = _normalize_late_swap_log_mode(log_mode)
+    logger = logger or logging.getLogger(__name__)
 
     try:
-        debug_details, log_position_changes = _late_swap_logging_flags(log_mode)
+        debug_details, _log_position_changes = _late_swap_logging_flags(log_mode)
         # Sort players by tipoff ascending; unknown tipoff treated as early (conservative).
         players_sorted = sorted(lineup, key=lambda p: _tipoff_key(p, team_tipoffs))
 
         # Determine target slots (same multiset as current lineup), least→most flexible
         target_slots = _slots_multiset(lineup)
-
-        logger = logger or logging.getLogger(__name__)
-        if debug_details and logger.isEnabledFor(logging.DEBUG):
-            missing_elig = [str(p.get("Name", "")) for p in lineup if not _eligibility_source(p)]
-            if missing_elig:
-                logger.debug("Late-swap: missing eligibility for players: %s", missing_elig)
-        if debug_details and logger.isEnabledFor(logging.DEBUG):
-            logger.debug("Late-swap target slots (least→most flexible): %s", target_slots)
-            dbg_rows = []
-            for p in players_sorted:
-                dbg_rows.append(
-                    {
-                        "Name": p.get("Name"),
-                        "Team": p.get("Team"),
-                        "Current": p.get("Position"),
-                        "Eligible": _eligibility_source(p),
-                        "TipET": p.get("Tipoff (ET)"),
-                    }
-                )
-            logger.debug("Late-swap player order (earliest→latest): %s", dbg_rows)
+        _log_late_swap_setup_debug(lineup, players_sorted, target_slots, logger, debug_details)
 
         origin_by_slot = _slot_origin_info(lineup, team_tipoffs)
-        assigned: List[Dict[str, object]] = []
-        used = [False] * len(players_sorted)
 
-        hard_slots = {"PG", "SG", "SF", "PF", "C"}
-        slot_counts: Dict[str, int] = {}
-        for slot in target_slots:
-            if slot in hard_slots:
-                slot_counts[slot] = slot_counts.get(slot, 0) + 1
-        eligible_by_slot: Dict[str, List[int]] = {s: [] for s in hard_slots}
-        for i, player in enumerate(players_sorted):
-            primaries = _primaries_for_player(player)
-            for slot in hard_slots:
-                if slot in primaries:
-                    eligible_by_slot[slot].append(i)
+        slot_counts = _hard_slot_counts(target_slots)
+        eligible_by_slot = _eligible_indices_by_hard_slot(players_sorted)
 
-        infeasible_slots = [
-            slot
-            for slot, required in slot_counts.items()
-            if required > 0 and len(eligible_by_slot.get(slot, [])) < required
-        ]
+        infeasible_slots = _infeasible_slots(slot_counts, eligible_by_slot)
         if infeasible_slots:
             if logger.isEnabledFor(logging.WARNING):
                 logger.warning(
@@ -185,160 +441,23 @@ def rebalance_for_late_swap(
                 )
             return lineup
 
-        tight_slots = [
-            slot
-            for slot, required in slot_counts.items()
-            if required > 0 and len(eligible_by_slot.get(slot, [])) == required
-        ]
-
-        if debug_details and logger.isEnabledFor(logging.DEBUG) and tight_slots:
-            logger.debug(
-                "Late-swap tight slots detected: %s",
-                {s: len(eligible_by_slot[s]) for s in tight_slots},
-            )
-
-        locked_players: set[int] = set()
-        if tight_slots:
-            for slot in sorted(tight_slots, key=lambda s: (len(eligible_by_slot[s]), s)):
-                required = slot_counts.get(slot, 0)
-                candidates = [i for i in eligible_by_slot.get(slot, []) if i not in locked_players]
-                if len(candidates) == required:
-                    for i in candidates:
-                        new_p = dict(players_sorted[i])
-                        new_p["Position"] = slot
-                        assigned.append(new_p)
-                        used[i] = True
-                        locked_players.add(i)
-                elif debug_details and logger.isEnabledFor(logging.DEBUG):
-                    logger.debug(
-                        "Late-swap tight slot %s not locked; needed %d, available %d after locks.",
-                        slot,
-                        required,
-                        len(candidates),
-                    )
-
-        if assigned:
-            for slot in {str(p.get("Position", "")) for p in assigned if p.get("Position")}:
-                remove_count = sum(1 for p in assigned if str(p.get("Position", "")) == slot)
-                for _ in range(remove_count):
-                    target_slots.remove(slot)
+        locked_assigned, used, remaining_slots = _lock_tight_slots(
+            target_slots, slot_counts, eligible_by_slot, players_sorted, logger, debug_details
+        )
 
         # Scarcity-aware ordering across remaining slots, including flex (G/F/UTIL)
-        remaining_slots = target_slots[:]
-        if remaining_slots:
-            eligible_counts: Dict[str, int] = {}
-            for slot in set(remaining_slots):
-                count = 0
-                for i, player in enumerate(players_sorted):
-                    if used[i]:
-                        continue
-                    primaries = _primaries_for_player(player)
-                    if _can_fill(slot, primaries):
-                        count += 1
-                eligible_counts[slot] = count
-            remaining_slots.sort(key=lambda s: (eligible_counts.get(s, 0), -FLEX_PRIORITY.index(s)))
-            target_slots = remaining_slots
+        ordered_slots = _order_by_scarcity(remaining_slots, players_sorted, used)
 
-        # Greedy assignment: walk players in *earliest first* order and fill least-flex slots first
-        allow_same_tipoff_swaps = False
-        for slot in target_slots:
-            placed = False
-            for i, player in enumerate(players_sorted):
-                if used[i]:
-                    continue
-                if _same_tipoff_swap_blocked(
-                    slot,
-                    player,
-                    origin_by_slot,
-                    team_tipoffs,
-                    allow_same_tipoff_swaps,
-                ):
-                    continue
-                primaries = _primaries_for_player(player)
-                if not primaries:
-                    continue
-                if _can_fill(slot, primaries):
-                    # copy and set the new slot
-                    new_p = dict(player)
-                    new_p["Position"] = slot
-                    assigned.append(new_p)
-                    used[i] = True
-                    placed = True
-                    break
-            if not placed:
-                if logger.isEnabledFor(logging.WARNING):
-                    logger.warning(
-                        "Late-swap greedy assignment failed at slot %s; attempting constrained fallback.",
-                        slot,
-                    )
-                break
-        else:
-            # Greedy assignment succeeded; return assigned lineup.
-            return _finalize_late_swap(
-                lineup,
-                assigned,
-                logger,
-                log_mode=log_mode,
-            )
+        assigned = locked_assigned[:]
+        failing_slot = _greedy_fill(ordered_slots, players_sorted, used, assigned, origin_by_slot, team_tipoffs, logger)
+        if failing_slot is None:
+            return _finalize_late_swap(lineup, assigned, logger, log_mode=log_mode)
 
-        # Fallback: choose the most constrained eligible player per slot, tie-break by earliest tipoff.
-        locked_positions = {str(p.get("Position", "")) for p in assigned if p.get("Position")}
-        for allow_same_tipoff_swaps in (False, True):
-            if assigned:
-                assigned = assigned[:]
-                used = used[:]
-                remaining_slots = target_slots[:]
-                for slot in locked_positions:
-                    remove_count = sum(1 for p in assigned if p["Position"] == slot)
-                    for _ in range(remove_count):
-                        if slot in remaining_slots:
-                            remaining_slots.remove(slot)
-            else:
-                assigned = []
-                used = [False] * len(players_sorted)
-                remaining_slots = target_slots
-            failed = False
-            for slot in remaining_slots:
-                candidates = []
-                for i, player in enumerate(players_sorted):
-                    if used[i]:
-                        continue
-                    if _same_tipoff_swap_blocked(
-                        slot,
-                        player,
-                        origin_by_slot,
-                        team_tipoffs,
-                        allow_same_tipoff_swaps,
-                    ):
-                        continue
-                    primaries = _primaries_for_player(player)
-                    if not primaries:
-                        continue
-                    if _can_fill(slot, primaries):
-                        candidates.append((i, player, primaries))
-                if not candidates:
-                    failed = True
-                    break
-                i, player, primaries = min(
-                    candidates,
-                    key=lambda c: (
-                        len(c[2]),
-                        _tipoff_for_player(c[1], team_tipoffs) or datetime.min.replace(tzinfo=timezone.utc),
-                    ),
-                )
-                new_p = dict(player)
-                new_p["Position"] = slot
-                assigned.append(new_p)
-                used[i] = True
-            if not failed:
-                if allow_same_tipoff_swaps and debug_details and logger.isEnabledFor(logging.DEBUG):
-                    logger.debug("Late-swap fallback allowed same-tipoff swaps to complete assignment.")
-                return _finalize_late_swap(
-                    lineup,
-                    assigned,
-                    logger,
-                    log_mode=log_mode,
-                )
+        fallback_assigned = _constrained_fallback(
+            ordered_slots, players_sorted, assigned, used, origin_by_slot, team_tipoffs, logger, debug_details
+        )
+        if fallback_assigned is not None:
+            return _finalize_late_swap(lineup, fallback_assigned, logger, log_mode=log_mode)
 
         if logger.isEnabledFor(logging.WARNING):
             logger.warning(

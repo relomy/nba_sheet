@@ -12,45 +12,54 @@ from nba_sheet.services.implementations.etr.normalizers import (
 )
 
 
-def extract_html_rows(container: BeautifulSoup) -> Optional[List[List[str]]]:
-    """
-    Legacy fallback: first <table> (or role=table/grid) inside the projections container.
-    Returns [header, *rows] or None.
-    """
-    table = container.find("table") or container.find(attrs={"role": "table"}) or container.find(attrs={"role": "grid"})
-    if not table:
-        return None
+def _find_table(container: BeautifulSoup):
+    return container.find("table") or container.find(attrs={"role": "table"}) or container.find(attrs={"role": "grid"})
 
-    headers: List[str] = []
+
+def _extract_headers(table) -> List[str]:
     thead = table.find("thead")
     if thead:
         header_rows = thead.find_all("tr")
         if header_rows:
             hdr_cells = header_rows[-1].find_all(["th", "td"])
             headers = [canonicalize_header(clean_text(c)) for c in hdr_cells]
-    if not headers:
-        tbody = table.find("tbody")
-        first_row = tbody.find("tr") if tbody else table.find("tr")
-        if first_row:
-            cols = first_row.find_all(["td", "th"])
-            headers = [f"Col{i + 1}" for i in range(len(cols))]
+            if headers:
+                return headers
 
-    rows: List[List[str]] = [headers]
+    tbody = table.find("tbody")
+    first_row = tbody.find("tr") if tbody else table.find("tr")
+    if first_row:
+        cols = first_row.find_all(["td", "th"])
+        return [f"Col{i + 1}" for i in range(len(cols))]
+    return []
+
+
+def _extract_body_row(tr, headers: List[str]) -> Optional[List[str]]:
+    tds = tr.find_all(["td", "th"])
+    if not tds:
+        return None
+    row: List[str] = []
+    for td in tds:
+        full_name = td.find(class_="full-name")
+        row.append(clean_text(full_name) if full_name else clean_text(td))
+    if len(row) < len(headers):
+        row += [""] * (len(headers) - len(row))
+    elif len(row) > len(headers):
+        row = row[: len(headers)]
+    return row
+
+
+def _extract_body_rows(table, headers: List[str]) -> List[List[str]]:
     body = table.find("tbody") or table
+    rows: List[List[str]] = []
     for tr in body.find_all("tr"):
-        tds = tr.find_all(["td", "th"])
-        if not tds:
-            continue
-        row: List[str] = []
-        for td in tds:
-            full_name = td.find(class_="full-name")
-            row.append(clean_text(full_name) if full_name else clean_text(td))
-        if len(row) < len(headers):
-            row += [""] * (len(headers) - len(row))
-        elif len(row) > len(headers):
-            row = row[: len(headers)]
-        rows.append(row)
+        row = _extract_body_row(tr, headers)
+        if row is not None:
+            rows.append(row)
+    return rows
 
+
+def _normalize_html_rows(rows: List[List[str]]) -> None:
     try:
         if "DK Salary" in rows[0]:
             sidx = rows[0].index("DK Salary")
@@ -62,5 +71,19 @@ def extract_html_rows(container: BeautifulSoup) -> Optional[List[List[str]]]:
                 r[tidx] = normalize_team(r[tidx])
     except Exception:
         pass
+
+
+def extract_html_rows(container: BeautifulSoup) -> Optional[List[List[str]]]:
+    """
+    Legacy fallback: first <table> (or role=table/grid) inside the projections container.
+    Returns [header, *rows] or None.
+    """
+    table = _find_table(container)
+    if not table:
+        return None
+
+    headers = _extract_headers(table)
+    rows: List[List[str]] = [headers] + _extract_body_rows(table, headers)
+    _normalize_html_rows(rows)
 
     return rows if len(rows) > 1 else None
