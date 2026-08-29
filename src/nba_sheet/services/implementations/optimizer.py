@@ -204,88 +204,79 @@ class Optimizer:
             "Total Points",
         )
 
-    def define_position_constraints(self, selected_players, print_eligibility=False):
-        # Define constraints for each primary position
-        for position, count in self.positions_constraints.items():
-            if position not in ["G", "F", "UTIL"]:  # Handle G, F, and UTIL separately
-                eligible_primary = [
-                    (
-                        player,
-                        parse_metric(self.players[player].get(self.scoring_metric, 0)),
-                    )
-                    for player in self.players
-                    if position in self.players[player]["DK Position"].split("/")
-                    and self.players[player]["DK Salary"]
-                    and parse_metric(self.players[player].get(self.scoring_metric, 0)) > 0
-                ]
-                if print_eligibility:
-                    self.logger.debug(f"Eligible {position} players with {self.scoring_metric}: {eligible_primary}")
+    def _eligible_players(self, position_ok):
+        """Players with positive scoring metric and salary whose positions satisfy position_ok(dk_positions)."""
+        eligible = []
+        for player in self.players:
+            data = self.players[player]
+            dk_positions = data["DK Position"].split("/")
+            metric_value = parse_metric(data.get(self.scoring_metric, 0))
+            if position_ok(dk_positions) and data["DK Salary"] and metric_value > 0:
+                eligible.append((player, metric_value))
+        return eligible
 
-                position_constraint = sum(selected_players[(player, position)] for player, _ in eligible_primary)
-                self.prob += (
-                    position_constraint == count,
-                    f"{count} players required for {position}",
-                )
+    def _log_eligibility(self, print_eligibility, label, eligible):
+        if print_eligibility:
+            self.logger.debug(f"Eligible {label} players with {self.scoring_metric}: {eligible}")
+
+    def _apply_position_constraint(
+        self, selected_players, position, eligible, count, description, *, check_membership=False
+    ):
+        if check_membership:
+            position_constraint = sum(
+                selected_players[(player, position)] for player, _ in eligible if (player, position) in selected_players
+            )
+        else:
+            position_constraint = sum(selected_players[(player, position)] for player, _ in eligible)
+        self.prob += (position_constraint == count, description)
+
+    def _apply_primary_position_constraints(self, selected_players, print_eligibility):
+        for position, count in self.positions_constraints.items():
+            if position in ("G", "F", "UTIL"):  # Handled separately
+                continue
+            eligible_primary = self._eligible_players(lambda positions, position=position: position in positions)
+            self._log_eligibility(print_eligibility, position, eligible_primary)
+            self._apply_position_constraint(
+                selected_players, position, eligible_primary, count, f"{count} players required for {position}"
+            )
+
+    def define_position_constraints(self, selected_players, print_eligibility=False):
+        self._apply_primary_position_constraints(selected_players, print_eligibility)
 
         # Define exact constraint for the G position (PG or SG)
-        eligible_g = [
-            (player, parse_metric(self.players[player].get(self.scoring_metric, 0)))
-            for player in self.players
-            if (
-                "PG" in self.players[player]["DK Position"].split("/")
-                or "SG" in self.players[player]["DK Position"].split("/")
-            )
-            and self.players[player]["DK Salary"]
-            and parse_metric(self.players[player].get(self.scoring_metric, 0)) > 0
-        ]
-        if print_eligibility:
-            self.logger.debug(f"Eligible G players with {self.scoring_metric}: {eligible_g}")
-
-        g_constraint = sum(
-            selected_players[(player, "G")] for player, _ in eligible_g if (player, "G") in selected_players
-        )
-        self.prob += (
-            g_constraint == self.positions_constraints["G"],
+        eligible_g = self._eligible_players(lambda positions: "PG" in positions or "SG" in positions)
+        self._log_eligibility(print_eligibility, "G", eligible_g)
+        self._apply_position_constraint(
+            selected_players,
+            "G",
+            eligible_g,
+            self.positions_constraints["G"],
             "G Position Constraint",
+            check_membership=True,
         )
 
         # Define exact constraint for the F position (SF or PF)
-        eligible_f = [
-            (player, parse_metric(self.players[player].get(self.scoring_metric, 0)))
-            for player in self.players
-            if (
-                "SF" in self.players[player]["DK Position"].split("/")
-                or "PF" in self.players[player]["DK Position"].split("/")
-            )
-            and self.players[player]["DK Salary"]
-            and parse_metric(self.players[player].get(self.scoring_metric, 0)) > 0
-        ]
-        if print_eligibility:
-            self.logger.debug(f"Eligible F players with {self.scoring_metric}: {eligible_f}")
-
-        f_constraint = sum(
-            selected_players[(player, "F")] for player, _ in eligible_f if (player, "F") in selected_players
-        )
-        self.prob += (
-            f_constraint == self.positions_constraints["F"],
+        eligible_f = self._eligible_players(lambda positions: "SF" in positions or "PF" in positions)
+        self._log_eligibility(print_eligibility, "F", eligible_f)
+        self._apply_position_constraint(
+            selected_players,
+            "F",
+            eligible_f,
+            self.positions_constraints["F"],
             "F Position Constraint",
+            check_membership=True,
         )
 
         # Define exact constraint for the UTIL position (any player with positive metric)
-        eligible_util = [
-            (player, parse_metric(self.players[player].get(self.scoring_metric, 0)))
-            for player in self.players
-            if self.players[player]["DK Salary"] and parse_metric(self.players[player].get(self.scoring_metric, 0)) > 0
-        ]
-        if print_eligibility:
-            self.logger.debug(f"Eligible UTIL players with {self.scoring_metric}: {eligible_util}")
-
-        util_constraint = sum(
-            selected_players[(player, "UTIL")] for player, _ in eligible_util if (player, "UTIL") in selected_players
-        )
-        self.prob += (
-            util_constraint == self.positions_constraints["UTIL"],
+        eligible_util = self._eligible_players(lambda _positions: True)
+        self._log_eligibility(print_eligibility, "UTIL", eligible_util)
+        self._apply_position_constraint(
+            selected_players,
+            "UTIL",
+            eligible_util,
+            self.positions_constraints["UTIL"],
             "UTIL Position Constraint",
+            check_membership=True,
         )
 
     def solve_problem(self):

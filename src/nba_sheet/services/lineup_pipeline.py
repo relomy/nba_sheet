@@ -79,13 +79,7 @@ def _finalize_lineup_for_output(
     return finalized_lineup_result
 
 
-def _build_etr_topn_analysis(
-    ranked_lineups: list[LineupResult],
-    requested_count: int,
-    min_lineup_diff: int,
-    must_have_min_appearances: int,
-) -> EtrTopNAnalysis:
-    found_count = len(ranked_lineups)
+def _compute_exposure_stats(ranked_lineups: list[LineupResult]) -> dict[str, _EtrTopNExposureStats]:
     exposure_stats: dict[str, _EtrTopNExposureStats] = {}
 
     for lineup in ranked_lineups:
@@ -115,6 +109,10 @@ def _build_etr_topn_analysis(
                 # Display-only exposure position: capture the first observed eligibility text.
                 stats["position"] = str(player.get("Eligible") or player.get("Position") or "")
 
+    return exposure_stats
+
+
+def _build_exposure_rows(exposure_stats: dict[str, _EtrTopNExposureStats], found_count: int) -> list[EtrExposureRow]:
     exposures: list[EtrExposureRow] = []
     for name, stats in exposure_stats.items():
         appearances = stats["appearances"]
@@ -130,8 +128,13 @@ def _build_etr_topn_analysis(
                 "avg_points": round(avg_points, 2),
             }
         )
-
     exposures.sort(key=lambda row: (-row["appearances"], -row["avg_points"], row["name"]))
+    return exposures
+
+
+def _classify_exposure_tiers(
+    exposures: list[EtrExposureRow], found_count: int, must_have_min_appearances: int
+) -> tuple[list[str], list[str], list[str]]:
     core_locks = [row["name"] for row in exposures if found_count and row["appearances"] == found_count]
     core_set = set(core_locks)
     must_haves = [
@@ -145,6 +148,20 @@ def _build_etr_topn_analysis(
         for row in exposures
         if row["name"] not in core_set and row["name"] not in must_have_set and row["appearances"] > 1
     ]
+    return core_locks, must_haves, strong_pool
+
+
+def _build_etr_topn_analysis(
+    ranked_lineups: list[LineupResult],
+    requested_count: int,
+    min_lineup_diff: int,
+    must_have_min_appearances: int,
+) -> EtrTopNAnalysis:
+    found_count = len(ranked_lineups)
+    exposure_stats = _compute_exposure_stats(ranked_lineups)
+    exposures = _build_exposure_rows(exposure_stats, found_count)
+    core_locks, must_haves, strong_pool = _classify_exposure_tiers(exposures, found_count, must_have_min_appearances)
+
     warning = None
     if found_count < requested_count:
         warning = f"Requested {requested_count} ETR Top-N lineups but found {found_count}."

@@ -75,6 +75,88 @@ def _best_matches(name_norm: str, candidates: list[dict[str, str]]) -> list[dict
     return scored[:3]
 
 
+def _build_etr_index(data_dict: ProjectionTable) -> tuple[dict[str, list[dict[str, str]]], list[dict[str, str]]]:
+    etr_by_team: dict[str, list[dict[str, str]]] = {}
+    etr_all: list[dict[str, str]] = []
+    for name, rec in data_dict.items():
+        team = str(rec.get("Team", "")).upper()
+        pos = str(rec.get("DK Position", ""))
+        entry = {"name": name, "norm": _normalize_name(name), "pos": pos}
+        etr_by_team.setdefault(team, []).append(entry)
+        etr_all.append(entry)
+    return etr_by_team, etr_all
+
+
+def _find_normalized_match(norm_name: str, candidates: list[dict[str, str]]) -> str | None:
+    for cand in candidates:
+        if cand["norm"] == norm_name:
+            return cand["name"]
+    return None
+
+
+def _find_fuzzy_match(
+    norm_name: str, fl_pos: str, candidates: list[dict[str, str]], fuzzy_threshold: float
+) -> tuple[str, str] | None:
+    best = None
+    for cand in candidates:
+        if not _positions_compatible(fl_pos, cand["pos"]):
+            continue
+        ratio = jellyfish.jaro_winkler_similarity(norm_name, cand["norm"])
+        if best is None or ratio > best[0]:
+            best = (ratio, cand)
+    if best and best[0] >= fuzzy_threshold:
+        return best[1]["name"], f"fuzzy:{best[0]:.2f}"
+    return None
+
+
+def _resolve_single_name(
+    fl_name: str,
+    fl_rec: dict,
+    aliases: dict[str, str],
+    data_dict: ProjectionTable,
+    etr_by_team: dict[str, list[dict[str, str]]],
+    etr_all: list[dict[str, str]],
+    fuzzy_threshold: float,
+) -> tuple[str | None, str | None, str, str, str]:
+    """Returns (resolved_name, reason, team, fl_pos, norm_name)."""
+    team = str(fl_rec.get("Team", "")).upper()
+    fl_pos = str(fl_rec.get("DK Position", ""))
+    norm_name = _normalize_name(fl_name)
+
+    if norm_name in aliases:
+        return aliases[norm_name], "alias", team, fl_pos, norm_name
+    if fl_name in data_dict:
+        return fl_name, "exact", team, fl_pos, norm_name
+
+    candidates = etr_by_team.get(team, []) if team else etr_all
+    normalized_match = _find_normalized_match(norm_name, candidates)
+    if normalized_match:
+        return normalized_match, "normalized", team, fl_pos, norm_name
+
+    fuzzy_match = _find_fuzzy_match(norm_name, fl_pos, candidates, fuzzy_threshold)
+    if fuzzy_match:
+        return fuzzy_match[0], fuzzy_match[1], team, fl_pos, norm_name
+
+    return None, None, team, fl_pos, norm_name
+
+
+def _merge_resolved(resolved: ProjectionTable, resolved_name: str, new_rec: dict, logger: logging.Logger) -> None:
+    existing = resolved.get(resolved_name)
+    if not existing:
+        resolved[resolved_name] = new_rec
+        return
+    existing_points = to_float(existing.get("DK Points", 0.0))
+    new_points = to_float(new_rec.get("DK Points", 0.0))
+    if new_points > existing_points:
+        resolved[resolved_name] = new_rec
+        logger.debug(
+            "FLabs duplicate resolved name %s; kept higher DK Points (%s > %s).",
+            resolved_name,
+            new_points,
+            existing_points,
+        )
+
+
 def resolve_flabs_names(
     flabs_dict: ProjectionTable,
     data_dict: ProjectionTable,
@@ -90,51 +172,15 @@ def resolve_flabs_names(
     """
     logger = logger or logging.getLogger(__name__)
     aliases = _load_alias_map(alias_path)
-
-    etr_by_team: dict[str, list[dict[str, str]]] = {}
-    etr_all: list[dict[str, str]] = []
-    for name, rec in data_dict.items():
-        team = str(rec.get("Team", "")).upper()
-        pos = str(rec.get("DK Position", ""))
-        entry = {"name": name, "norm": _normalize_name(name), "pos": pos}
-        etr_by_team.setdefault(team, []).append(entry)
-        etr_all.append(entry)
+    etr_by_team, etr_all = _build_etr_index(data_dict)
 
     resolved: ProjectionTable = {}
     unmatched: list[dict[str, Any]] = []
 
     for fl_name, fl_rec in flabs_dict.items():
-        team = str(fl_rec.get("Team", "")).upper()
-        fl_pos = str(fl_rec.get("DK Position", ""))
-        norm_name = _normalize_name(fl_name)
-
-        resolved_name = None
-        reason = None
-
-        if norm_name in aliases:
-            resolved_name = aliases[norm_name]
-            reason = "alias"
-        elif fl_name in data_dict:
-            resolved_name = fl_name
-            reason = "exact"
-        else:
-            candidates = etr_by_team.get(team, []) if team else etr_all
-            for cand in candidates:
-                if cand["norm"] == norm_name:
-                    resolved_name = cand["name"]
-                    reason = "normalized"
-                    break
-            if not resolved_name:
-                best = None
-                for cand in candidates:
-                    if not _positions_compatible(fl_pos, cand["pos"]):
-                        continue
-                    ratio = jellyfish.jaro_winkler_similarity(norm_name, cand["norm"])
-                    if best is None or ratio > best[0]:
-                        best = (ratio, cand)
-                if best and best[0] >= fuzzy_threshold:
-                    resolved_name = best[1]["name"]
-                    reason = f"fuzzy:{best[0]:.2f}"
+        resolved_name, reason, team, fl_pos, norm_name = _resolve_single_name(
+            fl_name, fl_rec, aliases, data_dict, etr_by_team, etr_all, fuzzy_threshold
+        )
 
         if not resolved_name:
             unmatched.append(
@@ -152,20 +198,7 @@ def resolve_flabs_names(
             new_rec["Alias"] = fl_name
         new_rec["Name"] = resolved_name
 
-        existing = resolved.get(resolved_name)
-        if existing:
-            existing_points = to_float(existing.get("DK Points", 0.0))
-            new_points = to_float(new_rec.get("DK Points", 0.0))
-            if new_points > existing_points:
-                resolved[resolved_name] = new_rec
-                logger.debug(
-                    "FLabs duplicate resolved name %s; kept higher DK Points (%s > %s).",
-                    resolved_name,
-                    new_points,
-                    existing_points,
-                )
-        else:
-            resolved[resolved_name] = new_rec
+        _merge_resolved(resolved, resolved_name, new_rec, logger)
 
         if reason and reason not in ("exact", "normalized"):
             logger.debug(

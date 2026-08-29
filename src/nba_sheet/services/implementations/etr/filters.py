@@ -11,50 +11,58 @@ from nba_sheet.services.implementations.etr.normalizers import clean_salary
 from nba_sheet.utils import to_float
 
 
-def filter_and_collapse(header: List[str], body: List[List[str]], filter_slates: bool = True) -> List[List[str]]:
-    """
-    Filter to DK / MAIN / default rows and collapse to best row per player (by DK Points).
-    Returns [header, *filtered_rows].
-    """
-    idx = {h: i for i, h in enumerate(header)}
+def _cell(r: List[str], idx: Dict[str, int], name: str, default: str = "") -> str:
+    i = idx.get(name)
+    return r[i] if i is not None and i < len(r) else default
 
-    def cell(r: List[str], name: str, default: str = "") -> str:
-        i = idx.get(name)
-        return r[i] if i is not None and i < len(r) else default
 
+def _row_is_preferred_site(r: List[str], idx: Dict[str, int]) -> bool:
+    site = _cell(r, idx, "site").strip()
+    return not site or site in PREFERRED_SITES
+
+
+def _row_is_preferred_slate(r: List[str], idx: Dict[str, int], filter_slates: bool) -> bool:
+    slate = (_cell(r, idx, "Slate") or _cell(r, idx, "slateName")).strip()
+    return not (filter_slates and slate and PREFERRED_SLATES and slate not in PREFERRED_SLATES)
+
+
+def _row_is_default_scenario(r: List[str], idx: Dict[str, int]) -> bool:
+    is_default = _cell(r, idx, "isDefault")
+    if is_default in ("", None):
+        scenario = _cell(r, idx, "scenario").lower()
+        return ("default" in scenario) or ("hedged" in scenario and "default" in scenario)
+    return is_default in DEFAULT_FLAGS
+
+
+def _normalize_row(r: List[str], idx: Dict[str, int]) -> None:
+    # Map fpts -> DK Points if DK Points blank
+    if "DK Points" in idx and "fpts" in idx:
+        dk_idx = idx["DK Points"]
+        fidx = idx["fpts"]
+        if dk_idx < len(r) and fidx < len(r) and not str(r[dk_idx]).strip() and str(r[fidx]).strip():
+            r[dk_idx] = r[fidx]
+
+    if "DK Salary" in idx:
+        sidx = idx["DK Salary"]
+        if sidx < len(r):
+            r[sidx] = clean_salary(r[sidx])
+
+
+def _filter_rows(body: List[List[str]], idx: Dict[str, int], filter_slates: bool) -> List[List[str]]:
     kept: List[List[str]] = []
     for r in body:
-        site = cell(r, "site").strip()
-        if site and site not in PREFERRED_SITES:
+        if not _row_is_preferred_site(r, idx):
             continue
-
-        slate = (cell(r, "Slate") or cell(r, "slateName")).strip()
-        if filter_slates and slate and PREFERRED_SLATES and slate not in PREFERRED_SLATES:
+        if not _row_is_preferred_slate(r, idx, filter_slates):
             continue
-
-        is_default = cell(r, "isDefault")
-        if is_default in ("", None):
-            scenario = cell(r, "scenario").lower()
-            is_def_flag = ("default" in scenario) or ("hedged" in scenario and "default" in scenario)
-        else:
-            is_def_flag = is_default in DEFAULT_FLAGS
-        if not is_def_flag:
+        if not _row_is_default_scenario(r, idx):
             continue
-
-        # Map fpts -> DK Points if DK Points blank
-        if "DK Points" in idx and "fpts" in idx:
-            dk_idx = idx["DK Points"]
-            fidx = idx["fpts"]
-            if dk_idx < len(r) and fidx < len(r) and not str(r[dk_idx]).strip() and str(r[fidx]).strip():
-                r[dk_idx] = r[fidx]
-
-        if "DK Salary" in idx:
-            sidx = idx["DK Salary"]
-            if sidx < len(r):
-                r[sidx] = clean_salary(r[sidx])
-
+        _normalize_row(r, idx)
         kept.append(r)
+    return kept
 
+
+def _collapse_best_per_name(kept: List[List[str]], idx: Dict[str, int]) -> List[List[str]]:
     best_by_name: Dict[str, Tuple[float, List[str]]] = {}
     name_col = idx.get("Name") or idx.get("Player") or 0
     points_col = idx.get("DK Points") if "DK Points" in idx else idx.get("fpts")
@@ -68,4 +76,14 @@ def filter_and_collapse(header: List[str], body: List[List[str]], filter_slates:
         if prev is None or score > prev[0]:
             best_by_name[name] = (score, r)
 
-    return [header] + [tpl[1] for tpl in best_by_name.values()]
+    return [tpl[1] for tpl in best_by_name.values()]
+
+
+def filter_and_collapse(header: List[str], body: List[List[str]], filter_slates: bool = True) -> List[List[str]]:
+    """
+    Filter to DK / MAIN / default rows and collapse to best row per player (by DK Points).
+    Returns [header, *filtered_rows].
+    """
+    idx = {h: i for i, h in enumerate(header)}
+    kept = _filter_rows(body, idx, filter_slates)
+    return [header] + _collapse_best_per_name(kept, idx)
