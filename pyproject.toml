@@ -25,7 +25,12 @@ dependencies = [
 ]
 
 [dependency-groups]
-dev = ["pytest", "ruff", "ty"]
+test = ["pytest"]
+lint = [
+    "radon>=6.0.1",
+    "ruff",
+    "ty",
+]
 
 [build-system]
 requires = ["setuptools>=68"]
@@ -51,7 +56,7 @@ filterwarnings = [
 
 [tool.uv]
 package = true
-default-groups = ["dev"]
+default-groups = ["test"]
 
 [tool.uv.sources]
 dfs-common = { git = "https://github.com/relomy/dfs-common", branch = "main" }
