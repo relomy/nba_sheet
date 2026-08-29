@@ -375,11 +375,13 @@ dependencies = [
 ]
 
 [package.dev-dependencies]
-dev = [
-    { name = "pytest" },
+lint = [
     { name = "radon" },
     { name = "ruff" },
     { name = "ty" },
+]
+test = [
+    { name = "pytest" },
 ]
 
 [package.metadata]
@@ -406,12 +408,12 @@ requires-dist = [
 ]
 
 [package.metadata.requires-dev]
-dev = [
-    { name = "pytest" },
+lint = [
     { name = "radon", specifier = ">=6.0.1" },
     { name = "ruff" },
     { name = "ty" },
 ]
+test = [{ name = "pytest" }]
 
 [[package]]
 name = "numpy"
