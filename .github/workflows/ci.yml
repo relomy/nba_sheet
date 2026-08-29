@@ -18,6 +18,8 @@ jobs:
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Require dfs-common checkout token
         env:
@@ -43,7 +45,7 @@ jobs:
         uses: astral-sh/setup-uv@v5
 
       - name: Install dependencies
-        run: uv sync --locked
+        run: uv sync --locked --all-groups
 
       - name: Ruff Format Check
         run: uv run ruff format --check .
@@ -53,6 +55,18 @@ jobs:
 
       - name: Ty Check
         run: uv run ty check
+
+      - name: Radon Complexity Floor
+        run: |
+          output=$(uv run radon cc src -n D)
+          if [ -n "$output" ]; then
+            echo "$output"
+            echo "::error::radon found blocks graded D or worse; simplify before merging"
+            exit 1
+          fi
+
+      - name: Complexity Ratchet (touched code)
+        run: uv run python .github/complexity_ratchet.py
 
       - name: Pytest
         run: uv run pytest
