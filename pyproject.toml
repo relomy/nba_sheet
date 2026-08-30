@@ -26,8 +26,8 @@ dependencies = [
 
 [dependency-groups]
 test = ["pytest"]
-lint = [
-    "radon>=6.0.1",
+quality = [
+    "xenon>=0.9.3",
     "complexity-ratchet",
     "ruff",
     "ty",
