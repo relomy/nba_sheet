@@ -48,25 +48,19 @@ jobs:
         run: uv sync --locked --all-groups
 
       - name: Ruff Format Check
-        run: uv run ruff format --check .
+        run: uv run --group quality ruff format --check .
 
       - name: Ruff Check
-        run: uv run ruff check .
+        run: uv run --group quality ruff check .
 
       - name: Ty Check
-        run: uv run ty check
+        run: uv run --group quality ty check
 
-      - name: Radon Complexity Floor
-        run: |
-          output=$(uv run radon cc src -n D)
-          if [ -n "$output" ]; then
-            echo "$output"
-            echo "::error::radon found blocks graded D or worse; simplify before merging"
-            exit 1
-          fi
+      - name: Complexity Floor (xenon)
+        run: uv run --group quality xenon --max-absolute C src
 
-      - name: Complexity Ratchet (touched code)
-        run: uv run python .github/complexity_ratchet.py
+      - name: Complexity Ratchet
+        run: uv run --group quality complexity-ratchet --base origin/main --head HEAD
 
       - name: Pytest
         run: uv run pytest
