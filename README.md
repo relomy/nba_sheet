@@ -68,6 +68,7 @@ Common lineup/notification controls:
 - Format check: `uv run ruff format --check --exclude .ci .`
 - Lint: `uv run ruff check`
 - Types: `uv run ty check`
+- Complexity ratchet: `uv run --group lint complexity-ratchet --base origin/main --worktree`
 
 ## API Reference
 

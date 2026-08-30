@@ -26,6 +26,7 @@ Apply these instructions for all work under `nba_sheet/`.
 - `lint` (not installed by default): `ruff`, `ty`, `radon`. Install with
   `uv sync --all-groups` (or `--group lint`) before running any lint/type/
   complexity command.
+- Complexity ratchet: `uv run --group lint complexity-ratchet --base origin/main --worktree`.
 
 ## Default Commands
 Use these unless blocked by an environment issue:
