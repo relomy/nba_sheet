@@ -19,21 +19,24 @@ Apply these instructions for all work under `nba_sheet/`.
 - Ask before changing behavior that affects downstream workflows.
 
 ## Dependency Groups
-`pyproject.toml:[dependency-groups]` splits dev tooling in two:
+`pyproject.toml:[dependency-groups]` splits development dependencies in two:
 - `test` (default group — plain `uv sync` installs this): `pytest`. This is
   all a deployment/runtime host (e.g. a sync script that only runs tests)
   needs beyond the runtime dependencies.
-- `lint` (not installed by default): `ruff`, `ty`, `radon`. Install with
-  `uv sync --all-groups` (or `--group lint`) before running any lint/type/
+- `quality` (not installed by default): `ruff`, `ty`, `xenon`, and
+  `complexity-ratchet`. Install with
+  `uv sync --all-groups` (or `--group quality`) before running any lint/type/
   complexity command.
+- Complexity ratchet: `uv run --group quality complexity-ratchet --base origin/main --worktree`.
+- Complexity floor: `uv run --group quality xenon --max-absolute C src`.
 
 ## Default Commands
 Use these unless blocked by an environment issue:
 1. `uv sync --all-groups`
 2. `uv run pytest`
-3. `uv run ruff format --check .`
-4. `uv run ruff check`
-5. `uv run ty check`
+3. `uv run --group quality ruff format --check .`
+4. `uv run --group quality ruff check`
+5. `uv run --group quality ty check`
 
 ## dfs-common Dependency
 

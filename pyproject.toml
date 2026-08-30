@@ -26,8 +26,9 @@ dependencies = [
 
 [dependency-groups]
 test = ["pytest"]
-lint = [
-    "radon>=6.0.1",
+quality = [
+    "xenon>=0.9.3",
+    "complexity-ratchet",
     "ruff",
     "ty",
 ]
@@ -60,6 +61,7 @@ default-groups = ["test"]
 
 [tool.uv.sources]
 dfs-common = { git = "https://github.com/relomy/dfs-common", branch = "main" }
+complexity-ratchet = { git = "https://github.com/relomy/complexity-ratchet", tag = "v0.1.0" }
 
 [tool.ruff]
 target-version = "py311"
