@@ -21,7 +21,7 @@ dependencies = [
   "jellyfish",
   "python-dotenv>=1.2.2",
   "dfs-common",
-  "cryptography>=48.0.1",
+  "cryptography>=50.0.0",
 ]
 
 [dependency-groups]
