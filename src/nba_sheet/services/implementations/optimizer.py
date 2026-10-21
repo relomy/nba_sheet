@@ -1,4 +1,5 @@
 import logging
+import platform
 
 import pulp as pl
 
@@ -280,7 +281,16 @@ class Optimizer:
         )
 
     def solve_problem(self):
-        self.prob.solve(pl.PULP_CBC_CMD(msg=False))
+        if platform.system() == "Darwin" and platform.machine() == "arm64":
+            solver = pl.COIN_CMD(msg=False)
+            if not solver.available():
+                raise pl.PulpSolverError(
+                    "Native CBC is required on macOS arm64. Install it with brew install cbc "
+                    "and ensure cbc is available on PATH."
+                )
+        else:
+            solver = pl.PULP_CBC_CMD(msg=False)
+        self.prob.solve(solver)
 
     def extract_optimal_lineup(self, selected_players, *, log_non_optimal: bool = True):
         optimal_players = []

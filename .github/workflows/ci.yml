@@ -44,6 +44,15 @@ jobs:
       - name: Setup uv
         uses: astral-sh/setup-uv@v5
 
+      - name: Install native CBC
+        if: runner.os == 'macOS'
+        run: |
+          test "$(uname -m)" = "arm64"
+          python -c "import platform; assert platform.machine() == 'arm64', platform.machine()"
+          brew install cbc
+          command -v cbc
+          cbc -stop
+
       - name: Install dependencies
         run: uv sync --locked --all-groups
 
