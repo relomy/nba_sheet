@@ -39,6 +39,9 @@ class EtrService(CookieSessionService):
             "testcookie": "1",
         }
 
+        # A cached login page can omit WordPress's required test cookie.
+        self.session.get(self.login_url, headers={"Cache-Control": "no-cache", "Pragma": "no-cache"})
+
         # Send the login request
         _ = self.session.post(self.login_url, data=payload, allow_redirects=True)
         account_response = self.session.get(self.account_url)
