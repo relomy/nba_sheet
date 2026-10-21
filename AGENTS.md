@@ -89,3 +89,30 @@ In the final response, include:
 2. What commands were run.
 3. What passed or failed.
 4. Any follow-up risk or next step, if applicable.
+
+## Further repository guidance
+
+Read these when the task calls for them:
+
+- **Testing and verification** — `docs/TESTING.md`: completion checks, locked
+  `uv` verification, and `dfs-common` authentication guidance.
+- **Code conventions** — `docs/CONVENTIONS.md`: repository boundaries and
+  file-splitting guidance.
+- **Coding standards** — `CODING_STANDARDS.md`: module seams, injected I/O,
+  public-interface tests, and exact-output assertions.
+- **Delivery workflow** — `docs/WORKFLOW.md`: commit message format and
+  handoff report.
+
+## Agent skills
+
+### Issue tracker
+
+Issues and specs live in GitHub Issues; use the `gh` CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Use the default labels `needs-triage`, `needs-info`, `ready-for-agent`, `ready-for-human`, and `wontfix`. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+This is a single-context repo using root `GLOSSARY.md` and `docs/adr/`. See `docs/agents/domain.md`.
