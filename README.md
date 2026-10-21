@@ -24,6 +24,23 @@ for lineup and exposure changes.
 uv sync
 ```
 
+On macOS arm64, install native CBC and make sure it is on the `PATH` used by
+the application:
+
+```bash
+brew install cbc
+command -v cbc
+cbc -stop
+```
+
+Then verify optimization with a real solve using the optimizer tests:
+
+```bash
+uv run pytest tests/test_optimizer.py
+```
+
+Other platforms continue to use PuLP's bundled CBC.
+
 ## Usage
 
 Run one pipeline cycle:

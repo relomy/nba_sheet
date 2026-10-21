@@ -1,4 +1,61 @@
+import platform
+import subprocess
+from pathlib import Path
+
+import pulp as pl
+import pytest
+
 from nba_sheet.services.implementations.optimizer import Optimizer
+
+
+def test_optimizer_macos_arm64_requires_native_cbc_on_path(monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setattr(platform, "system", lambda: "Darwin")
+    monkeypatch.setattr(platform, "machine", lambda: "arm64")
+    monkeypatch.setenv("PATH", "")
+    optimizer = Optimizer({}, {"G": 0, "F": 0, "UTIL": 0})
+
+    with pytest.raises(pl.PulpSolverError, match="brew install cbc.*PATH"):
+        optimizer.get_optimal_lineup()
+
+
+@pytest.mark.parametrize(
+    ("system", "machine", "expected_executable"),
+    [
+        ("Darwin", "arm64", "cbc"),
+        ("Darwin", "x86_64", pl.PULP_CBC_CMD.pulp_cbc_path),
+        ("Linux", "x86_64", pl.PULP_CBC_CMD.pulp_cbc_path),
+        ("Linux", "aarch64", pl.PULP_CBC_CMD.pulp_cbc_path),
+        ("Windows", "AMD64", pl.PULP_CBC_CMD.pulp_cbc_path),
+    ],
+)
+def test_optimizer_uses_platform_cbc_and_preserves_execution_failures(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    system: str,
+    machine: str,
+    expected_executable: str,
+) -> None:
+    monkeypatch.setattr(platform, "system", lambda: system)
+    monkeypatch.setattr(platform, "machine", lambda: machine)
+    cbc = tmp_path / "cbc"
+    cbc.write_text("unusable CBC executable")
+    cbc.chmod(0o755)
+    monkeypatch.setenv("PATH", str(tmp_path))
+    attempted_executables = []
+    launch_error = OSError("CBC could not execute")
+
+    def fail_to_launch(args, **kwargs):
+        attempted_executables.append(args[0])
+        raise launch_error
+
+    monkeypatch.setattr(subprocess, "Popen", fail_to_launch)
+    optimizer = Optimizer({}, {"G": 0, "F": 0, "UTIL": 0})
+
+    with pytest.raises(OSError, match="CBC could not execute") as error:
+        optimizer.get_optimal_lineup()
+
+    assert error.value is launch_error
+    assert attempted_executables == [expected_executable]
 
 
 def test_optimizer_builds_lineup() -> None:
