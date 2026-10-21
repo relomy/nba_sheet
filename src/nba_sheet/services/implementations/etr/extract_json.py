@@ -64,20 +64,22 @@ def _extract_from_dataset_script(txt: str, logger) -> Optional[List[List[str]]]:
     if not m:
         return None
     try:
-        blob = json.loads(m.group(1))
+        encoded_string = m.group("string")
+        payload = json.loads(encoded_string) if encoded_string is not None else m.group("template")
+        blob = json.loads(payload)
     except Exception:
         return None
 
     players = blob.get("rows")
 
-    if isinstance(players, list) and len(players) == 1 and "message" in players[0]:
+    if not isinstance(players, list) or not players or not isinstance(players[0], dict):
+        return None
+
+    if len(players) == 1 and "message" in players[0]:
         msg = players[0]["message"]
         if logger:
             logger.info(f"ETR projections not yet available: {msg}")
         raise ProjectionsNotAvailable(msg)
-
-    if not isinstance(players, list) or not players or not isinstance(players[0], dict):
-        return None
 
     return _build_dataset_rows(players)
 
@@ -222,7 +224,7 @@ def _extract_via_generic_scan(scripts, logger) -> Optional[List[List[str]]]:
 def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[str]]]:
     """
     JSON-first path:
-    1) Parse window.PROJECTION_DATASET_<id> = JSON.parse(`...`)
+    1) Parse window.PROJECTION_DATASET_<id> = JSON.parse(...) string literals
     2) Fallback: generic scan for dicts with 'players' | 'rows' | 'data': [ {...} ]
     Returns [header, *rows] with canonicalized columns or None.
     """

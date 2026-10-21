@@ -73,9 +73,9 @@ PREFERRED_SLATES: Tuple[str, ...] = ("MAIN",)
 DEFAULT_FLAGS: Tuple[object, ...] = ("true", "True", True)
 
 # Precompiled regex for the explicit ETR JSON block
-# Example: window.PROJECTION_DATASET_1083680 = JSON.parse(`{"rows":[...]}`)
+# ETR uses either a legacy template literal or a JSON-encoded string literal.
 PROJECTION_DATASET_RE: re.Pattern[str] = re.compile(
-    r"PROJECTION_DATASET_\d+\s*=\s*JSON\.parse\(\s*`(.*?)`\s*\)",
+    r'PROJECTION_DATASET_\d+\s*=\s*JSON\.parse\(\s*(?:`(?P<template>.*?)`|(?P<string>"(?:\\.|[^"\\])*"))\s*\)',
     re.S,
 )
 

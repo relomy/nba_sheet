@@ -55,6 +55,12 @@ def test_extract_json_rows_message_only() -> None:
         assert True
 
 
+def test_extract_json_rows_rejects_malformed_dataset_row() -> None:
+    payload = {"rows": [None]}
+    script = f"<script>window.PROJECTION_DATASET_1 = JSON.parse({json.dumps(json.dumps(payload))})</script>"
+    assert extract_json_rows(BeautifulSoup(script, "html.parser")) is None
+
+
 def test_extract_json_rows_fallback_players() -> None:
     blob = {"players": [{"name": "Player B", "team": "JAC", "fpts": 20.5}]}
     script = f"<script>{json.dumps(blob)}</script>"
