@@ -60,3 +60,38 @@ def test_etr_cookie_logs_use_service_logger(caplog, tmp_path, monkeypatch) -> No
         service.load_cookies()
 
     assert any(record.name == "services.etr.cookie_session" for record in caplog.records)
+
+
+def test_etr_login_initializes_wordpress_test_cookie(monkeypatch) -> None:
+    service = EtrService("u", "p")
+    monkeypatch.setattr(service, "load_cookies", lambda: False)
+    saved = []
+    monkeypatch.setattr(service, "save_cookies", lambda: saved.append(True))
+    authenticated = False
+
+    def get(url, headers=None):
+        response = requests.Response()
+        response.status_code = 200
+        if url == service.login_url:
+            if headers and headers.get("Cache-Control") == "no-cache":
+                service.session.cookies.set("wordpress_test_cookie", "WP Cookie check")
+            response._content = b"<form id='loginform'></form>"
+        else:
+            response._content = b"You are logged in to ETR" if authenticated else b"Log In"
+        return response
+
+    def post(url, data, allow_redirects):
+        nonlocal authenticated
+        authenticated = service.session.cookies.get("wordpress_test_cookie") == "WP Cookie check"
+        response = requests.Response()
+        response.status_code = 200
+        response._content = b"Logged in" if authenticated else b"Cookies are blocked or not supported by your browser."
+        return response
+
+    monkeypatch.setattr(service.session, "get", get)
+    monkeypatch.setattr(service.session, "post", post)
+
+    service.login()
+
+    assert service.is_logged_in
+    assert saved == [True]

@@ -1,11 +1,13 @@
 from datetime import datetime, timezone
 from typing import Any, cast
+from unittest.mock import Mock
 
 import pytest
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.pipeline import HandleNotificationsAndChanges, PipelineDeps, run_pipeline
 from nba_sheet.services.final_outputs import FinalOutputsWriter
+from nba_sheet.services.projections_pipeline import write_etr_sheet
 from nba_sheet.services.types import EtrTopNAnalysis, NotifyLineups, OptimalLineups, ProjectionTable
 
 
@@ -204,6 +206,53 @@ def test_pipeline_fetch_etr_failure_stops_pipeline():
         run_pipeline(deps, force_update=False, last_updated_file="last.json")
 
     assert factory.rec.names() == ["setup", "check", "fetch_etr"]
+
+
+@pytest.mark.parametrize(
+    ("etr_changed", "force_update", "constraints_changed"),
+    [(True, False, False), (False, True, False), (False, False, True)],
+)
+@pytest.mark.parametrize("projections", [{}, {"Player A": {"DK Salary": "0"}}])
+def test_pipeline_preserves_etr_sheet_when_projections_unavailable(
+    etr_changed, force_update, constraints_changed, projections
+):
+    factory = _DepsFactory()
+    factory.sheet = Mock()
+    base_setup = factory.deps().setup_services_and_config
+
+    def setup(force):
+        data = base_setup(force)
+        data["etr_changed"] = etr_changed
+        data["constraints_changed"] = constraints_changed
+        return data
+
+    deps = factory.deps(
+        setup_services_and_config=setup,
+        fetch_etr_data=lambda _data: (projections, projections, bool(projections), None),
+        fetch_flabs_data=lambda _data: ({}, None),
+        write_etr_sheet=write_etr_sheet,
+    )
+
+    run_pipeline(deps, force_update=force_update, last_updated_file="last.json")
+
+    factory.sheet.clear_sheet_range.assert_not_called()
+    factory.sheet.write_values_to_sheet_range.assert_not_called()
+    factory.sheet.add_last_updated_timestamp.assert_not_called()
+
+
+def test_write_etr_sheet_updates_when_projections_available():
+    sheet = Mock()
+    projections = {"Player A": {"DK Salary": "8500", "DK Points": 42.5}}
+
+    write_etr_sheet(sheet, projections, etr_changed=True, force_update=False, constraints_changed=False)
+
+    sheet.clear_sheet_range.assert_called_once_with("A3:K999", sheet_name="ETR Projections")
+    values = sheet.write_values_to_sheet_range.call_args.args[0]
+    assert len(values) == 2
+    assert values[1][1] == "Player A"
+    assert values[1][3] == 8500
+    assert values[1][5] == 42.5
+    sheet.add_last_updated_timestamp.assert_called_once_with(sheet_name="ETR Projections", cell="A1")
 
 
 def test_pipeline_schedule_failure_stops_pipeline():

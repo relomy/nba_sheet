@@ -1,4 +1,46 @@
+import json
+
 from nba_sheet.services.implementations.etr.parser import EtrParser
+
+
+def test_parse_current_etr_json_string_literal() -> None:
+    payload = {
+        "rows": [
+            {
+                "player": 'Player "A" \\ Café',
+                "team": "BOS",
+                "position": "PG/SG",
+                "salary": 5400,
+                "fpts": 30.1,
+                "ceiling": 37.8,
+                "ownership": 57.8,
+                "site": "DK",
+                "slate": "MAIN",
+                "scenario": "Default",
+                "isDefault": True,
+            }
+        ]
+    }
+    player = payload["rows"][0]
+    payload["rows"].extend(
+        [
+            {**player, "site": "FD", "fpts": 99},
+            {**player, "scenario": "Alternate", "isDefault": False, "fpts": 100},
+            {**player, "slate": "NIGHT", "fpts": 101},
+        ]
+    )
+    html = f"<script>window.PROJECTION_DATASET_1083680 = JSON.parse({json.dumps(json.dumps(payload))});</script>"
+
+    rows = EtrParser().parse_etr_data(html)
+    assert len(rows) == 2
+    record = dict(zip(rows[0], rows[1]))
+    assert record["Name"] == 'Player "A" \\ Café'
+    assert record["Team"] == "BOS"
+    assert record["DK Position"] == "PG/SG"
+    assert record["DK Salary"] == "5400"
+    assert record["DK Points"] == "30.1"
+    assert record["DK Ceiling"] == "37.8"
+    assert record["DK Own"] == "57.8"
 
 
 def test_parse_etr_data_json_path() -> None:
