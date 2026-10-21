@@ -32,7 +32,6 @@ def write_etr_sheet(
     """Write ETR projections to sheet."""
     if not (etr_changed or force_update or constraints_changed):
         return
-
     values: SheetValues = [
         [
             "Team",
@@ -62,7 +61,7 @@ def write_etr_sheet(
         dk_points = to_float(player_data.get("DK Points", 0.0))
         dk_ceiling = to_float(player_data.get("DK Ceiling", 0.0))
         dk_own = to_float(player_data.get("DK Own", 0.0))
-        pts_per_dollar = round(dk_points / (salary / 1000), 2) if salary else 0.0
+        pts_per_dollar = round(dk_points / (salary / 1000), 2)
         game = player_data.get("Game", "")
         tipoff_et = player_data.get("Tipoff (ET)", "")
 
@@ -81,6 +80,10 @@ def write_etr_sheet(
                 tipoff_et,
             ]
         )
+
+    if len(values) == 1:
+        logging.getLogger(__name__).warning("Skipping ETR sheet update; no ETR projection rows available.")
+        return
 
     own_idx = values[0].index("DK Own")
     values = [values[0]] + sorted(values[1:], key=lambda x: x[own_idx], reverse=True)
