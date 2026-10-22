@@ -43,16 +43,16 @@ def _head(
     *,
     tier_max_names: int = 8,
 ) -> list[str]:
-    """Header and tier lines: everything before the blank line that precedes the movers part."""
+    """Header and tier lines: the whole diff block, since identical snapshots have no movers."""
     diff = diff_topn_structure_snapshots(snapshot, snapshot, exposure_move_threshold=20.0)
     message = render_topn_structure_message(
         snapshot, diff, previous_snapshot=previous, topn_structure_tier_max_names=tier_max_names
     )
     lines = message.splitlines()
-    assert lines[0] == "```text"
-    head = lines[1 : lines.index("")]
-    assert_code_block_lines_fit_budget("```text\n" + "\n".join(head) + "\n```")
-    return head
+    assert lines[0] == "```diff"
+    assert lines[-1] == "```"
+    assert_code_block_lines_fit_budget(message)
+    return lines[1:-1]
 
 
 def test_header_and_tiers_use_last_names_joined_without_spaces() -> None:

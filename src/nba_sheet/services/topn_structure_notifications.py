@@ -13,7 +13,6 @@ from nba_sheet.services.lineup_notification_rendering import (
     display_width,
     last_name,
     pad_display,
-    short_name,
     short_position,
     team_initials,
 )
@@ -380,36 +379,61 @@ def _select_movers_with_tie_expansion(
     return (selected[:cap], omitted)
 
 
+_MOVER_SQUARES = 5
+_FILLED_SQUARE = "■"
+_EMPTY_SQUARE = "□"
+
+
+def _count_squares(count: int, lineups: int) -> str:
+    width = min(lineups, _MOVER_SQUARES)
+    filled = min(width, round(count * width / lineups))
+    return _FILLED_SQUARE * filled + _EMPTY_SQUARE * (width - filled)
+
+
+def _lineup_count(exposure_pct: float, lineups: int) -> int:
+    return round(exposure_pct / 100.0 * lineups)
+
+
+def _mover_cells(
+    move: TopNExposureMove,
+    snapshot: TopNStructureSnapshot,
+    previous_snapshot: TopNStructureSnapshot | None,
+    lineups: int,
+) -> tuple[str, str, str, str, str]:
+    """Sign, last name, team, position and `■□ before→after` tail for one mover."""
+    before = _lineup_count(move["baseline_exposure_pct"], lineups)
+    after = _lineup_count(move["current_exposure_pct"], lineups)
+    suffix = f"/{lineups}" if lineups > _MOVER_SQUARES else ""
+    team, position = _mover_context(move["name"], snapshot, previous_snapshot)
+    sign = "+" if move["delta_pp"] > 0 else "-"
+    return (sign, last_name(move["name"]), team, position, f"{_count_squares(after, lineups)} {before}→{after}{suffix}")
+
+
+def _truncate(text: str, width: int) -> str:
+    return text if display_width(text) <= width else text[: width - 1] + "…"
+
+
 def _render_mover_rows(
     movers: list[TopNExposureMove],
     snapshot: TopNStructureSnapshot,
     previous_snapshot: TopNStructureSnapshot | None,
 ) -> list[str]:
-    names = [short_name(move["name"]) for move in movers]
-    teams_positions = [_mover_context(move["name"], snapshot, previous_snapshot) for move in movers]
-    exposures = [f"{move['current_exposure_pct']:.0f}%" for move in movers]
-    deltas = [f"({move['delta_pp']:+.0f})" for move in movers]
-
-    name_width = max(len(name) for name in names)
-    team_width = max(len(team) for team, _ in teams_positions)
-    position_width = max(len(position) for _, position in teams_positions)
-    exposure_width = max(len(exposure) for exposure in exposures)
-    delta_width = max(len(delta) for delta in deltas)
-
-    rows: list[str] = []
-    for compact_name, (team, position), exposure, delta in zip(names, teams_positions, exposures, deltas, strict=True):
-        rows.append(
-            "  ".join(
-                [
-                    pad_display(compact_name, name_width),
-                    pad_display(team, team_width),
-                    pad_display(position, position_width),
-                    exposure.rjust(exposure_width),
-                    delta.rjust(delta_width),
-                ]
-            )
-        )
-    return rows
+    """Risers (`+`) then fallers (`-`), as diff rows: name, team, position, squares, before→after lineup counts."""
+    lineups = max(1, _as_int(snapshot.get("found_count", 0)) or _as_int(snapshot.get("requested_count", 0)))
+    cells = [
+        _mover_cells(move, snapshot, previous_snapshot, lineups)
+        for move in sorted(movers, key=lambda move: move["delta_pp"] < 0)
+    ]
+    team_width = max(len(team) for _, _, team, _, _ in cells)
+    position_width = max(len(position) for _, _, _, position, _ in cells)
+    tail_width = max(len(tail) for _, _, _, _, tail in cells)
+    other_width = 2 + 1 + team_width + 1 + position_width + 1 + tail_width
+    name_width = min(max(display_width(name) for _, name, _, _, _ in cells), MOBILE_LINE_WIDTH - other_width)
+    return [
+        f"{sign} {pad_display(_truncate(name, name_width), name_width)} "
+        f"{team.ljust(team_width)} {position.ljust(position_width)} {tail}"
+        for sign, name, team, position, tail in cells
+    ]
 
 
 def render_topn_structure_message(
@@ -438,23 +462,17 @@ def render_topn_structure_message(
                 tier_max_names=tier_max_names,
             )
         )
-    lines.append("")
-    lines.append(f"Movers (Top {movers_count}):")
-
     selected_movers, omitted_tied = _select_movers_with_tie_expansion(
         diff["exposure_movers"],
         base_count=movers_count,
         hard_cap=movers_hard_cap,
     )
-    if not selected_movers:
-        lines.append("none")
-        return render_full_block_discord_notification([NotificationSection(title=None, lines=lines)])
-
-    lines.extend(_render_mover_rows(selected_movers, snapshot, previous_snapshot))
+    if selected_movers:
+        lines.extend(_render_mover_rows(selected_movers, snapshot, previous_snapshot))
     if omitted_tied > 0:
-        lines.append(f"(+{omitted_tied} tied omitted)")
+        lines.append(f"(+{omitted_tied} tied)")
 
-    return render_full_block_discord_notification([NotificationSection(title=None, lines=lines)])
+    return render_full_block_discord_notification([NotificationSection(title=None, lines=lines)], fence_language="diff")
 
 
 def _is_unseeded_state(state: TopNStructureNotificationState | None) -> bool:
