@@ -144,11 +144,11 @@ def _load_name_shortcuts() -> dict[str, str]:
 
 def compact_tipoff(value: str | None) -> str:
     if not value:
-        return ""
+        return "?"
     try:
         tipoff = datetime.strptime(value, "%Y-%m-%d %H:%M")
     except ValueError:
-        return ""
+        return "?"
     hour = tipoff.strftime("%I").lstrip("0") or "0"
     minute = tipoff.strftime("%M")
     suffix = tipoff.strftime("%p").lower()[0]
