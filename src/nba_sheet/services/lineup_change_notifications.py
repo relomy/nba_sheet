@@ -19,7 +19,7 @@ from nba_sheet.services.lineup_notification_rendering import (
     short_position,
     team_initials,
 )
-from nba_sheet.services.metrics import AVERAGED, display_name_for_key
+from nba_sheet.services.metrics import display_name_for_key
 from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
 
 
@@ -266,7 +266,7 @@ def _build_notification_for_change(
     ignored_players: list[str],
 ) -> str:
     metric = change["metric"]
-    same_as_etr = bool(change.get("same_as_etr")) and metric == AVERAGED.key
+    same_as_etr = bool(change.get("same_as_etr"))
     new_lineup = change.get("new_lineup", [])
     old_lineup = change.get("old_lineup", [])
     display_name = display_name_for_key(metric)

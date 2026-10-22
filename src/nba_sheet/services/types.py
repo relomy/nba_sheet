@@ -195,6 +195,7 @@ class LineupChange(TypedDict):
     removed: list[LineupEntry]
     new_lineup: list[LineupEntry]
     old_lineup: list[LineupEntry]
+    # Set by the notifications pipeline, the one place that decides whether an Averaged Opto matches ETR.
     same_as_etr: NotRequired[bool]
     player_deltas: NotRequired[dict[str, PlayerDeltas]]
 
