@@ -27,10 +27,13 @@ class InMemoryNotificationStateStore:
 
 
 class RecordingSender:
+    """Records sent messages, failing the test if one has a code-block line wider than the mobile budget."""
+
     def __init__(self) -> None:
         self.messages: list[str] = []
 
     def send_message(self, message: str) -> None:
+        assert_code_block_lines_fit_budget(message)
         self.messages.append(message)
 
 
