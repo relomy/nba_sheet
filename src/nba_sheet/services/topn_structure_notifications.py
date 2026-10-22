@@ -4,8 +4,14 @@ import json
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from nba_sheet.services.discord_notification_builder import NotificationSection, render_full_block_discord_notification
+from nba_sheet.services.discord_notification_builder import (
+    MOBILE_LINE_WIDTH,
+    NotificationSection,
+    render_full_block_discord_notification,
+)
 from nba_sheet.services.lineup_notification_rendering import (
+    display_width,
+    last_name,
     pad_display,
     short_name,
     short_position,
@@ -250,19 +256,41 @@ def _movement_marker(previous_tier_rank: int, current_tier_rank: int) -> str:
     if previous_tier_rank == _TIER_OUT:
         return ""
     if current_tier_rank < previous_tier_rank:
-        return "🟢 "
+        return " ▲"
     if current_tier_rank > previous_tier_rank:
-        return "🔴 "
+        return " ▼"
     return ""
 
 
-def _render_tier_line(
+_TIER_LABELS = {_TIER_CORE: "CORE", _TIER_MUST: "MUST", _TIER_POOL: "POOL"}
+_TIER_INDENT = " " * 5
+_TIER_SEPARATOR = "·"
+
+
+def _wrap_tier_line(label: str, items: list[str]) -> list[str]:
+    """Join items with the tier separator, wrapping at the line-width budget between items."""
+    lines: list[str] = []
+    current = label
+    first_on_line = True
+    for item in items:
+        candidate = f"{current}{'' if first_on_line else _TIER_SEPARATOR}{item}"
+        if not first_on_line and display_width(candidate) > MOBILE_LINE_WIDTH:
+            lines.append(current)
+            current = f"{_TIER_INDENT}{item}"
+        else:
+            current = candidate if not first_on_line else f"{current} {item}"
+        first_on_line = False
+    lines.append(current)
+    return lines
+
+
+def _render_tier_lines(
     *,
     snapshot: TopNStructureSnapshot,
     previous_snapshot: TopNStructureSnapshot | None,
     tier_rank: int,
     tier_max_names: int,
-) -> str:
+) -> list[str]:
     requested_count = _as_int(snapshot.get("requested_count", 0))
     must_have_min_appearances = _as_int(snapshot.get("must_have_min_appearances", 0))
     rows = snapshot.get("exposures", [])
@@ -283,11 +311,10 @@ def _render_tier_line(
 
         previous_tier_rank = _tier_rank_for_player(previous_snapshot, name)
         marker = _movement_marker(previous_tier_rank, current_tier_rank)
-        compact_name = short_name(name)
-        label = f"{marker}{compact_name}" if marker else compact_name
+        compact_name = last_name(name)
         candidates.append(
             {
-                "label": label,
+                "label": f"{compact_name}{marker}",
                 "short_name": compact_name,
                 "appearances": appearances,
                 "avg_points": _as_float(row.get("avg_points", 0.0)),
@@ -299,12 +326,11 @@ def _render_tier_line(
     )
     labels = [str(item["label"]) for item in candidates]
     if not labels:
-        return "none"
+        return []
     if len(labels) > tier_max_names:
-        shown = labels[:tier_max_names]
         omitted = len(labels) - tier_max_names
-        return ", ".join(shown + [f"... (+{omitted} more)"])
-    return ", ".join(labels)
+        labels = labels[:tier_max_names] + [f"+{omitted} more"]
+    return _wrap_tier_line(_TIER_LABELS[tier_rank], labels)
 
 
 def _mover_context(
@@ -402,16 +428,16 @@ def render_topn_structure_message(
     found = _as_int(snapshot.get("found_count", 0))
     requested = _as_int(snapshot.get("requested_count", 0))
     min_diff = _as_int(snapshot.get("min_lineup_diff", 0))
-    lines = [f"[Top-N] {found}/{requested} | min diff {min_diff}"]
-    lines.append(
-        f"Core: {_render_tier_line(snapshot=snapshot, previous_snapshot=previous_snapshot, tier_rank=_TIER_CORE, tier_max_names=tier_max_names)}"
-    )
-    lines.append(
-        f"Must: {_render_tier_line(snapshot=snapshot, previous_snapshot=previous_snapshot, tier_rank=_TIER_MUST, tier_max_names=tier_max_names)}"
-    )
-    lines.append(
-        f"Pool: {_render_tier_line(snapshot=snapshot, previous_snapshot=previous_snapshot, tier_rank=_TIER_POOL, tier_max_names=tier_max_names)}"
-    )
+    lines = [f"Top-{requested} · {found}/{requested} · min diff {min_diff}"]
+    for tier_rank in (_TIER_CORE, _TIER_MUST, _TIER_POOL):
+        lines.extend(
+            _render_tier_lines(
+                snapshot=snapshot,
+                previous_snapshot=previous_snapshot,
+                tier_rank=tier_rank,
+                tier_max_names=tier_max_names,
+            )
+        )
     lines.append("")
     lines.append(f"Movers (Top {movers_count}):")
 

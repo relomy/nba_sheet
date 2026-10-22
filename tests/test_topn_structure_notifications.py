@@ -348,7 +348,7 @@ def test_cooldown_defers_then_sends_when_still_significant_after_cooldown() -> N
 
     assert later["action"] == "send"
     assert later["message"] is not None
-    assert later["message"].startswith("```text\n[Top-N] 5/5 | min diff 2")
+    assert later["message"].startswith("```text\nTop-5 · 5/5 · min diff 2")
 
 
 def test_cooldown_reversion_suppresses() -> None:
@@ -631,12 +631,14 @@ def test_renderer_sections_and_notation() -> None:
     message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous)
 
     assert message.splitlines()[0] == "```text"
-    assert message.splitlines()[1] == "[Top-N] 4/5 | min diff 3"
+    assert message.splitlines()[1:5] == [
+        "Top-5 · 4/5 · min diff 3",
+        "CORE Sexton ▲",
+        "MUST Tatum",
+        "POOL Jones ▼·Brown",
+    ]
     assert message.count("```") == 2
     assert message.endswith("\n```")
-    assert "Core: 🟢 C. Sexton" in message
-    assert "Must: J. Tatum" in message
-    assert "Pool: 🔴 T. Jones, K. Brown" in message
     assert "Movers (Top 5):" in message
     assert "T. Jones" in message
     assert re.search(r"CHI\s+PG", message)
@@ -667,9 +669,7 @@ def test_renderer_empty_tiers_render_none() -> None:
     assert message.splitlines()[0] == "```text"
     assert message.count("```") == 2
     assert message.endswith("\n```")
-    assert "Core: none" in message
-    assert "Must: none" in message
-    assert "Pool: none" in message
+    assert message.splitlines()[1:3] == ["Top-5 · 5/5 · min diff 2", ""]
 
 
 def test_renderer_missing_team_position_uses_fallback_placeholders() -> None:
