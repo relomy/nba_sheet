@@ -4,6 +4,7 @@ from datetime import datetime
 
 from nba_sheet.services.discord_notification_builder import NotificationSection, render_sectioned_discord_notification
 from nba_sheet.services.lineup_diff_table import build_lineup_diff_table
+from nba_sheet.services.lineup_headline import build_headline
 from nba_sheet.services.lineup_notification_derivation import (
     POSITION_ORDER,
     build_position_maps,
@@ -12,6 +13,7 @@ from nba_sheet.services.lineup_notification_derivation import (
     moved_names,
 )
 from nba_sheet.services.lineup_notification_rendering import (
+    display_names,
     display_width,
     format_relative_age,
     pad_display,
@@ -83,34 +85,53 @@ def _build_deltas_section(
     return NotificationSection(title="Deltas:", lines=lines, fenced=True)
 
 
+def _headline_lines(
+    display_name: str,
+    data_age: str,
+    total_points: float,
+    delta_points: float | None,
+    added: list[LineupEntry],
+    names: dict[str, str],
+) -> list[str]:
+    """The headline, then the ``-#`` subtext line (data age; #48 adds the Why text here)."""
+    headline = build_headline(display_name, total_points, delta_points, [names[entry["Name"]] for entry in added])
+    return [headline, f"-# {data_age}"]
+
+
+def _swaps_and_names(
+    added: list[LineupEntry], removed: list[LineupEntry], old_lineup: list[LineupEntry], new_lineup: list[LineupEntry]
+) -> tuple[list[LineupEntry], list[LineupEntry], dict[str, str], dict[str, str]]:
+    """The Swaps (moves excluded), the old slots, and the message's one display-name mapping."""
+    old_positions, new_positions = build_position_maps(old_lineup, new_lineup)
+    added, removed = filter_moved_players(added, removed, moved_names(old_positions, new_positions))
+    names = display_names(entry["Name"] for entry in [*new_lineup, *removed])
+    return added, removed, old_positions, names
+
+
 def _build_change_sections(
     display_name: str,
     data_age: str,
     conflict_names: list[str],
     total_points: float,
-    delta_points: float,
-    total_salary: int,
+    delta_points: float | None,
     metric: str,
     deltas_dict: dict[str, PlayerDeltas],
     added: list[LineupEntry],
     removed: list[LineupEntry],
     old_lineup: list[LineupEntry],
     new_lineup: list[LineupEntry],
-) -> tuple[list[NotificationSection], dict[str, str], dict[str, str]]:
-    header_lines = [f"🚨 {display_name} Opto changed ({data_age})"]
+) -> list[NotificationSection]:
+    added, removed, old_positions, names = _swaps_and_names(added, removed, old_lineup, new_lineup)
+    header_lines = _headline_lines(display_name, data_age, total_points, delta_points, added, names)
     if conflict_names:
         header_lines.append(f"Note: ignored overrides required for {', '.join(conflict_names)}.")
-    header_lines.extend([f"Total: {total_points:.1f} pts (Δ {delta_points:+.1f}) | ${total_salary:,}", ""])
+    header_lines.append("")
     sections = [NotificationSection(title=None, lines=header_lines)]
-
-    old_positions, new_positions = build_position_maps(old_lineup, new_lineup)
-    move_names = moved_names(old_positions, new_positions)
-    added, removed = filter_moved_players(added, removed, move_names)
 
     sections.append(
         NotificationSection(
             title=None,
-            lines=build_lineup_diff_table(metric, new_lineup, added, removed, old_positions),
+            lines=build_lineup_diff_table(metric, new_lineup, added, removed, old_positions, names),
             fenced=True,
             fence_language="diff",
         )
@@ -119,7 +140,7 @@ def _build_change_sections(
     deltas_section = _build_deltas_section(deltas_dict, group_changes_by_position(added, removed))
     if deltas_section is not None:
         sections.append(deltas_section)
-    return sections, old_positions, new_positions
+    return sections
 
 
 def _player_team(name: str, new_lineup: list[LineupEntry]) -> str:
@@ -158,26 +179,23 @@ def _build_ignored_players_section(
 
 def _compute_totals(
     new_lineup: list[LineupEntry], old_lineup: list[LineupEntry], metric: str
-) -> tuple[float, int, float]:
+) -> tuple[float, float | None]:
+    """The new total and its change; the change is ``None`` when there is no old lineup (first message)."""
     total_points = sum(player[metric] for player in new_lineup)
-    total_salary = sum(player["Salary"] for player in new_lineup)
-    delta_points = 0.0
-    if old_lineup:
-        old_total_points = sum(player[metric] for player in old_lineup)
-        delta_points = total_points - old_total_points
-    return total_points, total_salary, delta_points
+    if not old_lineup:
+        return total_points, None
+    return total_points, total_points - sum(player[metric] for player in old_lineup)
 
 
-def _build_same_as_etr_sections(display_name: str, data_age: str) -> list[NotificationSection]:
-    return [
-        NotificationSection(
-            title=None,
-            lines=[
-                f"🚨 {display_name} Opto changed ({data_age})",
-                "Note: ETR/FL averaged lineup is the same as ETR (players + salary).",
-            ],
-        )
-    ]
+def _build_same_as_etr_sections(
+    display_name: str, data_age: str, change: LineupChange, total_points: float, delta_points: float | None
+) -> list[NotificationSection]:
+    added, _removed, _old_positions, names = _swaps_and_names(
+        change["added"], change["removed"], change.get("old_lineup", []), change.get("new_lineup", [])
+    )
+    lines = _headline_lines(display_name, data_age, total_points, delta_points, added, names)
+    lines.append("Note: ETR/FL averaged lineup is the same as ETR (players + salary).")
+    return [NotificationSection(title=None, lines=lines)]
 
 
 def _append_optional_player_sections(
@@ -208,19 +226,18 @@ def _build_notification_for_change(
     old_lineup = change.get("old_lineup", [])
     display_name = display_name_for_key(metric)
 
+    total_points, delta_points = _compute_totals(new_lineup, old_lineup, metric)
     if same_as_etr:
-        sections = _build_same_as_etr_sections(display_name, data_age)
+        sections = _build_same_as_etr_sections(display_name, data_age, change, total_points, delta_points)
     else:
         deltas_dict = change.get("player_deltas", {})
-        total_points, total_salary, delta_points = _compute_totals(new_lineup, old_lineup, metric)
         conflict_names = [short_name(name) for name in final_conflicts if name]
-        sections, _old_positions, _new_positions = _build_change_sections(
+        sections = _build_change_sections(
             display_name,
             data_age,
             conflict_names,
             total_points,
             delta_points,
-            total_salary,
             metric,
             deltas_dict,
             change["added"],

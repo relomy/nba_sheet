@@ -72,8 +72,8 @@ def test_one_player_swap_shows_the_removed_player_under_the_slot_they_left() -> 
     message = _render(_lineup(OLD_SLOTS), _lineup(new_slots))
 
     assert message == (
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 297.4 pts (Δ +15.4) | $52,900\n"
+        "🚨 **ETR** ↗ 297.4 (+15.4) · +Barrett\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         "```diff\n"
         "  PG Garland  LAC  7.0 40.2\n"

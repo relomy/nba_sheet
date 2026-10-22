@@ -84,8 +84,8 @@ def test_second_notification_shows_player_deltas_since_first_notification() -> N
 
     assert len(sender.messages) == 2
     assert sender.messages[1] == (
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 96.5 pts (Δ +0.5) | $20,000\n"
+        "**ETR** ↗ 96.5 (+0.5) · +Dee +Eff +Gee\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         "```diff\n"
         "  PG Ace  MIN 5.0 31.5\n"
@@ -139,8 +139,8 @@ def test_unchanged_projection_shows_no_delta_and_drop_shows_negative_delta() -> 
     _notify(sender, store, {ETR: opto_from_table(ETR, table_c, [("PG", "Hal"), ("SG", "Cee")])}, etr_dict=table_c)
 
     assert sender.messages[1] == (
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 40.0 pts (Δ -15.0) | $10,000\n"
+        "🚨 **ETR** ↘ 40.0 (-15.0) · +Hal +Cee\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [
@@ -191,8 +191,8 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
     _notify(sender, store, {ETR: new_opto}, etr_dict=TABLE_B)
 
     assert sender.messages == [
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 53.5 pts (Δ -1.5) | $10,000\n"
+        "**ETR** ↘ 53.5 (-1.5) · +Eff\n"
+        "-# ETR n/a | FL n/a\n"
         "\n" + _diff_table([(" ", "PG", "Ace", "31.5"), ("+", "SG", "Eff", "22.0"), ("-", "SG", "Bee", "25.0")])
     ]
     assert store.load() == {
@@ -239,8 +239,8 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
     )
     # Only run 1 sent. Run 2 moved the current Opto forward but kept run 1's Opto and snapshot.
     assert sender.messages == [
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 96.0 pts (Δ +0.0) | $20,000\n"
+        "**ETR** 96.0\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [
@@ -273,8 +273,8 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
     # Player deltas, total change and added/removed are all measured against run 1, the last
     # notification, not the unsent run 2 (Ace + Dee, Eff at 22.0 / 29 min).
     assert sender.messages[1:] == [
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 55.5 pts (Δ -40.5) | $10,000\n"
+        "🚨 **ETR** ↘ 55.5 (-40.5) · +Eff\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [
@@ -301,8 +301,8 @@ def test_minutes_only_change_shows_minutes_delta_without_points_delta() -> None:
     _notify(sender, store, {ETR: opto_from_table(ETR, table_b, [("PG", "Ace"), ("SG", "Hal")])}, etr_dict=table_b)
 
     assert sender.messages[1] == (
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 51.0 pts (Δ -4.0) | $10,000\n"
+        "**ETR** ↘ 51.0 (-4.0) · +Hal\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         + _diff_table([(" ", "PG", "Ace", "30.0"), ("+", "SG", "Hal", "21.0"), ("-", "SG", "Bee", "25.0")])
         + "\nDeltas:\n"
@@ -350,8 +350,8 @@ def test_each_metric_measures_player_deltas_on_its_own_projection_table(
     )
 
     assert sender.messages[1] == (
-        f"🚨 {display_name} Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 51.5 pts (Δ -3.5) | $10,000\n"
+        f"**{display_name}** ↘ 51.5 (-3.5) · +Eff\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         + _diff_table([(" ", "PG", "Ace", "31.0"), ("+", "SG", "Eff", "20.5"), ("-", "SG", "Bee", "25.0")])
         + "\nDeltas:\n"
@@ -403,8 +403,8 @@ def test_deltas_block_lists_added_players_with_aligned_points_and_minutes_column
     # Garland has a points and a minutes delta; Ellis a minutes-only delta, so his points cell is blank padding.
     # Brunson and Edwards stay in the lineup, so they get no row.
     assert sender.messages[1] == (
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 165.2 pts (Δ +70.2) | $20,000\n"
+        "🚨 **ETR** ↗ 165.2 (+70.2) · +Garland +Ellis\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         "```diff\n"
         "  PG Brunson  MIN 5.0 48.0\n"
@@ -458,8 +458,8 @@ def test_deltas_block_is_left_out_when_no_added_player_has_a_delta() -> None:
     )
 
     assert sender.messages[1] == (
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 94.0 pts (Δ -2.0) | $20,000\n"
+        "**ETR** ↘ 94.0 (-2.0) · +Eff\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [
@@ -492,8 +492,8 @@ def test_bootstrap_compares_against_previous_run_opto_with_no_player_deltas() ->
     # The total change and the diff rows are against the previous run's Opto, not an empty baseline.
     # There is no snapshot to measure Player deltas against, so there is no Deltas block.
     assert sender.messages == [
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 103.5 pts (Δ +7.5) | $20,000\n"
+        "🚨 **ETR** ↗ 103.5 (+7.5) · +Dee\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [
@@ -526,8 +526,8 @@ def test_pending_bootstrap_with_unchanged_players_reports_zero_total_change() ->
     _notify(sender, store, {ETR: opto}, etr_dict=TABLE_A)
 
     assert sender.messages == [
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 96.0 pts (Δ +0.0) | $20,000\n"
+        "**ETR** ↗ 96.0 (+0.0)\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [

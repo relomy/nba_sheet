@@ -134,8 +134,8 @@ def test_fl_and_averaged_player_at_zero_in_run_one_shows_full_change_in_run_two(
 
     assert len(sender.messages) == 4
     assert sender.messages[2] == (
-        "🚨 FL Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 58.0 pts (Δ +3.0) | $10,000\n"
+        "**FL** ↗ 58.0 (+3.0) · +Dee\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         "```diff\n"
         "  PG Ace  MIN 5.0 30.0\n"
@@ -148,8 +148,8 @@ def test_fl_and_averaged_player_at_zero_in_run_one_shows_full_change_in_run_two(
         "```"
     )
     assert sender.messages[3] == (
-        "🚨 ETR/FL Averaged Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 54.5 pts (Δ -0.5) | $10,000\n"
+        "**ETR/FL Averaged** ↘ 54.5 (-0.5) · +Dee\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         "```diff\n"
         "  PG Ace  MIN 5.0 30.5\n"

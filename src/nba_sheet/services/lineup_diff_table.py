@@ -8,7 +8,6 @@ from nba_sheet.services.discord_notification_builder import MOBILE_LINE_WIDTH
 from nba_sheet.services.lineup_notification_derivation import POSITION_ORDER
 from nba_sheet.services.lineup_notification_rendering import (
     compact_tipoff,
-    display_names,
     display_width,
     pad_display,
     short_position,
@@ -115,15 +114,16 @@ def build_lineup_diff_table(
     added: list[LineupEntry],
     removed: list[LineupEntry],
     old_positions: dict[str, str],
+    names: dict[str, str],
 ) -> list[str]:
     """The diff-block lines for an Opto change.
 
-    ``added`` and ``removed`` are the Swaps (moved players excluded). On a Rebuild the removed
+    ``added`` and ``removed`` are the Swaps (moved players excluded); ``names`` is the message's
+    one display-name mapping, covering every player in ``new_lineup`` and ``removed``. On a Rebuild the removed
     players collapse into ``- out`` lines after the table instead of per-slot ``-`` rows.
     """
     rebuild = len(added) >= REBUILD_MIN_SWAPS
     rows = _table_rows(new_lineup, [] if rebuild else removed, {entry["Name"] for entry in added}, old_positions)
-    names = display_names(entry["Name"] for entry in [*new_lineup, *removed])
     lines = _format_rows(rows, metric, names)
     if rebuild:
         lines.extend(_out_lines(removed, names))

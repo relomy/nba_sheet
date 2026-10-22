@@ -251,9 +251,9 @@ def test_compact_change_notifications_output() -> None:
         ignored_players=["Bam Adebayo", "Unlisted Player"],
     )
     assert notifications == [
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
+        "🚨 **ETR** ↗ 233.2 (+2.2) · rebuild · 8 swaps\n"
+        "-# ETR n/a | FL n/a\n"
         "Note: ignored overrides required for B. Adebayo.\n"
-        "Total: 233.2 pts (Δ +2.2) | $54,300\n"
         "\n"
         "```diff\n"
         "+ PG Gilgeous-Al…  OKC 730p  10.2 47.5\n"
@@ -352,7 +352,7 @@ def test_compact_notifications_include_inline_data_age() -> None:
         flabs_last_updated=datetime(2026, 2, 8, 11, 40, tzinfo=timezone.utc),
         now=now,
     )[0]
-    assert "🚨 ETR Opto changed (ETR 2m | FL 20m)" in message
+    assert message.startswith("**ETR** 30.0\n-# ETR 2m | FL 20m\n")
 
 
 def test_compact_notifications_snapshot_same_as_etr() -> None:
@@ -381,7 +381,8 @@ def test_compact_notifications_snapshot_same_as_etr() -> None:
         now=now,
     )[0]
     expected = (
-        "🚨 ETR/FL Averaged Opto changed (ETR 2m | FL 20m)\n"
+        "**ETR/FL Averaged** 30.0\n"
+        "-# ETR 2m | FL 20m\n"
         "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
     )
     assert message == expected
@@ -453,8 +454,8 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
         now=now,
     )[0]
     expected = (
-        "🚨 ETR Opto changed (ETR 2m | FL 20m)\n"
-        "Total: 65.0 pts (Δ +5.0) | $13,000\n"
+        "🚨 **ETR** ↗ 65.0 (+5.0) · +N.Player\n"
+        "-# ETR 2m | FL 20m\n"
         "\n"
         "```diff\n"
         "+ PG N.Player   730p 5.0 25.0\n"
@@ -495,9 +496,9 @@ def test_compact_notifications_snapshot_conflict_note() -> None:
         now=now,
     )[0]
     expected = (
-        "🚨 ETR Opto changed (ETR 2m | FL 20m)\n"
+        "**ETR** 30.0\n"
+        "-# ETR 2m | FL 20m\n"
         "Note: ignored overrides required for P. A, P. B.\n"
-        "Total: 30.0 pts (Δ +0.0) | $5,000\n"
         "\n"
         "```diff\n"
         "  PG A  LAL 800p 5.0 30.0\n"
@@ -537,7 +538,7 @@ def test_compact_notifications_data_age_uses_na_for_missing() -> None:
         flabs_last_updated=datetime(2026, 2, 8, 11, 53, tzinfo=timezone.utc),
         now=now,
     )[0]
-    assert "🚨 ETR/FL Averaged Opto changed (ETR n/a | FL 7m)" in message
+    assert message.startswith("**ETR/FL Averaged** 30.0\n-# ETR n/a | FL 7m\n")
 
 
 def test_compact_notifications_data_age_renders_fl_disabled() -> None:
@@ -566,7 +567,7 @@ def test_compact_notifications_data_age_renders_fl_disabled() -> None:
         flabs_status="disabled",
         now=now,
     )[0]
-    assert "🚨 ETR Opto changed (ETR 2m)" in message
+    assert "\n-# ETR 2m\n" in message
     assert "FL disabled" not in message
     assert "| FL" not in message
 
@@ -597,7 +598,7 @@ def test_compact_notifications_data_age_uses_na_for_non_disabled_missing_flabs()
         flabs_status="unavailable",
         now=now,
     )[0]
-    assert "🚨 ETR Opto changed (ETR 2m | FL n/a)" in message
+    assert "\n-# ETR 2m | FL n/a\n" in message
 
 
 def test_compact_notifications_conflict_note_lists_overlaps() -> None:
