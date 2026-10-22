@@ -83,13 +83,14 @@ class JsonFileNotificationStateStore:
         return normalized
 
     def save(self, state: NotificationStateByMetric) -> None:
-        """Save canonical lineup notification state. A failed write is logged, not raised."""
+        """Save canonical lineup notification state. A failed write is logged, then raised."""
         try:
             with open(self.path, "w", encoding="utf-8") as file:
                 json.dump(state, file, indent=4)
-            logger.info("Lineups successfully saved to %s.", self.path)
         except Exception as e:
             logger.error("Failed to save lineups: %s", e)
+            raise
+        logger.info("Lineups successfully saved to %s.", self.path)
 
 
 def compare_lineups(old_lineups: StoredLineups, new_lineups: OptimalLineups) -> list[LineupChange]:

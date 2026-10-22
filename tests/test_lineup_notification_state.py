@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore
 from nba_sheet.services.types import NotificationStateByMetric
 
@@ -75,3 +77,10 @@ def test_save_state_round_trips_canonical_shape(tmp_path) -> None:
     raw = json.loads(state_file.read_text(encoding="utf-8"))
     assert raw == state
     assert store.load() == state
+
+
+def test_save_raises_when_the_state_file_cannot_be_written(tmp_path) -> None:
+    store = JsonFileNotificationStateStore(tmp_path / "missing_directory" / "optimized_lineups.json")
+
+    with pytest.raises(OSError):
+        store.save({})

@@ -601,3 +601,40 @@ def test_averaged_notification_says_same_as_etr_when_optos_match() -> None:
         METRIC: _metric_state(etr_lineup, None, pending=True),
         AVERAGED_METRIC: _metric_state(averaged_lineup, averaged_lineup, projections={}),
     }
+
+
+class _UnwritableStore(InMemoryNotificationStateStore):
+    def save(self, state) -> None:
+        raise OSError("disk full")
+
+
+def test_failed_state_save_after_one_metric_stops_the_run_before_the_next_metric_sends() -> None:
+    etr_lineup = _lineup(METRIC, [("A", 40.0), ("B", 39.0)])
+    averaged_lineup = _lineup(AVERAGED_METRIC, [("C", 39.5), ("D", 39.5)])
+    bot = RecordingSender()
+
+    with pytest.raises(OSError, match="disk full"):
+        _run(
+            store=_UnwritableStore(),
+            optimal_lineups={METRIC: etr_lineup, AVERAGED_METRIC: averaged_lineup},
+            bot=bot,
+            send_notifications=True,
+            notify_lineups={METRIC: True, AVERAGED_METRIC: True},
+        )
+
+    assert bot.messages == [
+        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
+        "Total: 79.0 pts (Δ +0.0) | $10,100\n"
+        "\n"
+        "Changes:\n"
+        "```text\n"
+        "PG ➕ A (40.0)\n"
+        "SG ➕ B (39.0)\n"
+        "```\n"
+        "Full lineup:\n"
+        "```text\n"
+        "PS  PLAYER  TM  TIP   SAL   PTS\n"
+        "PG  A       T   ?    5000  40.0\n"
+        "SG  B       T   ?    5100  39.0\n"
+        "```"
+    ]
