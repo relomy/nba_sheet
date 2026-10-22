@@ -20,8 +20,7 @@ from nba_sheet.services.lineup_notification_rendering import (
     team_initials,
 )
 from nba_sheet.services.metrics import AVERAGED, display_name_for_key
-from nba_sheet.services.player_deltas_service import PlayerDeltas
-from nba_sheet.services.types import LineupChange, LineupEntry
+from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
 
 
 def _build_changes_rows(

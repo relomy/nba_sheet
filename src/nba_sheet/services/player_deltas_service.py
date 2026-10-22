@@ -1,22 +1,13 @@
 import json
 import os
-from dataclasses import dataclass
 from typing import cast
 
 from nba_sheet import config as app_config
-from nba_sheet.services.types import ProjectionSnapshot, ProjectionTable
+from nba_sheet.services.types import PlayerDeltas, ProjectionSnapshot, ProjectionTable
 from nba_sheet.utils import to_float
 
 # ETR freshness cache only; Player deltas come from the notification state's baseline snapshot.
 ETR_PLAYER_DATA_FILE = str(app_config.etr_player_data_path())
-
-
-@dataclass(frozen=True)
-class PlayerDeltas:
-    """A player's change in projected points and minutes; ``None`` where there is none to show."""
-
-    points: float | None = None
-    minutes: float | None = None
 
 
 def save_etr_player_data(data_dict: ProjectionTable) -> None:

@@ -1,10 +1,8 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypeAlias, TypedDict
-
-if TYPE_CHECKING:
-    from nba_sheet.services.player_deltas_service import PlayerDeltas
+from typing import Any, Literal, NotRequired, TypeAlias, TypedDict
 
 ProjectionMetricValue: TypeAlias = str | int | float
 ProjectionRecord = TypedDict(
@@ -164,6 +162,14 @@ class PlayerProjection(TypedDict):
 
 # Player name -> projected points (the Metric's Projection field) and minutes.
 ProjectionSnapshot: TypeAlias = dict[str, PlayerProjection]
+
+
+@dataclass(frozen=True)
+class PlayerDeltas:
+    """A player's change in projected points and minutes; ``None`` where there is none to show."""
+
+    points: float | None = None
+    minutes: float | None = None
 
 
 class MetricNotificationState(TypedDict):
