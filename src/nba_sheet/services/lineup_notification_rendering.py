@@ -30,6 +30,11 @@ def pad_display(text: str, target: int) -> str:
     return text + (" " * pad)
 
 
+def truncate_display(text: str, width: int) -> str:
+    """``text`` cut to ``width`` columns, ending in ``…`` when it was cut."""
+    return text if display_width(text) <= width else text[: width - 1] + "…"
+
+
 _NAME_SUFFIXES = {"JR", "SR", "II", "III", "IV", "V"}
 
 

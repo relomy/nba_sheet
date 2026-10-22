@@ -15,6 +15,7 @@ from nba_sheet.services.lineup_notification_rendering import (
     pad_display,
     short_position,
     team_initials,
+    truncate_display,
 )
 from nba_sheet.services.topn_structure_notification_state import (
     default_cooldown_state,
@@ -427,10 +428,6 @@ def _mover_cells(
     return (sign, names[move["name"]], team, position, f"{_count_squares(after, lineups)} {before}→{after}{suffix}")
 
 
-def _truncate(text: str, width: int) -> str:
-    return text if display_width(text) <= width else text[: width - 1] + "…"
-
-
 def _render_mover_rows(
     movers: list[TopNExposureMove],
     snapshot: TopNStructureSnapshot,
@@ -449,7 +446,7 @@ def _render_mover_rows(
     other_width = 2 + 1 + team_width + 1 + position_width + 1 + tail_width
     name_width = min(max(display_width(name) for _, name, _, _, _ in cells), MOBILE_LINE_WIDTH - other_width)
     return [
-        f"{sign} {pad_display(_truncate(name, name_width), name_width)} "
+        f"{sign} {pad_display(truncate_display(name, name_width), name_width)} "
         f"{team.ljust(team_width)} {position.ljust(position_width)} {tail}"
         for sign, name, team, position, tail in cells
     ]

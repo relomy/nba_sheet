@@ -13,6 +13,7 @@ from nba_sheet.services.lineup_notification_rendering import (
     pad_display,
     short_position,
     team_initials,
+    truncate_display,
 )
 from nba_sheet.services.types import LineupEntry
 
@@ -86,7 +87,7 @@ def _format_rows(rows: list[_Row], metric: str, names: dict[str, str]) -> list[s
     for row, cell in zip(rows, cells, strict=True):
         tip = f"{pad_display(cell['tip'], width['tip'])} " if show_tip else ""
         lines.append(
-            f"{row.marker} {cell['pos']:<2} {pad_display(cell['name'][:name_width], name_width)}  "
+            f"{row.marker} {cell['pos']:<2} {pad_display(truncate_display(cell['name'], name_width), name_width)}  "
             f"{pad_display(cell['team'], width['team'])} {tip}"
             f"{cell['sal']:>{width['sal']}} {cell['pts']:>{width['pts']}}{cell['suffix']}"
         )

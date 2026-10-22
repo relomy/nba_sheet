@@ -200,9 +200,9 @@ def test_long_names_are_cut_to_keep_rows_within_the_line_width_budget() -> None:
     message = _render(old, new)
 
     assert message.split("```diff\n", 1)[1] == (
-        "+ SG Alexand  ATL ?      5.0  25.0\n"
+        "+ SG Alexan…  ATL ?      5.0  25.0\n"
         "- SG Ellis    BKN ?      3.2  18.1\n"
-        "  SF Antetok  MIL 1030p 10.0 104.6 ↻PG\n"
+        "  SF Anteto…  MIL 1030p 10.0 104.6 ↻PG\n"
         "```"
     )
 
