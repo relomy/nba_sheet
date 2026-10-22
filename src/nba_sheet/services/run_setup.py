@@ -10,6 +10,7 @@ from nba_sheet import config as app_config
 from nba_sheet.services.file_handler import read_last_updated
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
+from nba_sheet.services.metrics import default_notify_lineups
 from nba_sheet.services.pipeline_types import ConstraintState, SetupData
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from nba_sheet.services.providers.flabs_provider import FlabsProvider
@@ -85,14 +86,7 @@ def setup_services_and_config(force_update: bool) -> SetupData:
     topn_structure_movers_count = int(config.get("topn_structure_movers_count", 5))
     topn_structure_movers_hard_cap = int(config.get("topn_structure_movers_hard_cap", 7))
     topn_structure_tier_max_names = int(config.get("topn_structure_tier_max_names", 8))
-    notify_lineups = config.get(
-        "notify_lineups",
-        {
-            "ETR DK Points": True,
-            "FL DK Points": False,
-            "Averaged DK Points": True,
-        },
-    )
+    notify_lineups = config.get("notify_lineups", default_notify_lineups())
 
     last_updated = read_last_updated(LAST_UPDATED_FILE)
     last_updated_etr = cast(datetime | None, last_updated.get("etr_last_updated"))

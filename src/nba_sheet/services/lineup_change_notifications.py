@@ -13,162 +13,18 @@ from nba_sheet.services.lineup_notification_derivation import (
 from nba_sheet.services.lineup_notification_rendering import (
     build_lineup_table,
     display_width,
-    format_delta_value,
     format_relative_age,
     pad_display,
-    parse_delta,
     short_name,
     short_position,
     team_initials,
 )
-from nba_sheet.services.player_deltas_service import PlayerDeltas, update_and_get_player_deltas
-from nba_sheet.services.types import LineupChange, LineupEntry
-
-METRIC_DISPLAY_MAP = {
-    "ETR DK Points": "ETR",
-    "FL DK Points": "FL",
-    "Averaged DK Points": "ETR/FL Averaged",
-}
-
-
-def _compute_position_changes(
-    old_positions: dict[str, str], new_positions: dict[str, str]
-) -> list[tuple[str, str, str]]:
-    position_changes: list[tuple[str, str, str]] = []
-    for player_name, new_position in new_positions.items():
-        if player_name in old_positions:
-            old_position = old_positions[player_name]
-            if old_position != new_position:
-                position_changes.append((player_name, old_position, new_position))
-    return position_changes
-
-
-def _append_position_group_lines(
-    summary: list[str],
-    grouped_changes: dict[str, dict[str, list[LineupEntry]]],
-    deltas_dict: dict[str, PlayerDeltas],
-    metric: str,
-) -> None:
-    sorted_positions = sorted(grouped_changes.keys(), key=POSITION_ORDER.index)
-    for position in sorted_positions:
-        changes_for_position = grouped_changes[position]
-        added_players = changes_for_position["added"]
-        removed_players = changes_for_position["removed"]
-
-        if not (added_players or removed_players):
-            continue
-
-        summary.append(f"**📌 {position}:**")
-        for player in added_players:
-            delta = deltas_dict.get(player["Name"], PlayerDeltas())
-            summary.append(
-                f"  ➕ **Added:** {player['Name']} "
-                f"(*Sal: ${player['Salary']}, Pts: {player[metric]:.1f}{delta.points}, "
-                f"Mins: {player['Minutes']:.1f}{delta.minutes}*)"
-            )
-        for player in removed_players:
-            delta = deltas_dict.get(player["Name"], PlayerDeltas())
-            summary.append(
-                f"  ➖ **Removed:** {player['Name']} "
-                f"(*Sal: ${player['Salary']}, Pts: {player[metric]:.1f}{delta.points}, "
-                f"Mins: {player['Minutes']:.1f}{delta.minutes}*)"
-            )
-
-
-def _append_full_lineup_lines(
-    summary: list[str],
-    new_lineup: list[LineupEntry],
-    metric: str,
-    deltas_dict: dict[str, PlayerDeltas],
-) -> tuple[float, int]:
-    summary.append("\n**📝 Updated Full Lineup:**")
-    sorted_lineup = sorted(new_lineup, key=lambda x: POSITION_ORDER.index(x["Position"]))
-
-    total_points = 0.0
-    total_salary = 0
-    for player in sorted_lineup:
-        total_points += float(player[metric])
-        total_salary += int(player["Salary"])
-        delta = deltas_dict.get(player["Name"], PlayerDeltas())
-        summary.append(
-            f"- **{player['Position']}: {player['Name']}** "
-            f"(*Sal: ${player['Salary']}, {metric}: {player[metric]:.1f}{delta.points}, "
-            f"Mins: {player['Minutes']:.1f}{delta.minutes}*)"
-        )
-    return total_points, total_salary
-
-
-def _append_summary_totals(
-    summary: list[str],
-    metric: str,
-    total_points: float,
-    total_salary: int,
-    old_lineup: list[LineupEntry],
-) -> None:
-    summary.append("\n**🏀 Lineup Summary:**")
-    delta_points = 0.0
-    delta_salary = 0
-    if old_lineup:
-        old_total_points = sum(float(player[metric]) for player in old_lineup)
-        old_total_salary = sum(int(player["Salary"]) for player in old_lineup)
-        delta_points = total_points - old_total_points
-        delta_salary = total_salary - old_total_salary
-
-    summary.append(f"- **Total {metric}: {total_points:.1f}{f' ({delta_points:+.1f})' if delta_points != 0 else ''}**")
-    summary.append(f"- **Total Salary: ${total_salary:,}{f' ({delta_salary:+,})' if delta_salary != 0 else ''}**")
-
-
-def _summarize_single_change(change: LineupChange) -> list[str]:
-    lines: list[str] = []
-    metric = change["metric"]
-    added = change["added"]
-    removed = change["removed"]
-    new_lineup = change.get("new_lineup", [])
-    old_lineup = change.get("old_lineup", [])
-
-    delta_input_players = new_lineup + removed
-    deltas_dict = update_and_get_player_deltas(delta_input_players, metric)
-
-    display_name = METRIC_DISPLAY_MAP.get(metric, metric)
-    lines.append(f"**🚨 {display_name} Opto changed! 🚨**\n")
-
-    removed_dict = {player["Name"]: player for player in removed}
-    added_dict = {player["Name"]: player for player in added}
-
-    old_positions, new_positions = build_position_maps(old_lineup, new_lineup)
-    position_changes = _compute_position_changes(old_positions, new_positions)
-
-    grouped_changes = group_changes_by_position(list(added_dict.values()), list(removed_dict.values()))
-    _append_position_group_lines(lines, grouped_changes, deltas_dict, metric)
-
-    if position_changes:
-        lines.append("\n**🔄 Position Changes:**")
-        for player_name, old_pos, new_pos in position_changes:
-            lines.append(f"   **Moved:** {player_name} (*{old_pos} → {new_pos}*)")
-
-    total_points, total_salary = _append_full_lineup_lines(lines, new_lineup, metric, deltas_dict)
-    _append_summary_totals(lines, metric, total_points, total_salary, old_lineup)
-
-    return lines
-
-
-def generate_change_summary(changes: list[LineupChange], required_players: list[str] | None = None) -> str:
-    summary: list[str] = []
-
-    for change in changes:
-        summary.extend(_summarize_single_change(change))
-
-    if required_players:
-        summary.append("\n**🔹 Required Players:**")
-        for player in required_players:
-            summary.append(f"- **{player}** ✅ (specified in sheet)")
-
-    summary.append("")
-    return "\n".join(summary)
+from nba_sheet.services.metrics import display_name_for_key
+from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
 
 
 def _build_changes_rows(
-    metric: str, deltas_dict: dict[str, PlayerDeltas], grouped_changes: dict[str, dict[str, list[LineupEntry]]]
+    metric: str, grouped_changes: dict[str, dict[str, list[LineupEntry]]]
 ) -> list[tuple[str, str, str]]:
     changes_rows: list[tuple[str, str, str]] = []
     sorted_positions = sorted(grouped_changes.keys(), key=POSITION_ORDER.index)
@@ -184,13 +40,7 @@ def _build_changes_rows(
             added_text = ""
             removed_text = ""
             if added_player:
-                delta = deltas_dict.get(added_player["Name"], PlayerDeltas())
-                emoji, value = parse_delta(delta.points)
-                delta_display = format_delta_value(emoji, value)
-                if delta_display:
-                    added_text = f"➕ {short_name(added_player['Name'])} ({added_player[metric]:.1f} {delta_display})"
-                else:
-                    added_text = f"➕ {short_name(added_player['Name'])} ({added_player[metric]:.1f})"
+                added_text = f"➕ {short_name(added_player['Name'])} ({added_player[metric]:.1f})"
             if removed_player:
                 removed_text = f"➖ {short_name(removed_player['Name'])}"
             changes_rows.append((short_position(position), added_text, removed_text))
@@ -221,10 +71,9 @@ def _compute_data_age(
 
 
 def _build_changes_section(
-    metric: str, deltas_dict: dict[str, PlayerDeltas], added: list[LineupEntry], removed: list[LineupEntry]
+    metric: str, grouped_changes: dict[str, dict[str, list[LineupEntry]]]
 ) -> NotificationSection | None:
-    grouped_changes = group_changes_by_position(added, removed)
-    changes_rows = _build_changes_rows(metric, deltas_dict, grouped_changes) if grouped_changes else []
+    changes_rows = _build_changes_rows(metric, grouped_changes) if grouped_changes else []
     if not changes_rows:
         return None
 
@@ -236,6 +85,44 @@ def _build_changes_section(
             f"{pad_display(pos, pos_width)} {pad_display(added_text, added_width)} {removed_text}".rstrip()
         )
     return NotificationSection(title="Changes:", lines=formatted_changes, fenced=True)
+
+
+def _format_player_delta(value: float | None, unit: str) -> str:
+    """Render a Player delta as "🟢+2.8 pts" or "🔴-1.5 min"; blank when there is no delta."""
+    if value is None:
+        return ""
+    return f"{'🟢' if value > 0 else '🔴'}{value:+.1f} {unit}"
+
+
+def _build_deltas_rows(
+    deltas_dict: dict[str, PlayerDeltas], grouped_changes: dict[str, dict[str, list[LineupEntry]]]
+) -> list[tuple[str, str, str]]:
+    rows: list[tuple[str, str, str]] = []
+    for position in sorted(grouped_changes.keys(), key=POSITION_ORDER.index):
+        for added_player in grouped_changes[position]["added"]:
+            delta = deltas_dict.get(added_player["Name"], PlayerDeltas())
+            points_text = _format_player_delta(delta.points, "pts")
+            minutes_text = _format_player_delta(delta.minutes, "min")
+            if points_text or minutes_text:
+                rows.append((short_name(added_player["Name"]), points_text, minutes_text))
+    return rows
+
+
+def _build_deltas_section(
+    deltas_dict: dict[str, PlayerDeltas], grouped_changes: dict[str, dict[str, list[LineupEntry]]]
+) -> NotificationSection | None:
+    """One row per added player with a Player delta: name, points delta, minutes delta.
+
+    A column with no delta in any row is dropped; a blank delta in a kept column is padded.
+    """
+    rows = _build_deltas_rows(deltas_dict, grouped_changes)
+    if not rows:
+        return None
+
+    columns = [idx for idx in range(3) if any(row[idx] for row in rows)]
+    widths = {idx: max(display_width(row[idx]) for row in rows) for idx in columns}
+    lines = ["  ".join(pad_display(row[idx], widths[idx]) for idx in columns).rstrip() for row in rows]
+    return NotificationSection(title="Deltas:", lines=lines, fenced=True)
 
 
 def _build_moves_section(
@@ -275,9 +162,14 @@ def _build_change_sections(
     move_names = moved_names(old_positions, new_positions)
     added, removed = filter_moved_players(added, removed, move_names)
 
-    changes_section = _build_changes_section(metric, deltas_dict, added, removed)
+    grouped_changes = group_changes_by_position(added, removed)
+    changes_section = _build_changes_section(metric, grouped_changes)
     if changes_section is not None:
         sections.append(changes_section)
+
+    deltas_section = _build_deltas_section(deltas_dict, grouped_changes)
+    if deltas_section is not None:
+        sections.append(deltas_section)
 
     moves_section = _build_moves_section(move_names, old_positions, new_positions)
     if moves_section is not None:
@@ -374,15 +266,15 @@ def _build_notification_for_change(
     ignored_players: list[str],
 ) -> str:
     metric = change["metric"]
-    same_as_etr = bool(change.get("same_as_etr")) and metric == "Averaged DK Points"
+    same_as_etr = bool(change.get("same_as_etr"))
     new_lineup = change.get("new_lineup", [])
     old_lineup = change.get("old_lineup", [])
-    display_name = METRIC_DISPLAY_MAP.get(metric, metric)
+    display_name = display_name_for_key(metric)
 
     if same_as_etr:
         sections = _build_same_as_etr_sections(display_name, data_age)
     else:
-        deltas_dict = update_and_get_player_deltas(new_lineup, metric)
+        deltas_dict = change.get("player_deltas", {})
         total_points, total_salary, delta_points = _compute_totals(new_lineup, old_lineup, metric)
         conflict_names = [short_name(name) for name in final_conflicts if name]
         sections, _old_positions, _new_positions = _build_change_sections(

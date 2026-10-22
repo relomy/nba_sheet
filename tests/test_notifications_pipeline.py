@@ -7,19 +7,18 @@ from typing import cast
 import pytest
 from dfs_common.discord import WebhookSender
 
-from nba_sheet.services import lineup_handler, notifications_pipeline
+from nba_sheet.services import notifications_pipeline
 from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
-from nba_sheet.services.types import EtrTopNAnalysis
-
-
-class _BotFake:
-    def __init__(self) -> None:
-        self.messages: list[str] = []
-
-    def send_message(self, message: str) -> None:
-        self.messages.append(message)
+from nba_sheet.services.types import EtrTopNAnalysis, LineupEntry, LineupResult, OptimalLineups, ProjectionTable
+from tests.lineup_notification_helpers import (
+    FixedClock,
+    InMemoryNotificationStateStore,
+    RecordingSender,
+    lineup_entry,
+    opto,
+)
 
 
 class _BotFailTopNSend:
@@ -34,20 +33,14 @@ class _BotFailTopNSend:
         self.messages.append(message)
 
 
-def _player(name: str, position: str, points: float, salary: int = 5000) -> dict[str, object]:
-    return {
-        "Name": name,
-        "Position": position,
-        "Team": "MIN",
-        "Salary": salary,
-        "Minutes": 30.0,
-        "ETR DK Points": points,
-        "Tipoff (ET)": "2026-03-22 19:30",
-    }
+def _player(name: str, position: str, points: float, salary: int = 5000) -> LineupEntry:
+    entry = lineup_entry("ETR DK Points", name, position, points, salary=salary)
+    entry["Tipoff (ET)"] = "2026-03-22 19:30"
+    return entry
 
 
-def _etr_optimal(lineup: list[dict[str, object]]) -> dict[str, dict[str, object]]:
-    return {"ETR DK Points": {"Lineup": lineup, "Total Salary": 49800, "Total ETR DK Points": 266.9}}
+def _etr_optimal(lineup: list[LineupEntry]) -> OptimalLineups:
+    return {"ETR DK Points": opto("ETR DK Points", lineup, total_salary=49800, total_points=266.9)}
 
 
 @pytest.fixture(autouse=True)
@@ -105,10 +98,9 @@ def _seed_topn_state(
     topn_state.save_notification_state(state)
 
 
-def test_notifications_use_last_sent_baseline_when_intermediate_run_not_sent(
-    temp_lineup_file, temp_metric_cache
-) -> None:
-    bot = _BotFake()
+def test_notifications_use_last_sent_baseline_when_intermediate_run_not_sent() -> None:
+    bot = RecordingSender()
+    store = InMemoryNotificationStateStore()
     notify_lineups = {"ETR DK Points": True}
 
     lineup_a = [
@@ -141,10 +133,16 @@ def test_notifications_use_last_sent_baseline_when_intermediate_run_not_sent(
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
+        etr_dict={},
+        flabs_dict={},
+        combined_all_dict={},
         notify_lineups=notify_lineups,
         send_notifications=True,
+        state_store=store,
+        clock=FixedClock(),
     )
     assert len(bot.messages) == 1
+    first_message = bot.messages[0]
 
     # Intermediate run is not sent and should not advance baseline.
     handle_notifications_and_changes(
@@ -155,8 +153,13 @@ def test_notifications_use_last_sent_baseline_when_intermediate_run_not_sent(
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
+        etr_dict={},
+        flabs_dict={},
+        combined_all_dict={},
         notify_lineups=notify_lineups,
         send_notifications=False,
+        state_store=store,
+        clock=FixedClock(),
     )
     assert len(bot.messages) == 1
 
@@ -169,16 +172,20 @@ def test_notifications_use_last_sent_baseline_when_intermediate_run_not_sent(
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
+        etr_dict={},
+        flabs_dict={},
+        combined_all_dict={},
         notify_lineups=notify_lineups,
         send_notifications=True,
+        state_store=store,
+        clock=FixedClock(),
     )
-    assert len(bot.messages) == 1
+    assert bot.messages == [first_message]
 
 
-def test_topn_notifications_send_independently_of_canonical_notifications(
-    temp_lineup_file, temp_metric_cache, caplog
-) -> None:
-    bot = _BotFake()
+def test_topn_notifications_send_independently_of_canonical_notifications(caplog) -> None:
+    bot = RecordingSender()
+    store = InMemoryNotificationStateStore()
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
     _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
@@ -192,8 +199,13 @@ def test_topn_notifications_send_independently_of_canonical_notifications(
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
+        etr_dict={},
+        flabs_dict={},
+        combined_all_dict={},
         notify_lineups={"ETR DK Points": False},
         send_notifications=True,
+        state_store=store,
+        clock=FixedClock(),
         etr_topn_analysis=current_topn,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -210,10 +222,9 @@ def test_topn_notifications_send_independently_of_canonical_notifications(
     assert saved["last_sent_topn_snapshot"] == build_topn_structure_snapshot(current_topn)
 
 
-def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldown(
-    temp_lineup_file, temp_metric_cache, monkeypatch, caplog
-) -> None:
-    bot = _BotFake()
+def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldown(monkeypatch, caplog) -> None:
+    bot = RecordingSender()
+    store = InMemoryNotificationStateStore()
     start = datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc)
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
     current_topn = _topn_analysis(
@@ -264,8 +275,13 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
+        etr_dict={},
+        flabs_dict={},
+        combined_all_dict={},
         notify_lineups={"ETR DK Points": False},
         send_notifications=True,
+        state_store=store,
+        clock=FixedClock(),
         etr_topn_analysis=current_topn,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -286,8 +302,13 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
+        etr_dict={},
+        flabs_dict={},
+        combined_all_dict={},
         notify_lineups={"ETR DK Points": False},
         send_notifications=True,
+        state_store=store,
+        clock=FixedClock(),
         etr_topn_analysis=current_topn,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -302,10 +323,9 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
     assert "Top-N structure notification decision: action=send" in caplog.text
 
 
-def test_topn_notifications_missing_analysis_suppresses_without_crashing(
-    temp_lineup_file, temp_metric_cache, caplog
-) -> None:
-    bot = _BotFake()
+def test_topn_notifications_missing_analysis_suppresses_without_crashing(caplog) -> None:
+    bot = RecordingSender()
+    store = InMemoryNotificationStateStore()
     caplog.set_level(logging.INFO)
 
     handle_notifications_and_changes(
@@ -316,8 +336,13 @@ def test_topn_notifications_missing_analysis_suppresses_without_crashing(
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
+        etr_dict={},
+        flabs_dict={},
+        combined_all_dict={},
         notify_lineups={"ETR DK Points": False},
         send_notifications=True,
+        state_store=store,
+        clock=FixedClock(),
         etr_topn_analysis=None,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -366,9 +391,10 @@ def test_topn_notifications_missing_analysis_suppresses_without_crashing(
     ],
 )
 def test_topn_notifications_malformed_dict_suppresses_without_invoking_decision_engine(
-    temp_lineup_file, temp_metric_cache, monkeypatch, caplog, payload, expected_fragment
+    monkeypatch, caplog, payload, expected_fragment
 ) -> None:
-    bot = _BotFake()
+    bot = RecordingSender()
+    store = InMemoryNotificationStateStore()
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
     _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
 
@@ -386,8 +412,13 @@ def test_topn_notifications_malformed_dict_suppresses_without_invoking_decision_
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
+        etr_dict={},
+        flabs_dict={},
+        combined_all_dict={},
         notify_lineups={"ETR DK Points": False},
         send_notifications=True,
+        state_store=store,
+        clock=FixedClock(),
         etr_topn_analysis=cast(EtrTopNAnalysis, payload),
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -401,10 +432,9 @@ def test_topn_notifications_malformed_dict_suppresses_without_invoking_decision_
     assert saved["last_sent_topn_snapshot"] == build_topn_structure_snapshot(baseline_topn)
 
 
-def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision_engine(
-    temp_lineup_file, temp_metric_cache, monkeypatch, caplog
-) -> None:
-    bot = _BotFake()
+def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision_engine(monkeypatch, caplog) -> None:
+    bot = RecordingSender()
+    store = InMemoryNotificationStateStore()
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
     _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
     payload = cast(
@@ -464,8 +494,13 @@ def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
+        etr_dict={},
+        flabs_dict={},
+        combined_all_dict={},
         notify_lineups={"ETR DK Points": False},
         send_notifications=True,
+        state_store=store,
+        clock=FixedClock(),
         etr_topn_analysis=payload,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -478,8 +513,9 @@ def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision
     assert bot.messages == []
 
 
-def test_metric_state_is_persisted_when_topn_send_raises(temp_lineup_file, temp_metric_cache) -> None:
+def test_metric_state_is_persisted_when_topn_send_raises() -> None:
     bot = _BotFailTopNSend()
+    store = InMemoryNotificationStateStore()
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
     _seed_topn_state(
         baseline_topn,
@@ -496,8 +532,13 @@ def test_metric_state_is_persisted_when_topn_send_raises(temp_lineup_file, temp_
             constraint_conflicts=[],
             etr_data_available=True,
             combined_dict={},
+            etr_dict={},
+            flabs_dict={},
+            combined_all_dict={},
             notify_lineups={"ETR DK Points": True},
             send_notifications=True,
+            state_store=store,
+            clock=FixedClock(),
             etr_topn_analysis=current_topn,
             topn_structure_notification_enabled=True,
             topn_structure_notification_cooldown_minutes=15,
@@ -505,6 +546,43 @@ def test_metric_state_is_persisted_when_topn_send_raises(temp_lineup_file, temp_
             topn_structure_stabilization_runs=2,
         )
 
-    metric_state = lineup_handler.load_notification_state()["ETR DK Points"]
+    metric_state = store.load()["ETR DK Points"]
     assert metric_state["last_notified_lineup"] is not None
     assert metric_state["pending_bootstrap_notification"] is False
+
+
+def test_lineup_entries_keep_no_player_delta_fields_in_state_or_for_the_sheet() -> None:
+    store = InMemoryNotificationStateStore()
+
+    def _run(lineup: list[dict[str, object]], etr_points: dict[str, float]) -> OptimalLineups:
+        optimal = cast(OptimalLineups, _etr_optimal(lineup))
+        optimal["ETR DK Points"]["Total ETR DK Points"] = sum(float(cast(float, p["ETR DK Points"])) for p in lineup)
+        handle_notifications_and_changes(
+            optimal,
+            cast(WebhookSender, RecordingSender()),
+            required_players=[],
+            ignored_players=[],
+            constraint_conflicts=[],
+            etr_data_available=True,
+            combined_dict={},
+            flabs_dict={},
+            combined_all_dict={},
+            notify_lineups={"ETR DK Points": True},
+            send_notifications=True,
+            state_store=store,
+            clock=FixedClock(),
+            etr_dict=cast(
+                ProjectionTable,
+                {name: {"Name": name, "DK Points": pts, "Minutes": 30.0} for name, pts in etr_points.items()},
+            ),
+        )
+        return optimal
+
+    _run([_player("A", "PG", 10.0), _player("B", "SG", 12.0)], {"A": 10.0, "B": 12.0, "C": 9.0})
+    optimal = _run([_player("A", "PG", 11.0), _player("C", "SG", 14.0)], {"A": 11.0, "B": 12.0, "C": 14.0})
+
+    expected_lineup = [_player("A", "PG", 11.0), _player("C", "SG", 14.0)]
+    metric_state = store.load()["ETR DK Points"]
+    assert optimal["ETR DK Points"]["Lineup"] == expected_lineup
+    assert metric_state["current_lineup"]["Lineup"] == expected_lineup
+    assert cast(LineupResult, metric_state["last_notified_lineup"])["Lineup"] == expected_lineup

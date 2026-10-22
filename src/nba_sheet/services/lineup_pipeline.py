@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 
 from nba_sheet.services.implementations.optimizer import Optimizer
 from nba_sheet.services.late_swap import LateSwapLogMode, rebalance_for_late_swap
+from nba_sheet.services.metrics import AVERAGED, ETR, FL
 from nba_sheet.services.pipeline_types import SetupData
 from nba_sheet.services.types import (
     EtrExposureRow,
@@ -91,7 +92,7 @@ def _compute_exposure_stats(ranked_lineups: list[LineupResult]) -> dict[str, _Et
             name = str(player.get("Name", ""))
             if not name:
                 continue
-            points = float(player.get("ETR DK Points", 0.0) or 0.0)
+            points = float(player.get(ETR.key, 0.0) or 0.0)
             stats = exposure_stats.setdefault(
                 name,
                 {
@@ -216,7 +217,7 @@ def _optimize_etr_top_n_lineups(
     etr_optimizer = Optimizer(
         data_dict,
         constraints,
-        scoring_metric="DK Points",
+        scoring_metric=ETR.projection_field,
         ignored_players=ignored_players,
         required_players=required_players,
     )
@@ -224,9 +225,9 @@ def _optimize_etr_top_n_lineups(
     ranked_lineups: list[LineupResult] = []
     for lineup in top_lineups:
         finalized = _finalize_lineup_for_output(
-            "ETR DK Points",
+            ETR.key,
             lineup,
-            "DK Points",
+            ETR.projection_field,
             data_dict,
             team_tipoffs=team_tipoffs,
             team_matchups=team_matchups,
@@ -254,7 +255,7 @@ def _optimize_etr_top_n_lineups(
     if optimal_lineup:
         logger.info(
             "Canonical ETR lineup set from Top-N rank #1: total_points=%.2f salary=%s",
-            float(ranked_lineups[0].get("Total ETR DK Points", 0.0)),
+            float(ranked_lineups[0].get(f"Total {ETR.key}", 0.0)),
             ranked_lineups[0].get("Total Salary", 0),
         )
     return optimal_lineup, etr_topn_analysis
@@ -273,16 +274,16 @@ def _optimize_averaged_lineup(
     optimizer = Optimizer(
         combined_dict,
         constraints,
-        scoring_metric="Avg DK Points",
+        scoring_metric=AVERAGED.projection_field,
         ignored_players=ignored_players,
         required_players=required_players,
     )
     lineup = optimizer.get_optimal_lineup()
     logger.debug("Rebalancing Averaged lineup for late-swap flexibility...")
     return _finalize_lineup_for_output(
-        "Averaged DK Points",
+        AVERAGED.key,
         lineup,
-        "Avg DK Points",
+        AVERAGED.projection_field,
         combined_dict,
         team_tipoffs=team_tipoffs,
         team_matchups=team_matchups,
@@ -306,16 +307,16 @@ def _optimize_flabs_lineup(
     optimizer = Optimizer(
         flabs_dict,
         constraints,
-        scoring_metric="DK Points",
+        scoring_metric=FL.projection_field,
         ignored_players=ignored_players,
         required_players=required_players,
     )
     flabs_lineup = optimizer.get_optimal_lineup()
     logger.debug("Rebalancing FLABS lineup for late-swap flexibility...")
     return _finalize_lineup_for_output(
-        "FL DK Points",
+        FL.key,
         flabs_lineup,
-        "DK Points",
+        FL.projection_field,
         flabs_dict,
         team_tipoffs=team_tipoffs,
         team_matchups=team_matchups,
@@ -363,7 +364,7 @@ def optimize_lineups(
             logger,
         )
         if canonical_lineup:
-            optimal_lineups["ETR DK Points"] = canonical_lineup
+            optimal_lineups[ETR.key] = canonical_lineup
 
     if combined_dict:
         averaged_lineup = _optimize_averaged_lineup(
@@ -377,7 +378,7 @@ def optimize_lineups(
             logger,
         )
         if averaged_lineup:
-            optimal_lineups["Averaged DK Points"] = averaged_lineup
+            optimal_lineups[AVERAGED.key] = averaged_lineup
 
     if flabs_dict:
         finalized_flabs = _optimize_flabs_lineup(
@@ -392,6 +393,6 @@ def optimize_lineups(
             logger,
         )
         if finalized_flabs:
-            optimal_lineups["FL DK Points"] = finalized_flabs
+            optimal_lineups[FL.key] = finalized_flabs
 
     return optimal_lineups, etr_topn_analysis

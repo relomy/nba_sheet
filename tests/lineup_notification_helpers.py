@@ -1,0 +1,97 @@
+"""Test helpers for the lineup notifications entry point: state store, sender, clock, and Opto builders."""
+
+from __future__ import annotations
+
+import copy
+from datetime import datetime, timezone
+from typing import cast
+
+from nba_sheet.services.types import LineupEntry, LineupResult, NotificationStateByMetric, ProjectionTable
+
+FIXED_NOW = datetime(2026, 3, 22, 18, 0, tzinfo=timezone.utc)
+
+
+class InMemoryNotificationStateStore:
+    """Holds notification state in memory. Copies on load and save, as a file would."""
+
+    def __init__(self, state: NotificationStateByMetric | None = None) -> None:
+        self._state: NotificationStateByMetric = copy.deepcopy(state) if state else {}
+
+    def load(self) -> NotificationStateByMetric:
+        return copy.deepcopy(self._state)
+
+    def save(self, state: NotificationStateByMetric) -> None:
+        self._state = copy.deepcopy(state)
+
+
+class RecordingSender:
+    def __init__(self) -> None:
+        self.messages: list[str] = []
+
+    def send_message(self, message: str) -> None:
+        self.messages.append(message)
+
+
+class FixedClock:
+    def __init__(self, now: datetime = FIXED_NOW) -> None:
+        self.now = now
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+def projection_table(rows: dict[str, tuple[float, float]], field: str = "DK Points") -> ProjectionTable:
+    """A projection table from ``{name: (projected points, minutes)}``; ``field`` is the Projection field."""
+    return cast(
+        ProjectionTable, {name: {"Name": name, field: pts, "Minutes": mins} for name, (pts, mins) in rows.items()}
+    )
+
+
+def lineup_entry(
+    metric: str,
+    name: str,
+    position: str,
+    points: float,
+    *,
+    team: str = "MIN",
+    salary: int = 5000,
+    minutes: float = 30.0,
+) -> LineupEntry:
+    """One Opto slot, with ``points`` under the Metric key."""
+    return cast(
+        LineupEntry,
+        {"Name": name, "Position": position, "Team": team, "Salary": salary, "Minutes": minutes, metric: points},
+    )
+
+
+def opto(
+    metric: str,
+    entries: list[LineupEntry],
+    *,
+    total_salary: int | None = None,
+    total_points: float | None = None,
+) -> LineupResult:
+    """An Opto for ``metric``. Totals are the sums over ``entries`` unless given."""
+    return cast(
+        LineupResult,
+        {
+            "Lineup": entries,
+            "Total Salary": sum(entry["Salary"] for entry in entries) if total_salary is None else total_salary,
+            f"Total {metric}": (
+                sum(float(cast(float, entry[metric])) for entry in entries) if total_points is None else total_points
+            ),
+        },
+    )
+
+
+def opto_from_table(
+    metric: str, table: ProjectionTable, slots: list[tuple[str, str]], field: str = "DK Points"
+) -> LineupResult:
+    """An Opto filling ``slots`` (``(position, name)``) from ``table``, taking points from ``field``."""
+    return opto(
+        metric,
+        [
+            lineup_entry(metric, name, position, float(table[name][field]), minutes=float(table[name]["Minutes"]))
+            for position, name in slots
+        ],
+    )

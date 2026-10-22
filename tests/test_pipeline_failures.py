@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Any, cast
+from typing import Any, Callable, cast
 from unittest.mock import Mock
 
 import pytest
@@ -7,8 +7,10 @@ from dfs_common.discord import WebhookSender
 
 from nba_sheet.pipeline import HandleNotificationsAndChanges, PipelineDeps, run_pipeline
 from nba_sheet.services.final_outputs import FinalOutputsWriter
+from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.projections_pipeline import write_etr_sheet
 from nba_sheet.services.types import EtrTopNAnalysis, NotifyLineups, OptimalLineups, ProjectionTable
+from tests.lineup_notification_helpers import FixedClock, InMemoryNotificationStateStore
 
 
 class _Recorder:
@@ -31,10 +33,12 @@ class _DepsFactory:
         self.etr_all = {"etr_all": True}
         self.flabs_raw = {"flabs": True}
         self.flabs_proc = {"flabs_proc": True}
+        self.flabs_all = {"flabs_all": True}
         self.tips = {"TIP": datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)}
         self.matchups = {"MAT": "mat"}
         self.combined_values = ["combined_values"]
         self.combined_dict = {"combined_dict": True}
+        self.combined_all = {"combined_all": True}
 
     def deps(self, **overrides):
         def setup(force_update):
@@ -91,14 +95,14 @@ class _DepsFactory:
 
         def process(flabs, data_dict, etr_all, etr_available, tips, matchups):
             self.rec.record("process_flabs")
-            return self.flabs_proc
+            return (self.flabs_proc, self.flabs_all)
 
         def write_flabs(sheet, flabs):
             self.rec.record("write_flabs")
 
         def create_combined(a, b):
             self.rec.record("create_combined")
-            return (self.combined_values, self.combined_dict)
+            return (self.combined_values, self.combined_dict, self.combined_all)
 
         def write_combined(sheet, values):
             self.rec.record("write_combined")
@@ -125,6 +129,11 @@ class _DepsFactory:
             flabs_status: str = "available",
             lineup_notification_delta_threshold: float = 0.0,
             *,
+            state_store: NotificationStateStore,
+            clock: Callable[[], datetime],
+            etr_dict: ProjectionTable | None = None,
+            flabs_dict: ProjectionTable | None = None,
+            combined_all_dict: ProjectionTable,
             etr_topn_analysis: EtrTopNAnalysis | None = None,
             topn_structure_notification_enabled: bool = True,
             topn_structure_notification_cooldown_minutes: int = 15,
@@ -188,6 +197,8 @@ class _DepsFactory:
             handle_notifications_and_changes=cast(HandleNotificationsAndChanges, notify),
             write_final_outputs=cast(FinalOutputsWriter, final_out),
             write_last_updated=write_last,
+            notification_state_store=InMemoryNotificationStateStore(),
+            clock=FixedClock(),
         )
         base.update(overrides)
         return PipelineDeps(**base)
@@ -317,6 +328,11 @@ def test_pipeline_notification_failure_aborts_before_final_outputs(caplog):
         flabs_status: str = "available",
         lineup_notification_delta_threshold: float = 0.0,
         *,
+        state_store: NotificationStateStore,
+        clock: Callable[[], datetime],
+        etr_dict: ProjectionTable | None = None,
+        flabs_dict: ProjectionTable | None = None,
+        combined_all_dict: ProjectionTable,
         etr_topn_analysis: EtrTopNAnalysis | None = None,
         topn_structure_notification_enabled: bool = True,
         topn_structure_notification_cooldown_minutes: int = 15,
