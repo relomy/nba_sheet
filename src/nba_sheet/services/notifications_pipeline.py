@@ -158,10 +158,10 @@ def _build_no_change_messages(etr_data_available: bool, combined_dict: Projectio
 
 
 def _projection_snapshots(
-    etr_dict: ProjectionTable | None, flabs_dict: ProjectionTable | None, combined_dict: ProjectionTable
+    etr_dict: ProjectionTable, flabs_dict: ProjectionTable, combined_dict: ProjectionTable
 ) -> dict[str, ProjectionSnapshot]:
     """Snapshot each Metric's full projection table using that Metric's Projection field."""
-    tables = {ETR.key: etr_dict or {}, FL.key: flabs_dict or {}, AVERAGED.key: combined_dict}
+    tables = {ETR.key: etr_dict, FL.key: flabs_dict, AVERAGED.key: combined_dict}
     return {metric.key: build_projection_snapshot(tables[metric.key], metric.projection_field) for metric in METRICS}
 
 
@@ -390,8 +390,8 @@ def handle_notifications_and_changes(
     *,
     state_store: NotificationStateStore,
     clock: Callable[[], datetime],
-    etr_dict: ProjectionTable | None = None,
-    flabs_dict: ProjectionTable | None = None,
+    etr_dict: ProjectionTable,
+    flabs_dict: ProjectionTable,
     etr_topn_analysis: EtrTopNAnalysis | None = None,
     topn_structure_notification_enabled: bool = True,
     topn_structure_notification_cooldown_minutes: int = 15,

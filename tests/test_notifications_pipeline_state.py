@@ -129,6 +129,8 @@ def _run(
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
+        etr_dict={},
+        flabs_dict={},
         notify_lineups=notify_lineups,
         send_notifications=send_notifications,
         etr_last_updated=etr_last_updated,
