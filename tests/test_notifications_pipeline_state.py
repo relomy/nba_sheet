@@ -152,7 +152,6 @@ def _swap_message(new_points: float, *, data_age: str = "ETR n/a · FL n/a") -> 
     return (
         f"{alert}**ETR** {'↗' if delta >= 0 else '↘'} {50.0 + new_points:.1f} ({delta:+.1f}) · +C\n"
         f"-# {data_age}\n"
-        "\n"
         "```diff\n"
         "  PG A  T 5.0 50.0\n"
         f"+ SG C  T 5.1 {new_points:4.1f}\n"
@@ -195,9 +194,7 @@ def test_first_run_bootstraps_regardless_of_threshold() -> None:
         threshold=500.0,
     )
 
-    assert bot.messages == [
-        "**ETR** 100.0\n-# ETR n/a · FL n/a\n\n```diff\n+ PG A  T 5.0 50.0\n+ SG B  T 5.1 50.0\n```"
-    ]
+    assert bot.messages == ["**ETR** 100.0\n-# ETR n/a · FL n/a\n```diff\n+ PG A  T 5.0 50.0\n+ SG B  T 5.1 50.0\n```"]
     assert store.load() == {METRIC: _metric_state(OLD, OLD, projections={})}
 
 
@@ -253,7 +250,6 @@ def test_changed_players_over_threshold_notifies_and_advances_baseline() -> None
         (
             "**ETR** ↗ 100.7 (+0.7) · +C\n"
             "-# ETR n/a · FL n/a\n"
-            "\n"
             "```diff\n"
             "  PG A  T 5.0 50.0\n"
             "+ SG C  T 5.1 50.7\n"
@@ -380,7 +376,6 @@ AVERAGED_OLD = _lineup(AVERAGED_METRIC, [("A", 50.0), ("B", 50.0)])
 AVERAGED_SWAP_MESSAGE = (
     "🚨 **ETR/FL Averaged** ↗ 105.0 (+5.0) · +D\n"
     "-# ETR n/a · FL n/a\n"
-    "\n"
     "```diff\n"
     "  PG A  T 5.0 50.0\n"
     "+ SG D  T 5.1 55.0\n"
@@ -540,7 +535,7 @@ def test_reenabled_same_players_sends_pending_bootstrap_once() -> None:
     )
 
     assert bot.messages == [
-        "**ETR** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n\n```diff\n  PG A  T 5.0 50.0\n  SG C  T 5.1 50.2\n```"
+        "**ETR** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n  PG A  T 5.0 50.0\n  SG C  T 5.1 50.2\n```"
     ]
     assert store.load() == {METRIC: _metric_state(current, current, projections={})}
 
@@ -589,4 +584,4 @@ def test_failed_state_save_after_one_metric_stops_the_run_before_the_next_metric
             notify_lineups={METRIC: True, AVERAGED_METRIC: True},
         )
 
-    assert bot.messages == ["**ETR** 79.0\n-# ETR n/a · FL n/a\n\n```diff\n+ PG A  T 5.0 40.0\n+ SG B  T 5.1 39.0\n```"]
+    assert bot.messages == ["**ETR** 79.0\n-# ETR n/a · FL n/a\n```diff\n+ PG A  T 5.0 40.0\n+ SG B  T 5.1 39.0\n```"]

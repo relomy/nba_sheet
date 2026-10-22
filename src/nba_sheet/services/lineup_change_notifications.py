@@ -94,7 +94,6 @@ def _build_change_sections(
     )
     if conflict_names:
         header_lines.append(f"Note: ignored overrides required for {', '.join(conflict_names)}.")
-    header_lines.append("")
     sections = [NotificationSection(title=None, lines=header_lines)]
 
     sections.append(

@@ -87,7 +87,6 @@ def test_second_notification_why_line_shows_player_deltas_since_first_notificati
     assert sender.messages[1] == (
         "**ETR** ↗ 96.5 (+0.5) · +Dee +Eff +Gee\n"
         "-# Why: Dee +28.0 (+30 min) · ETR n/a · FL n/a\n"
-        "\n"
         "```diff\n"
         "  PG Ace  MIN 5.0 31.5\n"
         "+ SG Dee  MIN 5.0 28.0\n"
@@ -130,7 +129,6 @@ def test_why_line_shows_biggest_player_deltas_among_players_who_came_in_went_out
     assert sender.messages[1] == (
         "**ETR** ↘ 73.6 (−1.4) · +Eff\n"
         "-# Why: Eff +4.1 (+4 min) · Bee −2.4 · ETR n/a · FL n/a\n"
-        "\n"
         "```diff\n"
         "  PG Ace  MIN 5.0 31.2\n"
         "+ SG Eff  MIN 5.0 22.1\n"
@@ -157,7 +155,6 @@ def test_why_line_uses_the_message_display_names_and_breaks_ties_by_name() -> No
     assert sender.messages[1] == (
         "🚨 **ETR** ↘ 50.0 (−5.0) · +K.Williams\n"
         "-# Why: J.Williams −2.0 · K.Williams +2.0 · ETR n/a · FL n/a\n"
-        "\n"
         "```diff\n"
         "  PG Ace         MIN 5.0 30.0\n"
         "+ SG K.Williams  MIN 5.0 20.0\n"
@@ -193,7 +190,6 @@ def test_unchanged_projection_shows_no_delta_and_drop_shows_negative_delta() -> 
     assert sender.messages[1] == (
         "🚨 **ETR** ↘ 40.0 (−15.0) · +Hal +Cee\n"
         "-# Why: Cee −1.0 (−1 min) · ETR n/a · FL n/a\n"
-        "\n"
         + _diff_table(
             [
                 ("+", "PG", "Hal", "21.0"),
@@ -241,7 +237,7 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
     assert sender.messages == [
         "**ETR** ↘ 53.5 (−1.5) · +Eff\n"
         "-# ETR n/a · FL n/a\n"
-        "\n" + _diff_table([(" ", "PG", "Ace", "31.5"), ("+", "SG", "Eff", "22.0"), ("-", "SG", "Bee", "25.0")])
+        + _diff_table([(" ", "PG", "Ace", "31.5"), ("+", "SG", "Eff", "22.0"), ("-", "SG", "Bee", "25.0")])
     ]
     assert store.load() == {
         ETR: {
@@ -289,7 +285,6 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
     assert sender.messages == [
         "**ETR** 96.0\n"
         "-# ETR n/a · FL n/a\n"
-        "\n"
         + _diff_table(
             [
                 ("+", "PG", "Ace", "30.0"),
@@ -323,7 +318,6 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
     assert sender.messages[1:] == [
         "🚨 **ETR** ↘ 55.5 (−40.5) · +Eff\n"
         "-# Why: Eff +6.0 (+4 min) · ETR n/a · FL n/a\n"
-        "\n"
         + _diff_table(
             [
                 (" ", "PG", "Ace", "31.5"),
@@ -347,7 +341,7 @@ def test_minutes_only_change_is_not_a_projection_move() -> None:
     assert sender.messages[1] == (
         "**ETR** ↘ 51.0 (−4.0) · +Hal\n"
         "-# Why: re-optimized (no projection moves among swaps) · ETR n/a · FL n/a\n"
-        "\n" + _diff_table([(" ", "PG", "Ace", "30.0"), ("+", "SG", "Hal", "21.0"), ("-", "SG", "Bee", "25.0")])
+        + _diff_table([(" ", "PG", "Ace", "30.0"), ("+", "SG", "Hal", "21.0"), ("-", "SG", "Bee", "25.0")])
     )
 
 
@@ -391,7 +385,7 @@ def test_each_metric_measures_player_deltas_on_its_own_projection_table(
     assert sender.messages[1] == (
         f"**{display_name}** ↘ 51.5 (−3.5) · +Eff\n"
         "-# Why: Eff +2.5 · Ace +1.0 · ETR n/a · FL n/a\n"
-        "\n" + _diff_table([(" ", "PG", "Ace", "31.0"), ("+", "SG", "Eff", "20.5"), ("-", "SG", "Bee", "25.0")])
+        + _diff_table([(" ", "PG", "Ace", "31.0"), ("+", "SG", "Eff", "20.5"), ("-", "SG", "Bee", "25.0")])
     )
 
 
@@ -439,7 +433,6 @@ def test_why_line_leaves_out_players_whose_points_did_not_move() -> None:
     assert sender.messages[1] == (
         "🚨 **ETR** ↗ 165.2 (+70.2) · +Garland +Ellis\n"
         "-# Why: Garland +2.8 (+3 min) · ETR n/a · FL n/a\n"
-        "\n"
         "```diff\n"
         "  PG Brunson  MIN 5.0 48.0\n"
         "  SG Edwards  MIN 5.0 47.0\n"
@@ -489,7 +482,6 @@ def test_why_line_says_re_optimized_when_no_player_projection_moved() -> None:
     assert sender.messages[1] == (
         "**ETR** ↘ 94.0 (−2.0) · +Eff\n"
         "-# Why: re-optimized (no projection moves among swaps) · ETR n/a · FL n/a\n"
-        "\n"
         + _diff_table(
             [
                 (" ", "PG", "Ace", "30.0"),
@@ -523,7 +515,6 @@ def test_bootstrap_compares_against_previous_run_opto_with_no_player_deltas() ->
     assert sender.messages == [
         "🚨 **ETR** ↗ 103.5 (+7.5) · +Dee\n"
         "-# ETR n/a · FL n/a\n"
-        "\n"
         + _diff_table(
             [
                 (" ", "PG", "Ace", "31.5"),
@@ -557,7 +548,6 @@ def test_pending_bootstrap_with_unchanged_players_reports_zero_total_change() ->
     assert sender.messages == [
         "**ETR** ↗ 96.0 (+0.0)\n"
         "-# ETR n/a · FL n/a\n"
-        "\n"
         + _diff_table(
             [
                 (" ", "PG", "Ace", "30.0"),

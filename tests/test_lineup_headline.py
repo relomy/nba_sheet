@@ -43,7 +43,6 @@ def test_small_change_has_no_alert() -> None:
     assert _render(old, new) == [
         "**ETR** ↗ 57.0 (+2.0) · +Gamma",
         "-# Why: re-optimized (no projection moves among swaps) · ETR n/a · FL n/a",
-        "",
     ]
 
 
@@ -82,7 +81,6 @@ def test_rebuild_raises_the_alert_and_gives_the_swap_count_instead_of_names() ->
     assert _render(old, new) == [
         "🚨 **ETR** ↗ 40.4 (+0.4) · rebuild · 4 swaps",
         "-# Why: re-optimized (no projection moves among swaps) · ETR n/a · FL n/a",
-        "",
     ]
 
 
@@ -96,7 +94,7 @@ def test_three_swaps_are_not_a_rebuild() -> None:
 def test_first_message_with_no_old_lineup_is_not_a_rebuild() -> None:
     new = _lineup(ETR, [(f"New Newman{i}", 10.0) for i in range(8)])
 
-    assert _render([], new) == ["**ETR** 80.0", "-# ETR n/a · FL n/a", ""]
+    assert _render([], new) == ["**ETR** 80.0", "-# ETR n/a · FL n/a"]
 
 
 def test_long_swap_list_collapses_into_a_count_to_keep_the_headline_short() -> None:
