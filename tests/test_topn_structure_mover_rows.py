@@ -114,15 +114,49 @@ def test_requested_above_five_scales_squares_and_shows_k_of_n() -> None:
     ]
 
 
-def test_found_below_requested_counts_out_of_found_lineups() -> None:
+def test_found_below_requested_still_counts_out_of_requested_lineups() -> None:
     previous = _snapshot([("Jaren Jerome", "MEM", "PG/SG", 0)], requested_count=5, found_count=3)
     current = _snapshot([("Jaren Jerome", "MEM", "PG/SG", 2)], requested_count=5, found_count=3)
 
     assert _render(previous, current) == [
         "Top-5 · 3/5 · min diff 2",
         "POOL Jerome",
-        "+ Jerome MEM PG/SG ■■□ 0→2",
+        "+ Jerome MEM PG/SG ■■□□□ 0→2",
     ]
+
+
+def test_found_below_requested_above_five_still_shows_five_squares_and_k_of_requested() -> None:
+    previous = _snapshot([("Jaren Jerome", "MEM", "PG/SG", 0)], requested_count=20, found_count=5)
+    current = _snapshot([("Jaren Jerome", "MEM", "PG/SG", 3)], requested_count=20, found_count=5)
+
+    assert _render(previous, current)[-1] == "+ Jerome MEM PG/SG ■□□□□ 0→3/20"
+
+
+def test_requested_below_five_gets_one_square_per_requested_lineup() -> None:
+    previous = _snapshot([("Jaren Jerome", "MEM", "PG/SG", 0)], requested_count=3)
+    current = _snapshot([("Jaren Jerome", "MEM", "PG/SG", 2)], requested_count=3)
+
+    assert _render(previous, current)[-1] == "+ Jerome MEM PG/SG ■■□ 0→2"
+
+
+def test_squares_round_half_up_so_they_grow_with_the_count() -> None:
+    players = [(f"First {name}", "AAA", "PG", count) for name, count in zip("ABCD", (2, 6, 10, 14), strict=True)]
+    previous = _snapshot([(name, team, pos, 0) for name, team, pos, _ in players], requested_count=20)
+    current = _snapshot(players, requested_count=20)
+
+    assert _render(previous, current, movers_count=4)[-4:] == [
+        "+ D AAA PG ■■■■□ 0→14/20",
+        "+ C AAA PG ■■■□□ 0→10/20",
+        "+ B AAA PG ■■□□□ 0→6/20",
+        "+ A AAA PG ■□□□□ 0→2/20",
+    ]
+
+
+def test_before_count_is_the_baseline_appearances_not_a_rounded_percentage() -> None:
+    previous = _snapshot([("Jaren Jerome", "MEM", "PG/SG", 7)], requested_count=20, found_count=17)
+    current = _snapshot([("Jaren Jerome", "MEM", "PG/SG", 15)], requested_count=20, found_count=17)
+
+    assert _render(previous, current)[-1] == "+ Jerome MEM PG/SG ■■■■□ 7→15/20"
 
 
 def test_long_last_name_is_truncated_to_fit_the_line_budget() -> None:

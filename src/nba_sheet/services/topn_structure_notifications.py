@@ -402,30 +402,36 @@ _FILLED_SQUARE = "■"
 _EMPTY_SQUARE = "□"
 
 
-def _count_squares(count: int, lineups: int) -> str:
-    width = min(lineups, _MOVER_SQUARES)
-    filled = min(width, round(count * width / lineups))
+def _count_squares(count: int, requested: int) -> str:
+    """``count`` of ``requested`` lineups as up to five squares, rounded half up."""
+    width = min(requested, _MOVER_SQUARES)
+    filled = min(width, (2 * count * width + requested) // (2 * requested))
     return _FILLED_SQUARE * filled + _EMPTY_SQUARE * (width - filled)
 
 
-def _lineup_count(exposure_pct: float, lineups: int) -> int:
-    return round(exposure_pct / 100.0 * lineups)
+def _appearances(snapshot: TopNStructureSnapshot | None, player_name: str) -> int:
+    """The lineups ``player_name`` is in for ``snapshot``; 0 when absent."""
+    row = _exposure_row_by_name(snapshot, player_name) if snapshot is not None else None
+    return _as_int(row.get("appearances", 0)) if row is not None else 0
 
 
 def _mover_cells(
     move: TopNExposureMove,
     snapshot: TopNStructureSnapshot,
     previous_snapshot: TopNStructureSnapshot | None,
-    lineups: int,
+    requested: int,
     names: dict[str, str],
 ) -> tuple[str, str, str, str, str]:
-    """Sign, display name, team, position and `■□ before→after` tail for one mover."""
-    before = _lineup_count(move["baseline_exposure_pct"], lineups)
-    after = _lineup_count(move["current_exposure_pct"], lineups)
-    suffix = f"/{lineups}" if lineups > _MOVER_SQUARES else ""
+    """Sign, display name, team, position and `■□ before→after` tail for one mover.
+
+    Counts are lineups out of the ``requested`` count, which is shown as ``/N`` when it is above five.
+    """
+    before = _appearances(previous_snapshot, move["name"])
+    after = _appearances(snapshot, move["name"])
+    suffix = f"/{requested}" if requested > _MOVER_SQUARES else ""
     team, position = _mover_context(move["name"], snapshot, previous_snapshot)
     sign = "+" if move["delta_pp"] > 0 else "-"
-    return (sign, names[move["name"]], team, position, f"{_count_squares(after, lineups)} {before}→{after}{suffix}")
+    return (sign, names[move["name"]], team, position, f"{_count_squares(after, requested)} {before}→{after}{suffix}")
 
 
 def _render_mover_rows(
@@ -435,9 +441,9 @@ def _render_mover_rows(
     names: dict[str, str],
 ) -> list[str]:
     """Risers (`+`) then fallers (`-`), as diff rows: name, team, position, squares, before→after lineup counts."""
-    lineups = max(1, _as_int(snapshot.get("found_count", 0)) or _as_int(snapshot.get("requested_count", 0)))
+    requested = max(1, _as_int(snapshot.get("requested_count", 0)))
     cells = [
-        _mover_cells(move, snapshot, previous_snapshot, lineups, names)
+        _mover_cells(move, snapshot, previous_snapshot, requested, names)
         for move in sorted(movers, key=lambda move: move["delta_pp"] < 0)
     ]
     team_width = max(len(team) for _, _, team, _, _ in cells)

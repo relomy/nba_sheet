@@ -11,7 +11,7 @@ from nba_sheet.services.topn_structure_notifications import (
     diff_topn_structure_snapshots,
     render_topn_structure_message,
 )
-from nba_sheet.services.types import EtrTopNAnalysis, TopNStructureDiff
+from nba_sheet.services.types import EtrTopNAnalysis
 
 
 def _analysis(
@@ -466,7 +466,7 @@ def test_exposure_threshold_filters_below_threshold_movers_and_reason() -> None:
                     "name": "Bravo",
                     "team": "B",
                     "position": "SG",
-                    "appearances": 2,
+                    "appearances": 3,
                     "exposure_pct": 27.0,
                     "avg_points": 20.0,
                 },
@@ -486,7 +486,8 @@ def test_exposure_threshold_filters_below_threshold_movers_and_reason() -> None:
 
     assert [move["name"] for move in diff["exposure_movers"]] == ["Bravo"]
     assert diff["exposure_movers"][0]["delta_pp"] == 7.0
-    assert render_topn_structure_message(current, diff).splitlines()[-2] == "+ Bravo B SG ■□□□□ 1→1"
+    message = render_topn_structure_message(current, diff, previous_snapshot=baseline)
+    assert message.splitlines()[-2] == "+ Bravo B SG ■■■□□ 2→3"
 
 
 def test_exposure_threshold_omits_below_threshold_movers_and_reason() -> None:
@@ -635,9 +636,9 @@ def test_renderer_sections_and_notation() -> None:
         "CORE Sexton ▲",
         "MUST Tatum",
         "POOL Jones ▼·Brown",
-        "+ Tatum  BOS PF ■■■□ 0→3",
-        "+ Sexton CHI SG ■■■■ 3→4",
-        "- Jones  CHI PG ■■□□ 3→2",
+        "+ Tatum  BOS PF ■■■■□ 0→4",
+        "+ Sexton CHI SG ■■■■■ 4→5",
+        "- Jones  CHI PG ■■□□□ 4→2",
         "```",
     ]
 
@@ -666,7 +667,7 @@ def test_renderer_empty_tiers_are_left_out() -> None:
     assert message.splitlines() == [
         "```diff",
         "Top-5 · 5/5 · min diff 2",
-        "- Alpha A PG ■□□□□ 5→1",
+        "- Alpha A PG ■□□□□ 4→1",
         "```",
     ]
 
@@ -713,33 +714,28 @@ def test_renderer_missing_team_position_uses_fallback_placeholders() -> None:
 
 
 def test_renderer_tie_cutoff_respects_hard_cap_and_omitted_suffix() -> None:
-    snapshot = build_topn_structure_snapshot(_analysis(exposures=[]))
-    diff = cast(
-        TopNStructureDiff,
-        {
-            "core_added": [],
-            "core_removed": [],
-            "must_have_added": [],
-            "must_have_removed": [],
-            "strong_pool_added": [],
-            "strong_pool_removed": [],
-            "feasibility_toggled": False,
-            "feasibility_from": True,
-            "feasibility_to": True,
-            "exposure_movers": [
-                {"name": "A", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
-                {"name": "B", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
-                {"name": "C", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
-                {"name": "D", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
-                {"name": "E", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
-                {"name": "F", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
-                {"name": "G", "baseline_exposure_pct": 0.0, "current_exposure_pct": 20.0, "delta_pp": 20.0},
-            ],
-        },
-    )
+    def seven(appearances: int) -> EtrTopNAnalysis:
+        return _analysis(
+            exposures=[
+                {
+                    "name": name,
+                    "team": "",
+                    "position": "",
+                    "appearances": appearances,
+                    "exposure_pct": appearances * 20.0,
+                    "avg_points": 10.0,
+                }
+                for name in "ABCDEFG"
+            ]
+        )
+
+    previous = build_topn_structure_snapshot(seven(0))
+    snapshot = build_topn_structure_snapshot(seven(1))
+    diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=5.0)
     message = render_topn_structure_message(
         snapshot,
         diff,
+        previous_snapshot=previous,
         topn_structure_movers_count=5,
         topn_structure_movers_hard_cap=5,
     )
@@ -747,7 +743,6 @@ def test_renderer_tie_cutoff_respects_hard_cap_and_omitted_suffix() -> None:
     assert message.splitlines() == [
         "```diff",
         "Top-5 · 5/5 · min diff 2",
-        "MUST Alpha",
         "+ A --- ? ■□□□□ 0→1",
         "+ B --- ? ■□□□□ 0→1",
         "+ C --- ? ■□□□□ 0→1",
