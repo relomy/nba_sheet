@@ -112,9 +112,14 @@ def test_second_notification_shows_player_deltas_since_first_notification(temp_l
         "\n"
         "Changes:\n"
         "```text\n"
-        "SG ➕ Dee (28.0 🟢+28.0, 🟢+30.0 min) ➖ Bee\n"
-        "SF ➕ Eff (22.0 🟢+4.0, 🟢+3.0 min)   ➖ Cee\n"
-        "PF ➕ Gee (15.0)                      ➖ Hal\n"
+        "SG ➕ Dee (28.0) ➖ Bee\n"
+        "SF ➕ Eff (22.0) ➖ Cee\n"
+        "PF ➕ Gee (15.0) ➖ Hal\n"
+        "```\n"
+        "Deltas:\n"
+        "```text\n"
+        "Dee  🟢+28.0 pts  🟢+30.0 min\n"
+        "Eff  🟢+4.0 pts   🟢+3.0 min\n"
         "```\n"
         "Full lineup:\n"
         "```text\n"
@@ -163,8 +168,12 @@ def test_unchanged_projection_shows_no_delta_and_drop_shows_negative_delta(temp_
         "\n"
         "Changes:\n"
         "```text\n"
-        "PG ➕ Hal (21.0)                    ➖ Ace\n"
-        "SG ➕ Cee (19.0 🔻-1.0, 🔻-1.0 min) ➖ Bee\n"
+        "PG ➕ Hal (21.0) ➖ Ace\n"
+        "SG ➕ Cee (19.0) ➖ Bee\n"
+        "```\n"
+        "Deltas:\n"
+        "```text\n"
+        "Cee  🔴-1.0 pts  🔴-1.0 min\n"
         "```\n" + _full_lineup([("PG", "Hal", "21.0"), ("SG", "Cee", "19.0")])
     )
 
@@ -243,9 +252,13 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
         "\n"
         "Changes:\n"
         "```text\n"
-        "SG ➕ Eff (24.0 🟢+6.0, 🟢+4.0 min) ➖ Bee\n"
-        "SF                                  ➖ Cee\n"
-        "PF                                  ➖ Hal\n"
+        "SG ➕ Eff (24.0) ➖ Bee\n"
+        "SF               ➖ Cee\n"
+        "PF               ➖ Hal\n"
+        "```\n"
+        "Deltas:\n"
+        "```text\n"
+        "Eff  🟢+6.0 pts  🟢+4.0 min\n"
         "```\n" + _full_lineup([("PG", "Ace", "31.5"), ("SG", "Eff", "24.0")])
     ]
 
@@ -263,7 +276,11 @@ def test_minutes_only_change_shows_minutes_delta_without_points_delta(temp_lineu
         "\n"
         "Changes:\n"
         "```text\n"
-        "SG ➕ Hal (21.0, 🟢+4.5 min) ➖ Bee\n"
+        "SG ➕ Hal (21.0) ➖ Bee\n"
+        "```\n"
+        "Deltas:\n"
+        "```text\n"
+        "Hal  🟢+4.5 min\n"
         "```\n" + _full_lineup([("PG", "Ace", "30.0"), ("SG", "Hal", "21.0")])
     )
 
@@ -308,6 +325,169 @@ def test_each_metric_measures_player_deltas_on_its_own_projection_table(
         "\n"
         "Changes:\n"
         "```text\n"
-        "SG ➕ Eff (20.5 🟢+2.5) ➖ Bee\n"
+        "SG ➕ Eff (20.5) ➖ Bee\n"
+        "```\n"
+        "Deltas:\n"
+        "```text\n"
+        "Eff  🟢+2.5 pts\n"
         "```\n" + _full_lineup([("PG", "Ace", "31.0"), ("SG", "Eff", "20.5")])
     )
+
+
+GARLAND_BEFORE = {
+    "Jalen Brunson": (48.0, 36.0),
+    "Anthony Edwards": (47.0, 37.0),
+    "Darius Garland": (37.4, 30.0),
+    "Kevin Ellis": (30.0, 27.5),
+}
+GARLAND_AFTER = {
+    "Jalen Brunson": (48.0, 36.0),
+    "Anthony Edwards": (47.0, 37.0),
+    "Darius Garland": (40.2, 33.0),
+    "Kevin Ellis": (30.0, 26.0),
+}
+
+
+def test_deltas_block_lists_added_players_with_aligned_points_and_minutes_columns(temp_lineup_file) -> None:
+    sender = _RecordingSender()
+    before = _table(GARLAND_BEFORE)
+    after = _table(GARLAND_AFTER)
+
+    _notify(
+        sender,
+        {ETR: _opto(ETR, before, [("PG", "Jalen Brunson"), ("SG", "Anthony Edwards")])},
+        etr_dict=before,
+    )
+    _notify(
+        sender,
+        {
+            ETR: _opto(
+                ETR,
+                after,
+                [("PG", "Jalen Brunson"), ("SG", "Anthony Edwards"), ("SF", "Darius Garland"), ("PF", "Kevin Ellis")],
+            )
+        },
+        etr_dict=after,
+    )
+
+    # Garland has a points and a minutes delta; Ellis a minutes-only delta, so his points cell is blank padding.
+    # Brunson and Edwards stay in the lineup, so they get no row.
+    assert sender.messages[1] == (
+        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
+        "Total: 165.2 pts (Δ +70.2) | $20,000\n"
+        "\n"
+        "Changes:\n"
+        "```text\n"
+        "SF ➕ D. Garland (40.2)\n"
+        "PF ➕ K. Ellis (30.0)\n"
+        "```\n"
+        "Deltas:\n"
+        "```text\n"
+        "D. Garland  🟢+2.8 pts  🟢+3.0 min\n"
+        "K. Ellis                🔴-1.5 min\n"
+        "```\n"
+        "Full lineup:\n"
+        "```text\n"
+        "PS  PLAYER      TM   TIP   SAL   PTS\n"
+        "PG  J. Brunson  MIN  ?    5000  48.0\n"
+        "SG  A. Edwards  MIN  ?    5000  47.0\n"
+        "SF  D. Garland  MIN  ?    5000  40.2\n"
+        "PF  K. Ellis    MIN  ?    5000  30.0\n"
+        "```"
+    )
+
+
+def test_changes_lines_stay_in_pre_delta_form_when_deltas_exist(temp_lineup_file) -> None:
+    sender = _RecordingSender()
+    before = _table(GARLAND_BEFORE)
+    after = _table(GARLAND_AFTER)
+
+    _notify(sender, {ETR: _opto(ETR, before, [("PG", "Jalen Brunson"), ("SG", "Kevin Ellis")])}, etr_dict=before)
+    _notify(sender, {ETR: _opto(ETR, after, [("PG", "Jalen Brunson"), ("SG", "Darius Garland")])}, etr_dict=after)
+
+    assert "Changes:\n```text\nSG ➕ D. Garland (40.2) ➖ K. Ellis\n```\nDeltas:\n" in sender.messages[1]
+
+
+def test_deltas_block_is_left_out_when_no_added_player_has_a_delta(temp_lineup_file) -> None:
+    sender = _RecordingSender()
+
+    _notify(sender, {ETR: _opto(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
+    # Eff keeps its projection, so swapping it in gives a Changes line but no Deltas block.
+    _notify(
+        sender,
+        {ETR: _opto(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee"), ("SF", "Eff"), ("PF", "Hal")])},
+        etr_dict=TABLE_A,
+    )
+
+    assert sender.messages[1] == (
+        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
+        "Total: 94.0 pts (Δ -2.0) | $20,000\n"
+        "\n"
+        "Changes:\n"
+        "```text\n"
+        "SF ➕ Eff (18.0) ➖ Cee\n"
+        "```\n"
+        + _full_lineup([("PG", "Ace", "30.0"), ("SG", "Bee", "25.0"), ("SF", "Eff", "18.0"), ("PF", "Hal", "21.0")])
+    )
+
+
+def test_bootstrap_compares_against_previous_run_opto_with_no_player_deltas(temp_lineup_file) -> None:
+    sender = _RecordingSender()
+    new_opto = _opto(ETR, TABLE_B, [("PG", "Ace"), ("SG", "Bee"), ("SF", "Cee"), ("PF", "Dee")])
+    temp_lineup_file.write_text(
+        json.dumps(
+            {
+                ETR: {
+                    "current_lineup": _opto(ETR, TABLE_A, SLOTS_A),
+                    "last_notified_lineup": None,
+                    "last_notified_projections": None,
+                    "pending_bootstrap_notification": False,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    _notify(sender, {ETR: new_opto}, etr_dict=TABLE_B)
+
+    # The total change and Changes are against the previous run's Opto, not an empty baseline.
+    # There is no snapshot to measure Player deltas against, so there is no Deltas block.
+    assert sender.messages == [
+        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
+        "Total: 103.5 pts (Δ +7.5) | $20,000\n"
+        "\n"
+        "Changes:\n"
+        "```text\n"
+        "PF ➕ Dee (28.0) ➖ Hal\n"
+        "```\n"
+        + _full_lineup([("PG", "Ace", "31.5"), ("SG", "Bee", "25.0"), ("SF", "Cee", "19.0"), ("PF", "Dee", "28.0")])
+    ]
+    saved = lineup_handler.load_notification_state()[ETR]
+    assert saved["last_notified_lineup"] == new_opto
+
+
+def test_pending_bootstrap_with_unchanged_players_reports_zero_total_change(temp_lineup_file) -> None:
+    sender = _RecordingSender()
+    opto = _opto(ETR, TABLE_A, SLOTS_A)
+    temp_lineup_file.write_text(
+        json.dumps(
+            {
+                ETR: {
+                    "current_lineup": opto,
+                    "last_notified_lineup": None,
+                    "last_notified_projections": None,
+                    "pending_bootstrap_notification": True,
+                }
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    _notify(sender, {ETR: opto}, etr_dict=TABLE_A)
+
+    assert sender.messages == [
+        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
+        "Total: 96.0 pts (Δ +0.0) | $20,000\n"
+        "\n"
+        + _full_lineup([("PG", "Ace", "30.0"), ("SG", "Bee", "25.0"), ("SF", "Cee", "20.0"), ("PF", "Hal", "21.0")])
+    ]

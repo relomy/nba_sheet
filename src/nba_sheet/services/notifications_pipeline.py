@@ -176,12 +176,20 @@ def _projection_snapshots(
     return {metric.key: build_projection_snapshot(tables[metric.key], metric.projection_field) for metric in METRICS}
 
 
-def _last_notified_lineups(state: NotificationStateByMetric) -> StoredLineups:
-    """Each Metric's last notified Opto: the baseline for the rendered total change and added/removed."""
+def _rendered_baseline_lineup(metric_state: dict) -> LineupResult | None:
+    """A Metric's baseline Opto for the rendered total change and added/removed.
+
+    That is its last notified Opto. Before its first notification there is none, so a bootstrap
+    message compares against the previous run's Opto instead.
+    """
+    return metric_state.get("last_notified_lineup") or metric_state.get("current_lineup") or None
+
+
+def _rendered_baseline_lineups(state: NotificationStateByMetric) -> StoredLineups:
     return {
-        metric: last_notified
+        metric: baseline
         for metric, metric_state in state.items()
-        if (last_notified := metric_state.get("last_notified_lineup"))
+        if (baseline := _rendered_baseline_lineup(cast(dict, metric_state)))
     }
 
 
@@ -377,7 +385,7 @@ def _process_metric(
 ) -> None:
     metric_state = _get_or_init_metric_state(state, metric)
     old_players = metric_state.get("current_lineup", {}).get("Lineup", [])
-    baseline_players = (metric_state.get("last_notified_lineup") or {}).get("Lineup", [])
+    baseline_players = (_rendered_baseline_lineup(metric_state) or {}).get("Lineup", [])
     new_players = new_lineup.get("Lineup", [])
 
     decision, delta_total, notifications_enabled = _decide_metric(
@@ -523,7 +531,7 @@ def handle_notifications_and_changes(
     snapshots = _projection_snapshots(etr_dict, flabs_dict, combined_dict)
     player_deltas_by_metric = _player_deltas_by_metric(optimal_lineups, state, snapshots)
     inject_deltas(optimal_lineups, player_deltas_by_metric)
-    detected_changes = compare_lineups(_last_notified_lineups(state), optimal_lineups)
+    detected_changes = compare_lineups(_rendered_baseline_lineups(state), optimal_lineups)
     changes_by_metric: dict[str, LineupChange] = {change["metric"]: change for change in detected_changes}
 
     no_change_messages = _build_no_change_messages(etr_data_available, combined_dict)

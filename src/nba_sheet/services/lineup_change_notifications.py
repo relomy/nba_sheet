@@ -13,7 +13,6 @@ from nba_sheet.services.lineup_notification_derivation import (
 from nba_sheet.services.lineup_notification_rendering import (
     build_lineup_table,
     display_width,
-    format_delta_value,
     format_relative_age,
     pad_display,
     parse_delta,
@@ -26,18 +25,8 @@ from nba_sheet.services.player_deltas_service import PlayerDeltas
 from nba_sheet.services.types import LineupChange, LineupEntry
 
 
-def _added_player_detail(points: float, delta: PlayerDeltas) -> str:
-    """Render "28.0 🟢+28.0, 🟢+30.0 min": projected points, then any points and minutes Player deltas."""
-    points_delta = format_delta_value(*parse_delta(delta.points))
-    minutes_delta = format_delta_value(*parse_delta(delta.minutes))
-    detail = f"{points:.1f} {points_delta}" if points_delta else f"{points:.1f}"
-    if minutes_delta:
-        detail = f"{detail}, {minutes_delta} min"
-    return detail
-
-
 def _build_changes_rows(
-    metric: str, deltas_dict: dict[str, PlayerDeltas], grouped_changes: dict[str, dict[str, list[LineupEntry]]]
+    metric: str, grouped_changes: dict[str, dict[str, list[LineupEntry]]]
 ) -> list[tuple[str, str, str]]:
     changes_rows: list[tuple[str, str, str]] = []
     sorted_positions = sorted(grouped_changes.keys(), key=POSITION_ORDER.index)
@@ -53,10 +42,7 @@ def _build_changes_rows(
             added_text = ""
             removed_text = ""
             if added_player:
-                delta = deltas_dict.get(added_player["Name"], PlayerDeltas())
-                added_text = (
-                    f"➕ {short_name(added_player['Name'])} ({_added_player_detail(added_player[metric], delta)})"
-                )
+                added_text = f"➕ {short_name(added_player['Name'])} ({added_player[metric]:.1f})"
             if removed_player:
                 removed_text = f"➖ {short_name(removed_player['Name'])}"
             changes_rows.append((short_position(position), added_text, removed_text))
@@ -87,10 +73,9 @@ def _compute_data_age(
 
 
 def _build_changes_section(
-    metric: str, deltas_dict: dict[str, PlayerDeltas], added: list[LineupEntry], removed: list[LineupEntry]
+    metric: str, grouped_changes: dict[str, dict[str, list[LineupEntry]]]
 ) -> NotificationSection | None:
-    grouped_changes = group_changes_by_position(added, removed)
-    changes_rows = _build_changes_rows(metric, deltas_dict, grouped_changes) if grouped_changes else []
+    changes_rows = _build_changes_rows(metric, grouped_changes) if grouped_changes else []
     if not changes_rows:
         return None
 
@@ -102,6 +87,45 @@ def _build_changes_section(
             f"{pad_display(pos, pos_width)} {pad_display(added_text, added_width)} {removed_text}".rstrip()
         )
     return NotificationSection(title="Changes:", lines=formatted_changes, fenced=True)
+
+
+def _format_player_delta(raw_delta: str, unit: str) -> str:
+    """Render a Player delta as "🟢+2.8 pts" or "🔴-1.5 min"; blank when there is no delta."""
+    _, value = parse_delta(raw_delta)
+    if value is None:
+        return ""
+    return f"{'🟢' if value > 0 else '🔴'}{value:+.1f} {unit}"
+
+
+def _build_deltas_rows(
+    deltas_dict: dict[str, PlayerDeltas], grouped_changes: dict[str, dict[str, list[LineupEntry]]]
+) -> list[tuple[str, str, str]]:
+    rows: list[tuple[str, str, str]] = []
+    for position in sorted(grouped_changes.keys(), key=POSITION_ORDER.index):
+        for added_player in grouped_changes[position]["added"]:
+            delta = deltas_dict.get(added_player["Name"], PlayerDeltas())
+            points_text = _format_player_delta(delta.points, "pts")
+            minutes_text = _format_player_delta(delta.minutes, "min")
+            if points_text or minutes_text:
+                rows.append((short_name(added_player["Name"]), points_text, minutes_text))
+    return rows
+
+
+def _build_deltas_section(
+    deltas_dict: dict[str, PlayerDeltas], grouped_changes: dict[str, dict[str, list[LineupEntry]]]
+) -> NotificationSection | None:
+    """One row per added player with a Player delta: name, points delta, minutes delta.
+
+    A column with no delta in any row is dropped; a blank delta in a kept column is padded.
+    """
+    rows = _build_deltas_rows(deltas_dict, grouped_changes)
+    if not rows:
+        return None
+
+    columns = [idx for idx in range(3) if any(row[idx] for row in rows)]
+    widths = {idx: max(display_width(row[idx]) for row in rows) for idx in columns}
+    lines = ["  ".join(pad_display(row[idx], widths[idx]) for idx in columns).rstrip() for row in rows]
+    return NotificationSection(title="Deltas:", lines=lines, fenced=True)
 
 
 def _build_moves_section(
@@ -141,9 +165,14 @@ def _build_change_sections(
     move_names = moved_names(old_positions, new_positions)
     added, removed = filter_moved_players(added, removed, move_names)
 
-    changes_section = _build_changes_section(metric, deltas_dict, added, removed)
+    grouped_changes = group_changes_by_position(added, removed)
+    changes_section = _build_changes_section(metric, grouped_changes)
     if changes_section is not None:
         sections.append(changes_section)
+
+    deltas_section = _build_deltas_section(deltas_dict, grouped_changes)
+    if deltas_section is not None:
+        sections.append(deltas_section)
 
     moves_section = _build_moves_section(move_names, old_positions, new_positions)
     if moves_section is not None:

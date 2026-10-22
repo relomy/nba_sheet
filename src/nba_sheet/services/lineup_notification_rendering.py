@@ -24,14 +24,6 @@ def parse_delta(delta_str: str) -> tuple[str | None, float | None]:
     return match.group("emoji"), float(match.group("value"))
 
 
-def format_delta_value(emoji: str | None, value: float | None) -> str:
-    if value is None:
-        return ""
-    if emoji:
-        return f"{emoji}{value:+.1f}"
-    return f"{value:+.1f}"
-
-
 def display_width(text: str) -> int:
     width = 0
     for ch in text:
