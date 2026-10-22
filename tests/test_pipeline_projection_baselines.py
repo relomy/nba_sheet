@@ -135,7 +135,7 @@ def test_fl_and_averaged_player_at_zero_in_run_one_shows_full_change_in_run_two(
     assert len(sender.messages) == 4
     assert sender.messages[2] == (
         "**FL** ↗ 58.0 (+3.0) · +Dee\n"
-        "-# Why: Dee +28.0 (+30 min) · ETR n/a | FL n/a\n"
+        "-# Why: Dee +28.0 (+30 min) · ETR n/a · FL n/a\n"
         "\n"
         "```diff\n"
         "  PG Ace  MIN 5.0 30.0\n"
@@ -144,8 +144,8 @@ def test_fl_and_averaged_player_at_zero_in_run_one_shows_full_change_in_run_two(
         "```"
     )
     assert sender.messages[3] == (
-        "**ETR/FL Averaged** ↘ 54.5 (-0.5) · +Dee\n"
-        "-# Why: Dee +24.0 · ETR n/a | FL n/a\n"
+        "**ETR/FL Averaged** ↘ 54.5 (−0.5) · +Dee\n"
+        "-# Why: Dee +24.0 · ETR n/a · FL n/a\n"
         "\n"
         "```diff\n"
         "  PG Ace  MIN 5.0 30.5\n"

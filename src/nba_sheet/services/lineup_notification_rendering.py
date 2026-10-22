@@ -23,6 +23,11 @@ def display_width(text: str) -> int:
     return width
 
 
+def signed(value: float, spec: str) -> str:
+    """``+4.1`` or ``−0.6``: always signed, with a U+2212 minus."""
+    return format(value, f"+{spec}").replace("-", "−")
+
+
 def pad_display(text: str, target: int) -> str:
     pad = target - display_width(text)
     if pad <= 0:

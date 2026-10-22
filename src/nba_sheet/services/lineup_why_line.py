@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from nba_sheet.services.lineup_notification_rendering import display_width
+from nba_sheet.services.lineup_notification_rendering import display_width, signed
 from nba_sheet.services.types import PlayerDeltas
 
 WHY_MAX_DELTAS = 3
@@ -17,16 +17,11 @@ Checked on a phone: a 71-column line wrapped, a 58-column one fit.
 NO_MOVES = "re-optimized (no projection moves among swaps)"
 
 
-def _signed(value: float, spec: str) -> str:
-    """``+4.1`` or ``−0.6`` (U+2212 minus, as in the spec)."""
-    return format(value, f"+{spec}").replace("-", "−")
-
-
 def _delta_text(name: str, points: float, minutes: float | None) -> str:
     """``Jerome +4.1 (+4 min)``; the minutes part only when the minutes moved."""
-    text = f"{name} {_signed(points, '.1f')}"
+    text = f"{name} {signed(points, '.1f')}"
     if minutes is not None:
-        text = f"{text} ({_signed(minutes, 'g')} min)"
+        text = f"{text} ({signed(minutes, 'g')} min)"
     return text
 
 

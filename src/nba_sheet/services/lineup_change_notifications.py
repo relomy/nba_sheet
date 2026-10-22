@@ -43,7 +43,7 @@ def _compute_data_age(
     if flabs_status == "disabled":
         return f"ETR {etr_age}"
     flabs_age = format_relative_age(flabs_last_updated, now)
-    return f"ETR {etr_age} | FL {flabs_age}"
+    return f"ETR {etr_age} · FL {flabs_age}"
 
 
 def _headline_lines(

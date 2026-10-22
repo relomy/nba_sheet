@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from nba_sheet.services.lineup_diff_table import REBUILD_MIN_SWAPS
-from nba_sheet.services.lineup_notification_rendering import display_width
+from nba_sheet.services.lineup_notification_rendering import display_width, signed
 
 ALERT_MIN_DELTA = 5.0
 """A total change of at least this many points raises 🚨, as does a Rebuild."""
@@ -40,7 +40,7 @@ def build_headline(
         return f"**{display_name}** {total_points:.1f}"
     delta = round(delta_points, 1)
     rebuild = len(swap_names) >= REBUILD_MIN_SWAPS
-    head = f"**{display_name}** {'↗' if delta >= 0 else '↘'} {total_points:.1f} ({delta:+.1f})"
+    head = f"**{display_name}** {'↗' if delta >= 0 else '↘'} {total_points:.1f} ({signed(delta, '.1f')})"
     if rebuild:
         head = f"{head} · rebuild · {len(swap_names)} swaps"
     elif swap_names:
