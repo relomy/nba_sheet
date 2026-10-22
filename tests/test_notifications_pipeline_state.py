@@ -137,6 +137,7 @@ def test_same_players_updates_current_without_notify(temp_lineup_file, temp_metr
         METRIC: {
             "current_lineup": old,
             "last_notified_lineup": old,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": False,
         }
     }
@@ -173,6 +174,7 @@ def test_changed_players_subthreshold_sends_debug_notification_and_advances_base
         METRIC: {
             "current_lineup": old,
             "last_notified_lineup": old,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": False,
         }
     }
@@ -208,6 +210,7 @@ def test_changed_players_exact_zero_delta_stays_suppressed(temp_lineup_file, tem
         METRIC: {
             "current_lineup": old,
             "last_notified_lineup": old,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": False,
         }
     }
@@ -242,6 +245,7 @@ def test_changed_players_tiny_delta_noise_stays_suppressed(temp_lineup_file, tem
         METRIC: {
             "current_lineup": old,
             "last_notified_lineup": old,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": False,
         }
     }
@@ -278,6 +282,7 @@ def test_changed_players_over_threshold_notifies_and_advances_baseline(
         METRIC: {
             "current_lineup": old,
             "last_notified_lineup": old,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": False,
         }
     }
@@ -311,6 +316,7 @@ def test_topn_state_is_persisted_even_when_bot_send_is_suppressed(temp_lineup_fi
         METRIC: {
             "current_lineup": old,
             "last_notified_lineup": old,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": False,
         }
     }
@@ -348,6 +354,7 @@ def test_topn_send_failure_does_not_commit_sent_state(temp_lineup_file, temp_met
         METRIC: {
             "current_lineup": old,
             "last_notified_lineup": old,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": False,
         }
     }
@@ -390,6 +397,7 @@ def test_delta_threshold_logs_sent_with_debug_when_under_threshold(
         METRIC: {
             "current_lineup": old,
             "last_notified_lineup": old,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": False,
         }
     }
@@ -427,6 +435,7 @@ def test_delta_threshold_logs_sent_when_over_threshold(
         METRIC: {
             "current_lineup": old,
             "last_notified_lineup": old,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": False,
         }
     }
@@ -459,6 +468,7 @@ def test_missing_baseline_disabled_sets_pending_bootstrap(temp_lineup_file, temp
         METRIC: {
             "current_lineup": current,
             "last_notified_lineup": None,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": False,
         }
     }
@@ -492,6 +502,7 @@ def test_reenabled_same_players_sends_pending_bootstrap_once(temp_lineup_file, t
         METRIC: {
             "current_lineup": current,
             "last_notified_lineup": None,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": True,
         }
     }

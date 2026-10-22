@@ -44,6 +44,8 @@ class HandleNotificationsAndChanges(Protocol):
         flabs_status: str = "available",
         lineup_notification_delta_threshold: float = 0.0,
         *,
+        etr_dict: ProjectionTable | None = None,
+        flabs_dict: ProjectionTable | None = None,
         etr_topn_analysis: EtrTopNAnalysis | None = None,
         topn_structure_notification_enabled: bool = True,
         topn_structure_notification_cooldown_minutes: int = 15,
@@ -142,10 +144,11 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     else:
         logger.warning("Skipping combined projections because ETR or FLabs data is unavailable.")
 
+    lineup_flabs_dict = flabs_dict if flabs_available else _empty_projection_table()
     optimal_lineups, etr_topn_analysis = deps.optimize_lineups(
         data_dict,
         combined_dict,
-        flabs_dict if flabs_available else _empty_projection_table(),
+        lineup_flabs_dict,
         etr_data_available,
         setup_data,
         team_tipoffs,
@@ -176,6 +179,8 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             flabs_created_dt,
             flabs_status,
             lineup_notification_delta_threshold,
+            etr_dict=data_dict,
+            flabs_dict=lineup_flabs_dict,
             etr_topn_analysis=etr_topn_analysis,
             topn_structure_notification_enabled=setup_data["topn_structure_notification_enabled"],
             topn_structure_notification_cooldown_minutes=setup_data["topn_structure_notification_cooldown_minutes"],

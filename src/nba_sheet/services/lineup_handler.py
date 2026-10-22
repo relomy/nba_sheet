@@ -3,14 +3,16 @@ import logging
 from typing import Any
 
 from nba_sheet import config as app_config
-from nba_sheet.services.player_deltas_service import update_and_get_player_deltas
+from nba_sheet.services.player_deltas_service import PlayerDeltas
 from nba_sheet.services.types import (
     LineupChange,
     MetricNotificationState,
     NotificationStateByMetric,
     OptimalLineups,
+    ProjectionSnapshot,
     StoredLineups,
 )
+from nba_sheet.utils import to_float
 
 LINEUP_FILE: str = str(app_config.optimized_lineups_path())
 logger = logging.getLogger(__name__)
@@ -29,11 +31,22 @@ def save_lineups(lineups: StoredLineups) -> None:
     save_notification_state(merged_state)
 
 
+def _normalize_projection_snapshot(raw_snapshot: Any) -> ProjectionSnapshot | None:
+    if not isinstance(raw_snapshot, dict):
+        return None
+    return {
+        name: {"points": to_float(entry.get("points")), "minutes": to_float(entry.get("minutes"))}
+        for name, entry in raw_snapshot.items()
+        if isinstance(name, str) and isinstance(entry, dict)
+    }
+
+
 def _normalize_metric_state(raw_metric_state: Any) -> MetricNotificationState:
     if not isinstance(raw_metric_state, dict):
         return {
             "current_lineup": {},
             "last_notified_lineup": None,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": False,
         }
 
@@ -46,12 +59,16 @@ def _normalize_metric_state(raw_metric_state: Any) -> MetricNotificationState:
         return {
             "current_lineup": current_lineup_dict,
             "last_notified_lineup": last_notified,
+            "last_notified_projections": _normalize_projection_snapshot(
+                raw_metric_state.get("last_notified_projections")
+            ),
             "pending_bootstrap_notification": bool(raw_metric_state.get("pending_bootstrap_notification", False)),
         }
 
     return {
         "current_lineup": raw_metric_state,
         "last_notified_lineup": None,
+        "last_notified_projections": None,
         "pending_bootstrap_notification": False,
     }
 
@@ -104,10 +121,12 @@ def merge_current_lineups_into_state(
     for metric, lineup in lineups.items():
         existing = state.get(metric)
         last_notified = existing.get("last_notified_lineup") if existing else None
+        last_notified_projections = existing.get("last_notified_projections") if existing else None
         pending_bootstrap = bool(existing.get("pending_bootstrap_notification", False)) if existing else False
         merged[metric] = {
             "current_lineup": lineup,
             "last_notified_lineup": last_notified,
+            "last_notified_projections": last_notified_projections,
             "pending_bootstrap_notification": pending_bootstrap,
         }
     return merged
@@ -157,14 +176,14 @@ def compare_lineups(old_lineups: StoredLineups, new_lineups: OptimalLineups) -> 
     return changes
 
 
-def inject_deltas(new_lineups: OptimalLineups) -> None:
+def inject_deltas(new_lineups: OptimalLineups, player_deltas_by_metric: dict[str, dict[str, PlayerDeltas]]) -> None:
     """
-    Add delta_points and delta_minutes to each player in the new lineups using historical ETR data.
+    Add delta_points and delta_minutes to each player in the new lineups from that Metric's Player deltas.
     """
     for metric, lineup_data in new_lineups.items():
         players = lineup_data.get("Lineup", [])
+        delta_info = player_deltas_by_metric.get(metric, {})
         if players:
-            delta_info = update_and_get_player_deltas(players, metric)
             for player in players:
                 name = player["Name"]
                 deltas = delta_info.get(name)
@@ -202,7 +221,6 @@ def process_lineups(new_lineups: OptimalLineups, persist_metrics: set[str] | Non
 
     # load previous lineups
     old_lineups = load_lineups()
-    inject_deltas(new_lineups)
     changes = compare_lineups(old_lineups, new_lineups)
 
     # preserve any prior metrics that weren't produced this run (e.g., missing FLabs)

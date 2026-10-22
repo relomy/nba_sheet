@@ -199,14 +199,6 @@ def etr_player_data_path() -> Path:
     return _path_from_env("NBA_SHEET_ETR_DATA_FILE", repo_file("etr_player_data.json"))
 
 
-def flabs_player_data_path() -> Path:
-    return _path_from_env("NBA_SHEET_FLABS_DATA_FILE", repo_file("flabs_player_data.json"))
-
-
-def averaged_player_data_path() -> Path:
-    return _path_from_env("NBA_SHEET_AVERAGED_DATA_FILE", repo_file("averaged_player_data.json"))
-
-
 def flabs_csv_cache_path() -> Path:
     return _path_from_env("NBA_SHEET_FLABS_CSV_CACHE_FILE", repo_file("flabs_projections.csv"))
 

@@ -21,7 +21,7 @@ from nba_sheet.services.lineup_notification_rendering import (
     short_position,
     team_initials,
 )
-from nba_sheet.services.player_deltas_service import PlayerDeltas, update_and_get_player_deltas
+from nba_sheet.services.player_deltas_service import PlayerDeltas
 from nba_sheet.services.types import LineupChange, LineupEntry
 
 METRIC_DISPLAY_MAP = {
@@ -126,8 +126,7 @@ def _summarize_single_change(change: LineupChange) -> list[str]:
     new_lineup = change.get("new_lineup", [])
     old_lineup = change.get("old_lineup", [])
 
-    delta_input_players = new_lineup + removed
-    deltas_dict = update_and_get_player_deltas(delta_input_players, metric)
+    deltas_dict = change.get("player_deltas", {})
 
     display_name = METRIC_DISPLAY_MAP.get(metric, metric)
     lines.append(f"**🚨 {display_name} Opto changed! 🚨**\n")
@@ -167,6 +166,16 @@ def generate_change_summary(changes: list[LineupChange], required_players: list[
     return "\n".join(summary)
 
 
+def _added_player_detail(points: float, delta: PlayerDeltas) -> str:
+    """Render "28.0 🟢+28.0, 🟢+30.0 min": projected points, then any points and minutes Player deltas."""
+    points_delta = format_delta_value(*parse_delta(delta.points))
+    minutes_delta = format_delta_value(*parse_delta(delta.minutes))
+    detail = f"{points:.1f} {points_delta}" if points_delta else f"{points:.1f}"
+    if minutes_delta:
+        detail = f"{detail}, {minutes_delta} min"
+    return detail
+
+
 def _build_changes_rows(
     metric: str, deltas_dict: dict[str, PlayerDeltas], grouped_changes: dict[str, dict[str, list[LineupEntry]]]
 ) -> list[tuple[str, str, str]]:
@@ -185,12 +194,9 @@ def _build_changes_rows(
             removed_text = ""
             if added_player:
                 delta = deltas_dict.get(added_player["Name"], PlayerDeltas())
-                emoji, value = parse_delta(delta.points)
-                delta_display = format_delta_value(emoji, value)
-                if delta_display:
-                    added_text = f"➕ {short_name(added_player['Name'])} ({added_player[metric]:.1f} {delta_display})"
-                else:
-                    added_text = f"➕ {short_name(added_player['Name'])} ({added_player[metric]:.1f})"
+                added_text = (
+                    f"➕ {short_name(added_player['Name'])} ({_added_player_detail(added_player[metric], delta)})"
+                )
             if removed_player:
                 removed_text = f"➖ {short_name(removed_player['Name'])}"
             changes_rows.append((short_position(position), added_text, removed_text))
@@ -382,7 +388,7 @@ def _build_notification_for_change(
     if same_as_etr:
         sections = _build_same_as_etr_sections(display_name, data_age)
     else:
-        deltas_dict = update_and_get_player_deltas(new_lineup, metric)
+        deltas_dict = change.get("player_deltas", {})
         total_points, total_salary, delta_points = _compute_totals(new_lineup, old_lineup, metric)
         conflict_names = [short_name(name) for name in final_conflicts if name]
         sections, _old_positions, _new_positions = _build_change_sections(

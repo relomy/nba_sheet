@@ -4,18 +4,14 @@ from dataclasses import dataclass
 from typing import cast
 
 from nba_sheet import config as app_config
-from nba_sheet.services.types import LineupEntry, ProjectionRecord, ProjectionTable
+from nba_sheet.services.types import ProjectionSnapshot, ProjectionTable
+from nba_sheet.utils import to_float
 
 ETR_PLAYER_DATA_FILE = str(app_config.etr_player_data_path())
-FLABS_PLAYER_DATA_FILE = str(app_config.flabs_player_data_path())
-AVERAGED_PLAYER_DATA_FILE = str(app_config.averaged_player_data_path())
 
+# ETR freshness cache only; Player deltas come from the notification state's baseline snapshot.
 METRIC_CACHE_FILES = {
     "ETR DK Points": ETR_PLAYER_DATA_FILE,
-    "FL DK Points": FLABS_PLAYER_DATA_FILE,
-    "Averaged DK Points": AVERAGED_PLAYER_DATA_FILE,
-    "DK Points": ETR_PLAYER_DATA_FILE,
-    "Avg DK Points": AVERAGED_PLAYER_DATA_FILE,
 }
 
 
@@ -53,16 +49,27 @@ def load_projection_data(metric: str) -> ProjectionTable:
         return cast(ProjectionTable, json.load(file))
 
 
+def build_projection_snapshot(table: ProjectionTable, projection_field: str) -> ProjectionSnapshot:
+    """Capture each player's projected points (from the Projection field) and minutes."""
+    return {
+        name: {
+            "points": to_float(record.get(projection_field)),
+            "minutes": to_float(record.get("Minutes")),
+        }
+        for name, record in table.items()
+    }
+
+
 def compute_delta(
     current_value: float,
-    previous_value: float,
+    previous_value: float | None,
     is_minutes: bool = False,
 ) -> str:
-    """Compute delta string with sign, color, and emoji."""
+    """Format a Player delta: blank without a baseline or when unchanged, else the signed change."""
+    if previous_value is None:
+        return ""
     delta = round(current_value - previous_value, 1)
     if delta == 0:
-        return ""
-    if abs(delta) == round(current_value, 1):
         return ""
     emoji = "🟢" if delta > 0 else "🔻"
     sign = "+" if delta > 0 else ""
@@ -70,40 +77,17 @@ def compute_delta(
     return f" ({emoji} {sign}{delta:.1f} {label})"
 
 
-def update_and_get_player_deltas(current_players: list[LineupEntry], metric: str) -> dict[str, PlayerDeltas]:
-    """
-    Compare current players to previously saved ETR data and compute deltas.
-
-    Args:
-        current_players (List[Dict]): Current list of players with metric and Minutes
-        metric (str): The scoring metric, e.g. "DK Points"
-
-    Returns:
-        Dict[str, PlayerDeltas]: Mapping of player name to deltas for points and minutes.
-    """
-    previous_data: ProjectionTable = load_projection_data(metric)
-    delta_info: dict[str, PlayerDeltas] = {}
-
-    for player in current_players:
-        name: str | None = player.get("Name")
-        points_key: str = metric if metric in player else "DK Points"
-        curr_pts = float(player.get(points_key, 0))
-        curr_min = float(player.get("Minutes", 0))
-
-        prev_entry: ProjectionRecord = previous_data.get(name, {}) if name else {}
-        prev_pts: float = float(
-            prev_entry.get(points_key) or prev_entry.get("DK Points") or prev_entry.get("Avg DK Points") or 0
+def compute_player_deltas(current: ProjectionSnapshot, baseline: ProjectionSnapshot | None) -> dict[str, PlayerDeltas]:
+    """Compute each current player's Player delta against the Metric's baseline snapshot."""
+    baseline = baseline or {}
+    deltas: dict[str, PlayerDeltas] = {}
+    for name, projection in current.items():
+        previous = baseline.get(name)
+        if previous is None:
+            deltas[name] = PlayerDeltas()
+            continue
+        deltas[name] = PlayerDeltas(
+            points=compute_delta(projection["points"], previous["points"]),
+            minutes=compute_delta(projection["minutes"], previous["minutes"], is_minutes=True),
         )
-        prev_min_raw = prev_entry.get("Minutes", 0)
-        try:
-            prev_min = float(prev_min_raw)
-        except (TypeError, ValueError):
-            prev_min = 0.0
-
-        if name:
-            delta_info[name] = PlayerDeltas(
-                points=compute_delta(curr_pts, prev_pts),
-                minutes=compute_delta(curr_min, prev_min, is_minutes=True),
-            )
-
-    return delta_info
+    return deltas

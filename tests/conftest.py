@@ -15,10 +15,6 @@ def temp_lineup_file(tmp_path, monkeypatch):
 def temp_metric_cache(tmp_path, monkeypatch):
     mapping = {
         "ETR DK Points": str(tmp_path / "etr_player_data.json"),
-        "FL DK Points": str(tmp_path / "flabs_player_data.json"),
-        "Averaged DK Points": str(tmp_path / "averaged_player_data.json"),
-        "DK Points": str(tmp_path / "etr_player_data.json"),
-        "Avg DK Points": str(tmp_path / "averaged_player_data.json"),
     }
     monkeypatch.setattr(deltas_service, "METRIC_CACHE_FILES", mapping)
     return mapping

@@ -175,6 +175,8 @@ class _DepsFactory:
             flabs_status: str = "available",
             lineup_notification_delta_threshold: float = 0.0,
             *,
+            etr_dict: ProjectionTable | None = None,
+            flabs_dict: ProjectionTable | None = None,
             etr_topn_analysis: EtrTopNAnalysis | None = None,
             topn_structure_notification_enabled: bool = True,
             topn_structure_notification_cooldown_minutes: int = 15,
@@ -199,6 +201,8 @@ class _DepsFactory:
                 flabs_last_updated,
                 flabs_status,
                 lineup_notification_delta_threshold,
+                etr_dict=etr_dict,
+                flabs_dict=flabs_dict,
                 etr_topn_analysis=etr_topn_analysis,
                 topn_structure_notification_enabled=topn_structure_notification_enabled,
                 topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
@@ -420,3 +424,27 @@ def test_pipeline_passes_disabled_flabs_state_to_notifications_and_persistence()
 
     last = [c for c in factory.rec.calls if c[0] == "write_last"][0]
     assert last[1][2] is None
+
+
+def test_pipeline_passes_etr_and_fl_projection_tables_to_notifications():
+    factory = _DepsFactory()
+
+    run_pipeline(factory.deps(), force_update=False, last_updated_file="last.json")
+
+    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    assert notify_call[2]["etr_dict"] is factory.etr_data
+    assert notify_call[2]["flabs_dict"] is factory.flabs_proc
+
+
+def test_pipeline_passes_empty_fl_projection_table_to_notifications_without_flabs_data():
+    factory = _DepsFactory()
+
+    def fetch_flabs(_data):
+        return ({}, None)
+
+    deps = factory.deps()._replace(fetch_flabs_data=fetch_flabs)
+
+    run_pipeline(deps, force_update=False, last_updated_file="last.json")
+
+    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    assert notify_call[2]["flabs_dict"] == {}

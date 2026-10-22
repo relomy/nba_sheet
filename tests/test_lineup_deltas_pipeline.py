@@ -1,9 +1,7 @@
 import datetime
 from zoneinfo import ZoneInfo
 
-from nba_sheet.services.lineup_handler import process_lineups
 from nba_sheet.services.lineup_pipeline import _build_etr_topn_analysis, optimize_lineups
-from nba_sheet.services.player_deltas_service import save_projection_data
 from tests.typed_fixtures import minimal_setup_data
 
 
@@ -104,32 +102,6 @@ def _matchups():
             "MMM",
         ]
     }
-
-
-def test_optimize_and_process_lineups_adds_deltas(temp_metric_cache, temp_lineup_file):
-    # Seed previous projection data to generate deltas
-    previous = {name: {"DK Points": 20.0, "Minutes": 25.0} for name in _baseline_data().keys()}
-    save_projection_data("DK Points", previous)
-
-    setup_data = minimal_setup_data(sheet=_SheetStub())
-
-    optimal, _ = optimize_lineups(
-        data_dict=_baseline_data(),
-        combined_dict={},
-        flabs_dict={},
-        etr_data_available=True,
-        setup_data=setup_data,
-        team_tipoffs=_tipoffs(),
-        team_matchups=_matchups(),
-    )
-
-    changes = process_lineups(optimal)
-    assert changes, "Expected lineup changes to be detected on first run"
-
-    for lineup in optimal.values():
-        for player in lineup.get("Lineup", []):
-            assert player.get("delta_points"), "delta_points should be populated"
-            assert player.get("delta_minutes"), "delta_minutes should be populated"
 
 
 def test_optimize_lineups_uses_etr_top_n_rank_one_as_canonical_lineup():

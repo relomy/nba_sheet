@@ -4,7 +4,6 @@ import logging
 
 from nba_sheet import config as app_config
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
-from nba_sheet.services.player_deltas_service import save_projection_data
 from nba_sheet.services.player_name_resolver import resolve_flabs_names
 from nba_sheet.services.projections.normalize import (
     get_metric_float,
@@ -221,7 +220,6 @@ def write_flabs_sheet(sheet: DfsSheetService, flabs_dict: ProjectionTable) -> No
     )
     sheet.add_last_updated_timestamp(sheet_name=SheetNames.FLABS_PROJECTIONS, cell=SheetRanges.LAST_UPDATED_CELL)
     logger.info("FLabs projections written to sheet 'FLabs Projections'.")
-    save_projection_data("FL DK Points", flabs_dict)
 
 
 def create_combined_projections(
@@ -279,9 +277,6 @@ def create_combined_projections(
             combined_dict[name]["Avg DK Points"] = avg_points
 
     combined_values = [combined_values[0]] + sorted(combined_values[1:], key=lambda x: float(x[4] or 0), reverse=True)
-
-    if combined_dict:
-        save_projection_data("Averaged DK Points", combined_dict)
 
     return combined_values, combined_dict
 

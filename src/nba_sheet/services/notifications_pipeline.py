@@ -15,19 +15,22 @@ from nba_sheet.services.lineup_comparison_handler import (
 from nba_sheet.services.lineup_comparison_identity import lineups_have_same_players
 from nba_sheet.services.lineup_handler import (
     compare_lineups,
-    extract_current_lineups,
     inject_deltas,
     load_notification_state,
     save_notification_state,
 )
+from nba_sheet.services.player_deltas_service import PlayerDeltas, build_projection_snapshot, compute_player_deltas
 from nba_sheet.services.topn_structure_notifications import decide_topn_structure_notification
 from nba_sheet.services.types import (
     EtrTopNAnalysis,
     LineupChange,
     LineupResult,
+    NotificationStateByMetric,
     NotifyLineups,
     OptimalLineups,
+    ProjectionSnapshot,
     ProjectionTable,
+    StoredLineups,
 )
 
 
@@ -169,12 +172,46 @@ def _build_no_change_messages(etr_data_available: bool, combined_dict: Projectio
     return no_change_messages
 
 
+def _projection_snapshots(
+    etr_dict: ProjectionTable | None, flabs_dict: ProjectionTable | None, combined_dict: ProjectionTable
+) -> dict[str, ProjectionSnapshot]:
+    """Snapshot each Metric's full projection table using that Metric's Projection field."""
+    return {
+        "ETR DK Points": build_projection_snapshot(etr_dict or {}, "DK Points"),
+        "FL DK Points": build_projection_snapshot(flabs_dict or {}, "DK Points"),
+        "Averaged DK Points": build_projection_snapshot(combined_dict, "Avg DK Points"),
+    }
+
+
+def _last_notified_lineups(state: NotificationStateByMetric) -> StoredLineups:
+    """Each Metric's last notified Opto: the baseline for the rendered total change and added/removed."""
+    return {
+        metric: last_notified
+        for metric, metric_state in state.items()
+        if (last_notified := metric_state.get("last_notified_lineup"))
+    }
+
+
+def _player_deltas_by_metric(
+    optimal_lineups: OptimalLineups,
+    state: NotificationStateByMetric,
+    snapshots: dict[str, ProjectionSnapshot],
+) -> dict[str, dict[str, PlayerDeltas]]:
+    deltas_by_metric: dict[str, dict[str, PlayerDeltas]] = {}
+    for metric in optimal_lineups:
+        metric_state = state.get(metric)
+        baseline = metric_state.get("last_notified_projections") if metric_state else None
+        deltas_by_metric[metric] = compute_player_deltas(snapshots.get(metric, {}), baseline)
+    return deltas_by_metric
+
+
 def _get_or_init_metric_state(state: dict, metric: str) -> dict:
     metric_state = state.get(
         metric,
         {
             "current_lineup": {},
             "last_notified_lineup": None,
+            "last_notified_projections": None,
             "pending_bootstrap_notification": False,
         },
     )
@@ -295,9 +332,10 @@ def _resolve_skip(
 def _build_metric_changes(
     metric: str,
     changes_by_metric: dict[str, LineupChange],
-    old_players: list,
+    baseline_players: list,
     new_players: list,
     optimal_lineups: OptimalLineups,
+    player_deltas: dict[str, PlayerDeltas],
 ) -> list[LineupChange]:
     metric_change = changes_by_metric.get(metric)
     if metric_change is None:
@@ -306,8 +344,9 @@ def _build_metric_changes(
             "added": [],
             "removed": [],
             "new_lineup": new_players,
-            "old_lineup": old_players,
+            "old_lineup": baseline_players,
         }
+    metric_change["player_deltas"] = player_deltas
     metric_changes: list[LineupChange] = [cast(LineupChange, metric_change)]
 
     if metric == "Averaged DK Points":
@@ -325,6 +364,8 @@ def _process_metric(
     *,
     metric: str,
     new_lineup: LineupResult,
+    projection_snapshot: ProjectionSnapshot,
+    player_deltas: dict[str, PlayerDeltas],
     state: dict,
     changes_by_metric: dict[str, LineupChange],
     optimal_lineups: OptimalLineups,
@@ -343,6 +384,7 @@ def _process_metric(
 ) -> None:
     metric_state = _get_or_init_metric_state(state, metric)
     old_players = metric_state.get("current_lineup", {}).get("Lineup", [])
+    baseline_players = (metric_state.get("last_notified_lineup") or {}).get("Lineup", [])
     new_players = new_lineup.get("Lineup", [])
 
     decision, delta_total, notifications_enabled = _decide_metric(
@@ -376,7 +418,9 @@ def _process_metric(
     if skip:
         return
 
-    metric_changes = _build_metric_changes(metric, changes_by_metric, old_players, new_players, optimal_lineups)
+    metric_changes = _build_metric_changes(
+        metric, changes_by_metric, baseline_players, new_players, optimal_lineups, player_deltas
+    )
 
     _dispatch_metric_notifications(
         metric=metric,
@@ -394,6 +438,7 @@ def _process_metric(
         notification_prefix=notification_prefix,
     )
     metric_state["last_notified_lineup"] = new_lineup
+    metric_state["last_notified_projections"] = projection_snapshot
     metric_state["pending_bootstrap_notification"] = False
 
 
@@ -459,6 +504,8 @@ def handle_notifications_and_changes(
     flabs_status: str = "available",
     lineup_notification_delta_threshold: float = 0.0,
     *,
+    etr_dict: ProjectionTable | None = None,
+    flabs_dict: ProjectionTable | None = None,
     etr_topn_analysis: EtrTopNAnalysis | None = None,
     topn_structure_notification_enabled: bool = True,
     topn_structure_notification_cooldown_minutes: int = 15,
@@ -468,16 +515,22 @@ def handle_notifications_and_changes(
     topn_structure_movers_hard_cap: int = 7,
     topn_structure_tier_max_names: int = 8,
 ) -> None:
-    """Handle lineup changes and send notifications."""
+    """Handle lineup changes and send notifications.
+
+    ``etr_dict``, ``flabs_dict`` and ``combined_dict`` are this run's ETR, FL and Averaged projection
+    tables. Each Metric's Player deltas compare its table with the baseline snapshot saved at that
+    Metric's last notification.
+    """
     logger = logging.getLogger(__name__)
     if not optimal_lineups:
         logger.warning("No optimal lineups generated; skipping lineup processing.")
         return
 
     state = load_notification_state()
-    current_lineups = extract_current_lineups(state)
-    inject_deltas(optimal_lineups)
-    detected_changes = compare_lineups(current_lineups, optimal_lineups)
+    snapshots = _projection_snapshots(etr_dict, flabs_dict, combined_dict)
+    player_deltas_by_metric = _player_deltas_by_metric(optimal_lineups, state, snapshots)
+    inject_deltas(optimal_lineups, player_deltas_by_metric)
+    detected_changes = compare_lineups(_last_notified_lineups(state), optimal_lineups)
     changes_by_metric: dict[str, LineupChange] = {change["metric"]: change for change in detected_changes}
 
     no_change_messages = _build_no_change_messages(etr_data_available, combined_dict)
@@ -486,6 +539,8 @@ def handle_notifications_and_changes(
         _process_metric(
             metric=metric,
             new_lineup=new_lineup,
+            projection_snapshot=snapshots.get(metric, {}),
+            player_deltas=player_deltas_by_metric[metric],
             state=state,
             changes_by_metric=changes_by_metric,
             optimal_lineups=optimal_lineups,

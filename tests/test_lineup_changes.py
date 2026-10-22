@@ -3,15 +3,10 @@ from datetime import datetime, timezone
 
 from nba_sheet.services.lineup_comparison_handler import (
     canonical_lineup_key,
-    generate_change_summary,
     generate_compact_change_notifications,
     lineups_effectively_same,
 )
 from nba_sheet.services.lineup_handler import process_lineups
-from nba_sheet.services.player_deltas_service import (
-    save_projection_data,
-    update_and_get_player_deltas,
-)
 from nba_sheet.services.types import OptimalLineups
 from tests.typed_fixtures import lineup_change
 
@@ -242,42 +237,6 @@ mock_new_lineups: OptimalLineups = {
 }
 
 
-def test_lineup_changes_generate_notification(temp_lineup_file, temp_metric_cache) -> None:
-    process_lineups(mock_old_lineups)
-
-    new_lineups = copy.deepcopy(mock_new_lineups)
-    new_lineups["ETR DK Points"]["Lineup"][1]["Name"] = "Damian Lillard"
-
-    delta_metric_map = {
-        "ETR DK Points": "DK Points",
-        "FL DK Points": "DK Points",
-        "Averaged DK Points": "DK Points",
-    }
-    for metric in new_lineups:
-        players = new_lineups[metric]["Lineup"]
-        delta_metric = delta_metric_map[metric]
-        deltas = update_and_get_player_deltas(players, delta_metric)
-
-        for player in players:
-            delta_info = deltas.get(player["Name"])
-            if delta_info:
-                player["delta_points"] = delta_info.points
-                player["delta_minutes"] = delta_info.minutes
-            else:
-                player["delta_points"] = ""
-                player["delta_minutes"] = ""
-            if delta_metric in player:
-                player[metric] = player.pop(delta_metric)
-        if "Total " + delta_metric in new_lineups[metric]:
-            new_lineups[metric]["Total " + metric] = new_lineups[metric].pop("Total " + delta_metric)
-
-    changes = process_lineups(new_lineups)
-
-    assert changes
-    notification = generate_change_summary(changes)
-    assert "Opto changed" in notification
-
-
 def test_compact_change_notifications_output(temp_lineup_file, temp_metric_cache) -> None:
     process_lineups(mock_old_lineups)
 
@@ -286,20 +245,6 @@ def test_compact_change_notifications_output(temp_lineup_file, temp_metric_cache
 
     changes = process_lineups(new_lineups)
     etr_changes = [c for c in changes if c["metric"] == "ETR DK Points"]
-
-    save_projection_data(
-        "ETR DK Points",
-        {
-            "Michael Jordan": {"ETR DK Points": 46.0, "Minutes": 36.0},
-            "Damian Lillard": {"ETR DK Points": 31.0, "Minutes": 32.0},
-            "LeBron James": {"ETR DK Points": 26.0, "Minutes": 31.0},
-            "Giannis Antetokounmpo": {"ETR DK Points": 26.5, "Minutes": 30.0},
-            "Joel Embiid": {"ETR DK Points": 29.5, "Minutes": 33.0},
-            "Kevin Porter Jr": {"ETR DK Points": 24.0, "Minutes": 27.0},
-            "Jimmy Butler": {"ETR DK Points": 22.0, "Minutes": 28.0},
-            "Bam Adebayo": {"ETR DK Points": 21.0, "Minutes": 27.0},
-        },
-    )
 
     notifications = generate_compact_change_notifications(
         etr_changes,

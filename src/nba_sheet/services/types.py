@@ -1,7 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import Any, Literal, NotRequired, TypeAlias, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypeAlias, TypedDict
+
+if TYPE_CHECKING:
+    from nba_sheet.services.player_deltas_service import PlayerDeltas
 
 ProjectionMetricValue: TypeAlias = str | int | float
 ProjectionRecord = TypedDict(
@@ -154,9 +157,20 @@ OptimalLineups: TypeAlias = dict[str, LineupResult]
 StoredLineups: TypeAlias = dict[str, LineupResult]
 
 
+class PlayerProjection(TypedDict):
+    points: float
+    minutes: float
+
+
+# Player name -> projected points (the Metric's Projection field) and minutes.
+ProjectionSnapshot: TypeAlias = dict[str, PlayerProjection]
+
+
 class MetricNotificationState(TypedDict):
     current_lineup: LineupResult
     last_notified_lineup: LineupResult | None
+    # Player delta baseline: the Metric's full projection table when last_notified_lineup was sent.
+    last_notified_projections: ProjectionSnapshot | None
     pending_bootstrap_notification: bool
 
 
@@ -176,6 +190,7 @@ class LineupChange(TypedDict):
     new_lineup: list[LineupEntry]
     old_lineup: list[LineupEntry]
     same_as_etr: NotRequired[bool]
+    player_deltas: NotRequired[dict[str, PlayerDeltas]]
 
 
 EtrFetchResult: TypeAlias = tuple[ProjectionTable, ProjectionTable, bool, datetime]
