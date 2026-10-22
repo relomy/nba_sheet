@@ -64,7 +64,7 @@ def test_live_schedule_renders_tipoff_when_cdn_requires_referer(tmp_path, monkey
 
     assert result is not None
     assert result["Lineup"][0]["Tipoff (ET)"] == "2026-10-21 22:00"
-    assert compact_tipoff(result["Lineup"][0]["Tipoff (ET)"]) == "1000p"
+    assert compact_tipoff(result["Lineup"][0]["Tipoff (ET)"]) == "1000"
 
 
 def test_get_team_schedule_cache_hit_uses_cache(tmp_path, monkeypatch):

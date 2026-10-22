@@ -183,8 +183,7 @@ def compact_tipoff(value: str | None) -> str:
         return "?"
     hour = tipoff.strftime("%I").lstrip("0") or "0"
     minute = tipoff.strftime("%M")
-    suffix = tipoff.strftime("%p").lower()[0]
-    return f"{hour}{minute}{suffix}"
+    return f"{hour}{minute}"
 
 
 def format_relative_age(updated_at: datetime | None, now: datetime | None = None) -> str:

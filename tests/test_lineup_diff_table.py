@@ -182,7 +182,7 @@ def test_tip_column_shows_when_tip_data_is_present() -> None:
     message = _render(old, new)
 
     assert message.split("```diff\n", 1)[1] == (
-        "  PG Garland  LAC 730p  7.0 40.2\n+ SG Barrett  TOR ?     6.1 33.5\n- SG Ellis    BKN 1030p 3.2 18.1\n```"
+        "  PG Garland  LAC 730  7.0 40.2\n+ SG Barrett  TOR ?    6.1 33.5\n- SG Ellis    BKN 1030 3.2 18.1\n```"
     )
 
 
@@ -199,9 +199,9 @@ def test_long_names_are_cut_to_keep_rows_within_the_line_width_budget() -> None:
     message = _render(old, new)
 
     assert message.split("```diff\n", 1)[1] == (
-        "+ SG Alexan…  ATL ?      5.0  25.0\n"
-        "- SG Ellis    BKN ?      3.2  18.1\n"
-        "  SF Anteto…  MIL 1030p 10.0 104.6 ↻PG\n"
+        "+ SG Alexand…  ATL ?     5.0  25.0\n"
+        "- SG Ellis     BKN ?     3.2  18.1\n"
+        "  SF Antetok…  MIL 1030 10.0 104.6 ↻PG\n"
         "```"
     )
 
