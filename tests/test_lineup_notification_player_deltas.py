@@ -44,6 +44,7 @@ def _notify(
         lineup_notification_delta_threshold=0.0,
         etr_dict=etr_dict or {},
         flabs_dict=flabs_dict or {},
+        combined_all_dict=combined_dict or {},
         state_store=store,
         clock=FixedClock(),
     )

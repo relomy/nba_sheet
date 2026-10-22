@@ -392,6 +392,7 @@ def handle_notifications_and_changes(
     clock: Callable[[], datetime],
     etr_dict: ProjectionTable,
     flabs_dict: ProjectionTable,
+    combined_all_dict: ProjectionTable,
     etr_topn_analysis: EtrTopNAnalysis | None = None,
     topn_structure_notification_enabled: bool = True,
     topn_structure_notification_cooldown_minutes: int = 15,
@@ -403,9 +404,10 @@ def handle_notifications_and_changes(
 ) -> None:
     """Decide, render, send and persist each Metric's lineup notification for this run.
 
-    ``etr_dict``, ``flabs_dict`` and ``combined_dict`` are this run's ETR, FL and Averaged projection
-    tables. Each Metric's Player deltas compare its table with the baseline snapshot saved at that
-    Metric's last notification.
+    ``etr_dict``, ``flabs_dict`` and ``combined_all_dict`` are this run's full ETR, FL and Averaged
+    projection tables, players with a zero projection included. Each Metric's Player deltas compare
+    its table with the baseline snapshot saved at that Metric's last notification. ``combined_dict``
+    is the scored Averaged table.
 
     ``state_store`` loads the notification state once and saves it after each Metric. ``bot`` sends
     the messages. ``clock`` gives the time the data-age line in messages is measured from. Metrics
@@ -417,7 +419,7 @@ def handle_notifications_and_changes(
         return
 
     state = state_store.load()
-    snapshots = _projection_snapshots(etr_dict, flabs_dict, combined_dict)
+    snapshots = _projection_snapshots(etr_dict, flabs_dict, combined_all_dict)
     run = _Run(
         optimal_lineups=optimal_lineups,
         notify_lineups={**default_notify_lineups(), **notify_lineups},

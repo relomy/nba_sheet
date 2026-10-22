@@ -128,6 +128,7 @@ def _run(
         combined_dict={},
         etr_dict={},
         flabs_dict={},
+        combined_all_dict={},
         notify_lineups=notify_lineups,
         send_notifications=send_notifications,
         etr_last_updated=etr_last_updated,

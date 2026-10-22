@@ -82,10 +82,12 @@ class _DepsFactory:
         self.etr_all = {"p_all": {}}
         self.flabs_raw = {"f": {}}
         self.flabs_proc = {"f_proc": {}}
+        self.flabs_all = {"f_all": {}}
         self.tips = {"TIP": "tip"}
         self.matchups = {"MAT": "mat"}
         self.combined_values = ["combined_values"]
         self.combined_dict = {"combined_dict": True}
+        self.combined_all = {"combined_all": True}
         self.etr_topn_analysis = ETR_ANALYSIS
         self.state_store = InMemoryNotificationStateStore()
         self.clock = FixedClock()
@@ -145,14 +147,14 @@ class _DepsFactory:
 
         def process(flabs, data_dict, etr_all, etr_available, tips, matchups):
             self.rec.record("process_flabs", flabs, data_dict, etr_all, etr_available, tips, matchups)
-            return self.flabs_proc
+            return (self.flabs_proc, self.flabs_all)
 
         def write_flabs(sheet, flabs):
             self.rec.record("write_flabs", sheet, flabs)
 
         def create_combined(a, b):
             self.rec.record("create_combined", a, b)
-            return (self.combined_values, self.combined_dict)
+            return (self.combined_values, self.combined_dict, self.combined_all)
 
         def write_combined(sheet, values):
             self.rec.record("write_combined", sheet, values)
@@ -183,6 +185,7 @@ class _DepsFactory:
             clock: Callable[[], datetime],
             etr_dict: ProjectionTable | None = None,
             flabs_dict: ProjectionTable | None = None,
+            combined_all_dict: ProjectionTable,
             etr_topn_analysis: EtrTopNAnalysis | None = None,
             topn_structure_notification_enabled: bool = True,
             topn_structure_notification_cooldown_minutes: int = 15,
@@ -211,6 +214,7 @@ class _DepsFactory:
                 clock=clock,
                 etr_dict=etr_dict,
                 flabs_dict=flabs_dict,
+                combined_all_dict=combined_all_dict,
                 etr_topn_analysis=etr_topn_analysis,
                 topn_structure_notification_enabled=topn_structure_notification_enabled,
                 topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
@@ -443,7 +447,8 @@ def test_pipeline_passes_etr_and_fl_projection_tables_to_notifications():
 
     notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
     assert notify_call[2]["etr_dict"] is factory.etr_data
-    assert notify_call[2]["flabs_dict"] is factory.flabs_proc
+    assert notify_call[2]["flabs_dict"] is factory.flabs_all
+    assert notify_call[2]["combined_all_dict"] is factory.combined_all
 
 
 def test_pipeline_passes_empty_fl_projection_table_to_notifications_without_flabs_data():

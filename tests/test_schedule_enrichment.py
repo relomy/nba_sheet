@@ -77,7 +77,7 @@ def test_process_flabs_projections_enriches_tipoff(tmp_path, monkeypatch):
     tipoffs = {"LAL": tip}
     matchups = {"LAL": "LAL@BOS"}
 
-    result = process_flabs_projections(
+    result, _ = process_flabs_projections(
         flabs_dict=flabs,
         data_dict=etr,
         etr_all_dict=etr,

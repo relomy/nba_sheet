@@ -93,6 +93,25 @@ def write_etr_sheet(
     sheet.add_last_updated_timestamp(sheet_name=SheetNames.ETR_PROJECTIONS, cell=SheetRanges.LAST_UPDATED_CELL)
 
 
+def _split_by_projection(flabs_dict: ProjectionTable) -> tuple[ProjectionTable, ProjectionTable]:
+    """Split FLabs players into those with positive minutes and points, and those without."""
+    projected: ProjectionTable = {}
+    zero_projection: ProjectionTable = {}
+    for name, rec in flabs_dict.items():
+        has_projection = to_float(rec.get("Minutes", 0.0)) > 0 and to_float(rec.get("DK Points", 0.0)) > 0
+        (projected if has_projection else zero_projection)[name] = rec
+    return projected, zero_projection
+
+
+def _resolve_zero_projection_players(
+    zero_projection_dict: ProjectionTable, etr_all_dict: ProjectionTable
+) -> ProjectionTable:
+    """Resolve the zero-projection FLabs players' names, leaving the unmatched report alone."""
+    if not zero_projection_dict:
+        return {}
+    return resolve_flabs_names(zero_projection_dict, etr_all_dict, alias_path=ALIAS_FILE, unmatched_path=None)
+
+
 def process_flabs_projections(
     flabs_dict: ProjectionTable,
     data_dict: ProjectionTable,
@@ -100,24 +119,24 @@ def process_flabs_projections(
     etr_data_available: bool,
     team_tipoffs: TeamTipoffs,
     team_matchups: TeamMatchups,
-) -> ProjectionTable:
-    """Process and enrich FLabs projections."""
+) -> tuple[ProjectionTable, ProjectionTable]:
+    """Process and enrich FLabs projections.
+
+    Returns the scored FL table, then the full FL table: the scored one plus the players dropped for
+    a zero projection, with names resolved. The full table only feeds notification baselines.
+    """
     logger = logging.getLogger(__name__)
     if not flabs_dict:
-        return {}
+        return {}, {}
 
     if not etr_data_available:
         logger.warning("Skipping FLabs enrichment because ETR projections are unavailable.")
-        return {}
+        return {}, {}
 
     logger.info("Enriching FLabs projections...")
 
     before = len(flabs_dict)
-    flabs_dict = {
-        name: rec
-        for name, rec in flabs_dict.items()
-        if to_float(rec.get("Minutes", 0.0)) > 0 and to_float(rec.get("DK Points", 0.0)) > 0
-    }
+    flabs_dict, zero_projection_dict = _split_by_projection(flabs_dict)
     logger.info(
         "FLabs: removed %d players with zero minutes/points before matching.",
         before - len(flabs_dict),
@@ -175,7 +194,7 @@ def process_flabs_projections(
 
     enrich_records_with_schedule(flabs_dict, team_tipoffs, team_matchups)
 
-    return flabs_dict
+    return flabs_dict, {**_resolve_zero_projection_players(zero_projection_dict, etr_all_dict), **flabs_dict}
 
 
 def write_flabs_sheet(sheet: DfsSheetService, flabs_dict: ProjectionTable) -> None:
@@ -225,8 +244,13 @@ def write_flabs_sheet(sheet: DfsSheetService, flabs_dict: ProjectionTable) -> No
 
 def create_combined_projections(
     data_dict: ProjectionTable, flabs_dict: ProjectionTable
-) -> tuple[SheetValues, ProjectionTable]:
-    """Create combined projections sheet data and dict."""
+) -> tuple[SheetValues, ProjectionTable, ProjectionTable]:
+    """Create combined projections sheet data and dicts.
+
+    Returns the sheet values, the scored Averaged table (players with both projections), then the full
+    Averaged table, where a player missing either projection averages 0. The full table only feeds
+    notification baselines.
+    """
     combined_values: SheetValues = [
         [
             "Team",
@@ -245,6 +269,7 @@ def create_combined_projections(
         ]
     ]
     combined_dict: ProjectionTable = {}
+    combined_all_dict: ProjectionTable = {}
 
     for name, etr_rec in data_dict.items():
         fl_rec = flabs_dict.get(name, {})
@@ -273,13 +298,14 @@ def create_combined_projections(
         )
 
         avg_points = (etr_points + fl_points) / 2 if etr_points > 0 and fl_points > 0 else 0
+        combined_all_dict[name] = etr_rec.copy()
+        combined_all_dict[name][AVERAGED.projection_field] = avg_points
         if avg_points > 0:
-            combined_dict[name] = etr_rec.copy()
-            combined_dict[name][AVERAGED.projection_field] = avg_points
+            combined_dict[name] = combined_all_dict[name]
 
     combined_values = [combined_values[0]] + sorted(combined_values[1:], key=lambda x: float(x[4] or 0), reverse=True)
 
-    return combined_values, combined_dict
+    return combined_values, combined_dict, combined_all_dict
 
 
 def write_combined_sheet(sheet: DfsSheetService, combined_values: SheetValues) -> None:

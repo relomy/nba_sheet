@@ -49,6 +49,7 @@ class HandleNotificationsAndChanges(Protocol):
         clock: Callable[[], datetime],
         etr_dict: ProjectionTable,
         flabs_dict: ProjectionTable,
+        combined_all_dict: ProjectionTable,
         etr_topn_analysis: EtrTopNAnalysis | None = None,
         topn_structure_notification_enabled: bool = True,
         topn_structure_notification_cooldown_minutes: int = 15,
@@ -79,10 +80,12 @@ class PipelineDeps(NamedTuple):
             TeamTipoffs,
             TeamMatchups,
         ],
-        ProjectionTable,
+        tuple[ProjectionTable, ProjectionTable],
     ]
     write_flabs_sheet: Callable[[DfsSheetService, ProjectionTable], None]
-    create_combined_projections: Callable[[ProjectionTable, ProjectionTable], tuple[SheetValues, ProjectionTable]]
+    create_combined_projections: Callable[
+        [ProjectionTable, ProjectionTable], tuple[SheetValues, ProjectionTable, ProjectionTable]
+    ]
     write_combined_sheet: Callable[[DfsSheetService, SheetValues], None]
     optimize_lineups: Callable[
         [
@@ -127,9 +130,10 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         setup_data["constraints_changed"],
     )
 
+    flabs_all_dict = _empty_projection_table()
     flabs_available = bool(flabs_dict)
     if flabs_available:
-        flabs_dict = deps.process_flabs_projections(
+        flabs_dict, flabs_all_dict = deps.process_flabs_projections(
             flabs_dict,
             data_dict,
             etr_all_dict,
@@ -143,8 +147,9 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         logger.warning("Skipping FLabs projections and optimizer; no FLabs data.")
 
     combined_dict: ProjectionTable = _empty_projection_table()
+    combined_all_dict: ProjectionTable = _empty_projection_table()
     if etr_data_available and flabs_available:
-        combined_values, combined_dict = deps.create_combined_projections(data_dict, flabs_dict)
+        combined_values, combined_dict, combined_all_dict = deps.create_combined_projections(data_dict, flabs_dict)
         deps.write_combined_sheet(setup_data["sheet"], combined_values)
     else:
         logger.warning("Skipping combined projections because ETR or FLabs data is unavailable.")
@@ -187,7 +192,8 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             state_store=deps.notification_state_store,
             clock=deps.clock,
             etr_dict=data_dict,
-            flabs_dict=lineup_flabs_dict,
+            flabs_dict=flabs_all_dict,
+            combined_all_dict=combined_all_dict,
             etr_topn_analysis=etr_topn_analysis,
             topn_structure_notification_enabled=setup_data["topn_structure_notification_enabled"],
             topn_structure_notification_cooldown_minutes=setup_data["topn_structure_notification_cooldown_minutes"],

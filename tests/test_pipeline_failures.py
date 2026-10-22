@@ -33,10 +33,12 @@ class _DepsFactory:
         self.etr_all = {"etr_all": True}
         self.flabs_raw = {"flabs": True}
         self.flabs_proc = {"flabs_proc": True}
+        self.flabs_all = {"flabs_all": True}
         self.tips = {"TIP": datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)}
         self.matchups = {"MAT": "mat"}
         self.combined_values = ["combined_values"]
         self.combined_dict = {"combined_dict": True}
+        self.combined_all = {"combined_all": True}
 
     def deps(self, **overrides):
         def setup(force_update):
@@ -93,14 +95,14 @@ class _DepsFactory:
 
         def process(flabs, data_dict, etr_all, etr_available, tips, matchups):
             self.rec.record("process_flabs")
-            return self.flabs_proc
+            return (self.flabs_proc, self.flabs_all)
 
         def write_flabs(sheet, flabs):
             self.rec.record("write_flabs")
 
         def create_combined(a, b):
             self.rec.record("create_combined")
-            return (self.combined_values, self.combined_dict)
+            return (self.combined_values, self.combined_dict, self.combined_all)
 
         def write_combined(sheet, values):
             self.rec.record("write_combined")
@@ -131,6 +133,7 @@ class _DepsFactory:
             clock: Callable[[], datetime],
             etr_dict: ProjectionTable | None = None,
             flabs_dict: ProjectionTable | None = None,
+            combined_all_dict: ProjectionTable,
             etr_topn_analysis: EtrTopNAnalysis | None = None,
             topn_structure_notification_enabled: bool = True,
             topn_structure_notification_cooldown_minutes: int = 15,
@@ -329,6 +332,7 @@ def test_pipeline_notification_failure_aborts_before_final_outputs(caplog):
         clock: Callable[[], datetime],
         etr_dict: ProjectionTable | None = None,
         flabs_dict: ProjectionTable | None = None,
+        combined_all_dict: ProjectionTable,
         etr_topn_analysis: EtrTopNAnalysis | None = None,
         topn_structure_notification_enabled: bool = True,
         topn_structure_notification_cooldown_minutes: int = 15,
