@@ -157,18 +157,30 @@ def _merge_resolved(resolved: ProjectionTable, resolved_name: str, new_rec: dict
         )
 
 
+def _report_unmatched(unmatched: list[dict[str, Any]], unmatched_path: str | None, logger: logging.Logger) -> None:
+    if not (unmatched and unmatched_path):
+        return
+    _write_unmatched(unmatched_path, unmatched)
+    logger.warning(
+        "Unmatched FLabs players: %d. See %s for review.",
+        len(unmatched),
+        unmatched_path,
+    )
+
+
 def resolve_flabs_names(
     flabs_dict: ProjectionTable,
     data_dict: ProjectionTable,
     alias_path: str,
-    unmatched_path: str,
+    unmatched_path: str | None,
     logger: logging.Logger | None = None,
     fuzzy_threshold: float = 0.85,
 ) -> ProjectionTable:
     """
     Resolve FantasyLabs names to ETR names via aliases, normalization, and fuzzy matching.
 
-    Unmatched names are written to unmatched_path with candidate matches.
+    Unmatched names are written to unmatched_path with candidate matches. With no unmatched_path
+    nothing is written.
     """
     logger = logger or logging.getLogger(__name__)
     aliases = _load_alias_map(alias_path)
@@ -208,12 +220,6 @@ def resolve_flabs_names(
                 reason,
             )
 
-    if unmatched:
-        _write_unmatched(unmatched_path, unmatched)
-        logger.warning(
-            "Unmatched FLabs players: %d. See %s for review.",
-            len(unmatched),
-            unmatched_path,
-        )
+    _report_unmatched(unmatched, unmatched_path, logger)
 
     return resolved

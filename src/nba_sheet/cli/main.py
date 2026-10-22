@@ -16,8 +16,9 @@ from nba_sheet.services.data_fetch import (
 )
 from nba_sheet.services.file_handler import write_last_updated
 from nba_sheet.services.final_outputs import write_final_outputs
+from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore
 from nba_sheet.services.lineup_pipeline import optimize_lineups
-from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
+from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes, utc_now
 from nba_sheet.services.projections_pipeline import (
     create_combined_projections,
     process_flabs_projections,
@@ -69,6 +70,8 @@ def main(force_update: bool = False) -> None:
         handle_notifications_and_changes=handle_notifications_and_changes,
         write_final_outputs=write_final_outputs,
         write_last_updated=write_last_updated,
+        notification_state_store=JsonFileNotificationStateStore(app_config.optimized_lineups_path()),
+        clock=utc_now,
     )
 
     run_pipeline(

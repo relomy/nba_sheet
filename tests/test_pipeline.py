@@ -1,11 +1,13 @@
 from datetime import datetime
-from typing import cast
+from typing import Callable, cast
 
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.pipeline import HandleNotificationsAndChanges, PipelineDeps, run_pipeline
 from nba_sheet.services.final_outputs import FinalOutputsWriter
+from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.types import EtrTopNAnalysis, NotifyLineups, OptimalLineups, ProjectionTable
+from tests.lineup_notification_helpers import FixedClock, InMemoryNotificationStateStore
 
 ETR_ANALYSIS = {
     "requested_count": 5,
@@ -80,11 +82,15 @@ class _DepsFactory:
         self.etr_all = {"p_all": {}}
         self.flabs_raw = {"f": {}}
         self.flabs_proc = {"f_proc": {}}
+        self.flabs_all = {"f_all": {}}
         self.tips = {"TIP": "tip"}
         self.matchups = {"MAT": "mat"}
         self.combined_values = ["combined_values"]
         self.combined_dict = {"combined_dict": True}
+        self.combined_all = {"combined_all": True}
         self.etr_topn_analysis = ETR_ANALYSIS
+        self.state_store = InMemoryNotificationStateStore()
+        self.clock = FixedClock()
 
     def deps(self, send_notifications=True, allow_updates=True):
         def setup(force_update):
@@ -141,14 +147,14 @@ class _DepsFactory:
 
         def process(flabs, data_dict, etr_all, etr_available, tips, matchups):
             self.rec.record("process_flabs", flabs, data_dict, etr_all, etr_available, tips, matchups)
-            return self.flabs_proc
+            return (self.flabs_proc, self.flabs_all)
 
         def write_flabs(sheet, flabs):
             self.rec.record("write_flabs", sheet, flabs)
 
         def create_combined(a, b):
             self.rec.record("create_combined", a, b)
-            return (self.combined_values, self.combined_dict)
+            return (self.combined_values, self.combined_dict, self.combined_all)
 
         def write_combined(sheet, values):
             self.rec.record("write_combined", sheet, values)
@@ -175,6 +181,11 @@ class _DepsFactory:
             flabs_status: str = "available",
             lineup_notification_delta_threshold: float = 0.0,
             *,
+            state_store: NotificationStateStore,
+            clock: Callable[[], datetime],
+            etr_dict: ProjectionTable | None = None,
+            flabs_dict: ProjectionTable | None = None,
+            combined_all_dict: ProjectionTable,
             etr_topn_analysis: EtrTopNAnalysis | None = None,
             topn_structure_notification_enabled: bool = True,
             topn_structure_notification_cooldown_minutes: int = 15,
@@ -199,6 +210,11 @@ class _DepsFactory:
                 flabs_last_updated,
                 flabs_status,
                 lineup_notification_delta_threshold,
+                state_store=state_store,
+                clock=clock,
+                etr_dict=etr_dict,
+                flabs_dict=flabs_dict,
+                combined_all_dict=combined_all_dict,
                 etr_topn_analysis=etr_topn_analysis,
                 topn_structure_notification_enabled=topn_structure_notification_enabled,
                 topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
@@ -258,6 +274,8 @@ class _DepsFactory:
             handle_notifications_and_changes=cast(HandleNotificationsAndChanges, notify),
             write_final_outputs=cast(FinalOutputsWriter, final_out),
             write_last_updated=write_last,
+            notification_state_store=self.state_store,
+            clock=self.clock,
         )
 
 
@@ -420,3 +438,38 @@ def test_pipeline_passes_disabled_flabs_state_to_notifications_and_persistence()
 
     last = [c for c in factory.rec.calls if c[0] == "write_last"][0]
     assert last[1][2] is None
+
+
+def test_pipeline_passes_etr_and_fl_projection_tables_to_notifications():
+    factory = _DepsFactory()
+
+    run_pipeline(factory.deps(), force_update=False, last_updated_file="last.json")
+
+    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    assert notify_call[2]["etr_dict"] is factory.etr_data
+    assert notify_call[2]["flabs_dict"] is factory.flabs_all
+    assert notify_call[2]["combined_all_dict"] is factory.combined_all
+
+
+def test_pipeline_passes_empty_fl_projection_table_to_notifications_without_flabs_data():
+    factory = _DepsFactory()
+
+    def fetch_flabs(_data):
+        return ({}, None)
+
+    deps = factory.deps()._replace(fetch_flabs_data=fetch_flabs)
+
+    run_pipeline(deps, force_update=False, last_updated_file="last.json")
+
+    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    assert notify_call[2]["flabs_dict"] == {}
+
+
+def test_pipeline_passes_notification_state_store_and_clock_to_notifications():
+    factory = _DepsFactory()
+
+    run_pipeline(factory.deps(), force_update=False, last_updated_file="last.json")
+
+    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    assert notify_call[2]["state_store"] is factory.state_store
+    assert notify_call[2]["clock"] is factory.clock

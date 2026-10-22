@@ -53,7 +53,7 @@ FLabs credentials are not required while `fetch_flabs_data` is `false`.
 
 **Supporting Files**
 - `player_aliases.json` maps FantasyLabs names to ETR names when resolving projection mismatches. (`main.py:ALIAS_FILE`, `services/player_name_resolver.py:_load_alias_map`)
-- `name_shortcuts.json` provides display-name overrides for compact change notifications. (`services/lineup_comparison_handler.py:_load_name_shortcuts`)
+- `name_shortcuts.json` provides display-name overrides for compact change notifications. (`services/lineup_notification_rendering.py:_load_name_shortcuts`)
 
 **Google Sheets Credentials**
 - Google Sheets access loads service-account credentials from `client_secret.json` in the repository root. (`services/sheets_service.py:build_dfs_sheet_service`)

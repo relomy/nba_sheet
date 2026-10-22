@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 from typing import Any, Literal, NotRequired, TypeAlias, TypedDict
 
@@ -154,9 +155,28 @@ OptimalLineups: TypeAlias = dict[str, LineupResult]
 StoredLineups: TypeAlias = dict[str, LineupResult]
 
 
+class PlayerProjection(TypedDict):
+    points: float
+    minutes: float
+
+
+# Player name -> projected points (the Metric's Projection field) and minutes.
+ProjectionSnapshot: TypeAlias = dict[str, PlayerProjection]
+
+
+@dataclass(frozen=True)
+class PlayerDeltas:
+    """A player's change in projected points and minutes; ``None`` where there is none to show."""
+
+    points: float | None = None
+    minutes: float | None = None
+
+
 class MetricNotificationState(TypedDict):
     current_lineup: LineupResult
     last_notified_lineup: LineupResult | None
+    # Player delta baseline: the Metric's full projection table when last_notified_lineup was sent.
+    last_notified_projections: ProjectionSnapshot | None
     pending_bootstrap_notification: bool
 
 
@@ -175,7 +195,9 @@ class LineupChange(TypedDict):
     removed: list[LineupEntry]
     new_lineup: list[LineupEntry]
     old_lineup: list[LineupEntry]
+    # Set by the notifications pipeline, the one place that decides whether an Averaged Opto matches ETR.
     same_as_etr: NotRequired[bool]
+    player_deltas: NotRequired[dict[str, PlayerDeltas]]
 
 
 EtrFetchResult: TypeAlias = tuple[ProjectionTable, ProjectionTable, bool, datetime]
