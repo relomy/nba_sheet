@@ -16,10 +16,12 @@ METRIC_CACHE_FILES = {
 }
 
 
-@dataclass
+@dataclass(frozen=True)
 class PlayerDeltas:
-    points: str = ""
-    minutes: str = ""
+    """A player's change in projected points and minutes; ``None`` where there is none to show."""
+
+    points: float | None = None
+    minutes: float | None = None
 
 
 def save_etr_player_data(data_dict: ProjectionTable) -> None:
@@ -61,25 +63,17 @@ def build_projection_snapshot(table: ProjectionTable, projection_field: str) -> 
     }
 
 
-def compute_delta(
-    current_value: float,
-    previous_value: float | None,
-    is_minutes: bool = False,
-) -> str:
-    """Format a Player delta: blank without a baseline or when unchanged, else the signed change."""
-    if previous_value is None:
-        return ""
+def _player_delta(current_value: float, previous_value: float) -> float | None:
+    """The change rounded to one decimal, or ``None`` when it rounds to zero."""
     delta = round(current_value - previous_value, 1)
-    if delta == 0:
-        return ""
-    emoji = "🟢" if delta > 0 else "🔻"
-    sign = "+" if delta > 0 else ""
-    label = "Min" if is_minutes else "Pts"
-    return f" ({emoji} {sign}{delta:.1f} {label})"
+    return delta if delta != 0 else None
 
 
 def compute_player_deltas(current: ProjectionSnapshot, baseline: ProjectionSnapshot | None) -> dict[str, PlayerDeltas]:
-    """Compute each current player's Player delta against the Metric's baseline snapshot."""
+    """Compute each current player's Player delta against the Metric's baseline snapshot.
+
+    A player with no baseline entry has no delta; a baseline of 0 gives the full change.
+    """
     baseline = baseline or {}
     deltas: dict[str, PlayerDeltas] = {}
     for name, projection in current.items():
@@ -88,7 +82,7 @@ def compute_player_deltas(current: ProjectionSnapshot, baseline: ProjectionSnaps
             deltas[name] = PlayerDeltas()
             continue
         deltas[name] = PlayerDeltas(
-            points=compute_delta(projection["points"], previous["points"]),
-            minutes=compute_delta(projection["minutes"], previous["minutes"], is_minutes=True),
+            points=_player_delta(projection["points"], previous["points"]),
+            minutes=_player_delta(projection["minutes"], previous["minutes"]),
         )
     return deltas

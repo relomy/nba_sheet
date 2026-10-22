@@ -3,7 +3,6 @@ import logging
 from pathlib import Path
 from typing import Any, Protocol
 
-from nba_sheet.services.player_deltas_service import PlayerDeltas
 from nba_sheet.services.types import (
     LineupChange,
     MetricNotificationState,
@@ -27,35 +26,25 @@ def _normalize_projection_snapshot(raw_snapshot: Any) -> ProjectionSnapshot | No
     }
 
 
-def _normalize_metric_state(raw_metric_state: Any) -> MetricNotificationState:
+def normalize_metric_state(raw_metric_state: Any) -> MetricNotificationState:
+    """A Metric's notification state in canonical shape.
+
+    This is the one place the per-Metric state shape and its defaults are declared. Anything that
+    is not a dict (including ``None`` for a Metric with no stored state) gives the empty state. A
+    dict without ``current_lineup`` is the legacy shape: a bare stored Opto.
+    """
     if not isinstance(raw_metric_state, dict):
-        return {
-            "current_lineup": {},
-            "last_notified_lineup": None,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": False,
-        }
+        raw_metric_state = {}
+    elif "current_lineup" not in raw_metric_state:
+        raw_metric_state = {"current_lineup": raw_metric_state}
 
-    if "current_lineup" in raw_metric_state:
-        current_lineup = raw_metric_state.get("current_lineup")
-        current_lineup_dict = current_lineup if isinstance(current_lineup, dict) else {}
-        last_notified = raw_metric_state.get("last_notified_lineup")
-        if last_notified is not None and not isinstance(last_notified, dict):
-            last_notified = None
-        return {
-            "current_lineup": current_lineup_dict,
-            "last_notified_lineup": last_notified,
-            "last_notified_projections": _normalize_projection_snapshot(
-                raw_metric_state.get("last_notified_projections")
-            ),
-            "pending_bootstrap_notification": bool(raw_metric_state.get("pending_bootstrap_notification", False)),
-        }
-
+    current_lineup = raw_metric_state.get("current_lineup")
+    last_notified = raw_metric_state.get("last_notified_lineup")
     return {
-        "current_lineup": raw_metric_state,
-        "last_notified_lineup": None,
-        "last_notified_projections": None,
-        "pending_bootstrap_notification": False,
+        "current_lineup": current_lineup if isinstance(current_lineup, dict) else {},
+        "last_notified_lineup": last_notified if isinstance(last_notified, dict) else None,
+        "last_notified_projections": _normalize_projection_snapshot(raw_metric_state.get("last_notified_projections")),
+        "pending_bootstrap_notification": bool(raw_metric_state.get("pending_bootstrap_notification", False)),
     }
 
 
@@ -90,7 +79,7 @@ class JsonFileNotificationStateStore:
         for metric, raw_metric_state in raw.items():
             if not isinstance(metric, str):
                 continue
-            normalized[metric] = _normalize_metric_state(raw_metric_state)
+            normalized[metric] = normalize_metric_state(raw_metric_state)
         return normalized
 
     def save(self, state: NotificationStateByMetric) -> None:
@@ -101,15 +90,6 @@ class JsonFileNotificationStateStore:
             logger.info("Lineups successfully saved to %s.", self.path)
         except Exception as e:
             logger.error("Failed to save lineups: %s", e)
-
-
-def extract_current_lineups(state: NotificationStateByMetric) -> StoredLineups:
-    """Extract current lineups by metric from canonical notification state."""
-    return {
-        metric: metric_state.get("current_lineup", {})
-        for metric, metric_state in state.items()
-        if metric_state.get("current_lineup") is not None
-    }
 
 
 def compare_lineups(old_lineups: StoredLineups, new_lineups: OptimalLineups) -> list[LineupChange]:
@@ -154,19 +134,3 @@ def compare_lineups(old_lineups: StoredLineups, new_lineups: OptimalLineups) -> 
             logger.debug("Removed: %s", removed)
 
     return changes
-
-
-def inject_deltas(new_lineups: OptimalLineups, player_deltas_by_metric: dict[str, dict[str, PlayerDeltas]]) -> None:
-    """
-    Add delta_points and delta_minutes to each player in the new lineups from that Metric's Player deltas.
-    """
-    for metric, lineup_data in new_lineups.items():
-        players = lineup_data.get("Lineup", [])
-        delta_info = player_deltas_by_metric.get(metric, {})
-        if players:
-            for player in players:
-                name = player["Name"]
-                deltas = delta_info.get(name)
-                if deltas:
-                    player["delta_points"] = deltas.points
-                    player["delta_minutes"] = deltas.minutes

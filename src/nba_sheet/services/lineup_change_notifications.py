@@ -15,7 +15,6 @@ from nba_sheet.services.lineup_notification_rendering import (
     display_width,
     format_relative_age,
     pad_display,
-    parse_delta,
     short_name,
     short_position,
     team_initials,
@@ -89,9 +88,8 @@ def _build_changes_section(
     return NotificationSection(title="Changes:", lines=formatted_changes, fenced=True)
 
 
-def _format_player_delta(raw_delta: str, unit: str) -> str:
+def _format_player_delta(value: float | None, unit: str) -> str:
     """Render a Player delta as "🟢+2.8 pts" or "🔴-1.5 min"; blank when there is no delta."""
-    _, value = parse_delta(raw_delta)
     if value is None:
         return ""
     return f"{'🟢' if value > 0 else '🔴'}{value:+.1f} {unit}"

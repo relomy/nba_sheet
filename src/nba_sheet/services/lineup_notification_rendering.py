@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 import unicodedata
 from datetime import datetime, timezone
 from functools import lru_cache
@@ -11,17 +10,6 @@ from nba_sheet import config as app_config
 from nba_sheet.services.types import LineupEntry
 
 logger = logging.getLogger(__name__)
-
-_DELTA_PATTERN = re.compile(r"\((?P<emoji>🟢|🔻)\s*(?P<value>[+-]?\d+(?:\.\d+)?)\s+(?P<label>Pts|Min)\)")
-
-
-def parse_delta(delta_str: str) -> tuple[str | None, float | None]:
-    if not delta_str:
-        return None, None
-    match = _DELTA_PATTERN.search(delta_str)
-    if not match:
-        return None, None
-    return match.group("emoji"), float(match.group("value"))
 
 
 def display_width(text: str) -> int:

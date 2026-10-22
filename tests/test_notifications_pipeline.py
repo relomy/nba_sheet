@@ -11,7 +11,7 @@ from nba_sheet.services import notifications_pipeline
 from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
-from nba_sheet.services.types import EtrTopNAnalysis
+from nba_sheet.services.types import EtrTopNAnalysis, LineupResult, OptimalLineups, ProjectionTable
 from tests.lineup_notification_fakes import FixedClock, InMemoryNotificationStateStore, RecordingSender
 
 
@@ -519,3 +519,38 @@ def test_metric_state_is_persisted_when_topn_send_raises() -> None:
     metric_state = store.load()["ETR DK Points"]
     assert metric_state["last_notified_lineup"] is not None
     assert metric_state["pending_bootstrap_notification"] is False
+
+
+def test_lineup_entries_keep_no_player_delta_fields_in_state_or_for_the_sheet() -> None:
+    store = InMemoryNotificationStateStore()
+
+    def _run(lineup: list[dict[str, object]], etr_points: dict[str, float]) -> OptimalLineups:
+        optimal = cast(OptimalLineups, _etr_optimal(lineup))
+        optimal["ETR DK Points"]["Total ETR DK Points"] = sum(float(cast(float, p["ETR DK Points"])) for p in lineup)
+        handle_notifications_and_changes(
+            optimal,
+            cast(WebhookSender, RecordingSender()),
+            required_players=[],
+            ignored_players=[],
+            constraint_conflicts=[],
+            etr_data_available=True,
+            combined_dict={},
+            notify_lineups={"ETR DK Points": True},
+            send_notifications=True,
+            state_store=store,
+            clock=FixedClock(),
+            etr_dict=cast(
+                ProjectionTable,
+                {name: {"Name": name, "DK Points": pts, "Minutes": 30.0} for name, pts in etr_points.items()},
+            ),
+        )
+        return optimal
+
+    _run([_player("A", "PG", 10.0), _player("B", "SG", 12.0)], {"A": 10.0, "B": 12.0, "C": 9.0})
+    optimal = _run([_player("A", "PG", 11.0), _player("C", "SG", 14.0)], {"A": 11.0, "B": 12.0, "C": 14.0})
+
+    expected_lineup = [_player("A", "PG", 11.0), _player("C", "SG", 14.0)]
+    metric_state = store.load()["ETR DK Points"]
+    assert optimal["ETR DK Points"]["Lineup"] == expected_lineup
+    assert metric_state["current_lineup"]["Lineup"] == expected_lineup
+    assert cast(LineupResult, metric_state["last_notified_lineup"])["Lineup"] == expected_lineup
