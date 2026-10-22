@@ -151,7 +151,7 @@ def _swap_message(new_points: float, *, data_age: str = "ETR n/a | FL n/a") -> s
     alert = "🚨 " if abs(delta) >= 5.0 else ""
     return (
         f"{alert}**ETR** {'↗' if delta >= 0 else '↘'} {50.0 + new_points:.1f} ({delta:+.1f}) · +C\n"
-        f"-# Why: re-optimized (no projection moves among swaps) · {data_age}\n"
+        f"-# {data_age}\n"
         "\n"
         "```diff\n"
         "  PG A  T 5.0 50.0\n"
@@ -252,7 +252,7 @@ def test_changed_players_over_threshold_notifies_and_advances_baseline() -> None
     assert bot.messages == [
         (
             "**ETR** ↗ 100.7 (+0.7) · +C\n"
-            "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
+            "-# ETR n/a | FL n/a\n"
             "\n"
             "```diff\n"
             "  PG A  T 5.0 50.0\n"
@@ -379,7 +379,7 @@ def test_topn_send_failure_does_not_commit_sent_state() -> None:
 AVERAGED_OLD = _lineup(AVERAGED_METRIC, [("A", 50.0), ("B", 50.0)])
 AVERAGED_SWAP_MESSAGE = (
     "🚨 **ETR/FL Averaged** ↗ 105.0 (+5.0) · +D\n"
-    "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
+    "-# ETR n/a | FL n/a\n"
     "\n"
     "```diff\n"
     "  PG A  T 5.0 50.0\n"
@@ -540,10 +540,7 @@ def test_reenabled_same_players_sends_pending_bootstrap_once() -> None:
     )
 
     assert bot.messages == [
-        "**ETR** ↗ 100.2 (+0.0)\n"
-        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
-        "\n"
-        "```diff\n  PG A  T 5.0 50.0\n  SG C  T 5.1 50.2\n```"
+        "**ETR** ↗ 100.2 (+0.0)\n-# ETR n/a | FL n/a\n\n```diff\n  PG A  T 5.0 50.0\n  SG C  T 5.1 50.2\n```"
     ]
     assert store.load() == {METRIC: _metric_state(current, current, projections={})}
 

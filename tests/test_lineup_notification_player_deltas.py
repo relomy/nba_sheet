@@ -240,7 +240,7 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
 
     assert sender.messages == [
         "**ETR** ↘ 53.5 (-1.5) · +Eff\n"
-        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
+        "-# ETR n/a | FL n/a\n"
         "\n" + _diff_table([(" ", "PG", "Ace", "31.5"), ("+", "SG", "Eff", "22.0"), ("-", "SG", "Bee", "25.0")])
     ]
     assert store.load() == {
@@ -522,7 +522,7 @@ def test_bootstrap_compares_against_previous_run_opto_with_no_player_deltas() ->
     # There is no snapshot to measure Player deltas against, so the Why line has no deltas.
     assert sender.messages == [
         "🚨 **ETR** ↗ 103.5 (+7.5) · +Dee\n"
-        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [
@@ -556,7 +556,7 @@ def test_pending_bootstrap_with_unchanged_players_reports_zero_total_change() ->
 
     assert sender.messages == [
         "**ETR** ↗ 96.0 (+0.0)\n"
-        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
+        "-# ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [

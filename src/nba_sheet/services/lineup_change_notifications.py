@@ -54,11 +54,13 @@ def _headline_lines(
     added: list[LineupEntry],
     names: dict[str, str],
     player_deltas: dict[str, PlayerDeltas],
+    no_baseline: bool,
 ) -> list[str]:
-    """The headline, then the ``-#`` subtext line: the Why line, or just the data age for a first message."""
+    """The headline, then the ``-#`` subtext line: the Why line, or just the data age when there is no Why."""
     headline = build_headline(display_name, total_points, delta_points, [names[entry["Name"]] for entry in added])
-    # ``delta_points`` is None only when there is no old lineup: nothing changed, so there is no Why.
-    subtext = f"-# {data_age}" if delta_points is None else build_why_line(data_age, player_deltas, names)
+    # No Why for a first message (``delta_points`` is None: nothing changed) or a Metric with no baseline.
+    no_why = delta_points is None or no_baseline
+    subtext = f"-# {data_age}" if no_why else build_why_line(data_age, player_deltas, names)
     return [headline, subtext]
 
 
@@ -80,13 +82,16 @@ def _build_change_sections(
     delta_points: float | None,
     metric: str,
     deltas_dict: dict[str, PlayerDeltas],
+    no_baseline: bool,
     added: list[LineupEntry],
     removed: list[LineupEntry],
     old_lineup: list[LineupEntry],
     new_lineup: list[LineupEntry],
 ) -> list[NotificationSection]:
     added, removed, old_positions, names = _swaps_and_names(added, removed, old_lineup, new_lineup)
-    header_lines = _headline_lines(display_name, data_age, total_points, delta_points, added, names, deltas_dict)
+    header_lines = _headline_lines(
+        display_name, data_age, total_points, delta_points, added, names, deltas_dict, no_baseline
+    )
     if conflict_names:
         header_lines.append(f"Note: ignored overrides required for {', '.join(conflict_names)}.")
     header_lines.append("")
@@ -154,7 +159,14 @@ def _build_same_as_etr_sections(
         change["added"], change["removed"], change.get("old_lineup", []), change.get("new_lineup", [])
     )
     lines = _headline_lines(
-        display_name, data_age, total_points, delta_points, added, names, change.get("player_deltas", {})
+        display_name,
+        data_age,
+        total_points,
+        delta_points,
+        added,
+        names,
+        change.get("player_deltas", {}),
+        bool(change.get("no_baseline")),
     )
     lines.append("Note: ETR/FL averaged lineup is the same as ETR (players + salary).")
     return [NotificationSection(title=None, lines=lines)]
@@ -202,6 +214,7 @@ def _build_notification_for_change(
             delta_points,
             metric,
             deltas_dict,
+            bool(change.get("no_baseline")),
             change["added"],
             change["removed"],
             old_lineup,
