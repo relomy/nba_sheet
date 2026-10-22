@@ -64,10 +64,3 @@ def test_save_state_round_trips_canonical_shape(temp_lineup_file) -> None:
     raw = json.loads(temp_lineup_file.read_text(encoding="utf-8"))
     assert raw == state
     assert lineup_handler.load_notification_state() == state
-
-
-def test_process_lineups_writes_canonical_shape(temp_lineup_file) -> None:
-    lineup_handler.process_lineups({"ETR DK Points": {"Lineup": [], "Total ETR DK Points": 0.0}})
-
-    raw = json.loads(temp_lineup_file.read_text(encoding="utf-8"))
-    assert "current_lineup" in raw["ETR DK Points"]

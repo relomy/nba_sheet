@@ -1,12 +1,9 @@
 import copy
 from datetime import datetime, timezone
 
-from nba_sheet.services.lineup_comparison_handler import (
-    canonical_lineup_key,
-    generate_compact_change_notifications,
-    lineups_effectively_same,
-)
-from nba_sheet.services.lineup_handler import process_lineups
+from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
+from nba_sheet.services.lineup_comparison_identity import canonical_lineup_key, lineups_effectively_same
+from nba_sheet.services.lineup_handler import compare_lineups
 from nba_sheet.services.types import OptimalLineups
 from tests.typed_fixtures import lineup_change
 
@@ -237,13 +234,11 @@ mock_new_lineups: OptimalLineups = {
 }
 
 
-def test_compact_change_notifications_output(temp_lineup_file, temp_metric_cache) -> None:
-    process_lineups(mock_old_lineups)
-
+def test_compact_change_notifications_output() -> None:
     new_lineups = copy.deepcopy(mock_new_lineups)
     new_lineups["ETR DK Points"]["Lineup"][1]["Name"] = "Damian Lillard"
 
-    changes = process_lineups(new_lineups)
+    changes = compare_lineups(mock_old_lineups, new_lineups)
     etr_changes = [c for c in changes if c["metric"] == "ETR DK Points"]
 
     notifications = generate_compact_change_notifications(

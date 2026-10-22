@@ -18,19 +18,6 @@ LINEUP_FILE: str = str(app_config.optimized_lineups_path())
 logger = logging.getLogger(__name__)
 
 
-def load_lineups() -> StoredLineups:
-    """Load the previous lineups (current snapshots) from persisted lineup state."""
-    state = load_notification_state()
-    return extract_current_lineups(state)
-
-
-def save_lineups(lineups: StoredLineups) -> None:
-    """Compatibility writer that persists lineups via canonical notification-state schema."""
-    state = load_notification_state()
-    merged_state = merge_current_lineups_into_state(state, lineups)
-    save_notification_state(merged_state)
-
-
 def _normalize_projection_snapshot(raw_snapshot: Any) -> ProjectionSnapshot | None:
     if not isinstance(raw_snapshot, dict):
         return None
@@ -113,25 +100,6 @@ def extract_current_lineups(state: NotificationStateByMetric) -> StoredLineups:
     }
 
 
-def merge_current_lineups_into_state(
-    state: NotificationStateByMetric, lineups: StoredLineups
-) -> NotificationStateByMetric:
-    """Merge latest current lineups into canonical state while preserving baseline fields."""
-    merged: NotificationStateByMetric = dict(state)
-    for metric, lineup in lineups.items():
-        existing = state.get(metric)
-        last_notified = existing.get("last_notified_lineup") if existing else None
-        last_notified_projections = existing.get("last_notified_projections") if existing else None
-        pending_bootstrap = bool(existing.get("pending_bootstrap_notification", False)) if existing else False
-        merged[metric] = {
-            "current_lineup": lineup,
-            "last_notified_lineup": last_notified,
-            "last_notified_projections": last_notified_projections,
-            "pending_bootstrap_notification": pending_bootstrap,
-        }
-    return merged
-
-
 def compare_lineups(old_lineups: StoredLineups, new_lineups: OptimalLineups) -> list[LineupChange]:
     """
     Compare old and new lineups and detect changes.
@@ -190,40 +158,3 @@ def inject_deltas(new_lineups: OptimalLineups, player_deltas_by_metric: dict[str
                 if deltas:
                     player["delta_points"] = deltas.points
                     player["delta_minutes"] = deltas.minutes
-
-
-def _merge_lineups(
-    old_lineups: StoredLineups,
-    new_lineups: OptimalLineups,
-    persist_metrics: set[str] | None = None,
-) -> StoredLineups:
-    if persist_metrics is None:
-        return {**old_lineups, **new_lineups}
-
-    merged = dict(old_lineups)
-    for metric in persist_metrics:
-        lineup = new_lineups.get(metric)
-        if lineup is not None:
-            merged[metric] = lineup
-    return merged
-
-
-def process_lineups(new_lineups: OptimalLineups, persist_metrics: set[str] | None = None) -> list[LineupChange]:
-    """
-    Handle the lineup processing flow.
-
-    Args:
-        new_lineups (Dict[str, dict]): Newly generated lineups.
-
-    Returns:
-        List[Dict]: A list of detected changes.
-    """
-
-    # load previous lineups
-    old_lineups = load_lineups()
-    changes = compare_lineups(old_lineups, new_lineups)
-
-    # preserve any prior metrics that weren't produced this run (e.g., missing FLabs)
-    merged_lineups = _merge_lineups(old_lineups, new_lineups, persist_metrics=persist_metrics)
-    save_lineups(merged_lineups)
-    return changes

@@ -8,11 +8,8 @@ from typing import cast
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import topn_structure_notification_state as topn_notification_state
-from nba_sheet.services.lineup_comparison_handler import (
-    generate_compact_change_notifications,
-    lineups_effectively_same,
-)
-from nba_sheet.services.lineup_comparison_identity import lineups_have_same_players
+from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
+from nba_sheet.services.lineup_comparison_identity import lineups_effectively_same, lineups_have_same_players
 from nba_sheet.services.lineup_handler import (
     compare_lineups,
     inject_deltas,

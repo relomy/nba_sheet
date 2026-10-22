@@ -12,7 +12,7 @@
 
 **Supporting Input Files**
 - `player_aliases.json` maps FantasyLabs names to ETR names during FLabs matching. (`main.py:ALIAS_FILE`, `services/player_name_resolver.py:_load_alias_map`)
-- `name_shortcuts.json` provides display-name overrides for compact notifications. (`services/lineup_comparison_handler.py:_load_name_shortcuts`)
+- `name_shortcuts.json` provides display-name overrides for compact notifications. (`services/lineup_notification_rendering.py:_load_name_shortcuts`)
 
 **Sheets and Ranges**
 - Sheet tabs are named `AdamOpto`, `ETR Projections`, `FLabs Projections`, and `Combined Projections`. (`services/sheet_config.py:SheetNames`)
