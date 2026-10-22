@@ -32,13 +32,25 @@ Assert exact externally meaningful outputs: notification text, stored values,
 sheet rows, and important log messages. A truthiness check such as
 `assert sender.messages` is weaker than asserting the expected messages.
 
-## Change scope
+## Surface failures
 
-Make the smallest safe change that solves the request. Prefer existing seams
-and abstractions before adding new ones. Keep unrelated refactors in separate
-changes, and ask before changing downstream outputs or integrations.
+A failed side effect raises, or returns a result its caller must handle. Flag
+every **swallowed failure**: an `except` around I/O that logs and carries on as
+if the call succeeded. Logging and continuing is fine for best-effort work
+(cache reads, optional fallbacks) whose failure nothing downstream relies on.
+
+## Explicit data flow
+
+Each pipeline step receives the data it needs as arguments and hands results
+on as return values. Flag **temporal coupling**: a step reading a file or
+module global that an earlier step of the same run wrote.
+
+## Backward-compatible state
+
+Persisted state whose loss changes behaviour (notification state, sent-message
+records) keeps loading in its previous shape after a format change. Flag a
+changed stored key or shape that ships without a test loading the old shape.
 
 ## Domain vocabulary
 
-Use the terms defined in `GLOSSARY.md` when it exists. If a change contradicts
-an ADR, call that out explicitly rather than silently overriding the decision.
+Domain vocabulary and ADRs: see `docs/agents/domain.md`.
