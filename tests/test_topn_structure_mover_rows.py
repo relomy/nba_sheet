@@ -130,3 +130,38 @@ def test_long_last_name_is_truncated_to_fit_the_line_budget() -> None:
     current = _snapshot([("Giannis Nwankwo-Onyekachukwu", "MIL", "PF/C", 12)], requested_count=20)
 
     assert _render(previous, current)[-1] == "+ Nwankwo-Onye… MIL PF/C ■■■□□ 0→12/20"
+
+
+def _williams_message(first: str, second: str) -> list[str]:
+    previous = _snapshot([(first, "OKC", "SG", 5), (second, "CHI", "SF", 0)])
+    current = _snapshot([(first, "OKC", "SG", 5), (second, "CHI", "SF", 2)])
+    return _render(previous, current)
+
+
+def test_players_sharing_a_last_name_get_first_initials_across_tiers_and_movers() -> None:
+    assert _williams_message("Kenrich Williams", "Patrick Williams") == [
+        "Top-5 · 5/5 · min diff 2",
+        "CORE K.Williams",
+        "POOL P.Williams",
+        "+ P.Williams CHI SF ■■□□□ 0→2",
+    ]
+
+
+def test_players_sharing_a_last_name_and_initial_get_full_first_names_across_tiers_and_movers() -> None:
+    assert _williams_message("Jalen Williams", "Jaylin Williams") == [
+        "Top-5 · 5/5 · min diff 2",
+        "CORE Jalen Williams",
+        "POOL Jaylin Williams",
+        "+ Jaylin Williams CHI SF ■■□□□ 0→2",
+    ]
+
+
+def test_disambiguated_full_name_is_truncated_to_the_line_budget_with_a_wide_tail() -> None:
+    previous = _snapshot(
+        [("Jalen Williams", "OKC", "SG", 8), ("Jaylin Williams", "CHI", "PF/C", 0)], requested_count=20
+    )
+    current = _snapshot(
+        [("Jalen Williams", "OKC", "SG", 8), ("Jaylin Williams", "CHI", "PF/C", 12)], requested_count=20
+    )
+
+    assert _render(previous, current)[-1] == "+ Jaylin Willi… CHI PF/C ■■■□□ 0→12/20"

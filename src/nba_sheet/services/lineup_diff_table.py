@@ -8,8 +8,8 @@ from nba_sheet.services.discord_notification_builder import MOBILE_LINE_WIDTH
 from nba_sheet.services.lineup_notification_derivation import POSITION_ORDER
 from nba_sheet.services.lineup_notification_rendering import (
     compact_tipoff,
+    display_names,
     display_width,
-    last_name,
     pad_display,
     short_position,
     team_initials,
@@ -60,11 +60,11 @@ def _salary_thousands(entry: LineupEntry) -> str:
     return "" if salary is None else f"{salary / 1000:.1f}"
 
 
-def _row_cells(row: _Row, metric: str) -> dict[str, str]:
+def _row_cells(row: _Row, metric: str, names: dict[str, str]) -> dict[str, str]:
     entry = row.entry
     return {
         "pos": short_position(entry["Position"]),
-        "name": last_name(entry["Name"]),
+        "name": names[entry["Name"]],
         "team": team_initials(entry.get("Team")),
         "tip": compact_tipoff(entry.get("Tipoff (ET)")),
         "sal": _salary_thousands(entry),
@@ -73,8 +73,8 @@ def _row_cells(row: _Row, metric: str) -> dict[str, str]:
     }
 
 
-def _format_rows(rows: list[_Row], metric: str) -> list[str]:
-    cells = [_row_cells(row, metric) for row in rows]
+def _format_rows(rows: list[_Row], metric: str, names: dict[str, str]) -> list[str]:
+    cells = [_row_cells(row, metric, names) for row in rows]
     show_tip = any(cell["tip"] != _NO_TIP for cell in cells)
     width = {key: max((display_width(cell[key]) for cell in cells), default=0) for key in ("team", "tip", "sal", "pts")}
     suffix_width = max((display_width(cell["suffix"]) for cell in cells), default=0)
@@ -93,11 +93,11 @@ def _format_rows(rows: list[_Row], metric: str) -> list[str]:
     return lines
 
 
-def _out_lines(removed: list[LineupEntry]) -> list[str]:
-    """Removed players' last names in slot order, packed into ``- out`` lines of at most 36 characters."""
+def _out_lines(removed: list[LineupEntry], names: dict[str, str]) -> list[str]:
+    """Removed players' display names in slot order, packed into ``- out`` lines of at most 36 characters."""
     lines: list[str] = []
     current = ""
-    for name in (last_name(entry["Name"]) for entry in sorted(removed, key=_slot_index)):
+    for name in (names[entry["Name"]] for entry in sorted(removed, key=_slot_index)):
         candidate = f"{current}{_OUT_SEPARATOR}{name}" if current else name
         if current and display_width(_OUT_PREFIX + candidate) > OUT_LINE_WIDTH:
             lines.append(_OUT_PREFIX + current)
@@ -122,7 +122,8 @@ def build_lineup_diff_table(
     """
     rebuild = len(added) >= REBUILD_MIN_SWAPS
     rows = _table_rows(new_lineup, [] if rebuild else removed, {entry["Name"] for entry in added}, old_positions)
-    lines = _format_rows(rows, metric)
+    names = display_names(entry["Name"] for entry in [*new_lineup, *removed])
+    lines = _format_rows(rows, metric, names)
     if rebuild:
-        lines.extend(_out_lines(removed))
+        lines.extend(_out_lines(removed, names))
     return lines

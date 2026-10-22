@@ -457,9 +457,9 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
         "Total: 65.0 pts (Δ +5.0) | $13,000\n"
         "\n"
         "```diff\n"
-        "+ PG Player   730p 5.0 25.0\n"
-        "- PG Player   ?    5.0 20.0\n"
-        "  SG LaVine   800p 8.0 40.0 ↻G\n"
+        "+ PG N.Player   730p 5.0 25.0\n"
+        "- PG O.Player   ?    5.0 20.0\n"
+        "  SG LaVine     800p 8.0 40.0 ↻G\n"
         "```"
     )
     assert message == expected
@@ -728,7 +728,7 @@ def test_compact_notifications_moves_and_swaps() -> None:
 
     message = generate_compact_change_notifications([lineup_change(change)])[0]
     assert message.split("\n\n", 1)[1] == (
-        "```diff\n+ PG Player   5.0 25.0\n- PG Player   5.0 20.0\n  SG LaVine   8.0 40.0 ↻G\n```"
+        "```diff\n+ PG N.Player   5.0 25.0\n- PG O.Player   5.0 20.0\n  SG LaVine     8.0 40.0 ↻G\n```"
     )
 
 

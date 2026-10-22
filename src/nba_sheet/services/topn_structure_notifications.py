@@ -10,8 +10,8 @@ from nba_sheet.services.discord_notification_builder import (
     render_full_block_discord_notification,
 )
 from nba_sheet.services.lineup_notification_rendering import (
+    display_names,
     display_width,
-    last_name,
     pad_display,
     short_position,
     team_initials,
@@ -283,12 +283,29 @@ def _wrap_tier_line(label: str, items: list[str]) -> list[str]:
     return lines
 
 
+def _tiered_player_names(snapshot: TopNStructureSnapshot) -> list[str]:
+    requested_count = _as_int(snapshot.get("requested_count", 0))
+    must_have_min_appearances = _as_int(snapshot.get("must_have_min_appearances", 0))
+    return [
+        name
+        for row in snapshot.get("exposures", [])
+        if (name := str(row.get("name", "")).strip())
+        and _tier_for_appearances(
+            appearances=_as_int(row.get("appearances", 0)),
+            requested_count=requested_count,
+            must_have_min_appearances=must_have_min_appearances,
+        )
+        != _TIER_OUT
+    ]
+
+
 def _render_tier_lines(
     *,
     snapshot: TopNStructureSnapshot,
     previous_snapshot: TopNStructureSnapshot | None,
     tier_rank: int,
     tier_max_names: int,
+    names: dict[str, str],
 ) -> list[str]:
     requested_count = _as_int(snapshot.get("requested_count", 0))
     must_have_min_appearances = _as_int(snapshot.get("must_have_min_appearances", 0))
@@ -310,7 +327,7 @@ def _render_tier_lines(
 
         previous_tier_rank = _tier_rank_for_player(previous_snapshot, name)
         marker = _movement_marker(previous_tier_rank, current_tier_rank)
-        compact_name = last_name(name)
+        compact_name = names[name]
         candidates.append(
             {
                 "label": f"{compact_name}{marker}",
@@ -399,14 +416,15 @@ def _mover_cells(
     snapshot: TopNStructureSnapshot,
     previous_snapshot: TopNStructureSnapshot | None,
     lineups: int,
+    names: dict[str, str],
 ) -> tuple[str, str, str, str, str]:
-    """Sign, last name, team, position and `■□ before→after` tail for one mover."""
+    """Sign, display name, team, position and `■□ before→after` tail for one mover."""
     before = _lineup_count(move["baseline_exposure_pct"], lineups)
     after = _lineup_count(move["current_exposure_pct"], lineups)
     suffix = f"/{lineups}" if lineups > _MOVER_SQUARES else ""
     team, position = _mover_context(move["name"], snapshot, previous_snapshot)
     sign = "+" if move["delta_pp"] > 0 else "-"
-    return (sign, last_name(move["name"]), team, position, f"{_count_squares(after, lineups)} {before}→{after}{suffix}")
+    return (sign, names[move["name"]], team, position, f"{_count_squares(after, lineups)} {before}→{after}{suffix}")
 
 
 def _truncate(text: str, width: int) -> str:
@@ -417,11 +435,12 @@ def _render_mover_rows(
     movers: list[TopNExposureMove],
     snapshot: TopNStructureSnapshot,
     previous_snapshot: TopNStructureSnapshot | None,
+    names: dict[str, str],
 ) -> list[str]:
     """Risers (`+`) then fallers (`-`), as diff rows: name, team, position, squares, before→after lineup counts."""
     lineups = max(1, _as_int(snapshot.get("found_count", 0)) or _as_int(snapshot.get("requested_count", 0)))
     cells = [
-        _mover_cells(move, snapshot, previous_snapshot, lineups)
+        _mover_cells(move, snapshot, previous_snapshot, lineups, names)
         for move in sorted(movers, key=lambda move: move["delta_pp"] < 0)
     ]
     team_width = max(len(team) for _, _, team, _, _ in cells)
@@ -452,6 +471,12 @@ def render_topn_structure_message(
     found = _as_int(snapshot.get("found_count", 0))
     requested = _as_int(snapshot.get("requested_count", 0))
     min_diff = _as_int(snapshot.get("min_lineup_diff", 0))
+    selected_movers, omitted_tied = _select_movers_with_tie_expansion(
+        diff["exposure_movers"],
+        base_count=movers_count,
+        hard_cap=movers_hard_cap,
+    )
+    names = display_names([*_tiered_player_names(snapshot), *(move["name"] for move in selected_movers)])
     lines = [f"Top-{requested} · {found}/{requested} · min diff {min_diff}"]
     for tier_rank in (_TIER_CORE, _TIER_MUST, _TIER_POOL):
         lines.extend(
@@ -460,15 +485,11 @@ def render_topn_structure_message(
                 previous_snapshot=previous_snapshot,
                 tier_rank=tier_rank,
                 tier_max_names=tier_max_names,
+                names=names,
             )
         )
-    selected_movers, omitted_tied = _select_movers_with_tie_expansion(
-        diff["exposure_movers"],
-        base_count=movers_count,
-        hard_cap=movers_hard_cap,
-    )
     if selected_movers:
-        lines.extend(_render_mover_rows(selected_movers, snapshot, previous_snapshot))
+        lines.extend(_render_mover_rows(selected_movers, snapshot, previous_snapshot, names))
     if omitted_tied > 0:
         lines.append(f"(+{omitted_tied} tied)")
 

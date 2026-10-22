@@ -3,6 +3,8 @@ from __future__ import annotations
 import json
 import logging
 import unicodedata
+from collections import Counter
+from collections.abc import Iterable
 from datetime import datetime, timezone
 from functools import lru_cache
 
@@ -39,6 +41,45 @@ def last_name(name: str) -> str:
     if len(parts) >= 3 and parts[-1].upper() in _NAME_SUFFIXES:
         return parts[-2]
     return parts[-1] if parts else name
+
+
+def _given_name(name: str) -> str:
+    """The part of ``name`` before its last name (empty for a single-word name or a shortcut)."""
+    last = last_name(name)
+    index = name.rfind(last)
+    return name[:index].strip() if index > 0 else ""
+
+
+def _initial_form(name: str, last: str) -> str:
+    return f"{_given_name(name)[:1]}.{last}"
+
+
+def _group_display_names(last: str, group: list[str]) -> dict[str, str]:
+    """Display names for the names that share the last-name display ``last``."""
+    shortcuts = _load_name_shortcuts()
+    clashing = [name for name in group if name not in shortcuts and _given_name(name)] if len(group) > 1 else []
+    initial_counts = Counter(_initial_form(name, last) for name in clashing)
+    result = dict.fromkeys(group, last)
+    for name in clashing:
+        initial_form = _initial_form(name, last)
+        result[name] = initial_form if initial_counts[initial_form] == 1 else f"{_given_name(name)} {last}"
+    return result
+
+
+def display_names(names: Iterable[str]) -> dict[str, str]:
+    """Each name's display form, using the shortest form that is unique within ``names``.
+
+    A last name shared with another name becomes first initial + last name (``K.Williams``), or the
+    full first name + last name (``Jalen Williams``) when the initials also match. Name shortcuts
+    are used as-is, and names without a clash keep ``last_name``.
+    """
+    groups: dict[str, list[str]] = {}
+    for name in dict.fromkeys(names):
+        groups.setdefault(last_name(name), []).append(name)
+    result: dict[str, str] = {}
+    for last, group in groups.items():
+        result.update(_group_display_names(last, group))
+    return result
 
 
 def short_name(name: str) -> str:
