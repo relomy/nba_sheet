@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime
 
 from nba_sheet.services.discord_notification_builder import NotificationSection, render_sectioned_discord_notification
+from nba_sheet.services.lineup_diff_table import build_lineup_diff_table
 from nba_sheet.services.lineup_notification_derivation import (
     POSITION_ORDER,
     build_position_maps,
@@ -11,40 +12,14 @@ from nba_sheet.services.lineup_notification_derivation import (
     moved_names,
 )
 from nba_sheet.services.lineup_notification_rendering import (
-    build_lineup_table,
     display_width,
     format_relative_age,
     pad_display,
     short_name,
-    short_position,
     team_initials,
 )
 from nba_sheet.services.metrics import display_name_for_key
 from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
-
-
-def _build_changes_rows(
-    metric: str, grouped_changes: dict[str, dict[str, list[LineupEntry]]]
-) -> list[tuple[str, str, str]]:
-    changes_rows: list[tuple[str, str, str]] = []
-    sorted_positions = sorted(grouped_changes.keys(), key=POSITION_ORDER.index)
-    for position in sorted_positions:
-        added_players = grouped_changes[position]["added"]
-        removed_players = grouped_changes[position]["removed"]
-        row_count = max(len(added_players), len(removed_players))
-        for idx in range(row_count):
-            added_player = added_players[idx] if idx < len(added_players) else None
-            removed_player = removed_players[idx] if idx < len(removed_players) else None
-            if not added_player and not removed_player:
-                continue
-            added_text = ""
-            removed_text = ""
-            if added_player:
-                added_text = f"➕ {short_name(added_player['Name'])} ({added_player[metric]:.1f})"
-            if removed_player:
-                removed_text = f"➖ {short_name(removed_player['Name'])}"
-            changes_rows.append((short_position(position), added_text, removed_text))
-    return changes_rows
 
 
 def _resolve_conflicts(
@@ -68,23 +43,6 @@ def _compute_data_age(
         return f"ETR {etr_age}"
     flabs_age = format_relative_age(flabs_last_updated, now)
     return f"ETR {etr_age} | FL {flabs_age}"
-
-
-def _build_changes_section(
-    metric: str, grouped_changes: dict[str, dict[str, list[LineupEntry]]]
-) -> NotificationSection | None:
-    changes_rows = _build_changes_rows(metric, grouped_changes) if grouped_changes else []
-    if not changes_rows:
-        return None
-
-    pos_width = max(display_width(p) for p, _, _ in changes_rows)
-    added_width = max(display_width(a) for _, a, _ in changes_rows)
-    formatted_changes: list[str] = []
-    for pos, added_text, removed_text in changes_rows:
-        formatted_changes.append(
-            f"{pad_display(pos, pos_width)} {pad_display(added_text, added_width)} {removed_text}".rstrip()
-        )
-    return NotificationSection(title="Changes:", lines=formatted_changes, fenced=True)
 
 
 def _format_player_delta(value: float | None, unit: str) -> str:
@@ -125,19 +83,6 @@ def _build_deltas_section(
     return NotificationSection(title="Deltas:", lines=lines, fenced=True)
 
 
-def _build_moves_section(
-    move_names: list[str], old_positions: dict[str, str], new_positions: dict[str, str]
-) -> NotificationSection | None:
-    if not move_names:
-        return None
-    move_lines: list[str] = []
-    for name in move_names:
-        old_pos = short_position(old_positions.get(name, ""))
-        new_pos = short_position(new_positions.get(name, ""))
-        move_lines.append(f"🔁 {short_name(name)}: {old_pos} → {new_pos}")
-    return NotificationSection(title="Moves:", lines=move_lines, fenced=True)
-
-
 def _build_change_sections(
     display_name: str,
     data_age: str,
@@ -162,26 +107,18 @@ def _build_change_sections(
     move_names = moved_names(old_positions, new_positions)
     added, removed = filter_moved_players(added, removed, move_names)
 
-    grouped_changes = group_changes_by_position(added, removed)
-    changes_section = _build_changes_section(metric, grouped_changes)
-    if changes_section is not None:
-        sections.append(changes_section)
-
-    deltas_section = _build_deltas_section(deltas_dict, grouped_changes)
-    if deltas_section is not None:
-        sections.append(deltas_section)
-
-    moves_section = _build_moves_section(move_names, old_positions, new_positions)
-    if moves_section is not None:
-        sections.append(moves_section)
-
     sections.append(
         NotificationSection(
-            title="Full lineup:",
-            lines=build_lineup_table(new_lineup, metric, POSITION_ORDER),
+            title=None,
+            lines=build_lineup_diff_table(metric, new_lineup, added, removed, old_positions),
             fenced=True,
+            fence_language="diff",
         )
     )
+
+    deltas_section = _build_deltas_section(deltas_dict, group_changes_by_position(added, removed))
+    if deltas_section is not None:
+        sections.append(deltas_section)
     return sections, old_positions, new_positions
 
 

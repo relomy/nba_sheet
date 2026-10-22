@@ -19,3 +19,11 @@ _Avoid_: metric, scoring metric
 **Player delta**:
 The change in a player's projected points or minutes for a Metric since that Metric's last lineup notification.
 _Avoid_: delta, player change
+
+**Swap**:
+A player who entered an Opto in place of one who left it since the Metric's last lineup notification. A player who only changed roster slot is not a Swap.
+_Avoid_: change, replacement
+
+**Rebuild**:
+An Opto change with more than 3 Swaps.
+_Avoid_: full change, overhaul

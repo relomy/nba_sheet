@@ -7,7 +7,6 @@ from datetime import datetime, timezone
 from functools import lru_cache
 
 from nba_sheet import config as app_config
-from nba_sheet.services.types import LineupEntry
 
 logger = logging.getLogger(__name__)
 
@@ -109,16 +108,6 @@ def team_initials(team: str | None) -> str:
     return "".join(p[0].upper() for p in parts)
 
 
-def format_salary(value: float | None) -> str:
-    if value is None:
-        return ""
-    try:
-        salary = float(value)
-    except (TypeError, ValueError):
-        return str(value)
-    return str(int(round(salary)))
-
-
 @lru_cache(maxsize=1)
 def _load_name_shortcuts() -> dict[str, str]:
     path = str(app_config.name_shortcuts_path())
@@ -145,49 +134,6 @@ def compact_tipoff(value: str | None) -> str:
     minute = tipoff.strftime("%M")
     suffix = tipoff.strftime("%p").lower()[0]
     return f"{hour}{minute}{suffix}"
-
-
-def build_lineup_table(new_lineup: list[LineupEntry], metric: str, position_order: list[str]) -> list[str]:
-    rows: list[dict[str, str]] = []
-    for player in sorted(new_lineup, key=lambda x: position_order.index(x["Position"])):
-        rows.append(
-            {
-                "PS": short_position(player["Position"]),
-                "PLAYER": short_name(player["Name"]),
-                "TM": team_initials(player.get("Team")),
-                "TIP": compact_tipoff(player.get("Tipoff (ET)")),
-                "SAL": format_salary(player.get("Salary")),
-                "PTS": f"{player[metric]:.1f}",
-            }
-        )
-    headers = ["PS", "PLAYER", "TM", "TIP", "SAL", "PTS"]
-    widths = {h: len(h) for h in headers}
-    for row in rows:
-        widths["PS"] = max(widths["PS"], len(row["PS"]))
-        widths["PLAYER"] = max(widths["PLAYER"], len(row["PLAYER"]))
-        widths["TM"] = max(widths["TM"], len(row["TM"]))
-        widths["TIP"] = max(widths["TIP"], len(row["TIP"]))
-        widths["SAL"] = max(widths["SAL"], len(row["SAL"]))
-        widths["PTS"] = max(widths["PTS"], len(row["PTS"]))
-
-    lines = [
-        f"{headers[0]:<{widths['PS']}}  "
-        f"{headers[1]:<{widths['PLAYER']}}  "
-        f"{headers[2]:<{widths['TM']}}  "
-        f"{headers[3]:<{widths['TIP']}}  "
-        f"{headers[4]:>{widths['SAL']}}  "
-        f"{headers[5]:>{widths['PTS']}}"
-    ]
-    for row in rows:
-        lines.append(
-            f"{row['PS']:<{widths['PS']}}  "
-            f"{row['PLAYER']:<{widths['PLAYER']}}  "
-            f"{row['TM']:<{widths['TM']}}  "
-            f"{row['TIP']:<{widths['TIP']}}  "
-            f"{row['SAL']:>{widths['SAL']}}  "
-            f"{row['PTS']:>{widths['PTS']}}"
-        )
-    return lines
 
 
 def format_relative_age(updated_at: datetime | None, now: datetime | None = None) -> str:
