@@ -117,3 +117,12 @@ def test_name_cap_keeps_plus_more_note() -> None:
         "Top-5 · 5/5 · min diff 2",
         "POOL Name1·Name2·Name3·+2 more",
     ]
+
+
+def test_a_player_hidden_by_the_name_cap_does_not_disambiguate_a_shown_one() -> None:
+    snapshot = _snapshot(
+        [("Kenrich Williams", 5), ("Jaren Jerome", 5), ("Patrick Williams", 5)],
+        must_have_min_appearances=4,
+    )
+
+    assert _head(snapshot, tier_max_names=2)[1] == "CORE Williams·Jerome·+1 more"

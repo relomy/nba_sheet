@@ -1,7 +1,13 @@
 import pytest
 
 from nba_sheet.services import lineup_notification_rendering as rendering
-from nba_sheet.services.lineup_notification_rendering import compact_tipoff, last_name, short_name
+from nba_sheet.services.lineup_notification_rendering import (
+    compact_tipoff,
+    display_width,
+    last_name,
+    short_name,
+    truncate_display,
+)
 
 
 @pytest.mark.parametrize("value", [None, "", "invalid"])
@@ -38,3 +44,10 @@ def test_last_name_honours_name_shortcuts_first(tmp_path, monkeypatch) -> None:
 
 def test_short_name_keeps_suffix_form() -> None:
     assert short_name("Kevin Porter Jr.") == "K. Porter Jr"
+
+
+def test_truncate_display_never_exceeds_the_width_for_wide_characters_or_tiny_widths() -> None:
+    assert truncate_display("日本語名前", 5) == "日本…"
+    assert display_width(truncate_display("日本語名前", 5)) <= 5
+    assert truncate_display("Abcdef", 0) == ""
+    assert truncate_display("Abcdef", 1) == "…"

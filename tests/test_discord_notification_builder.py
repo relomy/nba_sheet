@@ -1,5 +1,4 @@
 import pytest
-from lineup_notification_helpers import assert_code_block_lines_fit_budget
 
 from nba_sheet.services.discord_notification_builder import (
     MOBILE_LINE_WIDTH,
@@ -7,6 +6,7 @@ from nba_sheet.services.discord_notification_builder import (
     render_full_block_discord_notification,
     render_sectioned_discord_notification,
 )
+from tests.lineup_notification_helpers import assert_code_block_lines_fit_budget
 
 
 def test_render_sectioned_notification_sanitizes_trailing_spaces_and_only_fences_marked_sections() -> None:
@@ -78,7 +78,7 @@ def test_section_can_choose_a_diff_fence_while_others_stay_text() -> None:
 
 def test_full_block_notification_can_use_a_diff_fence() -> None:
     rendered = render_full_block_discord_notification(
-        [NotificationSection(title=None, lines=["+ A", "- B"])], fence_language="diff"
+        [NotificationSection(title=None, lines=["+ A", "- B"], fence_language="diff")]
     )
 
     assert rendered == "```diff\n+ A\n- B\n```"

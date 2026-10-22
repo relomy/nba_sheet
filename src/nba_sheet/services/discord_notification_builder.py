@@ -68,7 +68,9 @@ def render_sectioned_discord_notification(sections: list[NotificationSection]) -
     return "\n".join("\n".join(_render_section_lines(section, fenced=section.fenced)) for section in sections)
 
 
-def render_full_block_discord_notification(sections: list[NotificationSection], *, fence_language: str = "text") -> str:
+def render_full_block_discord_notification(sections: list[NotificationSection]) -> str:
+    """One fenced block holding every section; it takes the first section's ``fence_language``."""
+    fence_language = sections[0].fence_language if sections else "text"
     rendered_lines: list[str] = []
     for index, section in enumerate(sections):
         if index:

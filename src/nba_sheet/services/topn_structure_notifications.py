@@ -12,6 +12,7 @@ from nba_sheet.services.discord_notification_builder import (
 from nba_sheet.services.lineup_notification_rendering import (
     display_names,
     display_width,
+    last_name,
     pad_display,
     short_position,
     team_initials,
@@ -285,69 +286,40 @@ def _wrap_tier_line(label: str, items: list[str]) -> list[str]:
     return lines
 
 
-def _tiered_player_names(snapshot: TopNStructureSnapshot) -> list[str]:
+def _tier_players(snapshot: TopNStructureSnapshot, tier_rank: int) -> list[str]:
+    """Names in tier ``tier_rank``: most appearances first, then highest average points, then last name."""
     requested_count = _as_int(snapshot.get("requested_count", 0))
     must_have_min_appearances = _as_int(snapshot.get("must_have_min_appearances", 0))
-    return [
-        name
-        for row in snapshot.get("exposures", [])
-        if (name := str(row.get("name", "")).strip())
-        and _tier_for_appearances(
-            appearances=_as_int(row.get("appearances", 0)),
+    members: list[tuple[int, float, str]] = []
+    for row in snapshot.get("exposures", []):
+        name = str(row.get("name", "")).strip()
+        appearances = _as_int(row.get("appearances", 0))
+        if name and tier_rank == _tier_for_appearances(
+            appearances=appearances,
             requested_count=requested_count,
             must_have_min_appearances=must_have_min_appearances,
-        )
-        != _TIER_OUT
-    ]
+        ):
+            members.append((appearances, _as_float(row.get("avg_points", 0.0)), name))
+    members.sort(key=lambda member: (-member[0], -member[1], last_name(member[2]), member[2]))
+    return [name for _, _, name in members]
 
 
 def _render_tier_lines(
     *,
-    snapshot: TopNStructureSnapshot,
+    shown: list[str],
+    omitted: int,
     previous_snapshot: TopNStructureSnapshot | None,
     tier_rank: int,
-    tier_max_names: int,
     names: dict[str, str],
 ) -> list[str]:
-    requested_count = _as_int(snapshot.get("requested_count", 0))
-    must_have_min_appearances = _as_int(snapshot.get("must_have_min_appearances", 0))
-    rows = snapshot.get("exposures", [])
-
-    candidates: list[dict[str, object]] = []
-    for row in rows:
-        name = str(row.get("name", "")).strip()
-        if not name:
-            continue
-        appearances = _as_int(row.get("appearances", 0))
-        current_tier_rank = _tier_for_appearances(
-            appearances=appearances,
-            requested_count=requested_count,
-            must_have_min_appearances=must_have_min_appearances,
-        )
-        if current_tier_rank != tier_rank:
-            continue
-
-        previous_tier_rank = _tier_rank_for_player(previous_snapshot, name)
-        marker = _movement_marker(previous_tier_rank, current_tier_rank)
-        compact_name = names[name]
-        candidates.append(
-            {
-                "label": f"{compact_name}{marker}",
-                "short_name": compact_name,
-                "appearances": appearances,
-                "avg_points": _as_float(row.get("avg_points", 0.0)),
-            }
-        )
-
-    candidates.sort(
-        key=lambda item: (-_as_int(item["appearances"]), -_as_float(item["avg_points"]), str(item["short_name"]))
-    )
-    labels = [str(item["label"]) for item in candidates]
+    """The tier's line(s): each shown player with a movement marker, then ``+N more`` for the omitted."""
+    labels = [
+        f"{names[name]}{_movement_marker(_tier_rank_for_player(previous_snapshot, name), tier_rank)}" for name in shown
+    ]
     if not labels:
         return []
-    if len(labels) > tier_max_names:
-        omitted = len(labels) - tier_max_names
-        labels = labels[:tier_max_names] + [f"+{omitted} more"]
+    if omitted:
+        labels.append(f"+{omitted} more")
     return _wrap_tier_line(_TIER_LABELS[tier_rank], labels)
 
 
@@ -459,6 +431,32 @@ def _render_mover_rows(
     ]
 
 
+def _message_names(shown_by_tier: dict[int, list[str]], movers: list[TopNExposureMove]) -> dict[str, str]:
+    """The message's one display-name mapping: the players shown in tiers plus the movers."""
+    shown = [name for players in shown_by_tier.values() for name in players]
+    return display_names([*shown, *(move["name"] for move in movers)])
+
+
+def _tier_block(
+    tiers: dict[int, list[str]],
+    shown_by_tier: dict[int, list[str]],
+    previous_snapshot: TopNStructureSnapshot | None,
+    names: dict[str, str],
+) -> list[str]:
+    lines: list[str] = []
+    for tier_rank, shown in shown_by_tier.items():
+        lines.extend(
+            _render_tier_lines(
+                shown=shown,
+                omitted=len(tiers[tier_rank]) - len(shown),
+                previous_snapshot=previous_snapshot,
+                tier_rank=tier_rank,
+                names=names,
+            )
+        )
+    return lines
+
+
 def render_topn_structure_message(
     snapshot: TopNStructureSnapshot,
     diff: TopNStructureDiff,
@@ -480,24 +478,17 @@ def render_topn_structure_message(
         base_count=movers_count,
         hard_cap=movers_hard_cap,
     )
-    names = display_names([*_tiered_player_names(snapshot), *(move["name"] for move in selected_movers)])
+    tiers = {rank: _tier_players(snapshot, rank) for rank in (_TIER_CORE, _TIER_MUST, _TIER_POOL)}
+    shown_by_tier = {rank: players[:tier_max_names] for rank, players in tiers.items()}
+    names = _message_names(shown_by_tier, selected_movers)
     lines = [f"Top-{requested} · {found}/{requested} · min diff {min_diff}"]
-    for tier_rank in (_TIER_CORE, _TIER_MUST, _TIER_POOL):
-        lines.extend(
-            _render_tier_lines(
-                snapshot=snapshot,
-                previous_snapshot=previous_snapshot,
-                tier_rank=tier_rank,
-                tier_max_names=tier_max_names,
-                names=names,
-            )
-        )
+    lines.extend(_tier_block(tiers, shown_by_tier, previous_snapshot, names))
     if selected_movers:
         lines.extend(_render_mover_rows(selected_movers, snapshot, previous_snapshot, names))
     if omitted_tied > 0:
         lines.append(f"(+{omitted_tied} tied)")
 
-    return render_full_block_discord_notification([NotificationSection(title=None, lines=lines)], fence_language="diff")
+    return render_full_block_discord_notification([NotificationSection(title=None, lines=lines, fence_language="diff")])
 
 
 def _is_unseeded_state(state: TopNStructureNotificationState | None) -> bool:
