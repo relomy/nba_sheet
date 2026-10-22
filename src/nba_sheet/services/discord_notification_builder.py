@@ -4,6 +4,7 @@ import re
 from dataclasses import dataclass
 
 _FENCE = "```"
+MOBILE_LINE_WIDTH = 38
 _BACKTICK_RUN = re.compile(r"`{3,}")
 
 
@@ -12,6 +13,7 @@ class NotificationSection:
     title: str | None
     lines: list[str]
     fenced: bool = False
+    fence_language: str = "text"
 
 
 def _open_fence(language: str | None = None) -> str:
@@ -50,7 +52,7 @@ def _render_section_lines(section: NotificationSection, *, fenced: bool) -> list
         rendered: list[str] = []
         if title is not None:
             rendered.append(title)
-        rendered.append(_open_fence("text"))
+        rendered.append(_open_fence(section.fence_language))
         rendered.extend(body_lines)
         rendered.append(_close_fence())
         return rendered
@@ -66,7 +68,7 @@ def render_sectioned_discord_notification(sections: list[NotificationSection]) -
     return "\n".join("\n".join(_render_section_lines(section, fenced=section.fenced)) for section in sections)
 
 
-def render_full_block_discord_notification(sections: list[NotificationSection]) -> str:
+def render_full_block_discord_notification(sections: list[NotificationSection], *, fence_language: str = "text") -> str:
     rendered_lines: list[str] = []
     for index, section in enumerate(sections):
         if index:
@@ -74,11 +76,12 @@ def render_full_block_discord_notification(sections: list[NotificationSection]) 
         rendered_lines.extend(_render_section_lines(section, fenced=False))
     body = "\n".join(rendered_lines)
     if body:
-        return f"{_open_fence('text')}\n{body}\n{_close_fence()}"
-    return f"{_open_fence('text')}\n{_close_fence()}"
+        return f"{_open_fence(fence_language)}\n{body}\n{_close_fence()}"
+    return f"{_open_fence(fence_language)}\n{_close_fence()}"
 
 
 __all__ = [
+    "MOBILE_LINE_WIDTH",
     "NotificationSection",
     "render_sectioned_discord_notification",
     "render_full_block_discord_notification",

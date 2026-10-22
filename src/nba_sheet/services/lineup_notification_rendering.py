@@ -29,15 +29,27 @@ def pad_display(text: str, target: int) -> str:
     return text + (" " * pad)
 
 
+_NAME_SUFFIXES = {"JR", "SR", "II", "III", "IV", "V"}
+
+
+def last_name(name: str) -> str:
+    shortcuts = _load_name_shortcuts()
+    if name in shortcuts:
+        return shortcuts[name]
+    parts = [p for p in name.replace(".", " ").split() if p]
+    if len(parts) >= 3 and parts[-1].upper() in _NAME_SUFFIXES:
+        return parts[-2]
+    return parts[-1] if parts else name
+
+
 def short_name(name: str) -> str:
     shortcuts = _load_name_shortcuts()
     if name in shortcuts:
         return shortcuts[name]
     parts = [p for p in name.replace(".", " ").split() if p]
     if len(parts) >= 2:
-        suffixes = {"JR", "SR", "II", "III", "IV", "V"}
         last = parts[-1]
-        if last.upper() in suffixes and len(parts) >= 3:
+        if last.upper() in _NAME_SUFFIXES and len(parts) >= 3:
             return f"{parts[0][0]}. {parts[-2]} {last}"
         return f"{parts[0][0]}. {parts[-1]}"
     return name

@@ -6,6 +6,8 @@ import copy
 from datetime import datetime, timezone
 from typing import cast
 
+from nba_sheet.services.discord_notification_builder import MOBILE_LINE_WIDTH
+from nba_sheet.services.lineup_notification_rendering import display_width
 from nba_sheet.services.types import LineupEntry, LineupResult, NotificationStateByMetric, ProjectionTable
 
 FIXED_NOW = datetime(2026, 3, 22, 18, 0, tzinfo=timezone.utc)
@@ -95,3 +97,13 @@ def opto_from_table(
             for position, name in slots
         ],
     )
+
+
+def assert_code_block_lines_fit_budget(message: str) -> None:
+    """Assert every line inside a code fence is within the mobile line-width budget."""
+    inside = False
+    for line in message.splitlines():
+        if line.startswith("```"):
+            inside = not inside
+        elif inside:
+            assert display_width(line) <= MOBILE_LINE_WIDTH, f"{line!r} exceeds {MOBILE_LINE_WIDTH} columns"
