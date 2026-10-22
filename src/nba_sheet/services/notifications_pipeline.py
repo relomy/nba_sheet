@@ -11,7 +11,7 @@ from nba_sheet.services import topn_structure_notification_state as topn_notific
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
 from nba_sheet.services.lineup_comparison_identity import lineups_effectively_same, lineups_have_same_players
 from nba_sheet.services.lineup_handler import NotificationStateStore, compare_lineups, normalize_metric_state
-from nba_sheet.services.metrics import AVERAGED, ETR, FL, METRICS
+from nba_sheet.services.metrics import AVERAGED, ETR, FL, METRICS, default_notify_lineups
 from nba_sheet.services.player_deltas_service import build_projection_snapshot, compute_player_deltas
 from nba_sheet.services.topn_structure_notifications import decide_topn_structure_notification
 from nba_sheet.services.types import (
@@ -57,7 +57,7 @@ class _Run:
     logger: logging.Logger
 
     def notifications_enabled(self, metric: str) -> bool:
-        return bool(self.send_notifications and self.notify_lineups.get(metric, True))
+        return bool(self.send_notifications and self.notify_lineups[metric])
 
     def render(self, change: LineupChange) -> str:
         (notification,) = generate_compact_change_notifications(
@@ -267,7 +267,7 @@ def _resolve_send(
         return True, prefix
 
     no_change_message = run.no_change_messages.get(metric)
-    if no_change_message and run.notify_lineups.get(metric, True) and decision.reason == "same_players":
+    if no_change_message and run.notify_lineups[metric] and decision.reason == "same_players":
         run.logger.info(no_change_message)
     return False, None
 
@@ -420,7 +420,7 @@ def handle_notifications_and_changes(
     snapshots = _projection_snapshots(etr_dict, flabs_dict, combined_dict)
     run = _Run(
         optimal_lineups=optimal_lineups,
-        notify_lineups=notify_lineups,
+        notify_lineups={**default_notify_lineups(), **notify_lineups},
         send_notifications=send_notifications,
         threshold=lineup_notification_delta_threshold,
         no_change_messages=_build_no_change_messages(etr_data_available, combined_dict),

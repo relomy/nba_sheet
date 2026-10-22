@@ -461,6 +461,31 @@ def test_metric_state_is_saved_after_each_metric_send() -> None:
     }
 
 
+def test_metric_missing_from_notify_lineups_uses_its_notify_default() -> None:
+    fl_old = _lineup(FL_METRIC, [("A", 50.0), ("B", 50.0)])
+    new_fl = _lineup(FL_METRIC, [("A", 50.0), ("C", 60.0)])
+    new_averaged = _lineup(AVERAGED_METRIC, [("A", 50.0), ("D", 55.0)])
+    store = InMemoryNotificationStateStore(
+        {FL_METRIC: _metric_state(fl_old, fl_old), AVERAGED_METRIC: _metric_state(AVERAGED_OLD, AVERAGED_OLD)}
+    )
+
+    bot = RecordingSender()
+    # The config names neither FL (notify default off) nor Averaged (notify default on).
+    _run(
+        store=store,
+        optimal_lineups={FL_METRIC: new_fl, AVERAGED_METRIC: new_averaged},
+        bot=bot,
+        send_notifications=True,
+        notify_lineups={METRIC: True},
+    )
+
+    assert bot.messages == [AVERAGED_SWAP_MESSAGE]
+    assert store.load() == {
+        FL_METRIC: _metric_state(new_fl, fl_old),
+        AVERAGED_METRIC: _metric_state(new_averaged, new_averaged, projections={}),
+    }
+
+
 def test_delta_threshold_logs_sent_with_debug_when_under_threshold(caplog) -> None:
     new = _lineup(METRIC, [("A", 50.0), ("C", 50.4)])
     store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
