@@ -1,7 +1,14 @@
-from nba_sheet.services.lineup_notification_rendering import build_lineup_table
+import pytest
+
+from nba_sheet.services.lineup_notification_rendering import build_lineup_table, compact_tipoff
 
 
-def test_build_lineup_table_formats_tipoff_and_blanks_invalid_values() -> None:
+@pytest.mark.parametrize("value", [None, "", "invalid"])
+def test_compact_tipoff_marks_unavailable_values(value: str | None) -> None:
+    assert compact_tipoff(value) == "?"
+
+
+def test_build_lineup_table_formats_tipoff_and_marks_invalid_values() -> None:
     lineup = [
         {
             "Name": "Player One",
@@ -17,7 +24,7 @@ def test_build_lineup_table_formats_tipoff_and_blanks_invalid_values() -> None:
             "Team": "BOS",
             "Salary": 5100,
             "ETR DK Points": 28.0,
-            "Tipoff (ET)": "7:30",
+            "Tipoff (ET)": "invalid",
         },
     ]
 
@@ -25,4 +32,4 @@ def test_build_lineup_table_formats_tipoff_and_blanks_invalid_values() -> None:
 
     assert lines[0] == "PS  PLAYER  TM   TIP    SAL   PTS"
     assert "PG  P. One  LAL  730p  5000  30.0" in lines
-    assert "UT  P. Two  BOS        5100  28.0" in lines
+    assert "UT  P. Two  BOS  ?     5100  28.0" in lines

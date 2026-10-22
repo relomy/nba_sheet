@@ -9,6 +9,7 @@ from typing import Dict, Tuple
 from zoneinfo import ZoneInfo
 
 from nba_api.live.nba.endpoints import scoreboard as live_scoreboard
+from nba_api.live.nba.library.http import NBALiveHTTP
 from nba_api.stats.endpoints import scoreboardv2 as stats_scoreboard
 from nba_api.stats.static import teams as teams_static
 
@@ -101,7 +102,8 @@ def _try_live_scoreboard_for(
     if slate_date != datetime.now(tz=ET).date():
         return {}, {}
     try:
-        sb = live_scoreboard.ScoreBoard()
+        # The live CDN rejects requests without an nba.com Referer.
+        sb = live_scoreboard.ScoreBoard(headers={**NBALiveHTTP.headers, "Referer": "https://www.nba.com/"})
         data = sb.get_dict()
         games = data.get("scoreboard", {}).get("games", []) or []
         tipoffs: Dict[str, datetime] = {}
