@@ -198,6 +198,8 @@ class LineupChange(TypedDict):
     # Set by the notifications pipeline, the one place that decides whether an Averaged Opto matches ETR.
     same_as_etr: NotRequired[bool]
     player_deltas: NotRequired[dict[str, PlayerDeltas]]
+    # Set with ``player_deltas`` when the Metric has no Player delta baseline, so no Why can be given.
+    no_baseline: NotRequired[bool]
 
 
 EtrFetchResult: TypeAlias = tuple[ProjectionTable, ProjectionTable, bool, datetime]

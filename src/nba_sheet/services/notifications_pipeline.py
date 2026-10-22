@@ -307,7 +307,9 @@ def _send_notification(
 ) -> None:
     """Render and send the Metric's message, then move its notification baseline forward."""
     # Player deltas are computed once, here, only for a Metric that sends.
-    change["player_deltas"] = compute_player_deltas(projection_snapshot, metric_state["last_notified_projections"])
+    baseline = metric_state["last_notified_projections"]
+    change["player_deltas"] = compute_player_deltas(projection_snapshot, baseline)
+    change["no_baseline"] = baseline is None
     if change["metric"] == AVERAGED.key:
         change["same_as_etr"] = _same_as_etr(run.optimal_lineups, new_lineup)
     notification = run.render(change)
