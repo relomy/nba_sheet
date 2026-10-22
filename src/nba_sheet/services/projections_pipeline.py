@@ -4,6 +4,7 @@ import logging
 
 from nba_sheet import config as app_config
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
+from nba_sheet.services.metrics import AVERAGED
 from nba_sheet.services.player_name_resolver import resolve_flabs_names
 from nba_sheet.services.projections.normalize import (
     get_metric_float,
@@ -274,7 +275,7 @@ def create_combined_projections(
         avg_points = (etr_points + fl_points) / 2 if etr_points > 0 and fl_points > 0 else 0
         if avg_points > 0:
             combined_dict[name] = etr_rec.copy()
-            combined_dict[name]["Avg DK Points"] = avg_points
+            combined_dict[name][AVERAGED.projection_field] = avg_points
 
     combined_values = [combined_values[0]] + sorted(combined_values[1:], key=lambda x: float(x[4] or 0), reverse=True)
 

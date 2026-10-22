@@ -4,6 +4,7 @@ from dataclasses import dataclass
 from typing import cast
 
 from nba_sheet import config as app_config
+from nba_sheet.services.metrics import ETR
 from nba_sheet.services.types import ProjectionSnapshot, ProjectionTable
 from nba_sheet.utils import to_float
 
@@ -11,7 +12,7 @@ ETR_PLAYER_DATA_FILE = str(app_config.etr_player_data_path())
 
 # ETR freshness cache only; Player deltas come from the notification state's baseline snapshot.
 METRIC_CACHE_FILES = {
-    "ETR DK Points": ETR_PLAYER_DATA_FILE,
+    ETR.key: ETR_PLAYER_DATA_FILE,
 }
 
 
@@ -23,7 +24,7 @@ class PlayerDeltas:
 
 def save_etr_player_data(data_dict: ProjectionTable) -> None:
     """Save the full ETR player dictionary to a JSON file."""
-    save_projection_data("ETR DK Points", data_dict)
+    save_projection_data(ETR.key, data_dict)
 
 
 def save_projection_data(metric: str, data_dict: ProjectionTable) -> None:
@@ -37,7 +38,7 @@ def save_projection_data(metric: str, data_dict: ProjectionTable) -> None:
 
 def load_etr_player_data() -> ProjectionTable:
     """Load the full ETR player dictionary from a JSON file."""
-    return load_projection_data("ETR DK Points")
+    return load_projection_data(ETR.key)
 
 
 def load_projection_data(metric: str) -> ProjectionTable:

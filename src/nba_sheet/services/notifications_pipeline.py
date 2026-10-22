@@ -16,6 +16,7 @@ from nba_sheet.services.lineup_handler import (
     load_notification_state,
     save_notification_state,
 )
+from nba_sheet.services.metrics import AVERAGED, ETR, FL, METRICS
 from nba_sheet.services.player_deltas_service import PlayerDeltas, build_projection_snapshot, compute_player_deltas
 from nba_sheet.services.topn_structure_notifications import decide_topn_structure_notification
 from nba_sheet.services.types import (
@@ -161,11 +162,9 @@ def _dispatch_metric_notifications(
 def _build_no_change_messages(etr_data_available: bool, combined_dict: ProjectionTable) -> dict[str, str]:
     no_change_messages: dict[str, str] = {}
     if etr_data_available:
-        no_change_messages["ETR DK Points"] = "No changes detected in the optimized lineups for ETR DK Points."
+        no_change_messages[ETR.key] = f"No changes detected in the optimized lineups for {ETR.key}."
     if combined_dict:
-        no_change_messages["Averaged DK Points"] = (
-            "No changes detected in the optimized lineups for Averaged DK Points."
-        )
+        no_change_messages[AVERAGED.key] = f"No changes detected in the optimized lineups for {AVERAGED.key}."
     return no_change_messages
 
 
@@ -173,11 +172,8 @@ def _projection_snapshots(
     etr_dict: ProjectionTable | None, flabs_dict: ProjectionTable | None, combined_dict: ProjectionTable
 ) -> dict[str, ProjectionSnapshot]:
     """Snapshot each Metric's full projection table using that Metric's Projection field."""
-    return {
-        "ETR DK Points": build_projection_snapshot(etr_dict or {}, "DK Points"),
-        "FL DK Points": build_projection_snapshot(flabs_dict or {}, "DK Points"),
-        "Averaged DK Points": build_projection_snapshot(combined_dict, "Avg DK Points"),
-    }
+    tables = {ETR.key: etr_dict or {}, FL.key: flabs_dict or {}, AVERAGED.key: combined_dict}
+    return {metric.key: build_projection_snapshot(tables[metric.key], metric.projection_field) for metric in METRICS}
 
 
 def _last_notified_lineups(state: NotificationStateByMetric) -> StoredLineups:
@@ -346,9 +342,9 @@ def _build_metric_changes(
     metric_change["player_deltas"] = player_deltas
     metric_changes: list[LineupChange] = [cast(LineupChange, metric_change)]
 
-    if metric == "Averaged DK Points":
+    if metric == AVERAGED.key:
         same_as_etr = False
-        etr_lineup = optimal_lineups.get("ETR DK Points", {}).get("Lineup", [])
+        etr_lineup = optimal_lineups.get(ETR.key, {}).get("Lineup", [])
         if etr_lineup and new_players:
             same_as_etr = lineups_effectively_same(etr_lineup, new_players)
         for change in metric_changes:
