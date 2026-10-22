@@ -3,48 +3,23 @@ from __future__ import annotations
 from datetime import datetime
 
 from nba_sheet.services.discord_notification_builder import NotificationSection, render_sectioned_discord_notification
+from nba_sheet.services.lineup_diff_table import build_lineup_diff_table
+from nba_sheet.services.lineup_headline import build_headline
 from nba_sheet.services.lineup_notification_derivation import (
-    POSITION_ORDER,
     build_position_maps,
     filter_moved_players,
-    group_changes_by_position,
     moved_names,
 )
 from nba_sheet.services.lineup_notification_rendering import (
-    build_lineup_table,
+    display_names,
     display_width,
     format_relative_age,
     pad_display,
-    short_name,
-    short_position,
     team_initials,
 )
+from nba_sheet.services.lineup_why_line import build_why_line
 from nba_sheet.services.metrics import display_name_for_key
 from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
-
-
-def _build_changes_rows(
-    metric: str, grouped_changes: dict[str, dict[str, list[LineupEntry]]]
-) -> list[tuple[str, str, str]]:
-    changes_rows: list[tuple[str, str, str]] = []
-    sorted_positions = sorted(grouped_changes.keys(), key=POSITION_ORDER.index)
-    for position in sorted_positions:
-        added_players = grouped_changes[position]["added"]
-        removed_players = grouped_changes[position]["removed"]
-        row_count = max(len(added_players), len(removed_players))
-        for idx in range(row_count):
-            added_player = added_players[idx] if idx < len(added_players) else None
-            removed_player = removed_players[idx] if idx < len(removed_players) else None
-            if not added_player and not removed_player:
-                continue
-            added_text = ""
-            removed_text = ""
-            if added_player:
-                added_text = f"➕ {short_name(added_player['Name'])} ({added_player[metric]:.1f})"
-            if removed_player:
-                removed_text = f"➖ {short_name(removed_player['Name'])}"
-            changes_rows.append((short_position(position), added_text, removed_text))
-    return changes_rows
 
 
 def _resolve_conflicts(
@@ -67,122 +42,77 @@ def _compute_data_age(
     if flabs_status == "disabled":
         return f"ETR {etr_age}"
     flabs_age = format_relative_age(flabs_last_updated, now)
-    return f"ETR {etr_age} | FL {flabs_age}"
+    return f"ETR {etr_age} · FL {flabs_age}"
 
 
-def _build_changes_section(
-    metric: str, grouped_changes: dict[str, dict[str, list[LineupEntry]]]
-) -> NotificationSection | None:
-    changes_rows = _build_changes_rows(metric, grouped_changes) if grouped_changes else []
-    if not changes_rows:
-        return None
-
-    pos_width = max(display_width(p) for p, _, _ in changes_rows)
-    added_width = max(display_width(a) for _, a, _ in changes_rows)
-    formatted_changes: list[str] = []
-    for pos, added_text, removed_text in changes_rows:
-        formatted_changes.append(
-            f"{pad_display(pos, pos_width)} {pad_display(added_text, added_width)} {removed_text}".rstrip()
-        )
-    return NotificationSection(title="Changes:", lines=formatted_changes, fenced=True)
-
-
-def _format_player_delta(value: float | None, unit: str) -> str:
-    """Render a Player delta as "🟢+2.8 pts" or "🔴-1.5 min"; blank when there is no delta."""
-    if value is None:
-        return ""
-    return f"{'🟢' if value > 0 else '🔴'}{value:+.1f} {unit}"
+def _headline_lines(
+    display_name: str,
+    data_age: str,
+    total_points: float,
+    delta_points: float | None,
+    added: list[LineupEntry],
+    names: dict[str, str],
+    player_deltas: dict[str, PlayerDeltas],
+    no_baseline: bool,
+) -> list[str]:
+    """The headline, then the ``-#`` subtext line: the Why line, or just the data age when there is no Why."""
+    headline = build_headline(display_name, total_points, delta_points, [names[entry["Name"]] for entry in added])
+    # No Why for a first message (``delta_points`` is None: nothing changed) or a Metric with no baseline.
+    no_why = delta_points is None or no_baseline
+    subtext = f"-# {data_age}" if no_why else build_why_line(data_age, player_deltas, names)
+    return [headline, subtext]
 
 
-def _build_deltas_rows(
-    deltas_dict: dict[str, PlayerDeltas], grouped_changes: dict[str, dict[str, list[LineupEntry]]]
-) -> list[tuple[str, str, str]]:
-    rows: list[tuple[str, str, str]] = []
-    for position in sorted(grouped_changes.keys(), key=POSITION_ORDER.index):
-        for added_player in grouped_changes[position]["added"]:
-            delta = deltas_dict.get(added_player["Name"], PlayerDeltas())
-            points_text = _format_player_delta(delta.points, "pts")
-            minutes_text = _format_player_delta(delta.minutes, "min")
-            if points_text or minutes_text:
-                rows.append((short_name(added_player["Name"]), points_text, minutes_text))
-    return rows
+_Swaps = tuple[list[LineupEntry], list[LineupEntry], dict[str, str], dict[str, str]]
 
 
-def _build_deltas_section(
-    deltas_dict: dict[str, PlayerDeltas], grouped_changes: dict[str, dict[str, list[LineupEntry]]]
-) -> NotificationSection | None:
-    """One row per added player with a Player delta: name, points delta, minutes delta.
+def _swaps_and_names(
+    added: list[LineupEntry],
+    removed: list[LineupEntry],
+    old_lineup: list[LineupEntry],
+    new_lineup: list[LineupEntry],
+    other_names: list[str],
+) -> _Swaps:
+    """The Swaps (moves excluded), the old slots, and the message's one display-name mapping.
 
-    A column with no delta in any row is dropped; a blank delta in a kept column is padded.
+    The mapping covers the new lineup, the removed players and ``other_names`` (required, ignored and
+    conflicting players), so a player's name is the same everywhere in the message.
     """
-    rows = _build_deltas_rows(deltas_dict, grouped_changes)
-    if not rows:
-        return None
-
-    columns = [idx for idx in range(3) if any(row[idx] for row in rows)]
-    widths = {idx: max(display_width(row[idx]) for row in rows) for idx in columns}
-    lines = ["  ".join(pad_display(row[idx], widths[idx]) for idx in columns).rstrip() for row in rows]
-    return NotificationSection(title="Deltas:", lines=lines, fenced=True)
-
-
-def _build_moves_section(
-    move_names: list[str], old_positions: dict[str, str], new_positions: dict[str, str]
-) -> NotificationSection | None:
-    if not move_names:
-        return None
-    move_lines: list[str] = []
-    for name in move_names:
-        old_pos = short_position(old_positions.get(name, ""))
-        new_pos = short_position(new_positions.get(name, ""))
-        move_lines.append(f"🔁 {short_name(name)}: {old_pos} → {new_pos}")
-    return NotificationSection(title="Moves:", lines=move_lines, fenced=True)
+    old_positions, new_positions = build_position_maps(old_lineup, new_lineup)
+    added, removed = filter_moved_players(added, removed, moved_names(old_positions, new_positions))
+    names = display_names([*(entry["Name"] for entry in [*new_lineup, *removed]), *other_names])
+    return added, removed, old_positions, names
 
 
 def _build_change_sections(
     display_name: str,
     data_age: str,
-    conflict_names: list[str],
+    conflicts: list[str],
     total_points: float,
-    delta_points: float,
-    total_salary: int,
+    delta_points: float | None,
     metric: str,
     deltas_dict: dict[str, PlayerDeltas],
-    added: list[LineupEntry],
-    removed: list[LineupEntry],
-    old_lineup: list[LineupEntry],
+    no_baseline: bool,
+    swaps: _Swaps,
     new_lineup: list[LineupEntry],
-) -> tuple[list[NotificationSection], dict[str, str], dict[str, str]]:
-    header_lines = [f"🚨 {display_name} Opto changed ({data_age})"]
-    if conflict_names:
-        header_lines.append(f"Note: ignored overrides required for {', '.join(conflict_names)}.")
-    header_lines.extend([f"Total: {total_points:.1f} pts (Δ {delta_points:+.1f}) | ${total_salary:,}", ""])
+) -> list[NotificationSection]:
+    added, removed, old_positions, names = swaps
+    header_lines = _headline_lines(
+        display_name, data_age, total_points, delta_points, added, names, deltas_dict, no_baseline
+    )
+    if conflicts:
+        header_lines.append(f"Note: ignored overrides required for {', '.join(names[name] for name in conflicts)}.")
     sections = [NotificationSection(title=None, lines=header_lines)]
-
-    old_positions, new_positions = build_position_maps(old_lineup, new_lineup)
-    move_names = moved_names(old_positions, new_positions)
-    added, removed = filter_moved_players(added, removed, move_names)
-
-    grouped_changes = group_changes_by_position(added, removed)
-    changes_section = _build_changes_section(metric, grouped_changes)
-    if changes_section is not None:
-        sections.append(changes_section)
-
-    deltas_section = _build_deltas_section(deltas_dict, grouped_changes)
-    if deltas_section is not None:
-        sections.append(deltas_section)
-
-    moves_section = _build_moves_section(move_names, old_positions, new_positions)
-    if moves_section is not None:
-        sections.append(moves_section)
 
     sections.append(
         NotificationSection(
-            title="Full lineup:",
-            lines=build_lineup_table(new_lineup, metric, POSITION_ORDER),
+            title=None,
+            lines=build_lineup_diff_table(metric, new_lineup, added, removed, old_positions, names),
             fenced=True,
+            fence_language="diff",
         )
     )
-    return sections, old_positions, new_positions
+    return sections
 
 
 def _player_team(name: str, new_lineup: list[LineupEntry]) -> str:
@@ -193,9 +123,9 @@ def _player_team(name: str, new_lineup: list[LineupEntry]) -> str:
 
 
 def _build_required_players_section(
-    filtered_required_players: list[str], new_lineup: list[LineupEntry]
+    filtered_required_players: list[str], new_lineup: list[LineupEntry], names: dict[str, str]
 ) -> NotificationSection | None:
-    required_rows = [(short_name(player), _player_team(player, new_lineup)) for player in filtered_required_players]
+    required_rows = [(names[player], _player_team(player, new_lineup)) for player in filtered_required_players]
     if not required_rows:
         return None
     name_width = max(display_width(n) for n, _ in required_rows)
@@ -204,12 +134,12 @@ def _build_required_players_section(
 
 
 def _build_ignored_players_section(
-    ignored_players: list[str], new_lineup: list[LineupEntry]
+    ignored_players: list[str], new_lineup: list[LineupEntry], names: dict[str, str]
 ) -> NotificationSection | None:
     in_lineup_rows: list[tuple[str, str]] = []
     other_rows: list[tuple[str, str]] = []
     for player in ignored_players:
-        row = (short_name(player), _player_team(player, new_lineup))
+        row = (names[player], _player_team(player, new_lineup))
         (in_lineup_rows if row[1] else other_rows).append(row)
     ignored_rows = in_lineup_rows + other_rows
     if not ignored_rows:
@@ -221,26 +151,32 @@ def _build_ignored_players_section(
 
 def _compute_totals(
     new_lineup: list[LineupEntry], old_lineup: list[LineupEntry], metric: str
-) -> tuple[float, int, float]:
+) -> tuple[float, float | None]:
+    """The new total and its change; the change is ``None`` when there is no old lineup (first message)."""
     total_points = sum(player[metric] for player in new_lineup)
-    total_salary = sum(player["Salary"] for player in new_lineup)
-    delta_points = 0.0
-    if old_lineup:
-        old_total_points = sum(player[metric] for player in old_lineup)
-        delta_points = total_points - old_total_points
-    return total_points, total_salary, delta_points
+    if not old_lineup:
+        return total_points, None
+    return total_points, total_points - sum(player[metric] for player in old_lineup)
 
 
-def _build_same_as_etr_sections(display_name: str, data_age: str) -> list[NotificationSection]:
-    return [
-        NotificationSection(
-            title=None,
-            lines=[
-                f"🚨 {display_name} Opto changed ({data_age})",
-                "Note: ETR/FL averaged lineup is the same as ETR (players + salary).",
-            ],
-        )
-    ]
+def _build_same_as_etr_sections(
+    display_name: str, data_age: str, change: LineupChange, total_points: float, delta_points: float | None
+) -> list[NotificationSection]:
+    added, _removed, _old_positions, names = _swaps_and_names(
+        change["added"], change["removed"], change.get("old_lineup", []), change.get("new_lineup", []), []
+    )
+    lines = _headline_lines(
+        display_name,
+        data_age,
+        total_points,
+        delta_points,
+        added,
+        names,
+        change.get("player_deltas", {}),
+        bool(change.get("no_baseline")),
+    )
+    lines.append("Note: ETR/FL averaged lineup is the same as ETR (players + salary).")
+    return [NotificationSection(title=None, lines=lines)]
 
 
 def _append_optional_player_sections(
@@ -248,14 +184,44 @@ def _append_optional_player_sections(
     filtered_required_players: list[str],
     ignored_players: list[str],
     new_lineup: list[LineupEntry],
+    names: dict[str, str],
 ) -> None:
-    required_section = _build_required_players_section(filtered_required_players, new_lineup)
+    required_section = _build_required_players_section(filtered_required_players, new_lineup, names)
     if required_section is not None:
         sections.append(required_section)
 
-    ignored_section = _build_ignored_players_section(ignored_players, new_lineup)
+    ignored_section = _build_ignored_players_section(ignored_players, new_lineup, names)
     if ignored_section is not None:
         sections.append(ignored_section)
+
+
+def _build_lineup_change_sections(
+    change: LineupChange,
+    display_name: str,
+    data_age: str,
+    totals: tuple[float, float | None],
+    final_conflicts: list[str],
+    filtered_required_players: list[str],
+    ignored_players: list[str],
+) -> list[NotificationSection]:
+    new_lineup = change.get("new_lineup", [])
+    conflicts = [name for name in final_conflicts if name]
+    other_names = [*filtered_required_players, *ignored_players, *conflicts]
+    swaps = _swaps_and_names(change["added"], change["removed"], change.get("old_lineup", []), new_lineup, other_names)
+    sections = _build_change_sections(
+        display_name,
+        data_age,
+        conflicts,
+        *totals,
+        change["metric"],
+        change.get("player_deltas", {}),
+        bool(change.get("no_baseline")),
+        swaps,
+        new_lineup,
+    )
+    if filtered_required_players or ignored_players:
+        _append_optional_player_sections(sections, filtered_required_players, ignored_players, new_lineup, swaps[3])
+    return sections
 
 
 def _build_notification_for_change(
@@ -266,34 +232,15 @@ def _build_notification_for_change(
     ignored_players: list[str],
 ) -> str:
     metric = change["metric"]
-    same_as_etr = bool(change.get("same_as_etr"))
-    new_lineup = change.get("new_lineup", [])
-    old_lineup = change.get("old_lineup", [])
     display_name = display_name_for_key(metric)
 
-    if same_as_etr:
-        sections = _build_same_as_etr_sections(display_name, data_age)
+    totals = _compute_totals(change.get("new_lineup", []), change.get("old_lineup", []), metric)
+    if change.get("same_as_etr"):
+        sections = _build_same_as_etr_sections(display_name, data_age, change, *totals)
     else:
-        deltas_dict = change.get("player_deltas", {})
-        total_points, total_salary, delta_points = _compute_totals(new_lineup, old_lineup, metric)
-        conflict_names = [short_name(name) for name in final_conflicts if name]
-        sections, _old_positions, _new_positions = _build_change_sections(
-            display_name,
-            data_age,
-            conflict_names,
-            total_points,
-            delta_points,
-            total_salary,
-            metric,
-            deltas_dict,
-            change["added"],
-            change["removed"],
-            old_lineup,
-            new_lineup,
+        sections = _build_lineup_change_sections(
+            change, display_name, data_age, totals, final_conflicts, filtered_required_players, ignored_players
         )
-        if filtered_required_players or ignored_players:
-            _append_optional_player_sections(sections, filtered_required_players, ignored_players, new_lineup)
-
     return render_sectioned_discord_notification(sections)
 
 

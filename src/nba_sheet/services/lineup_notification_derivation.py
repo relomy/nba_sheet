@@ -38,18 +38,3 @@ def filter_moved_players(
     filtered_added = [p for p in added if p.get("Name") not in move_names_set]
     filtered_removed = [p for p in removed if p.get("Name") not in move_names_set]
     return filtered_added, filtered_removed
-
-
-def group_changes_by_position(
-    added: list[LineupEntry], removed: list[LineupEntry]
-) -> dict[str, dict[str, list[LineupEntry]]]:
-    grouped_changes: dict[str, dict[str, list[LineupEntry]]] = {}
-    for player in added:
-        position = str(player.get("Position", ""))
-        grouped_changes.setdefault(position, {"added": [], "removed": []})
-        grouped_changes[position]["added"].append(player)
-    for player in removed:
-        position = str(player.get("Position", ""))
-        grouped_changes.setdefault(position, {"added": [], "removed": []})
-        grouped_changes[position]["removed"].append(player)
-    return grouped_changes

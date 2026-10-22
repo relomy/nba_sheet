@@ -250,33 +250,32 @@ def test_compact_change_notifications_output() -> None:
         required_players=["Michael Jordan", "Bam Adebayo"],
         ignored_players=["Bam Adebayo", "Unlisted Player"],
     )
-    assert len(notifications) == 1
-    message = notifications[0]
-    assert "🚨 ETR Opto changed" in message
-    assert "Changes:" in message
-    assert "L. James" in message
-    assert "K. Porter Jr" in message
-    assert "B. Adebayo" in message
-    assert "Full lineup:" in message
-    assert "```text" in message
-    assert "ΔPTS" not in message
-    assert "ΔMIN" not in message
-    assert "TM" in message
-    assert "TIP" in message
-    assert "730p" in message
-    assert "UT" in message
-    assert "Lineup Summary" not in message
-    assert "Required players:" in message
-    assert "```text" in message
-    assert "M. Jordan" in message and "OKC" in message
-    assert "Note: ignored overrides required for B. Adebayo." in message
-    assert "Ignored players:" in message
-    ignored_block = message.split("Ignored players:", 1)[1]
-    in_lineup_idx = ignored_block.index("B. Adebayo")
-    other_idx = ignored_block.index("U. Player")
-    assert in_lineup_idx < other_idx
-
-    print("\n---\n", message, "\n---\n")
+    assert notifications == [
+        "🚨 **ETR** ↗ 233.2 (+2.2) · rebuild · 8 swaps\n"
+        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a · FL n/a\n"
+        "Note: ignored overrides required for Adebayo.\n"
+        "```diff\n"
+        "+ PG Gilgeous-Ale…  OKC 730  10.2 47.5\n"
+        "+ SG Lillard        IND 730   7.4 30.0\n"
+        "+ SF James          LAL 1000  6.8 27.0\n"
+        "+ PF Antetokounmpo  MIL 800   6.7 25.5\n"
+        "+ C  Embiid         PHI 700   7.5 31.0\n"
+        "+ G  Porter         HOU 830   5.2 26.2\n"
+        "+ F  Butler         MIA 830   5.6 24.0\n"
+        "+ UT Adebayo        MIA 830   4.9 22.0\n"
+        "- out Doncic·Booker·Tatum·Durant\n"
+        "- out Jokic·Brunson·Leonard·Davis\n"
+        "```\n"
+        "Required players:\n"
+        "```text\n"
+        "Jordan\n"
+        "```\n"
+        "Ignored players:\n"
+        "```text\n"
+        "Adebayo  MIA\n"
+        "Player\n"
+        "```"
+    ]
 
 
 def test_compact_notifications_same_as_etr_note() -> None:
@@ -322,12 +321,9 @@ def test_compact_notifications_same_as_etr_note() -> None:
         ignored_players=["Player A", "Other Name"],
     )[0]
     assert "Note: ETR/FL averaged lineup is the same as ETR (players + salary)." in message
-    assert "Changes:" not in message
-    assert "Full lineup:" not in message
+    assert "```diff" not in message
     assert "Required players:" not in message
     assert "Ignored players:" not in message
-
-    print("\n---\n", message, "\n---\n")
 
 
 def test_compact_notifications_include_inline_data_age() -> None:
@@ -355,7 +351,7 @@ def test_compact_notifications_include_inline_data_age() -> None:
         flabs_last_updated=datetime(2026, 2, 8, 11, 40, tzinfo=timezone.utc),
         now=now,
     )[0]
-    assert "🚨 ETR Opto changed (ETR 2m | FL 20m)" in message
+    assert message.startswith("**ETR** 30.0\n-# ETR 2m · FL 20m\n")
 
 
 def test_compact_notifications_snapshot_same_as_etr() -> None:
@@ -384,7 +380,8 @@ def test_compact_notifications_snapshot_same_as_etr() -> None:
         now=now,
     )[0]
     expected = (
-        "🚨 ETR/FL Averaged Opto changed (ETR 2m | FL 20m)\n"
+        "**ETR/FL Averaged** 30.0\n"
+        "-# ETR 2m · FL 20m\n"
         "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
     )
     assert message == expected
@@ -456,22 +453,12 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
         now=now,
     )[0]
     expected = (
-        "🚨 ETR Opto changed (ETR 2m | FL 20m)\n"
-        "Total: 65.0 pts (Δ +5.0) | $13,000\n"
-        "\n"
-        "Changes:\n"
-        "```text\n"
-        "PG ➕ N. Player (25.0) ➖ O. Player\n"
-        "```\n"
-        "Moves:\n"
-        "```text\n"
-        "🔁 Z. LaVine: G → SG\n"
-        "```\n"
-        "Full lineup:\n"
-        "```text\n"
-        "PS  PLAYER     TM  TIP    SAL   PTS\n"
-        "PG  N. Player      730p  5000  25.0\n"
-        "SG  Z. LaVine      800p  8000  40.0\n"
+        "🚨 **ETR** ↗ 65.0 (+5.0) · +N.Player\n"
+        "-# Why: re-optimized (no projection moves among swaps) · ETR 2m · FL 20m\n"
+        "```diff\n"
+        "+ PG N.Player   730 5.0 25.0\n"
+        "- PG O.Player   ?   5.0 20.0\n"
+        "  SG LaVine     800 8.0 40.0 ↻G\n"
         "```"
     )
     assert message == expected
@@ -507,20 +494,17 @@ def test_compact_notifications_snapshot_conflict_note() -> None:
         now=now,
     )[0]
     expected = (
-        "🚨 ETR Opto changed (ETR 2m | FL 20m)\n"
-        "Note: ignored overrides required for P. A, P. B.\n"
-        "Total: 30.0 pts (Δ +0.0) | $5,000\n"
-        "\n"
-        "Full lineup:\n"
-        "```text\n"
-        "PS  PLAYER  TM   TIP    SAL   PTS\n"
-        "PG  P. A    LAL  800p  5000  30.0\n"
+        "**ETR** 30.0\n"
+        "-# ETR 2m · FL 20m\n"
+        "Note: ignored overrides required for A, B.\n"
+        "```diff\n"
+        "  PG A  LAL 800 5.0 30.0\n"
         "```\n"
         "Ignored players:\n"
         "```text\n"
-        "P. A  LAL\n"
-        "P. B\n"
-        "P. C\n"
+        "A  LAL\n"
+        "B\n"
+        "C\n"
         "```"
     )
     assert message == expected
@@ -551,7 +535,7 @@ def test_compact_notifications_data_age_uses_na_for_missing() -> None:
         flabs_last_updated=datetime(2026, 2, 8, 11, 53, tzinfo=timezone.utc),
         now=now,
     )[0]
-    assert "🚨 ETR/FL Averaged Opto changed (ETR n/a | FL 7m)" in message
+    assert message.startswith("**ETR/FL Averaged** 30.0\n-# ETR n/a · FL 7m\n")
 
 
 def test_compact_notifications_data_age_renders_fl_disabled() -> None:
@@ -580,7 +564,7 @@ def test_compact_notifications_data_age_renders_fl_disabled() -> None:
         flabs_status="disabled",
         now=now,
     )[0]
-    assert "🚨 ETR Opto changed (ETR 2m)" in message
+    assert "\n-# ETR 2m\n" in message
     assert "FL disabled" not in message
     assert "| FL" not in message
 
@@ -611,7 +595,7 @@ def test_compact_notifications_data_age_uses_na_for_non_disabled_missing_flabs()
         flabs_status="unavailable",
         now=now,
     )[0]
-    assert "🚨 ETR Opto changed (ETR 2m | FL n/a)" in message
+    assert "\n-# ETR 2m · FL n/a\n" in message
 
 
 def test_compact_notifications_conflict_note_lists_overlaps() -> None:
@@ -637,7 +621,7 @@ def test_compact_notifications_conflict_note_lists_overlaps() -> None:
         required_players=["Player A", "Player B"],
         ignored_players=["Player A", "Player B", "Player C"],
     )[0]
-    assert "Note: ignored overrides required for P. A, P. B." in message
+    assert "Note: ignored overrides required for A, B." in message
 
 
 def test_compact_notifications_moves_only() -> None:
@@ -681,15 +665,7 @@ def test_compact_notifications_moves_only() -> None:
     }
 
     message = generate_compact_change_notifications([lineup_change(change)])[0]
-    assert "Moves:" in message
-    assert "```text" in message
-    assert "🔁 Z. LaVine: G → SG" in message
-    assert "🔁 I. Okoro: SG → SF" in message
-    assert "Changes:" not in message
-    assert "➕" not in message
-    assert "➖" not in message
-
-    print("\n---\n", message, "\n---\n")
+    assert message.split("\n", 2)[2] == ("```diff\n  SG LaVine   8.0 40.0 ↻G\n  SF Okoro    4.5 18.0 ↻SG\n```")
 
 
 def test_compact_notifications_moves_and_swaps() -> None:
@@ -749,12 +725,9 @@ def test_compact_notifications_moves_and_swaps() -> None:
     }
 
     message = generate_compact_change_notifications([lineup_change(change)])[0]
-    assert "Changes:" in message
-    assert "Moves:" in message
-    assert "```text" in message
-    assert "🔁 Z. LaVine: G → SG" in message
-    assert "➕" in message
-    assert "➖" in message
+    assert message.split("\n", 2)[2] == (
+        "```diff\n+ PG N.Player   5.0 25.0\n- PG O.Player   5.0 20.0\n  SG LaVine     8.0 40.0 ↻G\n```"
+    )
 
 
 def test_compact_notifications_moves_util_included() -> None:
@@ -784,9 +757,7 @@ def test_compact_notifications_moves_util_included() -> None:
     }
 
     message = generate_compact_change_notifications([lineup_change(change)])[0]
-    assert "Moves:" in message
-    assert "```text" in message
-    assert "🔁 P. A: SG → UT" in message
+    assert message.split("\n", 2)[2] == "```diff\n  UT A   6.0 30.0 ↻SG\n```"
 
 
 def test_compact_notifications_no_moves() -> None:
@@ -832,7 +803,7 @@ def test_compact_notifications_no_moves() -> None:
     }
 
     message = generate_compact_change_notifications([lineup_change(change)])[0]
-    assert "Moves:" not in message
+    assert "↻" not in message
 
 
 def test_compact_notifications_different_from_etr() -> None:
@@ -858,7 +829,15 @@ def test_compact_notifications_different_from_etr() -> None:
                 "Minutes": 29.0,
             }
         ],
-        "removed": [{"Name": "Player B", "Position": "SG", "Salary": 6000}],
+        "removed": [
+            {
+                "Name": "Player B",
+                "Position": "SG",
+                "Salary": 6000,
+                "Averaged DK Points": 28.0,
+                "Minutes": 30.0,
+            }
+        ],
         "new_lineup": [
             {
                 "Name": "Player A",
@@ -896,8 +875,7 @@ def test_compact_notifications_different_from_etr() -> None:
 
     message = generate_compact_change_notifications([lineup_change(change)])[0]
     assert "Note: ETR/FL averaged lineup is the same as ETR (players + salary)." not in message
-    assert "Changes:" in message
-    assert "➕" in message
+    assert message.split("\n", 2)[2] == ("```diff\n  PG A   5.1 31.0\n+ SG C   6.0 27.0\n- SG B   6.0 28.0\n```")
 
 
 def test_averaged_notification_same_as_etr_message() -> None:
@@ -927,8 +905,7 @@ def test_averaged_notification_same_as_etr_message() -> None:
 
     message = generate_compact_change_notifications([lineup_change(change)])[0]
     assert "ETR/FL averaged lineup is the same as ETR" in message
-    assert "Changes:" not in message
-    assert "Full lineup:" not in message
+    assert "```diff" not in message
 
 
 def test_averaged_notification_differs_from_etr_message() -> None:
@@ -943,7 +920,15 @@ def test_averaged_notification_differs_from_etr_message() -> None:
                 "Minutes": 29.0,
             }
         ],
-        "removed": [{"Name": "Player B", "Position": "SG", "Salary": 6000}],
+        "removed": [
+            {
+                "Name": "Player B",
+                "Position": "SG",
+                "Salary": 6000,
+                "Averaged DK Points": 28.0,
+                "Minutes": 30.0,
+            }
+        ],
         "new_lineup": [
             {
                 "Name": "Player A",
@@ -981,9 +966,30 @@ def test_averaged_notification_differs_from_etr_message() -> None:
 
     message = generate_compact_change_notifications([lineup_change(change)])[0]
     assert "ETR/FL averaged lineup is the same as ETR" not in message
-    assert "Changes:" in message
-    assert "Full lineup:" in message
+    assert message.split("\n", 2)[2] == ("```diff\n  PG A   5.0 31.0\n+ SG C   6.0 27.0\n- SG B   6.0 28.0\n```")
 
 
 def test_same_players_empty_vs_empty_is_same() -> None:
     assert lineups_have_same_players([], []) is True
+
+
+def test_compact_notifications_use_one_display_name_mapping_for_required_and_ignored_players() -> None:
+    change = {
+        "metric": "ETR DK Points",
+        "added": [],
+        "removed": [],
+        "new_lineup": [
+            {"Name": "Kenrich Williams", "Position": "PG", "Salary": 5000, "ETR DK Points": 30.0, "Minutes": 32.0},
+        ],
+        "old_lineup": [],
+        "same_as_etr": False,
+    }
+
+    message = generate_compact_change_notifications(
+        [lineup_change(change)],
+        required_players=["Kenrich Williams"],
+        ignored_players=["Patrick Williams"],
+    )[0]
+
+    assert "Required players:\n```text\nK.Williams\n```" in message
+    assert "Ignored players:\n```text\nP.Williams\n```" in message

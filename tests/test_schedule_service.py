@@ -6,7 +6,7 @@ import requests
 from nba_api.live.nba.library.http import NBALiveHTTP
 
 import nba_sheet.services.implementations.schedule.nba_schedule_service as sched
-from nba_sheet.services.lineup_notification_rendering import build_lineup_table
+from nba_sheet.services.lineup_notification_rendering import compact_tipoff
 from nba_sheet.services.lineup_pipeline import _finalize_lineup_for_output
 
 
@@ -64,7 +64,7 @@ def test_live_schedule_renders_tipoff_when_cdn_requires_referer(tmp_path, monkey
 
     assert result is not None
     assert result["Lineup"][0]["Tipoff (ET)"] == "2026-10-21 22:00"
-    assert "1000p" in build_lineup_table(result["Lineup"], "ETR DK Points", ["C"])[1]
+    assert compact_tipoff(result["Lineup"][0]["Tipoff (ET)"]) == "1000"
 
 
 def test_get_team_schedule_cache_hit_uses_cache(tmp_path, monkeypatch):

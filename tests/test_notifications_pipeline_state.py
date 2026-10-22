@@ -145,21 +145,17 @@ def _run(
     )
 
 
-def _swap_message(new_points: float, *, data_age: str = "ETR n/a | FL n/a") -> str:
-    """The ETR message for an A + B -> A + C swap, where C scores ``new_points``."""
+def _swap_message(new_points: float, *, data_age: str = "ETR n/a · FL n/a") -> str:
+    """The ETR message for an A + B -> A + C swap, where C scores ``new_points`` (no projection tables, so no deltas)."""
+    delta = new_points - 50.0
+    alert = "🚨 " if abs(delta) >= 5.0 else ""
     return (
-        f"🚨 ETR Opto changed ({data_age})\n"
-        f"Total: {50.0 + new_points:.1f} pts (Δ {new_points - 50.0:+.1f}) | $10,100\n"
-        "\n"
-        "Changes:\n"
-        "```text\n"
-        f"SG ➕ C ({new_points:.1f}) ➖ B\n"
-        "```\n"
-        "Full lineup:\n"
-        "```text\n"
-        "PS  PLAYER  TM  TIP   SAL   PTS\n"
-        "PG  A       T   ?    5000  50.0\n"
-        f"SG  C       T   ?    5100  {new_points:.1f}\n"
+        f"{alert}**ETR** {'↗' if delta >= 0 else '↘'} {50.0 + new_points:.1f} ({delta:+.1f}) · +C\n"
+        f"-# {data_age}\n"
+        "```diff\n"
+        "  PG A  T 5.0 50.0\n"
+        f"+ SG C  T 5.1 {new_points:4.1f}\n"
+        "- SG B  T 5.1 50.0\n"
         "```"
     )
 
@@ -198,22 +194,7 @@ def test_first_run_bootstraps_regardless_of_threshold() -> None:
         threshold=500.0,
     )
 
-    assert bot.messages == [
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 100.0 pts (Δ +0.0) | $10,100\n"
-        "\n"
-        "Changes:\n"
-        "```text\n"
-        "PG ➕ A (50.0)\n"
-        "SG ➕ B (50.0)\n"
-        "```\n"
-        "Full lineup:\n"
-        "```text\n"
-        "PS  PLAYER  TM  TIP   SAL   PTS\n"
-        "PG  A       T   ?    5000  50.0\n"
-        "SG  B       T   ?    5100  50.0\n"
-        "```"
-    ]
+    assert bot.messages == ["**ETR** 100.0\n-# ETR n/a · FL n/a\n```diff\n+ PG A  T 5.0 50.0\n+ SG B  T 5.1 50.0\n```"]
     assert store.load() == {METRIC: _metric_state(OLD, OLD, projections={})}
 
 
@@ -267,18 +248,12 @@ def test_changed_players_over_threshold_notifies_and_advances_baseline() -> None
 
     assert bot.messages == [
         (
-            "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-            "Total: 100.7 pts (Δ +0.7) | $10,100\n"
-            "\n"
-            "Changes:\n"
-            "```text\n"
-            "SG ➕ C (50.7) ➖ B\n"
-            "```\n"
-            "Full lineup:\n"
-            "```text\n"
-            "PS  PLAYER  TM  TIP   SAL   PTS\n"
-            "PG  A       T   ?    5000  50.0\n"
-            "SG  C       T   ?    5100  50.7\n"
+            "**ETR** ↗ 100.7 (+0.7) · +C\n"
+            "-# ETR n/a · FL n/a\n"
+            "```diff\n"
+            "  PG A  T 5.0 50.0\n"
+            "+ SG C  T 5.1 50.7\n"
+            "- SG B  T 5.1 50.0\n"
             "```"
         )
     ]
@@ -300,7 +275,7 @@ def test_data_age_line_is_measured_from_the_clock() -> None:
         flabs_last_updated=FIXED_NOW - timedelta(hours=2),
     )
 
-    assert bot.messages == [_swap_message(60.0, data_age="ETR 5m | FL 2h")]
+    assert bot.messages == [_swap_message(60.0, data_age="ETR 5m · FL 2h")]
 
 
 def test_metric_missing_from_run_keeps_its_stored_state() -> None:
@@ -399,18 +374,12 @@ def test_topn_send_failure_does_not_commit_sent_state() -> None:
 
 AVERAGED_OLD = _lineup(AVERAGED_METRIC, [("A", 50.0), ("B", 50.0)])
 AVERAGED_SWAP_MESSAGE = (
-    "🚨 ETR/FL Averaged Opto changed (ETR n/a | FL n/a)\n"
-    "Total: 105.0 pts (Δ +5.0) | $10,100\n"
-    "\n"
-    "Changes:\n"
-    "```text\n"
-    "SG ➕ D (55.0) ➖ B\n"
-    "```\n"
-    "Full lineup:\n"
-    "```text\n"
-    "PS  PLAYER  TM  TIP   SAL   PTS\n"
-    "PG  A       T   ?    5000  50.0\n"
-    "SG  D       T   ?    5100  55.0\n"
+    "🚨 **ETR/FL Averaged** ↗ 105.0 (+5.0) · +D\n"
+    "-# ETR n/a · FL n/a\n"
+    "```diff\n"
+    "  PG A  T 5.0 50.0\n"
+    "+ SG D  T 5.1 55.0\n"
+    "- SG B  T 5.1 50.0\n"
     "```"
 )
 
@@ -566,15 +535,7 @@ def test_reenabled_same_players_sends_pending_bootstrap_once() -> None:
     )
 
     assert bot.messages == [
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 100.2 pts (Δ +0.0) | $10,100\n"
-        "\n"
-        "Full lineup:\n"
-        "```text\n"
-        "PS  PLAYER  TM  TIP   SAL   PTS\n"
-        "PG  A       T   ?    5000  50.0\n"
-        "SG  C       T   ?    5100  50.2\n"
-        "```"
+        "**ETR** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n  PG A  T 5.0 50.0\n  SG C  T 5.1 50.2\n```"
     ]
     assert store.load() == {METRIC: _metric_state(current, current, projections={})}
 
@@ -594,7 +555,8 @@ def test_averaged_notification_says_same_as_etr_when_optos_match() -> None:
     )
 
     assert bot.messages == [
-        "🚨 ETR/FL Averaged Opto changed (ETR n/a | FL n/a)\n"
+        "**ETR/FL Averaged** 79.0\n"
+        "-# ETR n/a · FL n/a\n"
         "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
     ]
     assert store.load() == {
@@ -622,19 +584,4 @@ def test_failed_state_save_after_one_metric_stops_the_run_before_the_next_metric
             notify_lineups={METRIC: True, AVERAGED_METRIC: True},
         )
 
-    assert bot.messages == [
-        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
-        "Total: 79.0 pts (Δ +0.0) | $10,100\n"
-        "\n"
-        "Changes:\n"
-        "```text\n"
-        "PG ➕ A (40.0)\n"
-        "SG ➕ B (39.0)\n"
-        "```\n"
-        "Full lineup:\n"
-        "```text\n"
-        "PS  PLAYER  TM  TIP   SAL   PTS\n"
-        "PG  A       T   ?    5000  40.0\n"
-        "SG  B       T   ?    5100  39.0\n"
-        "```"
-    ]
+    assert bot.messages == ["**ETR** 79.0\n-# ETR n/a · FL n/a\n```diff\n+ PG A  T 5.0 40.0\n+ SG B  T 5.1 39.0\n```"]
