@@ -124,7 +124,8 @@ def diff_topn_structure_snapshots(
                 "delta_pp": delta_pp,
             }
         )
-    exposure_movers.sort(key=lambda row: (-abs(row["delta_pp"]), row["name"]))
+    # Biggest move first; among equal moves the one with the larger current exposure, then by name.
+    exposure_movers.sort(key=lambda row: (-abs(row["delta_pp"]), -row["current_exposure_pct"], row["name"]))
 
     return {
         "core_added": core_added,

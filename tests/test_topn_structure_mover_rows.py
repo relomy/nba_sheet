@@ -104,6 +104,19 @@ def test_tied_movers_left_out_get_a_tied_note() -> None:
     ]
 
 
+def test_tied_movers_are_ordered_by_after_count_then_name() -> None:
+    names = ["Ann", "Bob", "Cal", "Dan"]
+    previous = _snapshot([(f"First {name}", "AAA", "PG", before) for name, before in zip(names, (0, 2, 1, 1))])
+    current = _snapshot([(f"First {name}", "AAA", "PG", after) for name, after in zip(names, (2, 4, 3, 3))])
+
+    assert _render(previous, current)[-4:] == [
+        "+ Bob AAA PG ■■■■□ 2→4",
+        "+ Cal AAA PG ■■■□□ 1→3",
+        "+ Dan AAA PG ■■■□□ 1→3",
+        "+ Ann AAA PG ■■□□□ 0→2",
+    ]
+
+
 def test_requested_above_five_scales_squares_and_shows_k_of_n() -> None:
     previous = _snapshot([("Jaren Jerome", "MEM", "PG/SG", 6), ("Kenny Oubre", "IND", "SG", 8)], requested_count=20)
     current = _snapshot([("Jaren Jerome", "MEM", "PG/SG", 12), ("Kenny Oubre", "IND", "SG", 0)], requested_count=20)
