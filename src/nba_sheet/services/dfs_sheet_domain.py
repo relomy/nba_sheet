@@ -2,6 +2,8 @@
 
 from typing import TYPE_CHECKING, Any
 
+from nba_sheet.services.metrics import ETR
+
 if TYPE_CHECKING:
     from nba_sheet.services.types import EtrTopNAnalysis, OptimalLineups
 
@@ -40,7 +42,7 @@ def _build_etr_topn_analysis_values(etr_topn_analysis: "EtrTopNAnalysis") -> lis
         values.append(["Warning", warning])
 
     values.append([])
-    values.append(["Player", "Team", "Pos", "Appearances", "Exposure %", "Avg ETR DK Points"])
+    values.append(["Player", "Team", "Pos", "Appearances", "Exposure %", f"Avg {ETR.key}"])
     for exposure in etr_topn_analysis["exposures"]:
         values.append(
             [
@@ -56,7 +58,7 @@ def _build_etr_topn_analysis_values(etr_topn_analysis: "EtrTopNAnalysis") -> lis
     values.append([])
     values.append(["Rank", "Total Points", "Salary"])
     for idx, lineup in enumerate(etr_topn_analysis["ranked_lineups"], start=1):
-        values.append([idx, lineup.get("Total ETR DK Points", ""), lineup.get("Total Salary", "")])
+        values.append([idx, lineup.get(f"Total {ETR.key}", ""), lineup.get("Total Salary", "")])
 
     return values
 

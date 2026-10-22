@@ -92,7 +92,7 @@ def _compute_exposure_stats(ranked_lineups: list[LineupResult]) -> dict[str, _Et
             name = str(player.get("Name", ""))
             if not name:
                 continue
-            points = float(player.get("ETR DK Points", 0.0) or 0.0)
+            points = float(player.get(ETR.key, 0.0) or 0.0)
             stats = exposure_stats.setdefault(
                 name,
                 {
@@ -217,7 +217,7 @@ def _optimize_etr_top_n_lineups(
     etr_optimizer = Optimizer(
         data_dict,
         constraints,
-        scoring_metric="DK Points",
+        scoring_metric=ETR.projection_field,
         ignored_players=ignored_players,
         required_players=required_players,
     )
@@ -225,9 +225,9 @@ def _optimize_etr_top_n_lineups(
     ranked_lineups: list[LineupResult] = []
     for lineup in top_lineups:
         finalized = _finalize_lineup_for_output(
-            "ETR DK Points",
+            ETR.key,
             lineup,
-            "DK Points",
+            ETR.projection_field,
             data_dict,
             team_tipoffs=team_tipoffs,
             team_matchups=team_matchups,
@@ -255,7 +255,7 @@ def _optimize_etr_top_n_lineups(
     if optimal_lineup:
         logger.info(
             "Canonical ETR lineup set from Top-N rank #1: total_points=%.2f salary=%s",
-            float(ranked_lineups[0].get("Total ETR DK Points", 0.0)),
+            float(ranked_lineups[0].get(f"Total {ETR.key}", 0.0)),
             ranked_lineups[0].get("Total Salary", 0),
         )
     return optimal_lineup, etr_topn_analysis
