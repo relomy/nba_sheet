@@ -1,7 +1,70 @@
 import json
+import logging
 from datetime import date, datetime, timezone
 
+import requests
+from nba_api.live.nba.library.http import NBALiveHTTP
+
 import nba_sheet.services.implementations.schedule.nba_schedule_service as sched
+from nba_sheet.services.lineup_notification_rendering import build_lineup_table
+from nba_sheet.services.lineup_pipeline import _finalize_lineup_for_output
+
+
+def test_live_schedule_renders_tipoff_when_cdn_requires_referer(tmp_path, monkeypatch):
+    class FrozenDatetime(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return datetime(2026, 10, 21, 18, tzinfo=timezone.utc).astimezone(tz)
+
+    def get_response(url, *, headers, **kwargs):
+        response = requests.Response()
+        response.url = url
+        if headers.get("Referer") == "https://www.nba.com/":
+            response.status_code = 200
+            response._content = json.dumps(
+                {
+                    "scoreboard": {
+                        "gameDate": "2026-10-21",
+                        "games": [
+                            {
+                                "gameTimeUTC": "2026-10-22T02:00:00Z",
+                                "homeTeam": {"teamTricode": "LAL"},
+                                "awayTeam": {"teamTricode": "GSW"},
+                            }
+                        ],
+                    }
+                }
+            ).encode()
+        else:
+            response.status_code = 403
+            response._content = b"<html><h1>Access Denied</h1></html>"
+        return response
+
+    session = requests.Session()
+    monkeypatch.setattr(session, "get", get_response)
+    monkeypatch.setattr(NBALiveHTTP, "_session", session)
+    monkeypatch.setattr(sched, "datetime", FrozenDatetime)
+    tipoffs, matchups = sched.get_team_schedule(
+        date(2026, 10, 21),
+        cache_paths_for=lambda _: sched._CachePaths(root=tmp_path, file=tmp_path / "schedule.json"),
+        stats_fetch=lambda *_: ({}, {}),
+    )
+    result = _finalize_lineup_for_output(
+        "ETR DK Points",
+        {
+            "Lineup": [{"Name": "Draymond Green", "Team": "GSW", "Position": "C", "Salary": 4500, "DK Points": 24.6}],
+            "Total DK Points": 24.6,
+        },
+        "DK Points",
+        {},
+        tipoffs,
+        matchups,
+        logging.getLogger(__name__),
+    )
+
+    assert result is not None
+    assert result["Lineup"][0]["Tipoff (ET)"] == "2026-10-21 22:00"
+    assert "1000p" in build_lineup_table(result["Lineup"], "ETR DK Points", ["C"])[1]
 
 
 def test_get_team_schedule_cache_hit_uses_cache(tmp_path, monkeypatch):
