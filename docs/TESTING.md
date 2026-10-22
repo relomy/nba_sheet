@@ -49,10 +49,12 @@ the form CI should use.
 
 ## dfs-common is a git dependency
 
-`dfs-common` is sourced from the private `relomy/dfs-common` GitHub repository.
-No sibling checkout is required. Local development needs non-interactive GitHub
-read access, such as a configured credential helper. CI needs the
-`DFS_COMMON_CHECKOUT_TOKEN` secret and a Git URL rewrite before `uv sync`.
+`dfs-common` installs from `relomy/dfs-common` over git; no sibling checkout
+is needed. This requires non-interactive GitHub read access to the private
+repo: a git credential helper for local dev (e.g. `gh auth login`), the
+session's repo scope for Claude/Codex cloud sessions, and the
+`DFS_COMMON_CHECKOUT_TOKEN` secret (rewritten into a git `insteadOf` URL) for
+CI — see `.github/workflows/ci.yml`.
 
 If dependency installation fails with a Git authentication error, fix the
 credential source rather than cloning a sibling repository as a workaround.
