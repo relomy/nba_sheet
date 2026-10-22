@@ -8,10 +8,10 @@ from nba_sheet.services.types import PlayerDeltas
 WHY_MAX_DELTAS = 3
 """At most this many Player deltas are shown, biggest first."""
 
-WHY_MAX_WIDTH = 72
+WHY_MAX_WIDTH = 60
 """Columns the Why text (after ``-# ``) may use before further deltas are left out.
 
-Subtext renders smaller than the headline, so this is wider than the headline's 60.
+Checked on a phone: a 71-column line wrapped, a 58-column one fit.
 """
 
 NO_MOVES = "re-optimized (no projection moves among swaps)"

@@ -82,11 +82,11 @@ def test_second_notification_why_line_shows_player_deltas_since_first_notificati
     _notify(sender, store, {ETR: opto_from_table(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
     _notify(sender, store, {ETR: opto_from_table(ETR, TABLE_B, SLOTS_B)}, etr_dict=TABLE_B)
 
-    # Gee has no baseline, so no delta. Ace's +1.5 is third biggest but would pass the width budget.
+    # Gee has no baseline, so no delta. Eff's +4.0 would pass the width budget, so only Dee is shown.
     assert len(sender.messages) == 2
     assert sender.messages[1] == (
         "**ETR** ↗ 96.5 (+0.5) · +Dee +Eff +Gee\n"
-        "-# Why: Dee +28.0 (+30 min) · Eff +4.0 (+3 min) · ETR n/a | FL n/a\n"
+        "-# Why: Dee +28.0 (+30 min) · ETR n/a | FL n/a\n"
         "\n"
         "```diff\n"
         "  PG Ace  MIN 5.0 31.5\n"
@@ -126,10 +126,10 @@ def test_why_line_shows_biggest_player_deltas_among_players_who_came_in_went_out
         sender, store, {ETR: opto_from_table(ETR, after, [("PG", "Ace"), ("SG", "Eff"), ("SF", "Cee")])}, etr_dict=after
     )
 
-    # Eff came in, Bee went out, Ace and Cee stayed. Biggest moves first; Cee's +0.3 is a fourth and is left out.
+    # Eff came in, Bee went out, Ace and Cee stayed. Biggest moves first; Ace's +1.2 would pass the width budget and Cee's +0.3 is fourth, so both are left out.
     assert sender.messages[1] == (
         "**ETR** ↘ 73.6 (-1.4) · +Eff\n"
-        "-# Why: Eff +4.1 (+4 min) · Bee −2.4 · Ace +1.2 · ETR n/a | FL n/a\n"
+        "-# Why: Eff +4.1 (+4 min) · Bee −2.4 · ETR n/a | FL n/a\n"
         "\n"
         "```diff\n"
         "  PG Ace  MIN 5.0 31.2\n"
@@ -322,7 +322,7 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
     # notification, not the unsent run 2 (Ace + Dee, Eff at 22.0 / 29 min).
     assert sender.messages[1:] == [
         "🚨 **ETR** ↘ 55.5 (-40.5) · +Eff\n"
-        "-# Why: Eff +6.0 (+4 min) · Ace +1.5 (+1 min) · ETR n/a | FL n/a\n"
+        "-# Why: Eff +6.0 (+4 min) · ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [
