@@ -554,10 +554,9 @@ def handle_notifications_and_changes(
             no_change_messages=no_change_messages,
             logger=logger,
         )
-
-    # Persist metric notification state before Top-N messaging so metric baselines
-    # are not lost if a downstream Top-N send raises.
-    save_notification_state(state)
+        # Persist after each Metric so its baseline survives a later Metric's (or the
+        # Top-N) send raising. A Metric whose own send raises is never saved.
+        save_notification_state(state)
 
     _handle_topn_structure_notification(
         etr_topn_analysis=etr_topn_analysis,

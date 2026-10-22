@@ -388,6 +388,51 @@ def test_topn_send_failure_does_not_commit_sent_state(temp_lineup_file, temp_met
     assert saved_topn_state["last_topn_alert_sent_at"] == datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
 
 
+def test_metric_state_is_saved_after_each_metric_send(temp_lineup_file, temp_metric_cache) -> None:
+    old = {
+        METRIC: _lineup(METRIC, [("A", 50.0), ("B", 50.0)]),
+        AVERAGED_METRIC: _lineup(AVERAGED_METRIC, [("A", 50.0), ("B", 50.0)]),
+    }
+    state: NotificationStateByMetric = {
+        metric: {
+            "current_lineup": lineup,
+            "last_notified_lineup": lineup,
+            "last_notified_projections": None,
+            "pending_bootstrap_notification": False,
+        }
+        for metric, lineup in old.items()
+    }
+    lineup_handler.save_notification_state(state)
+    new: OptimalLineups = {
+        METRIC: _lineup(METRIC, [("A", 50.0), ("C", 60.0)]),
+        AVERAGED_METRIC: _lineup(AVERAGED_METRIC, [("A", 50.0), ("C", 60.0)]),
+    }
+    notify_lineups = {METRIC: True, AVERAGED_METRIC: True}
+
+    class _FailOnAveragedBot(_BotFake):
+        def send_message(self, message: str) -> None:
+            if "Averaged" in message:
+                raise RuntimeError("averaged send failed")
+            super().send_message(message)
+
+    first_run_bot = _FailOnAveragedBot()
+    with pytest.raises(RuntimeError, match="averaged send failed"):
+        _run(optimal_lineups=new, bot=first_run_bot, send_notifications=True, notify_lineups=notify_lineups)
+
+    assert len(first_run_bot.messages) == 1
+    saved = lineup_handler.load_notification_state()
+    assert saved[METRIC]["last_notified_lineup"] == new[METRIC]
+    assert saved[AVERAGED_METRIC]["last_notified_lineup"] == old[AVERAGED_METRIC]
+
+    second_run_bot = _BotFake()
+    _run(optimal_lineups=new, bot=second_run_bot, send_notifications=True, notify_lineups=notify_lineups)
+
+    assert len(second_run_bot.messages) == 1
+    assert "Averaged" in second_run_bot.messages[0]
+    saved = lineup_handler.load_notification_state()
+    assert saved[AVERAGED_METRIC]["last_notified_lineup"] == new[AVERAGED_METRIC]
+
+
 def test_delta_threshold_logs_sent_with_debug_when_under_threshold(
     temp_lineup_file, temp_metric_cache, monkeypatch, caplog
 ) -> None:
