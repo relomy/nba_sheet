@@ -5,7 +5,6 @@ from nba_sheet.services.lineup_notification_rendering import (
     compact_tipoff,
     display_width,
     last_name,
-    short_name,
     truncate_display,
 )
 
@@ -40,10 +39,6 @@ def test_last_name_honours_name_shortcuts_first(tmp_path, monkeypatch) -> None:
         assert last_name("Bam Adebayo") == "Adebayo"
     finally:
         rendering._load_name_shortcuts.cache_clear()
-
-
-def test_short_name_keeps_suffix_form() -> None:
-    assert short_name("Kevin Porter Jr.") == "K. Porter Jr"
 
 
 def test_truncate_display_never_exceeds_the_width_for_wide_characters_or_tiny_widths() -> None:

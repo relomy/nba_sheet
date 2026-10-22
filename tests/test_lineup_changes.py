@@ -253,7 +253,7 @@ def test_compact_change_notifications_output() -> None:
     assert notifications == [
         "🚨 **ETR** ↗ 233.2 (+2.2) · rebuild · 8 swaps\n"
         "-# Why: re-optimized (no projection moves among swaps) · ETR n/a · FL n/a\n"
-        "Note: ignored overrides required for B. Adebayo.\n"
+        "Note: ignored overrides required for Adebayo.\n"
         "```diff\n"
         "+ PG Gilgeous-Ale…  OKC 730  10.2 47.5\n"
         "+ SG Lillard        IND 730   7.4 30.0\n"
@@ -268,12 +268,12 @@ def test_compact_change_notifications_output() -> None:
         "```\n"
         "Required players:\n"
         "```text\n"
-        "M. Jordan\n"
+        "Jordan\n"
         "```\n"
         "Ignored players:\n"
         "```text\n"
-        "B. Adebayo  MIA\n"
-        "U. Player\n"
+        "Adebayo  MIA\n"
+        "Player\n"
         "```"
     ]
 
@@ -496,15 +496,15 @@ def test_compact_notifications_snapshot_conflict_note() -> None:
     expected = (
         "**ETR** 30.0\n"
         "-# ETR 2m · FL 20m\n"
-        "Note: ignored overrides required for P. A, P. B.\n"
+        "Note: ignored overrides required for A, B.\n"
         "```diff\n"
         "  PG A  LAL 800 5.0 30.0\n"
         "```\n"
         "Ignored players:\n"
         "```text\n"
-        "P. A  LAL\n"
-        "P. B\n"
-        "P. C\n"
+        "A  LAL\n"
+        "B\n"
+        "C\n"
         "```"
     )
     assert message == expected
@@ -621,7 +621,7 @@ def test_compact_notifications_conflict_note_lists_overlaps() -> None:
         required_players=["Player A", "Player B"],
         ignored_players=["Player A", "Player B", "Player C"],
     )[0]
-    assert "Note: ignored overrides required for P. A, P. B." in message
+    assert "Note: ignored overrides required for A, B." in message
 
 
 def test_compact_notifications_moves_only() -> None:
@@ -971,3 +971,25 @@ def test_averaged_notification_differs_from_etr_message() -> None:
 
 def test_same_players_empty_vs_empty_is_same() -> None:
     assert lineups_have_same_players([], []) is True
+
+
+def test_compact_notifications_use_one_display_name_mapping_for_required_and_ignored_players() -> None:
+    change = {
+        "metric": "ETR DK Points",
+        "added": [],
+        "removed": [],
+        "new_lineup": [
+            {"Name": "Kenrich Williams", "Position": "PG", "Salary": 5000, "ETR DK Points": 30.0, "Minutes": 32.0},
+        ],
+        "old_lineup": [],
+        "same_as_etr": False,
+    }
+
+    message = generate_compact_change_notifications(
+        [lineup_change(change)],
+        required_players=["Kenrich Williams"],
+        ignored_players=["Patrick Williams"],
+    )[0]
+
+    assert "Required players:\n```text\nK.Williams\n```" in message
+    assert "Ignored players:\n```text\nP.Williams\n```" in message

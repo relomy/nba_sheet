@@ -97,19 +97,6 @@ def display_names(names: Iterable[str]) -> dict[str, str]:
     return result
 
 
-def short_name(name: str) -> str:
-    shortcuts = _load_name_shortcuts()
-    if name in shortcuts:
-        return shortcuts[name]
-    parts = [p for p in name.replace(".", " ").split() if p]
-    if len(parts) >= 2:
-        last = parts[-1]
-        if last.upper() in _NAME_SUFFIXES and len(parts) >= 3:
-            return f"{parts[0][0]}. {parts[-2]} {last}"
-        return f"{parts[0][0]}. {parts[-1]}"
-    return name
-
-
 def short_position(position: str) -> str:
     return "UT" if position == "UTIL" else position
 
