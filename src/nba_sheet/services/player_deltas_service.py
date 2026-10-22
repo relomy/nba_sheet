@@ -4,16 +4,11 @@ from dataclasses import dataclass
 from typing import cast
 
 from nba_sheet import config as app_config
-from nba_sheet.services.metrics import ETR
 from nba_sheet.services.types import ProjectionSnapshot, ProjectionTable
 from nba_sheet.utils import to_float
 
-ETR_PLAYER_DATA_FILE = str(app_config.etr_player_data_path())
-
 # ETR freshness cache only; Player deltas come from the notification state's baseline snapshot.
-METRIC_CACHE_FILES = {
-    ETR.key: ETR_PLAYER_DATA_FILE,
-}
+ETR_PLAYER_DATA_FILE = str(app_config.etr_player_data_path())
 
 
 @dataclass(frozen=True)
@@ -26,29 +21,15 @@ class PlayerDeltas:
 
 def save_etr_player_data(data_dict: ProjectionTable) -> None:
     """Save the full ETR player dictionary to a JSON file."""
-    save_projection_data(ETR.key, data_dict)
-
-
-def save_projection_data(metric: str, data_dict: ProjectionTable) -> None:
-    """Save the full projection dictionary to a metric-specific JSON file."""
-    path = METRIC_CACHE_FILES.get(metric)
-    if not path:
-        return
-    with open(path, "w", encoding="utf-8") as file:
+    with open(ETR_PLAYER_DATA_FILE, "w", encoding="utf-8") as file:
         json.dump(data_dict, file, indent=4)
 
 
 def load_etr_player_data() -> ProjectionTable:
     """Load the full ETR player dictionary from a JSON file."""
-    return load_projection_data(ETR.key)
-
-
-def load_projection_data(metric: str) -> ProjectionTable:
-    """Load the full projection dictionary from a metric-specific JSON file."""
-    path = METRIC_CACHE_FILES.get(metric)
-    if not path or not os.path.exists(path):
+    if not os.path.exists(ETR_PLAYER_DATA_FILE):
         return cast(ProjectionTable, {})
-    with open(path, "r", encoding="utf-8") as file:
+    with open(ETR_PLAYER_DATA_FILE, "r", encoding="utf-8") as file:
         return cast(ProjectionTable, json.load(file))
 
 
