@@ -6,10 +6,8 @@ from nba_sheet.services.discord_notification_builder import NotificationSection,
 from nba_sheet.services.lineup_diff_table import build_lineup_diff_table
 from nba_sheet.services.lineup_headline import build_headline
 from nba_sheet.services.lineup_notification_derivation import (
-    POSITION_ORDER,
     build_position_maps,
     filter_moved_players,
-    group_changes_by_position,
     moved_names,
 )
 from nba_sheet.services.lineup_notification_rendering import (
@@ -20,6 +18,7 @@ from nba_sheet.services.lineup_notification_rendering import (
     short_name,
     team_initials,
 )
+from nba_sheet.services.lineup_why_line import build_why_line
 from nba_sheet.services.metrics import display_name_for_key
 from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
 
@@ -47,44 +46,6 @@ def _compute_data_age(
     return f"ETR {etr_age} | FL {flabs_age}"
 
 
-def _format_player_delta(value: float | None, unit: str) -> str:
-    """Render a Player delta as "🟢+2.8 pts" or "🔴-1.5 min"; blank when there is no delta."""
-    if value is None:
-        return ""
-    return f"{'🟢' if value > 0 else '🔴'}{value:+.1f} {unit}"
-
-
-def _build_deltas_rows(
-    deltas_dict: dict[str, PlayerDeltas], grouped_changes: dict[str, dict[str, list[LineupEntry]]]
-) -> list[tuple[str, str, str]]:
-    rows: list[tuple[str, str, str]] = []
-    for position in sorted(grouped_changes.keys(), key=POSITION_ORDER.index):
-        for added_player in grouped_changes[position]["added"]:
-            delta = deltas_dict.get(added_player["Name"], PlayerDeltas())
-            points_text = _format_player_delta(delta.points, "pts")
-            minutes_text = _format_player_delta(delta.minutes, "min")
-            if points_text or minutes_text:
-                rows.append((short_name(added_player["Name"]), points_text, minutes_text))
-    return rows
-
-
-def _build_deltas_section(
-    deltas_dict: dict[str, PlayerDeltas], grouped_changes: dict[str, dict[str, list[LineupEntry]]]
-) -> NotificationSection | None:
-    """One row per added player with a Player delta: name, points delta, minutes delta.
-
-    A column with no delta in any row is dropped; a blank delta in a kept column is padded.
-    """
-    rows = _build_deltas_rows(deltas_dict, grouped_changes)
-    if not rows:
-        return None
-
-    columns = [idx for idx in range(3) if any(row[idx] for row in rows)]
-    widths = {idx: max(display_width(row[idx]) for row in rows) for idx in columns}
-    lines = ["  ".join(pad_display(row[idx], widths[idx]) for idx in columns).rstrip() for row in rows]
-    return NotificationSection(title="Deltas:", lines=lines, fenced=True)
-
-
 def _headline_lines(
     display_name: str,
     data_age: str,
@@ -92,10 +53,13 @@ def _headline_lines(
     delta_points: float | None,
     added: list[LineupEntry],
     names: dict[str, str],
+    player_deltas: dict[str, PlayerDeltas],
 ) -> list[str]:
-    """The headline, then the ``-#`` subtext line (data age; #48 adds the Why text here)."""
+    """The headline, then the ``-#`` subtext line: the Why line, or just the data age for a first message."""
     headline = build_headline(display_name, total_points, delta_points, [names[entry["Name"]] for entry in added])
-    return [headline, f"-# {data_age}"]
+    # ``delta_points`` is None only when there is no old lineup: nothing changed, so there is no Why.
+    subtext = f"-# {data_age}" if delta_points is None else build_why_line(data_age, player_deltas, names)
+    return [headline, subtext]
 
 
 def _swaps_and_names(
@@ -122,7 +86,7 @@ def _build_change_sections(
     new_lineup: list[LineupEntry],
 ) -> list[NotificationSection]:
     added, removed, old_positions, names = _swaps_and_names(added, removed, old_lineup, new_lineup)
-    header_lines = _headline_lines(display_name, data_age, total_points, delta_points, added, names)
+    header_lines = _headline_lines(display_name, data_age, total_points, delta_points, added, names, deltas_dict)
     if conflict_names:
         header_lines.append(f"Note: ignored overrides required for {', '.join(conflict_names)}.")
     header_lines.append("")
@@ -136,10 +100,6 @@ def _build_change_sections(
             fence_language="diff",
         )
     )
-
-    deltas_section = _build_deltas_section(deltas_dict, group_changes_by_position(added, removed))
-    if deltas_section is not None:
-        sections.append(deltas_section)
     return sections
 
 
@@ -193,7 +153,9 @@ def _build_same_as_etr_sections(
     added, _removed, _old_positions, names = _swaps_and_names(
         change["added"], change["removed"], change.get("old_lineup", []), change.get("new_lineup", [])
     )
-    lines = _headline_lines(display_name, data_age, total_points, delta_points, added, names)
+    lines = _headline_lines(
+        display_name, data_age, total_points, delta_points, added, names, change.get("player_deltas", {})
+    )
     lines.append("Note: ETR/FL averaged lineup is the same as ETR (players + salary).")
     return [NotificationSection(title=None, lines=lines)]
 

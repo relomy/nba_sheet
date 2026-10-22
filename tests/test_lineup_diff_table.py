@@ -73,7 +73,7 @@ def test_one_player_swap_shows_the_removed_player_under_the_slot_they_left() -> 
 
     assert message == (
         "🚨 **ETR** ↗ 297.4 (+15.4) · +Barrett\n"
-        "-# ETR n/a | FL n/a\n"
+        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
         "\n"
         "```diff\n"
         "  PG Garland  LAC  7.0 40.2\n"

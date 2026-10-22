@@ -75,17 +75,18 @@ SLOTS_A = [("PG", "Ace"), ("SG", "Bee"), ("SF", "Cee"), ("PF", "Hal")]
 SLOTS_B = [("PG", "Ace"), ("SG", "Dee"), ("SF", "Eff"), ("PF", "Gee")]
 
 
-def test_second_notification_shows_player_deltas_since_first_notification() -> None:
+def test_second_notification_why_line_shows_player_deltas_since_first_notification() -> None:
     sender = RecordingSender()
     store = InMemoryNotificationStateStore()
 
     _notify(sender, store, {ETR: opto_from_table(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
     _notify(sender, store, {ETR: opto_from_table(ETR, TABLE_B, SLOTS_B)}, etr_dict=TABLE_B)
 
+    # Gee has no baseline, so no delta. Ace's +1.5 is third biggest but would pass the width budget.
     assert len(sender.messages) == 2
     assert sender.messages[1] == (
         "**ETR** ↗ 96.5 (+0.5) · +Dee +Eff +Gee\n"
-        "-# ETR n/a | FL n/a\n"
+        "-# Why: Dee +28.0 (+30 min) · Eff +4.0 (+3 min) · ETR n/a | FL n/a\n"
         "\n"
         "```diff\n"
         "  PG Ace  MIN 5.0 31.5\n"
@@ -95,11 +96,6 @@ def test_second_notification_shows_player_deltas_since_first_notification() -> N
         "- SF Cee  MIN 5.0 20.0\n"
         "+ PF Gee  MIN 5.0 15.0\n"
         "- PF Hal  MIN 5.0 21.0\n"
-        "```\n"
-        "Deltas:\n"
-        "```text\n"
-        "Dee  🟢+28.0 pts  🟢+30.0 min\n"
-        "Eff  🟢+4.0 pts   🟢+3.0 min\n"
         "```"
     )
     saved = store.load()[ETR]
@@ -112,6 +108,62 @@ def test_second_notification_shows_player_deltas_since_first_notification() -> N
         "Gee": {"points": 15.0, "minutes": 24.0},
         "Hal": {"points": 21.0, "minutes": 29.0},
     }
+
+
+def test_why_line_shows_biggest_player_deltas_among_players_who_came_in_went_out_and_stayed() -> None:
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore()
+    before = projection_table({"Ace": (30.0, 32.0), "Bee": (25.0, 30.0), "Cee": (20.0, 28.0), "Eff": (18.0, 26.0)})
+    after = projection_table({"Ace": (31.2, 32.0), "Bee": (22.6, 30.0), "Cee": (20.3, 28.0), "Eff": (22.1, 30.0)})
+
+    _notify(
+        sender,
+        store,
+        {ETR: opto_from_table(ETR, before, [("PG", "Ace"), ("SG", "Bee"), ("SF", "Cee")])},
+        etr_dict=before,
+    )
+    _notify(
+        sender, store, {ETR: opto_from_table(ETR, after, [("PG", "Ace"), ("SG", "Eff"), ("SF", "Cee")])}, etr_dict=after
+    )
+
+    # Eff came in, Bee went out, Ace and Cee stayed. Biggest moves first; Cee's +0.3 is a fourth and is left out.
+    assert sender.messages[1] == (
+        "**ETR** ↘ 73.6 (-1.4) · +Eff\n"
+        "-# Why: Eff +4.1 (+4 min) · Bee −2.4 · Ace +1.2 · ETR n/a | FL n/a\n"
+        "\n"
+        "```diff\n"
+        "  PG Ace  MIN 5.0 31.2\n"
+        "+ SG Eff  MIN 5.0 22.1\n"
+        "- SG Bee  MIN 5.0 25.0\n"
+        "  SF Cee  MIN 5.0 20.3\n"
+        "```"
+    )
+
+
+def test_why_line_uses_the_message_display_names_and_breaks_ties_by_name() -> None:
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore()
+    before = projection_table({"Ace": (30.0, 32.0), "Jalen Williams": (25.0, 30.0), "Kenrich Williams": (18.0, 26.0)})
+    after = projection_table({"Ace": (30.0, 32.0), "Jalen Williams": (23.0, 30.0), "Kenrich Williams": (20.0, 26.0)})
+
+    _notify(
+        sender, store, {ETR: opto_from_table(ETR, before, [("PG", "Ace"), ("SG", "Jalen Williams")])}, etr_dict=before
+    )
+    _notify(
+        sender, store, {ETR: opto_from_table(ETR, after, [("PG", "Ace"), ("SG", "Kenrich Williams")])}, etr_dict=after
+    )
+
+    # The Williams clash is resolved once for the whole message; equal moves are ordered by display name.
+    assert sender.messages[1] == (
+        "🚨 **ETR** ↘ 50.0 (-5.0) · +K.Williams\n"
+        "-# Why: J.Williams −2.0 · K.Williams +2.0 · ETR n/a | FL n/a\n"
+        "\n"
+        "```diff\n"
+        "  PG Ace         MIN 5.0 30.0\n"
+        "+ SG K.Williams  MIN 5.0 20.0\n"
+        "- SG J.Williams  MIN 5.0 25.0\n"
+        "```"
+    )
 
 
 def _diff_table(rows: list[tuple[str, str, str, str]]) -> str:
@@ -140,7 +192,7 @@ def test_unchanged_projection_shows_no_delta_and_drop_shows_negative_delta() -> 
 
     assert sender.messages[1] == (
         "🚨 **ETR** ↘ 40.0 (-15.0) · +Hal +Cee\n"
-        "-# ETR n/a | FL n/a\n"
+        "-# Why: Cee −1.0 (−1 min) · ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [
@@ -150,14 +202,10 @@ def test_unchanged_projection_shows_no_delta_and_drop_shows_negative_delta() -> 
                 ("-", "SG", "Bee", "25.0"),
             ]
         )
-        + "\nDeltas:\n"
-        "```text\n"
-        "Cee  🔴-1.0 pts  🔴-1.0 min\n"
-        "```"
     )
 
 
-def test_old_state_without_snapshot_loads_without_resending_then_first_message_has_blank_deltas(tmp_path) -> None:
+def test_old_state_without_snapshot_loads_without_resending_then_first_message_has_no_deltas(tmp_path) -> None:
     sender = RecordingSender()
     state_file = tmp_path / "optimized_lineups.json"
     store = JsonFileNotificationStateStore(state_file)
@@ -192,7 +240,7 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
 
     assert sender.messages == [
         "**ETR** ↘ 53.5 (-1.5) · +Eff\n"
-        "-# ETR n/a | FL n/a\n"
+        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
         "\n" + _diff_table([(" ", "PG", "Ace", "31.5"), ("+", "SG", "Eff", "22.0"), ("-", "SG", "Bee", "25.0")])
     ]
     assert store.load() == {
@@ -274,7 +322,7 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
     # notification, not the unsent run 2 (Ace + Dee, Eff at 22.0 / 29 min).
     assert sender.messages[1:] == [
         "🚨 **ETR** ↘ 55.5 (-40.5) · +Eff\n"
-        "-# ETR n/a | FL n/a\n"
+        "-# Why: Eff +6.0 (+4 min) · Ace +1.5 (+1 min) · ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [
@@ -285,14 +333,10 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
                 ("-", "PF", "Hal", "21.0"),
             ]
         )
-        + "\nDeltas:\n"
-        "```text\n"
-        "Eff  🟢+6.0 pts  🟢+4.0 min\n"
-        "```"
     ]
 
 
-def test_minutes_only_change_shows_minutes_delta_without_points_delta() -> None:
+def test_minutes_only_change_is_not_a_projection_move() -> None:
     sender = RecordingSender()
     store = InMemoryNotificationStateStore()
     table_b = projection_table({"Ace": (30.0, 32.0), "Bee": (25.0, 30.0), "Hal": (21.0, 33.5)})
@@ -302,13 +346,8 @@ def test_minutes_only_change_shows_minutes_delta_without_points_delta() -> None:
 
     assert sender.messages[1] == (
         "**ETR** ↘ 51.0 (-4.0) · +Hal\n"
-        "-# ETR n/a | FL n/a\n"
-        "\n"
-        + _diff_table([(" ", "PG", "Ace", "30.0"), ("+", "SG", "Hal", "21.0"), ("-", "SG", "Bee", "25.0")])
-        + "\nDeltas:\n"
-        "```text\n"
-        "Hal  🟢+4.5 min\n"
-        "```"
+        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
+        "\n" + _diff_table([(" ", "PG", "Ace", "30.0"), ("+", "SG", "Hal", "21.0"), ("-", "SG", "Bee", "25.0")])
     )
 
 
@@ -351,13 +390,8 @@ def test_each_metric_measures_player_deltas_on_its_own_projection_table(
 
     assert sender.messages[1] == (
         f"**{display_name}** ↘ 51.5 (-3.5) · +Eff\n"
-        "-# ETR n/a | FL n/a\n"
-        "\n"
-        + _diff_table([(" ", "PG", "Ace", "31.0"), ("+", "SG", "Eff", "20.5"), ("-", "SG", "Bee", "25.0")])
-        + "\nDeltas:\n"
-        "```text\n"
-        "Eff  🟢+2.5 pts\n"
-        "```"
+        "-# Why: Eff +2.5 · Ace +1.0 · ETR n/a | FL n/a\n"
+        "\n" + _diff_table([(" ", "PG", "Ace", "31.0"), ("+", "SG", "Eff", "20.5"), ("-", "SG", "Bee", "25.0")])
     )
 
 
@@ -375,7 +409,7 @@ GARLAND_AFTER = {
 }
 
 
-def test_deltas_block_lists_added_players_with_aligned_points_and_minutes_columns() -> None:
+def test_why_line_leaves_out_players_whose_points_did_not_move() -> None:
     sender = RecordingSender()
     store = InMemoryNotificationStateStore()
     before = projection_table(GARLAND_BEFORE)
@@ -400,22 +434,17 @@ def test_deltas_block_lists_added_players_with_aligned_points_and_minutes_column
         etr_dict=after,
     )
 
-    # Garland has a points and a minutes delta; Ellis a minutes-only delta, so his points cell is blank padding.
-    # Brunson and Edwards stay in the lineup, so they get no row.
+    # Garland has a points and a minutes delta. Ellis has a minutes-only delta and Brunson and Edwards
+    # did not move, so none of them is in the Why line.
     assert sender.messages[1] == (
         "🚨 **ETR** ↗ 165.2 (+70.2) · +Garland +Ellis\n"
-        "-# ETR n/a | FL n/a\n"
+        "-# Why: Garland +2.8 (+3 min) · ETR n/a | FL n/a\n"
         "\n"
         "```diff\n"
         "  PG Brunson  MIN 5.0 48.0\n"
         "  SG Edwards  MIN 5.0 47.0\n"
         "+ SF Garland  MIN 5.0 40.2\n"
         "+ PF Ellis    MIN 5.0 30.0\n"
-        "```\n"
-        "Deltas:\n"
-        "```text\n"
-        "D. Garland  🟢+2.8 pts  🟢+3.0 min\n"
-        "K. Ellis                🔴-1.5 min\n"
         "```"
     )
 
@@ -439,17 +468,17 @@ def test_diff_rows_stay_in_pre_delta_form_when_deltas_exist() -> None:
         etr_dict=after,
     )
 
-    assert (
-        "```diff\n  PG Brunson  MIN 5.0 48.0\n+ SG Garland  MIN 5.0 40.2\n- SG Ellis    MIN 5.0 30.0\n```\nDeltas:\n"
-    ) in sender.messages[1]
+    assert sender.messages[1].endswith(
+        "```diff\n  PG Brunson  MIN 5.0 48.0\n+ SG Garland  MIN 5.0 40.2\n- SG Ellis    MIN 5.0 30.0\n```"
+    )
 
 
-def test_deltas_block_is_left_out_when_no_added_player_has_a_delta() -> None:
+def test_why_line_says_re_optimized_when_no_player_projection_moved() -> None:
     sender = RecordingSender()
     store = InMemoryNotificationStateStore()
 
     _notify(sender, store, {ETR: opto_from_table(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
-    # Eff keeps its projection, so swapping it in gives a + row but no Deltas block.
+    # No projection moved, so the Opto changed only because it was re-optimized.
     _notify(
         sender,
         store,
@@ -459,7 +488,7 @@ def test_deltas_block_is_left_out_when_no_added_player_has_a_delta() -> None:
 
     assert sender.messages[1] == (
         "**ETR** ↘ 94.0 (-2.0) · +Eff\n"
-        "-# ETR n/a | FL n/a\n"
+        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [
@@ -490,10 +519,10 @@ def test_bootstrap_compares_against_previous_run_opto_with_no_player_deltas() ->
     _notify(sender, store, {ETR: new_opto}, etr_dict=TABLE_B)
 
     # The total change and the diff rows are against the previous run's Opto, not an empty baseline.
-    # There is no snapshot to measure Player deltas against, so there is no Deltas block.
+    # There is no snapshot to measure Player deltas against, so the Why line has no deltas.
     assert sender.messages == [
         "🚨 **ETR** ↗ 103.5 (+7.5) · +Dee\n"
-        "-# ETR n/a | FL n/a\n"
+        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [
@@ -527,7 +556,7 @@ def test_pending_bootstrap_with_unchanged_players_reports_zero_total_change() ->
 
     assert sender.messages == [
         "**ETR** ↗ 96.0 (+0.0)\n"
-        "-# ETR n/a | FL n/a\n"
+        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
         "\n"
         + _diff_table(
             [

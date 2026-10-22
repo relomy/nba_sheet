@@ -252,7 +252,7 @@ def test_compact_change_notifications_output() -> None:
     )
     assert notifications == [
         "🚨 **ETR** ↗ 233.2 (+2.2) · rebuild · 8 swaps\n"
-        "-# ETR n/a | FL n/a\n"
+        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a | FL n/a\n"
         "Note: ignored overrides required for B. Adebayo.\n"
         "\n"
         "```diff\n"
@@ -455,7 +455,7 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
     )[0]
     expected = (
         "🚨 **ETR** ↗ 65.0 (+5.0) · +N.Player\n"
-        "-# ETR 2m | FL 20m\n"
+        "-# Why: re-optimized (no projection moves among swaps) · ETR 2m | FL 20m\n"
         "\n"
         "```diff\n"
         "+ PG N.Player   730p 5.0 25.0\n"
