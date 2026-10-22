@@ -16,7 +16,14 @@ from nba_sheet.services.types import (
     MetricNotificationState,
     OptimalLineups,
 )
-from tests.lineup_notification_fakes import FIXED_NOW, FixedClock, InMemoryNotificationStateStore, RecordingSender
+from tests.lineup_notification_helpers import (
+    FIXED_NOW,
+    FixedClock,
+    InMemoryNotificationStateStore,
+    RecordingSender,
+    lineup_entry,
+    opto,
+)
 
 METRIC = "ETR DK Points"
 AVERAGED_METRIC = "Averaged DK Points"
@@ -25,23 +32,13 @@ FL_METRIC = "FL DK Points"
 
 def _lineup(metric: str, entries: list[tuple[str, float]]) -> LineupResult:
     positions = ["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]
-    lineup = []
-    for idx, (name, points) in enumerate(entries):
-        lineup.append(
-            {
-                "Name": name,
-                "Position": positions[idx % len(positions)],
-                "Team": "T",
-                "Salary": 5000 + (100 * idx),
-                "Minutes": 30.0,
-                metric: points,
-            }
-        )
-    return {
-        "Lineup": lineup,
-        "Total Salary": sum(int(player["Salary"]) for player in lineup),
-        f"Total {metric}": sum(points for _, points in entries),
-    }
+    return opto(
+        metric,
+        [
+            lineup_entry(metric, name, positions[idx % len(positions)], points, team="T", salary=5000 + (100 * idx))
+            for idx, (name, points) in enumerate(entries)
+        ],
+    )
 
 
 def _metric_state(

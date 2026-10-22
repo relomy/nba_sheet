@@ -10,7 +10,7 @@ from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.projections_pipeline import write_etr_sheet
 from nba_sheet.services.types import EtrTopNAnalysis, NotifyLineups, OptimalLineups, ProjectionTable
-from tests.lineup_notification_fakes import FixedClock, InMemoryNotificationStateStore
+from tests.lineup_notification_helpers import FixedClock, InMemoryNotificationStateStore
 
 
 class _Recorder:

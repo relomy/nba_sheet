@@ -11,8 +11,14 @@ from nba_sheet.services import notifications_pipeline
 from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
-from nba_sheet.services.types import EtrTopNAnalysis, LineupResult, OptimalLineups, ProjectionTable
-from tests.lineup_notification_fakes import FixedClock, InMemoryNotificationStateStore, RecordingSender
+from nba_sheet.services.types import EtrTopNAnalysis, LineupEntry, LineupResult, OptimalLineups, ProjectionTable
+from tests.lineup_notification_helpers import (
+    FixedClock,
+    InMemoryNotificationStateStore,
+    RecordingSender,
+    lineup_entry,
+    opto,
+)
 
 
 class _BotFailTopNSend:
@@ -27,20 +33,14 @@ class _BotFailTopNSend:
         self.messages.append(message)
 
 
-def _player(name: str, position: str, points: float, salary: int = 5000) -> dict[str, object]:
-    return {
-        "Name": name,
-        "Position": position,
-        "Team": "MIN",
-        "Salary": salary,
-        "Minutes": 30.0,
-        "ETR DK Points": points,
-        "Tipoff (ET)": "2026-03-22 19:30",
-    }
+def _player(name: str, position: str, points: float, salary: int = 5000) -> LineupEntry:
+    entry = lineup_entry("ETR DK Points", name, position, points, salary=salary)
+    entry["Tipoff (ET)"] = "2026-03-22 19:30"
+    return entry
 
 
-def _etr_optimal(lineup: list[dict[str, object]]) -> dict[str, dict[str, object]]:
-    return {"ETR DK Points": {"Lineup": lineup, "Total Salary": 49800, "Total ETR DK Points": 266.9}}
+def _etr_optimal(lineup: list[LineupEntry]) -> OptimalLineups:
+    return {"ETR DK Points": opto("ETR DK Points", lineup, total_salary=49800, total_points=266.9)}
 
 
 @pytest.fixture(autouse=True)

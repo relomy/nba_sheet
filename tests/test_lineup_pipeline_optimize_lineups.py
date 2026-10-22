@@ -104,7 +104,7 @@ def _matchups():
     }
 
 
-def test_optimize_lineups_uses_etr_top_n_rank_one_as_canonical_lineup():
+def _optimize_etr_top_n():
     setup_data = minimal_setup_data(sheet=_SheetStub())
     setup_data["top_lineups_count"] = 3
     setup_data["min_lineup_diff"] = 2
@@ -119,14 +119,24 @@ def test_optimize_lineups_uses_etr_top_n_rank_one_as_canonical_lineup():
         team_tipoffs=_tipoffs(),
         team_matchups=_matchups(),
     )
-
     assert etr_analysis is not None
+    return optimal, etr_analysis
+
+
+def test_optimize_lineups_uses_etr_top_n_rank_one_as_canonical_lineup():
+    optimal, etr_analysis = _optimize_etr_top_n()
+
     assert optimal["ETR DK Points"] == etr_analysis["ranked_lineups"][0]
     assert optimal["ETR DK Points"] is not etr_analysis["ranked_lineups"][0]
     assert etr_analysis["requested_count"] == 3
     assert etr_analysis["found_count"] == 3
     assert len(etr_analysis["ranked_lineups"]) == 3
     assert etr_analysis["warning"] is None
+
+
+def test_etr_top_n_analysis_groups_exposures_into_disjoint_tiers():
+    _optimal, etr_analysis = _optimize_etr_top_n()
+
     assert etr_analysis["exposures"]
     assert set(etr_analysis["core_locks"]).isdisjoint(set(etr_analysis["must_haves"]))
     assert set(etr_analysis["must_haves"]).isdisjoint(set(etr_analysis["strong_pool"]))
@@ -134,6 +144,10 @@ def test_optimize_lineups_uses_etr_top_n_rank_one_as_canonical_lineup():
     first_exposure = etr_analysis["exposures"][0]
     assert first_exposure["team"]
     assert first_exposure["position"]
+
+
+def test_canonical_lineup_and_top_rank_lineup_do_not_share_state():
+    optimal, etr_analysis = _optimize_etr_top_n()
 
     canonical_lineup = optimal["ETR DK Points"]
     top_rank_lineup = etr_analysis["ranked_lineups"][0]
