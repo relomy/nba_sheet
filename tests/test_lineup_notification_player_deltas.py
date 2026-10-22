@@ -198,9 +198,17 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
 
     _notify(sender, store, {ETR: _opto(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])}, etr_dict=TABLE_A)
     assert sender.messages == []
-    assert store.load()[ETR]["last_notified_projections"] is None
+    assert store.load() == {
+        ETR: {
+            "current_lineup": old_opto,
+            "last_notified_lineup": old_opto,
+            "last_notified_projections": None,
+            "pending_bootstrap_notification": False,
+        }
+    }
 
-    _notify(sender, store, {ETR: _opto(ETR, TABLE_B, [("PG", "Ace"), ("SG", "Eff")])}, etr_dict=TABLE_B)
+    new_opto = _opto(ETR, TABLE_B, [("PG", "Ace"), ("SG", "Eff")])
+    _notify(sender, store, {ETR: new_opto}, etr_dict=TABLE_B)
 
     assert sender.messages == [
         "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
@@ -211,9 +219,22 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
         "SG ➕ Eff (22.0) ➖ Bee\n"
         "```\n" + _full_lineup([("PG", "Ace", "31.5"), ("SG", "Eff", "22.0")])
     ]
-    saved = store.load()[ETR]["last_notified_projections"]
-    assert saved is not None
-    assert saved["Eff"] == {"points": 22.0, "minutes": 29.0}
+    assert store.load() == {
+        ETR: {
+            "current_lineup": new_opto,
+            "last_notified_lineup": new_opto,
+            "last_notified_projections": {
+                "Ace": {"points": 31.5, "minutes": 33.0},
+                "Bee": {"points": 25.0, "minutes": 30.0},
+                "Cee": {"points": 19.0, "minutes": 27.0},
+                "Dee": {"points": 28.0, "minutes": 30.0},
+                "Eff": {"points": 22.0, "minutes": 29.0},
+                "Gee": {"points": 15.0, "minutes": 24.0},
+                "Hal": {"points": 21.0, "minutes": 29.0},
+            },
+            "pending_bootstrap_notification": False,
+        }
+    }
 
 
 @pytest.mark.parametrize(
@@ -228,20 +249,47 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
 ) -> None:
     sender = RecordingSender()
     store = InMemoryNotificationStateStore()
-    _notify(sender, store, {ETR: _opto(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
+    opto_a = _opto(ETR, TABLE_A, SLOTS_A)
+    opto_b = _opto(ETR, TABLE_B, [("PG", "Ace"), ("SG", "Dee")])
+    _notify(sender, store, {ETR: opto_a}, etr_dict=TABLE_A)
 
     _notify(
         sender,
         store,
-        {ETR: _opto(ETR, TABLE_B, [("PG", "Ace"), ("SG", "Dee")])},
+        {ETR: opto_b},
         etr_dict=TABLE_B,
         send_notifications=send_notifications,
         notify_lineups=notify_lineups,
     )
-    assert len(sender.messages) == 1
-    saved = store.load()[ETR]["last_notified_projections"]
-    assert saved is not None
-    assert saved["Eff"] == {"points": 18.0, "minutes": 26.0}
+    # Only run 1 sent. Run 2 moved the current Opto forward but kept run 1's Opto and snapshot.
+    assert sender.messages == [
+        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
+        "Total: 96.0 pts (Δ +0.0) | $20,000\n"
+        "\n"
+        "Changes:\n"
+        "```text\n"
+        "PG ➕ Ace (30.0)\n"
+        "SG ➕ Bee (25.0)\n"
+        "SF ➕ Cee (20.0)\n"
+        "PF ➕ Hal (21.0)\n"
+        "```\n"
+        + _full_lineup([("PG", "Ace", "30.0"), ("SG", "Bee", "25.0"), ("SF", "Cee", "20.0"), ("PF", "Hal", "21.0")])
+    ]
+    assert store.load() == {
+        ETR: {
+            "current_lineup": opto_b,
+            "last_notified_lineup": opto_a,
+            "last_notified_projections": {
+                "Ace": {"points": 30.0, "minutes": 32.0},
+                "Bee": {"points": 25.0, "minutes": 30.0},
+                "Cee": {"points": 20.0, "minutes": 28.0},
+                "Dee": {"points": 0.0, "minutes": 0.0},
+                "Eff": {"points": 18.0, "minutes": 26.0},
+                "Hal": {"points": 21.0, "minutes": 29.0},
+            },
+            "pending_bootstrap_notification": False,
+        }
+    }
 
     table_c = _table({"Ace": (31.5, 33.0), "Dee": (28.0, 30.0), "Eff": (24.0, 30.0)})
     _notify(sender, store, {ETR: _opto(ETR, table_c, [("PG", "Ace"), ("SG", "Eff")])}, etr_dict=table_c)

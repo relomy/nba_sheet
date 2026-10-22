@@ -470,7 +470,11 @@ def test_delta_threshold_logs_sent_with_debug_when_under_threshold(caplog) -> No
     bot = RecordingSender()
     _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
 
-    assert len(bot.messages) == 1
+    assert bot.messages == [
+        "DEBUG: Sent despite delta threshold (|delta|=0.40 <= threshold=0.50); "
+        "this would normally be suppressed.\n\n" + _swap_message(50.4)
+    ]
+    assert store.load() == {METRIC: _metric_state(new, new, projections={})}
     assert (
         "Sending debug visibility lineup notification for ETR DK Points: |delta|=0.40 <= threshold=0.50."
         in caplog.messages
