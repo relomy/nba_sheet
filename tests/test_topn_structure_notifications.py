@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from datetime import datetime, timedelta, timezone
 from typing import cast
 
@@ -348,7 +347,7 @@ def test_cooldown_defers_then_sends_when_still_significant_after_cooldown() -> N
 
     assert later["action"] == "send"
     assert later["message"] is not None
-    assert later["message"].startswith("```text\n[Top-N] 5/5 | min diff 2")
+    assert later["message"].startswith("```diff\nTop-5 · 5/5 · min diff 2")
 
 
 def test_cooldown_reversion_suppresses() -> None:
@@ -487,7 +486,7 @@ def test_exposure_threshold_filters_below_threshold_movers_and_reason() -> None:
 
     assert [move["name"] for move in diff["exposure_movers"]] == ["Bravo"]
     assert diff["exposure_movers"][0]["delta_pp"] == 7.0
-    assert "Movers (Top 5):" in render_topn_structure_message(current, diff)
+    assert render_topn_structure_message(current, diff).splitlines()[-2] == "+ Bravo B SG ■□□□□ 1→1"
 
 
 def test_exposure_threshold_omits_below_threshold_movers_and_reason() -> None:
@@ -630,20 +629,20 @@ def test_renderer_sections_and_notation() -> None:
     diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=20.0)
     message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous)
 
-    assert message.splitlines()[0] == "```text"
-    assert message.splitlines()[1] == "[Top-N] 4/5 | min diff 3"
-    assert message.count("```") == 2
-    assert message.endswith("\n```")
-    assert "Core: 🟢 C. Sexton" in message
-    assert "Must: J. Tatum" in message
-    assert "Pool: 🔴 T. Jones, K. Brown" in message
-    assert "Movers (Top 5):" in message
-    assert "T. Jones" in message
-    assert re.search(r"CHI\s+PG", message)
-    assert "Reasons:" not in message
+    assert message.splitlines() == [
+        "```diff",
+        "Top-5 · 4/5 · min diff 3",
+        "CORE Sexton ▲",
+        "MUST Tatum",
+        "POOL Jones ▼·Brown",
+        "+ Tatum  BOS PF ■■■□ 0→3",
+        "+ Sexton CHI SG ■■■■ 3→4",
+        "- Jones  CHI PG ■■□□ 3→2",
+        "```",
+    ]
 
 
-def test_renderer_empty_tiers_render_none() -> None:
+def test_renderer_empty_tiers_are_left_out() -> None:
     snapshot = build_topn_structure_snapshot(
         _analysis(
             requested_count=5,
@@ -664,12 +663,12 @@ def test_renderer_empty_tiers_render_none() -> None:
     diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=30.0)
     message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous)
 
-    assert message.splitlines()[0] == "```text"
-    assert message.count("```") == 2
-    assert message.endswith("\n```")
-    assert "Core: none" in message
-    assert "Must: none" in message
-    assert "Pool: none" in message
+    assert message.splitlines() == [
+        "```diff",
+        "Top-5 · 5/5 · min diff 2",
+        "- Alpha A PG ■□□□□ 5→1",
+        "```",
+    ]
 
 
 def test_renderer_missing_team_position_uses_fallback_placeholders() -> None:
@@ -704,10 +703,13 @@ def test_renderer_missing_team_position_uses_fallback_placeholders() -> None:
     diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=20.0)
     message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous)
 
-    assert message.count("```") == 2
-    assert message.endswith("\n```")
-    assert "M. Player" in message
-    assert re.search(r"---\s+\?", message)
+    assert message.splitlines() == [
+        "```diff",
+        "Top-5 · 5/5 · min diff 2",
+        "POOL Player",
+        "+ Player --- ? ■■□□□ 0→2",
+        "```",
+    ]
 
 
 def test_renderer_tie_cutoff_respects_hard_cap_and_omitted_suffix() -> None:
@@ -742,14 +744,21 @@ def test_renderer_tie_cutoff_respects_hard_cap_and_omitted_suffix() -> None:
         topn_structure_movers_hard_cap=5,
     )
 
-    assert message.splitlines()[0] == "```text"
-    assert message.count("```") == 2
-    assert message.endswith("\n```")
-    assert "Movers (Top 5):" in message
-    assert "(+2 tied omitted)" in message
+    assert message.splitlines() == [
+        "```diff",
+        "Top-5 · 5/5 · min diff 2",
+        "MUST Alpha",
+        "+ A --- ? ■□□□□ 0→1",
+        "+ B --- ? ■□□□□ 0→1",
+        "+ C --- ? ■□□□□ 0→1",
+        "+ D --- ? ■□□□□ 0→1",
+        "+ E --- ? ■□□□□ 0→1",
+        "(+2 tied)",
+        "```",
+    ]
 
 
-def test_renderer_movers_use_fixed_column_alignment() -> None:
+def test_renderer_movers_align_columns() -> None:
     previous = build_topn_structure_snapshot(
         _analysis(
             exposures=[
@@ -813,31 +822,14 @@ def test_renderer_movers_use_fixed_column_alignment() -> None:
     diff = diff_topn_structure_snapshots(previous, snapshot, exposure_move_threshold=20.0)
     message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous)
 
-    lines = message.splitlines()
-    start = lines.index("Movers (Top 5):") + 1
-    mover_lines: list[str] = []
-    for line in lines[start:]:
-        if line == "```" or line.startswith("(+"):
-            break
-        mover_lines.append(line)
-
-    assert len(mover_lines) == 3
-    split_rows = [re.split(r" {2,}", line.strip()) for line in mover_lines]
-    assert all(len(row) == 5 for row in split_rows)
-
-    def _column_positions(row: str, parts: list[str]) -> tuple[int, int, int, int, int, int]:
-        team_idx = row.find(parts[1])
-        pos_idx = row.find(parts[2], team_idx + len(parts[1]))
-        exp_idx = row.find(parts[3], pos_idx + len(parts[2]))
-        delta_idx = row.find(parts[4], exp_idx + len(parts[3]))
-        exp_end = exp_idx + len(parts[3])
-        delta_end = delta_idx + len(parts[4])
-        return (team_idx, pos_idx, exp_idx, exp_end, delta_idx, delta_end)
-
-    first = _column_positions(mover_lines[0], split_rows[0])
-    for line, parts in zip(mover_lines[1:], split_rows[1:], strict=True):
-        current = _column_positions(line, parts)
-        assert current[0] == first[0]  # team left edge
-        assert current[1] == first[1]  # position left edge
-        assert current[3] == first[3]  # exposure right edge
-        assert current[5] == first[5]  # delta right edge
+    assert message.splitlines() == [
+        "```diff",
+        "Top-5 · 5/5 · min diff 2",
+        "CORE Queen",
+        "MUST Edwards",
+        "POOL Carter ▼",
+        "+ Queen   NOP PF    ■■■■■ 0→5",
+        "+ Edwards MIN PG/SG ■■■■□ 1→4",
+        "- Carter  ORL C     ■■□□□ 5→2",
+        "```",
+    ]
