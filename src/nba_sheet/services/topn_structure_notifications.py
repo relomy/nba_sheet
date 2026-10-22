@@ -12,11 +12,10 @@ from nba_sheet.services.discord_notification_builder import (
 from nba_sheet.services.lineup_notification_rendering import (
     display_names,
     display_width,
+    fit_name_column,
     last_name,
-    pad_display,
     short_position,
     team_initials,
-    truncate_display,
 )
 from nba_sheet.services.topn_structure_notification_state import (
     default_cooldown_state,
@@ -421,14 +420,12 @@ def _render_mover_rows(
     ]
     team_width = max(len(team) for _, _, team, _, _ in cells)
     position_width = max(len(position) for _, _, _, position, _ in cells)
-    tail_width = max(len(tail) for _, _, _, _, tail in cells)
-    other_width = 2 + 1 + team_width + 1 + position_width + 1 + tail_width
-    name_width = min(max(display_width(name) for _, name, _, _, _ in cells), MOBILE_LINE_WIDTH - other_width)
-    return [
-        f"{sign} {pad_display(truncate_display(name, name_width), name_width)} "
-        f"{team.ljust(team_width)} {position.ljust(position_width)} {tail}"
-        for sign, name, team, position, tail in cells
-    ]
+    return fit_name_column(
+        [
+            (f"{sign} ", name, f" {team.ljust(team_width)} {position.ljust(position_width)} {tail}")
+            for sign, name, team, position, tail in cells
+        ]
+    )
 
 
 def _message_names(shown_by_tier: dict[int, list[str]], movers: list[TopNExposureMove]) -> dict[str, str]:

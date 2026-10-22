@@ -4,15 +4,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nba_sheet.services.discord_notification_builder import MOBILE_LINE_WIDTH
 from nba_sheet.services.lineup_notification_derivation import POSITION_ORDER
 from nba_sheet.services.lineup_notification_rendering import (
     compact_tipoff,
     display_width,
+    fit_name_column,
     pad_display,
     short_position,
     team_initials,
-    truncate_display,
 )
 from nba_sheet.services.types import LineupEntry
 
@@ -77,20 +76,18 @@ def _format_rows(rows: list[_Row], metric: str, names: dict[str, str]) -> list[s
     cells = [_row_cells(row, metric, names) for row in rows]
     show_tip = any(cell["tip"] != _NO_TIP for cell in cells)
     width = {key: max((display_width(cell[key]) for cell in cells), default=0) for key in ("team", "tip", "sal", "pts")}
-    suffix_width = max((display_width(cell["suffix"]) for cell in cells), default=0)
-    tip_width = width["tip"] + 1 if show_tip else 0
-    fixed_width = 7 + width["team"] + 1 + tip_width + width["sal"] + 1 + width["pts"] + suffix_width
-    name_width = min(max((display_width(cell["name"]) for cell in cells), default=0), MOBILE_LINE_WIDTH - fixed_width)
-
-    lines: list[str] = []
-    for row, cell in zip(rows, cells, strict=True):
-        tip = f"{pad_display(cell['tip'], width['tip'])} " if show_tip else ""
-        lines.append(
-            f"{row.marker} {cell['pos']:<2} {pad_display(truncate_display(cell['name'], name_width), name_width)}  "
-            f"{pad_display(cell['team'], width['team'])} {tip}"
-            f"{cell['sal']:>{width['sal']}} {cell['pts']:>{width['pts']}}{cell['suffix']}"
-        )
-    return lines
+    return fit_name_column(
+        [
+            (
+                f"{row.marker} {cell['pos']:<2} ",
+                cell["name"],
+                f"  {pad_display(cell['team'], width['team'])} "
+                f"{pad_display(cell['tip'], width['tip']) + ' ' if show_tip else ''}"
+                f"{cell['sal']:>{width['sal']}} {cell['pts']:>{width['pts']}}{cell['suffix']}",
+            )
+            for row, cell in zip(rows, cells, strict=True)
+        ]
+    )
 
 
 def _out_lines(removed: list[LineupEntry], names: dict[str, str]) -> list[str]:

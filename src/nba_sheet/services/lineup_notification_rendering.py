@@ -9,6 +9,7 @@ from datetime import datetime, timezone
 from functools import lru_cache
 
 from nba_sheet import config as app_config
+from nba_sheet.services.discord_notification_builder import MOBILE_LINE_WIDTH
 
 logger = logging.getLogger(__name__)
 
@@ -43,6 +44,21 @@ def truncate_display(text: str, width: int) -> str:
     while kept and display_width(kept) > width - 1:
         kept = kept[:-1]
     return kept + "…" if width >= 1 else ""
+
+
+def fit_name_column(rows: list[tuple[str, str, str]]) -> list[str]:
+    """Join ``(before, name, after)`` rows into lines of at most ``MOBILE_LINE_WIDTH`` columns.
+
+    ``before`` and ``after`` are the other cells, already formatted. The name column is as wide as the
+    longest name, but only as wide as the widest row's other cells leave room for; longer names are
+    truncated with ``…``. Names are padded to the column so ``after`` lines up.
+    """
+    fixed_width = max((display_width(before) + display_width(after) for before, _name, after in rows), default=0)
+    longest = max((display_width(name) for _before, name, _after in rows), default=0)
+    name_width = min(longest, MOBILE_LINE_WIDTH - fixed_width)
+    return [
+        f"{before}{pad_display(truncate_display(name, name_width), name_width)}{after}" for before, name, after in rows
+    ]
 
 
 _NAME_SUFFIXES = {"JR", "SR", "II", "III", "IV", "V"}
