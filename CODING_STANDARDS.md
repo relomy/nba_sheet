@@ -8,7 +8,8 @@ quality commands documented in `docs/TESTING.md`.
 Keep related modules together under `src/nba_sheet/`. Package `__init__.py`
 files should export the public names callers are expected to use. Keep the
 root scripts (`main.py` and `the_scheduler.py`) thin; application logic
-belongs under `src/nba_sheet/`.
+belongs under `src/nba_sheet/`. When a module grows hard to navigate, split it
+along a real seam, keeping its public interface and tests stable.
 
 ## Compose collaborators
 
