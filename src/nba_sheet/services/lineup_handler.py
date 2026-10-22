@@ -1,8 +1,8 @@
 import json
 import logging
-from typing import Any
+from pathlib import Path
+from typing import Any, Protocol
 
-from nba_sheet import config as app_config
 from nba_sheet.services.player_deltas_service import PlayerDeltas
 from nba_sheet.services.types import (
     LineupChange,
@@ -14,7 +14,6 @@ from nba_sheet.services.types import (
 )
 from nba_sheet.utils import to_float
 
-LINEUP_FILE: str = str(app_config.optimized_lineups_path())
 logger = logging.getLogger(__name__)
 
 
@@ -60,35 +59,48 @@ def _normalize_metric_state(raw_metric_state: Any) -> MetricNotificationState:
     }
 
 
-def load_notification_state() -> NotificationStateByMetric:
-    """Load and normalize persisted lineup notification state."""
-    try:
-        with open(LINEUP_FILE, "r", encoding="utf-8") as file:
-            raw = json.load(file)
-    except (FileNotFoundError, json.JSONDecodeError):
-        logger.warning("No valid lineups file found. Treating as first run.")
-        return {}
+class NotificationStateStore(Protocol):
+    """Where lineup notification state lives between runs."""
 
-    if not isinstance(raw, dict):
-        logger.warning("Invalid lineup state shape. Treating as empty state.")
-        return {}
+    def load(self) -> NotificationStateByMetric: ...
 
-    normalized: NotificationStateByMetric = {}
-    for metric, raw_metric_state in raw.items():
-        if not isinstance(metric, str):
-            continue
-        normalized[metric] = _normalize_metric_state(raw_metric_state)
-    return normalized
+    def save(self, state: NotificationStateByMetric) -> None: ...
 
 
-def save_notification_state(state: NotificationStateByMetric) -> None:
-    """Save canonical lineup notification state."""
-    try:
-        with open(LINEUP_FILE, "w", encoding="utf-8") as file:
-            json.dump(state, file, indent=4)
-        logger.info("Lineups successfully saved to %s.", LINEUP_FILE)
-    except Exception as e:
-        logger.error("Failed to save lineups: %s", e)
+class JsonFileNotificationStateStore:
+    """Lineup notification state in a JSON file (production: ``optimized_lineups.json``)."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+
+    def load(self) -> NotificationStateByMetric:
+        """Load and normalize persisted lineup notification state, or ``{}`` when there is none."""
+        try:
+            with open(self.path, "r", encoding="utf-8") as file:
+                raw = json.load(file)
+        except (FileNotFoundError, json.JSONDecodeError):
+            logger.warning("No valid lineups file found. Treating as first run.")
+            return {}
+
+        if not isinstance(raw, dict):
+            logger.warning("Invalid lineup state shape. Treating as empty state.")
+            return {}
+
+        normalized: NotificationStateByMetric = {}
+        for metric, raw_metric_state in raw.items():
+            if not isinstance(metric, str):
+                continue
+            normalized[metric] = _normalize_metric_state(raw_metric_state)
+        return normalized
+
+    def save(self, state: NotificationStateByMetric) -> None:
+        """Save canonical lineup notification state. A failed write is logged, not raised."""
+        try:
+            with open(self.path, "w", encoding="utf-8") as file:
+                json.dump(state, file, indent=4)
+            logger.info("Lineups successfully saved to %s.", self.path)
+        except Exception as e:
+            logger.error("Failed to save lineups: %s", e)
 
 
 def extract_current_lineups(state: NotificationStateByMetric) -> StoredLineups:

@@ -8,6 +8,7 @@ from dfs_common.discord import WebhookSender
 
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 from nba_sheet.services.final_outputs import FinalOutputsWriter
+from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.pipeline_types import SetupData
 from nba_sheet.services.types import (
     EtrFetchResult,
@@ -44,6 +45,8 @@ class HandleNotificationsAndChanges(Protocol):
         flabs_status: str = "available",
         lineup_notification_delta_threshold: float = 0.0,
         *,
+        state_store: NotificationStateStore,
+        clock: Callable[[], datetime],
         etr_dict: ProjectionTable | None = None,
         flabs_dict: ProjectionTable | None = None,
         etr_topn_analysis: EtrTopNAnalysis | None = None,
@@ -96,6 +99,8 @@ class PipelineDeps(NamedTuple):
     handle_notifications_and_changes: HandleNotificationsAndChanges
     write_final_outputs: FinalOutputsWriter
     write_last_updated: Callable[[str, datetime | None, datetime | None, str | None, str | None], None]
+    notification_state_store: NotificationStateStore
+    clock: Callable[[], datetime]
 
 
 def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str) -> None:
@@ -179,6 +184,8 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             flabs_created_dt,
             flabs_status,
             lineup_notification_delta_threshold,
+            state_store=deps.notification_state_store,
+            clock=deps.clock,
             etr_dict=data_dict,
             flabs_dict=lineup_flabs_dict,
             etr_topn_analysis=etr_topn_analysis,

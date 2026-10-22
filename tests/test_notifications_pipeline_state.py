@@ -1,31 +1,26 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Any, cast
 
 import pytest
+from dfs_common.discord import WebhookSender
 
-from nba_sheet.services import lineup_handler, notifications_pipeline
+from nba_sheet.services import notifications_pipeline
 from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
 from nba_sheet.services.types import (
     EtrTopNAnalysis,
     LineupResult,
-    NotificationStateByMetric,
+    MetricNotificationState,
     OptimalLineups,
 )
+from tests.lineup_notification_fakes import FIXED_NOW, FixedClock, InMemoryNotificationStateStore, RecordingSender
 
 METRIC = "ETR DK Points"
 AVERAGED_METRIC = "Averaged DK Points"
-
-
-class _BotFake:
-    def __init__(self) -> None:
-        self.messages: list[str] = []
-
-    def send_message(self, message: str) -> None:
-        self.messages.append(message)
+FL_METRIC = "FL DK Points"
 
 
 def _lineup(metric: str, entries: list[tuple[str, float]]) -> LineupResult:
@@ -46,6 +41,21 @@ def _lineup(metric: str, entries: list[tuple[str, float]]) -> LineupResult:
         "Lineup": lineup,
         "Total Salary": sum(int(player["Salary"]) for player in lineup),
         f"Total {metric}": sum(points for _, points in entries),
+    }
+
+
+def _metric_state(
+    current: LineupResult,
+    last_notified: LineupResult | None,
+    *,
+    projections: dict | None = None,
+    pending: bool = False,
+) -> MetricNotificationState:
+    return {
+        "current_lineup": current,
+        "last_notified_lineup": last_notified,
+        "last_notified_projections": projections,
+        "pending_bootstrap_notification": pending,
     }
 
 
@@ -97,11 +107,14 @@ def _seed_topn_state(snapshot: EtrTopNAnalysis, *, alert_sent_at: datetime) -> N
 
 def _run(
     *,
+    store: InMemoryNotificationStateStore,
     optimal_lineups: OptimalLineups,
-    bot: _BotFake,
+    bot: RecordingSender,
     send_notifications: bool,
     notify_lineups: dict[str, bool],
     threshold: float = 0.5,
+    etr_last_updated: datetime | None = None,
+    flabs_last_updated: datetime | None = None,
     etr_topn_analysis: EtrTopNAnalysis | None = None,
     topn_structure_notification_enabled: bool = True,
     topn_structure_notification_cooldown_minutes: int = 15,
@@ -110,7 +123,7 @@ def _run(
 ) -> None:
     notifications_pipeline.handle_notifications_and_changes(
         optimal_lineups=optimal_lineups,
-        bot=cast(Any, bot),
+        bot=cast(WebhookSender, bot),
         required_players=[],
         ignored_players=[],
         constraint_conflicts=[],
@@ -118,10 +131,12 @@ def _run(
         combined_dict={},
         notify_lineups=notify_lineups,
         send_notifications=send_notifications,
-        etr_last_updated=None,
-        flabs_last_updated=None,
+        etr_last_updated=etr_last_updated,
+        flabs_last_updated=flabs_last_updated,
         flabs_status="available",
         lineup_notification_delta_threshold=threshold,
+        state_store=store,
+        clock=FixedClock(),
         etr_topn_analysis=cast(Any, etr_topn_analysis),
         topn_structure_notification_enabled=topn_structure_notification_enabled,
         topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
@@ -130,206 +145,208 @@ def _run(
     )
 
 
-def test_same_players_updates_current_without_notify(temp_lineup_file, temp_metric_cache, monkeypatch) -> None:
-    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
-    new = _lineup(METRIC, [("A", 50.2), ("B", 49.9)])
-    state: NotificationStateByMetric = {
-        METRIC: {
-            "current_lineup": old,
-            "last_notified_lineup": old,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": False,
-        }
-    }
-    lineup_handler.save_notification_state(state)
-
-    monkeypatch.setattr(
-        notifications_pipeline,
-        "generate_compact_change_notifications",
-        lambda *args, **kwargs: ["msg"],
+def _swap_message(new_points: float, *, data_age: str = "ETR n/a | FL n/a") -> str:
+    """The ETR message for an A + B -> A + C swap, where C scores ``new_points``."""
+    return (
+        f"🚨 ETR Opto changed ({data_age})\n"
+        f"Total: {50.0 + new_points:.1f} pts (Δ {new_points - 50.0:+.1f}) | $10,100\n"
+        "\n"
+        "Changes:\n"
+        "```text\n"
+        f"SG ➕ C ({new_points:.1f}) ➖ B\n"
+        "```\n"
+        "Full lineup:\n"
+        "```text\n"
+        "PS  PLAYER  TM  TIP   SAL   PTS\n"
+        "PG  A       T   ?    5000  50.0\n"
+        f"SG  C       T   ?    5100  {new_points:.1f}\n"
+        "```"
     )
 
-    bot = _BotFake()
+
+OLD = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
+
+
+@pytest.mark.parametrize(
+    "entries",
+    [
+        pytest.param([("A", 50.2), ("B", 49.9)], id="under_threshold"),
+        pytest.param([("A", 50.6), ("B", 50.0)], id="over_threshold"),
+    ],
+)
+def test_same_players_updates_current_without_notify(entries: list[tuple[str, float]]) -> None:
+    new = _lineup(METRIC, entries)
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
+
+    bot = RecordingSender()
+    _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
+
+    assert bot.messages == []
+    assert store.load() == {METRIC: _metric_state(new, OLD)}
+
+
+def test_first_run_bootstraps_regardless_of_threshold() -> None:
+    store = InMemoryNotificationStateStore()
+
+    bot = RecordingSender()
     _run(
-        optimal_lineups={METRIC: new},
+        store=store,
+        optimal_lineups={METRIC: OLD},
         bot=bot,
         send_notifications=True,
         notify_lineups={METRIC: True},
-        threshold=0.5,
+        threshold=500.0,
     )
 
-    saved = lineup_handler.load_notification_state()[METRIC]
-    assert bot.messages == []
-    assert saved["current_lineup"] == new
-    assert saved["last_notified_lineup"] == old
-    assert saved["pending_bootstrap_notification"] is False
+    assert bot.messages == [
+        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
+        "Total: 100.0 pts (Δ +0.0) | $10,100\n"
+        "\n"
+        "Changes:\n"
+        "```text\n"
+        "PG ➕ A (50.0)\n"
+        "SG ➕ B (50.0)\n"
+        "```\n"
+        "Full lineup:\n"
+        "```text\n"
+        "PS  PLAYER  TM  TIP   SAL   PTS\n"
+        "PG  A       T   ?    5000  50.0\n"
+        "SG  B       T   ?    5100  50.0\n"
+        "```"
+    ]
+    assert store.load() == {METRIC: _metric_state(OLD, OLD, projections={})}
 
 
-def test_changed_players_subthreshold_sends_debug_notification_and_advances_baseline(
-    temp_lineup_file, temp_metric_cache, monkeypatch
+@pytest.mark.parametrize(
+    ("new_points", "delta_text"),
+    [
+        pytest.param(50.4, "0.40", id="under_threshold"),
+        pytest.param(50.5, "0.50", id="at_threshold"),
+    ],
+)
+def test_changed_players_at_or_under_threshold_sends_debug_notification_and_advances_baseline(
+    new_points: float, delta_text: str
 ) -> None:
-    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
-    new = _lineup(METRIC, [("A", 50.0), ("C", 50.4)])
-    state: NotificationStateByMetric = {
-        METRIC: {
-            "current_lineup": old,
-            "last_notified_lineup": old,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": False,
-        }
-    }
-    lineup_handler.save_notification_state(state)
+    new = _lineup(METRIC, [("A", 50.0), ("C", new_points)])
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
 
-    monkeypatch.setattr(
-        notifications_pipeline,
-        "generate_compact_change_notifications",
-        lambda *args, **kwargs: ["msg"],
-    )
+    bot = RecordingSender()
+    _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
 
-    bot = _BotFake()
-    _run(
-        optimal_lineups={METRIC: new},
-        bot=bot,
-        send_notifications=True,
-        notify_lineups={METRIC: True},
-        threshold=0.5,
-    )
-
-    saved = lineup_handler.load_notification_state()[METRIC]
-    assert len(bot.messages) == 1
-    assert "DEBUG: Sent despite delta threshold" in bot.messages[0]
-    assert saved["current_lineup"] == new
-    assert saved["last_notified_lineup"] == new
-    assert saved["pending_bootstrap_notification"] is False
+    assert bot.messages == [
+        f"DEBUG: Sent despite delta threshold (|delta|={delta_text} <= threshold=0.50); "
+        "this would normally be suppressed.\n\n" + _swap_message(new_points)
+    ]
+    assert store.load() == {METRIC: _metric_state(new, new, projections={})}
 
 
-def test_changed_players_exact_zero_delta_stays_suppressed(temp_lineup_file, temp_metric_cache, monkeypatch) -> None:
-    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
-    new = _lineup(METRIC, [("A", 50.0), ("C", 50.0)])
-    state: NotificationStateByMetric = {
-        METRIC: {
-            "current_lineup": old,
-            "last_notified_lineup": old,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": False,
-        }
-    }
-    lineup_handler.save_notification_state(state)
+@pytest.mark.parametrize(
+    "new_points",
+    [
+        pytest.param(50.0, id="exact_zero"),
+        pytest.param(50.000000000001, id="tiny_noise"),
+    ],
+)
+def test_changed_players_with_zero_total_change_stays_suppressed(new_points: float) -> None:
+    new = _lineup(METRIC, [("A", 50.0), ("C", new_points)])
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
 
-    monkeypatch.setattr(
-        notifications_pipeline,
-        "generate_compact_change_notifications",
-        lambda *args, **kwargs: ["msg"],
-    )
+    bot = RecordingSender()
+    _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
 
-    bot = _BotFake()
-    _run(
-        optimal_lineups={METRIC: new},
-        bot=bot,
-        send_notifications=True,
-        notify_lineups={METRIC: True},
-        threshold=0.5,
-    )
-
-    saved = lineup_handler.load_notification_state()[METRIC]
     assert bot.messages == []
-    assert saved["current_lineup"] == new
-    assert saved["last_notified_lineup"] == old
-    assert saved["pending_bootstrap_notification"] is False
+    assert store.load() == {METRIC: _metric_state(new, OLD)}
 
 
-def test_changed_players_tiny_delta_noise_stays_suppressed(temp_lineup_file, temp_metric_cache, monkeypatch) -> None:
-    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
-    new = _lineup(METRIC, [("A", 50.0), ("C", 50.000000000001)])
-    state: NotificationStateByMetric = {
-        METRIC: {
-            "current_lineup": old,
-            "last_notified_lineup": old,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": False,
-        }
-    }
-    lineup_handler.save_notification_state(state)
-
-    monkeypatch.setattr(
-        notifications_pipeline,
-        "generate_compact_change_notifications",
-        lambda *args, **kwargs: ["msg"],
-    )
-
-    bot = _BotFake()
-    _run(
-        optimal_lineups={METRIC: new},
-        bot=bot,
-        send_notifications=True,
-        notify_lineups={METRIC: True},
-        threshold=0.5,
-    )
-
-    saved = lineup_handler.load_notification_state()[METRIC]
-    assert bot.messages == []
-    assert saved["current_lineup"] == new
-    assert saved["last_notified_lineup"] == old
-    assert saved["pending_bootstrap_notification"] is False
-
-
-def test_changed_players_over_threshold_notifies_and_advances_baseline(
-    temp_lineup_file, temp_metric_cache, monkeypatch
-) -> None:
-    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
+def test_changed_players_over_threshold_notifies_and_advances_baseline() -> None:
     new = _lineup(METRIC, [("A", 50.0), ("C", 50.7)])
-    state: NotificationStateByMetric = {
-        METRIC: {
-            "current_lineup": old,
-            "last_notified_lineup": old,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": False,
-        }
-    }
-    lineup_handler.save_notification_state(state)
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
 
-    monkeypatch.setattr(
-        notifications_pipeline,
-        "generate_compact_change_notifications",
-        lambda *args, **kwargs: ["msg"],
-    )
+    bot = RecordingSender()
+    _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
 
-    bot = _BotFake()
+    assert bot.messages == [
+        (
+            "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
+            "Total: 100.7 pts (Δ +0.7) | $10,100\n"
+            "\n"
+            "Changes:\n"
+            "```text\n"
+            "SG ➕ C (50.7) ➖ B\n"
+            "```\n"
+            "Full lineup:\n"
+            "```text\n"
+            "PS  PLAYER  TM  TIP   SAL   PTS\n"
+            "PG  A       T   ?    5000  50.0\n"
+            "SG  C       T   ?    5100  50.7\n"
+            "```"
+        )
+    ]
+    assert store.load() == {METRIC: _metric_state(new, new, projections={})}
+
+
+def test_data_age_line_is_measured_from_the_clock() -> None:
+    new = _lineup(METRIC, [("A", 50.0), ("C", 60.0)])
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
+
+    bot = RecordingSender()
     _run(
+        store=store,
         optimal_lineups={METRIC: new},
         bot=bot,
         send_notifications=True,
         notify_lineups={METRIC: True},
-        threshold=0.5,
+        etr_last_updated=FIXED_NOW - timedelta(minutes=5),
+        flabs_last_updated=FIXED_NOW - timedelta(hours=2),
     )
 
-    saved = lineup_handler.load_notification_state()[METRIC]
-    assert bot.messages == ["msg"]
-    assert saved["current_lineup"] == new
-    assert saved["last_notified_lineup"] == new
-    assert saved["pending_bootstrap_notification"] is False
+    assert bot.messages == [_swap_message(60.0, data_age="ETR 5m | FL 2h")]
 
 
-def test_topn_state_is_persisted_even_when_bot_send_is_suppressed(temp_lineup_file, temp_metric_cache) -> None:
-    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
-    state: NotificationStateByMetric = {
-        METRIC: {
-            "current_lineup": old,
-            "last_notified_lineup": old,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": False,
-        }
+def test_metric_missing_from_run_keeps_its_stored_state() -> None:
+    fl_lineup = _lineup(FL_METRIC, [("A", 48.0), ("D", 47.0)])
+    fl_state = _metric_state(
+        fl_lineup,
+        fl_lineup,
+        projections={"A": {"points": 48.0, "minutes": 30.0}},
+        pending=False,
+    )
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD), FL_METRIC: fl_state})
+    new = _lineup(METRIC, [("A", 50.0), ("C", 50.7)])
+
+    bot = RecordingSender()
+    _run(
+        store=store,
+        optimal_lineups={METRIC: new},
+        bot=bot,
+        send_notifications=True,
+        notify_lineups={METRIC: True, FL_METRIC: True},
+    )
+
+    assert bot.messages == [_swap_message(50.7)]
+    assert store.load() == {
+        METRIC: _metric_state(new, new, projections={}),
+        FL_METRIC: _metric_state(
+            _lineup(FL_METRIC, [("A", 48.0), ("D", 47.0)]),
+            _lineup(FL_METRIC, [("A", 48.0), ("D", 47.0)]),
+            projections={"A": {"points": 48.0, "minutes": 30.0}},
+            pending=False,
+        ),
     }
-    lineup_handler.save_notification_state(state)
+
+
+def test_topn_state_is_persisted_even_when_bot_send_is_suppressed() -> None:
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
 
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
     _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
 
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
-    bot = _BotFake()
+    bot = RecordingSender()
     _run(
-        optimal_lineups={METRIC: old},
+        store=store,
+        optimal_lineups={METRIC: OLD},
         bot=bot,
         send_notifications=False,
         notify_lineups={METRIC: False},
@@ -348,23 +365,14 @@ def test_topn_state_is_persisted_even_when_bot_send_is_suppressed(temp_lineup_fi
     assert saved_topn_state["deferred_cooldown"] == topn_state.default_cooldown_state()
 
 
-def test_topn_send_failure_does_not_commit_sent_state(temp_lineup_file, temp_metric_cache) -> None:
-    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
-    state: NotificationStateByMetric = {
-        METRIC: {
-            "current_lineup": old,
-            "last_notified_lineup": old,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": False,
-        }
-    }
-    lineup_handler.save_notification_state(state)
+def test_topn_send_failure_does_not_commit_sent_state() -> None:
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
 
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
     _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
-    class _FailingBot(_BotFake):
+    class _FailingBot(RecordingSender):
         def send_message(self, message: str) -> None:
             raise RuntimeError("discord down")
 
@@ -372,7 +380,8 @@ def test_topn_send_failure_does_not_commit_sent_state(temp_lineup_file, temp_met
 
     with pytest.raises(RuntimeError, match="discord down"):
         _run(
-            optimal_lineups={METRIC: old},
+            store=store,
+            optimal_lineups={METRIC: OLD},
             bot=bot,
             send_notifications=True,
             notify_lineups={METRIC: False},
@@ -388,28 +397,34 @@ def test_topn_send_failure_does_not_commit_sent_state(temp_lineup_file, temp_met
     assert saved_topn_state["last_topn_alert_sent_at"] == datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
 
 
-def test_metric_state_is_saved_after_each_metric_send(temp_lineup_file, temp_metric_cache) -> None:
-    old = {
-        METRIC: _lineup(METRIC, [("A", 50.0), ("B", 50.0)]),
-        AVERAGED_METRIC: _lineup(AVERAGED_METRIC, [("A", 50.0), ("B", 50.0)]),
-    }
-    state: NotificationStateByMetric = {
-        metric: {
-            "current_lineup": lineup,
-            "last_notified_lineup": lineup,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": False,
-        }
-        for metric, lineup in old.items()
-    }
-    lineup_handler.save_notification_state(state)
-    new: OptimalLineups = {
-        METRIC: _lineup(METRIC, [("A", 50.0), ("C", 60.0)]),
-        AVERAGED_METRIC: _lineup(AVERAGED_METRIC, [("A", 50.0), ("C", 60.0)]),
-    }
+AVERAGED_OLD = _lineup(AVERAGED_METRIC, [("A", 50.0), ("B", 50.0)])
+AVERAGED_SWAP_MESSAGE = (
+    "🚨 ETR/FL Averaged Opto changed (ETR n/a | FL n/a)\n"
+    "Total: 105.0 pts (Δ +5.0) | $10,100\n"
+    "\n"
+    "Changes:\n"
+    "```text\n"
+    "SG ➕ D (55.0) ➖ B\n"
+    "```\n"
+    "Full lineup:\n"
+    "```text\n"
+    "PS  PLAYER  TM  TIP   SAL   PTS\n"
+    "PG  A       T   ?    5000  50.0\n"
+    "SG  D       T   ?    5100  55.0\n"
+    "```"
+)
+
+
+def test_metric_state_is_saved_after_each_metric_send() -> None:
+    store = InMemoryNotificationStateStore(
+        {METRIC: _metric_state(OLD, OLD), AVERAGED_METRIC: _metric_state(AVERAGED_OLD, AVERAGED_OLD)}
+    )
+    new_etr = _lineup(METRIC, [("A", 50.0), ("C", 60.0)])
+    new_averaged = _lineup(AVERAGED_METRIC, [("A", 50.0), ("D", 55.0)])
+    new: OptimalLineups = {METRIC: new_etr, AVERAGED_METRIC: new_averaged}
     notify_lineups = {METRIC: True, AVERAGED_METRIC: True}
 
-    class _FailOnAveragedBot(_BotFake):
+    class _FailOnAveragedBot(RecordingSender):
         def send_message(self, message: str) -> None:
             if "Averaged" in message:
                 raise RuntimeError("averaged send failed")
@@ -417,189 +432,143 @@ def test_metric_state_is_saved_after_each_metric_send(temp_lineup_file, temp_met
 
     first_run_bot = _FailOnAveragedBot()
     with pytest.raises(RuntimeError, match="averaged send failed"):
-        _run(optimal_lineups=new, bot=first_run_bot, send_notifications=True, notify_lineups=notify_lineups)
+        _run(
+            store=store,
+            optimal_lineups=new,
+            bot=first_run_bot,
+            send_notifications=True,
+            notify_lineups=notify_lineups,
+        )
 
-    assert len(first_run_bot.messages) == 1
-    saved = lineup_handler.load_notification_state()
-    assert saved[METRIC]["last_notified_lineup"] == new[METRIC]
-    assert saved[AVERAGED_METRIC]["last_notified_lineup"] == old[AVERAGED_METRIC]
-
-    second_run_bot = _BotFake()
-    _run(optimal_lineups=new, bot=second_run_bot, send_notifications=True, notify_lineups=notify_lineups)
-
-    assert len(second_run_bot.messages) == 1
-    assert "Averaged" in second_run_bot.messages[0]
-    saved = lineup_handler.load_notification_state()
-    assert saved[AVERAGED_METRIC]["last_notified_lineup"] == new[AVERAGED_METRIC]
-
-
-def test_delta_threshold_logs_sent_with_debug_when_under_threshold(
-    temp_lineup_file, temp_metric_cache, monkeypatch, caplog
-) -> None:
-    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
-    new = _lineup(METRIC, [("A", 50.0), ("C", 50.4)])
-    state: NotificationStateByMetric = {
-        METRIC: {
-            "current_lineup": old,
-            "last_notified_lineup": old,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": False,
-        }
+    assert first_run_bot.messages == [_swap_message(60.0)]
+    assert store.load() == {
+        METRIC: _metric_state(new_etr, new_etr, projections={}),
+        AVERAGED_METRIC: _metric_state(AVERAGED_OLD, AVERAGED_OLD),
     }
-    lineup_handler.save_notification_state(state)
 
-    monkeypatch.setattr(
-        notifications_pipeline,
-        "generate_compact_change_notifications",
-        lambda *args, **kwargs: ["msg"],
+    second_run_bot = RecordingSender()
+    _run(
+        store=store,
+        optimal_lineups=new,
+        bot=second_run_bot,
+        send_notifications=True,
+        notify_lineups=notify_lineups,
     )
+
+    assert second_run_bot.messages == [AVERAGED_SWAP_MESSAGE]
+    assert store.load() == {
+        METRIC: _metric_state(new_etr, new_etr, projections={}),
+        AVERAGED_METRIC: _metric_state(new_averaged, new_averaged, projections={}),
+    }
+
+
+def test_delta_threshold_logs_sent_with_debug_when_under_threshold(caplog) -> None:
+    new = _lineup(METRIC, [("A", 50.0), ("C", 50.4)])
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
     caplog.set_level(logging.INFO, logger="nba_sheet.services.notifications_pipeline")
 
-    bot = _BotFake()
-    _run(
-        optimal_lineups={METRIC: new},
-        bot=bot,
-        send_notifications=True,
-        notify_lineups={METRIC: True},
-        threshold=0.5,
-    )
+    bot = RecordingSender()
+    _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
 
     assert len(bot.messages) == 1
-    assert "DEBUG: Sent despite delta threshold" in bot.messages[0]
-    assert any(
-        "Sending debug visibility lineup notification for ETR DK Points" in record.message for record in caplog.records
+    assert (
+        "Sending debug visibility lineup notification for ETR DK Points: |delta|=0.40 <= threshold=0.50."
+        in caplog.messages
     )
 
 
-def test_delta_threshold_logs_sent_when_over_threshold(
-    temp_lineup_file, temp_metric_cache, monkeypatch, caplog
-) -> None:
-    old = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
+def test_delta_threshold_logs_sent_when_over_threshold(caplog) -> None:
     new = _lineup(METRIC, [("A", 50.0), ("C", 50.7)])
-    state: NotificationStateByMetric = {
-        METRIC: {
-            "current_lineup": old,
-            "last_notified_lineup": old,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": False,
-        }
-    }
-    lineup_handler.save_notification_state(state)
-
-    monkeypatch.setattr(
-        notifications_pipeline,
-        "generate_compact_change_notifications",
-        lambda *args, **kwargs: ["msg"],
-    )
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
     caplog.set_level(logging.INFO, logger="nba_sheet.services.notifications_pipeline")
 
-    bot = _BotFake()
-    _run(
-        optimal_lineups={METRIC: new},
-        bot=bot,
-        send_notifications=True,
-        notify_lineups={METRIC: True},
-        threshold=0.5,
-    )
+    bot = RecordingSender()
+    _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
 
-    assert bot.messages == ["msg"]
-    assert any("Sending lineup notification for ETR DK Points" in record.message for record in caplog.records)
+    assert bot.messages == [_swap_message(50.7)]
+    assert "Sending lineup notification for ETR DK Points: |delta|=0.70 > threshold=0.50." in caplog.messages
 
 
-def test_missing_baseline_disabled_sets_pending_bootstrap(temp_lineup_file, temp_metric_cache, monkeypatch) -> None:
+@pytest.mark.parametrize(
+    ("send_notifications", "notify_lineups"),
+    [
+        pytest.param(False, {METRIC: True}, id="dry_run"),
+        pytest.param(True, {METRIC: False}, id="muted_metric"),
+    ],
+)
+def test_missing_baseline_while_unsent_sets_pending_bootstrap(
+    send_notifications: bool, notify_lineups: dict[str, bool]
+) -> None:
     current = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
     new = _lineup(METRIC, [("A", 50.0), ("C", 50.2)])
-    state: NotificationStateByMetric = {
-        METRIC: {
-            "current_lineup": current,
-            "last_notified_lineup": None,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": False,
-        }
-    }
-    lineup_handler.save_notification_state(state)
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(current, None)})
 
-    monkeypatch.setattr(
-        notifications_pipeline,
-        "generate_compact_change_notifications",
-        lambda *args, **kwargs: ["msg"],
-    )
-
-    bot = _BotFake()
+    bot = RecordingSender()
     _run(
+        store=store,
         optimal_lineups={METRIC: new},
         bot=bot,
-        send_notifications=False,
-        notify_lineups={METRIC: True},
-        threshold=0.5,
+        send_notifications=send_notifications,
+        notify_lineups=notify_lineups,
     )
 
-    saved = lineup_handler.load_notification_state()[METRIC]
     assert bot.messages == []
-    assert saved["current_lineup"] == new
-    assert saved["last_notified_lineup"] is None
-    assert saved["pending_bootstrap_notification"] is True
+    assert store.load() == {METRIC: _metric_state(new, None, pending=True)}
 
 
-def test_reenabled_same_players_sends_pending_bootstrap_once(temp_lineup_file, temp_metric_cache, monkeypatch) -> None:
+def test_reenabled_same_players_sends_pending_bootstrap_once() -> None:
     current = _lineup(METRIC, [("A", 50.0), ("C", 50.2)])
-    state: NotificationStateByMetric = {
-        METRIC: {
-            "current_lineup": current,
-            "last_notified_lineup": None,
-            "last_notified_projections": None,
-            "pending_bootstrap_notification": True,
-        }
-    }
-    lineup_handler.save_notification_state(state)
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(current, None, pending=True)})
 
-    monkeypatch.setattr(
-        notifications_pipeline,
-        "generate_compact_change_notifications",
-        lambda *args, **kwargs: ["msg"],
-    )
-
-    bot = _BotFake()
+    bot = RecordingSender()
     _run(
+        store=store,
         optimal_lineups={METRIC: current},
         bot=bot,
         send_notifications=True,
         notify_lineups={METRIC: True},
-        threshold=0.5,
+    )
+    _run(
+        store=store,
+        optimal_lineups={METRIC: current},
+        bot=bot,
+        send_notifications=True,
+        notify_lineups={METRIC: True},
     )
 
-    saved = lineup_handler.load_notification_state()[METRIC]
-    assert bot.messages == ["msg"]
-    assert saved["current_lineup"] == current
-    assert saved["last_notified_lineup"] == current
-    assert saved["pending_bootstrap_notification"] is False
+    assert bot.messages == [
+        "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
+        "Total: 100.2 pts (Δ +0.0) | $10,100\n"
+        "\n"
+        "Full lineup:\n"
+        "```text\n"
+        "PS  PLAYER  TM  TIP   SAL   PTS\n"
+        "PG  A       T   ?    5000  50.0\n"
+        "SG  C       T   ?    5100  50.2\n"
+        "```"
+    ]
+    assert store.load() == {METRIC: _metric_state(current, current, projections={})}
 
 
-def test_averaged_notification_preserves_same_as_etr_annotation(
-    temp_lineup_file, temp_metric_cache, monkeypatch
-) -> None:
+def test_averaged_notification_says_same_as_etr_when_optos_match() -> None:
     etr_lineup = _lineup(METRIC, [("A", 40.0), ("B", 39.0)])
     averaged_lineup = _lineup(AVERAGED_METRIC, [("A", 39.5), ("B", 39.5)])
-    captured: dict[str, list[dict[str, Any]]] = {}
+    store = InMemoryNotificationStateStore()
 
-    def _capture(changes: list[dict[str, Any]], **kwargs: Any) -> list[str]:
-        metric = str(changes[0]["metric"])
-        captured[metric] = changes
-        return ["msg"]
-
-    monkeypatch.setattr(notifications_pipeline, "generate_compact_change_notifications", _capture)
-
-    bot = _BotFake()
+    bot = RecordingSender()
     _run(
-        optimal_lineups={
-            METRIC: etr_lineup,
-            AVERAGED_METRIC: averaged_lineup,
-        },
+        store=store,
+        optimal_lineups={METRIC: etr_lineup, AVERAGED_METRIC: averaged_lineup},
         bot=bot,
         send_notifications=True,
         notify_lineups={METRIC: False, AVERAGED_METRIC: True},
-        threshold=0.5,
     )
 
-    averaged_changes = captured[AVERAGED_METRIC]
-    assert bool(averaged_changes[0].get("same_as_etr")) is True
+    assert bot.messages == [
+        "🚨 ETR/FL Averaged Opto changed (ETR n/a | FL n/a)\n"
+        "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
+    ]
+    assert store.load() == {
+        METRIC: _metric_state(etr_lineup, None, pending=True),
+        AVERAGED_METRIC: _metric_state(averaged_lineup, averaged_lineup, projections={}),
+    }

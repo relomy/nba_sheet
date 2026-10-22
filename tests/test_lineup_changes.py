@@ -2,7 +2,11 @@ import copy
 from datetime import datetime, timezone
 
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
-from nba_sheet.services.lineup_comparison_identity import canonical_lineup_key, lineups_effectively_same
+from nba_sheet.services.lineup_comparison_identity import (
+    canonical_lineup_key,
+    lineups_effectively_same,
+    lineups_have_same_players,
+)
 from nba_sheet.services.lineup_handler import compare_lineups
 from nba_sheet.services.types import OptimalLineups
 from tests.typed_fixtures import lineup_change
@@ -979,3 +983,7 @@ def test_averaged_notification_differs_from_etr_message() -> None:
     assert "ETR/FL averaged lineup is the same as ETR" not in message
     assert "Changes:" in message
     assert "Full lineup:" in message
+
+
+def test_same_players_empty_vs_empty_is_same() -> None:
+    assert lineups_have_same_players([], []) is True

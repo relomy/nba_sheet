@@ -1,23 +1,17 @@
 from __future__ import annotations
 
 import json
-from typing import Any, cast
+from typing import cast
 
 import pytest
+from dfs_common.discord import WebhookSender
 
-from nba_sheet.services import lineup_handler
+from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore, NotificationStateStore
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import LineupResult, OptimalLineups, ProjectionTable
+from tests.lineup_notification_fakes import FixedClock, InMemoryNotificationStateStore, RecordingSender
 
 ETR = "ETR DK Points"
-
-
-class _RecordingSender:
-    def __init__(self) -> None:
-        self.messages: list[str] = []
-
-    def send_message(self, message: str) -> None:
-        self.messages.append(message)
 
 
 def _table(rows: dict[str, tuple[float, float]], field: str = "DK Points") -> ProjectionTable:
@@ -49,7 +43,8 @@ def _opto(metric: str, table: ProjectionTable, slots: list[tuple[str, str]], fie
 
 
 def _notify(
-    sender: _RecordingSender,
+    sender: RecordingSender,
+    store: NotificationStateStore,
     optimal_lineups: OptimalLineups,
     *,
     etr_dict: ProjectionTable | None = None,
@@ -60,7 +55,7 @@ def _notify(
 ) -> None:
     handle_notifications_and_changes(
         optimal_lineups,
-        cast(Any, sender),
+        cast(WebhookSender, sender),
         required_players=[],
         ignored_players=[],
         constraint_conflicts=[],
@@ -71,6 +66,8 @@ def _notify(
         lineup_notification_delta_threshold=0.0,
         etr_dict=etr_dict or {},
         flabs_dict=flabs_dict or {},
+        state_store=store,
+        clock=FixedClock(),
     )
 
 
@@ -99,11 +96,12 @@ SLOTS_A = [("PG", "Ace"), ("SG", "Bee"), ("SF", "Cee"), ("PF", "Hal")]
 SLOTS_B = [("PG", "Ace"), ("SG", "Dee"), ("SF", "Eff"), ("PF", "Gee")]
 
 
-def test_second_notification_shows_player_deltas_since_first_notification(temp_lineup_file) -> None:
-    sender = _RecordingSender()
+def test_second_notification_shows_player_deltas_since_first_notification() -> None:
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore()
 
-    _notify(sender, {ETR: _opto(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
-    _notify(sender, {ETR: _opto(ETR, TABLE_B, SLOTS_B)}, etr_dict=TABLE_B)
+    _notify(sender, store, {ETR: _opto(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
+    _notify(sender, store, {ETR: _opto(ETR, TABLE_B, SLOTS_B)}, etr_dict=TABLE_B)
 
     assert len(sender.messages) == 2
     assert sender.messages[1] == (
@@ -130,7 +128,7 @@ def test_second_notification_shows_player_deltas_since_first_notification(temp_l
         "PF  Gee     MIN  ?    5000  15.0\n"
         "```"
     )
-    saved = lineup_handler.load_notification_state()[ETR]
+    saved = store.load()[ETR]
     assert saved["last_notified_projections"] == {
         "Ace": {"points": 31.5, "minutes": 33.0},
         "Bee": {"points": 25.0, "minutes": 30.0},
@@ -148,8 +146,9 @@ def _full_lineup(rows: list[tuple[str, str, str]]) -> str:
     return "Full lineup:\n```text\n" + "\n".join(lines) + "\n```"
 
 
-def test_unchanged_projection_shows_no_delta_and_drop_shows_negative_delta(temp_lineup_file) -> None:
-    sender = _RecordingSender()
+def test_unchanged_projection_shows_no_delta_and_drop_shows_negative_delta() -> None:
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore()
     table_c = _table(
         {
             "Ace": (30.0, 32.0),
@@ -159,8 +158,8 @@ def test_unchanged_projection_shows_no_delta_and_drop_shows_negative_delta(temp_
         }
     )
 
-    _notify(sender, {ETR: _opto(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])}, etr_dict=TABLE_A)
-    _notify(sender, {ETR: _opto(ETR, table_c, [("PG", "Hal"), ("SG", "Cee")])}, etr_dict=table_c)
+    _notify(sender, store, {ETR: _opto(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])}, etr_dict=TABLE_A)
+    _notify(sender, store, {ETR: _opto(ETR, table_c, [("PG", "Hal"), ("SG", "Cee")])}, etr_dict=table_c)
 
     assert sender.messages[1] == (
         "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
@@ -178,12 +177,13 @@ def test_unchanged_projection_shows_no_delta_and_drop_shows_negative_delta(temp_
     )
 
 
-def test_old_state_without_snapshot_loads_without_resending_then_first_message_has_blank_deltas(
-    temp_lineup_file,
-) -> None:
-    sender = _RecordingSender()
+def test_old_state_without_snapshot_loads_without_resending_then_first_message_has_blank_deltas(tmp_path) -> None:
+    sender = RecordingSender()
+    state_file = tmp_path / "optimized_lineups.json"
+    store = JsonFileNotificationStateStore(state_file)
     old_opto = _opto(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])
-    temp_lineup_file.write_text(
+    # State written before Player deltas existed has no "last_notified_projections".
+    state_file.write_text(
         json.dumps(
             {
                 ETR: {
@@ -196,11 +196,11 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
         encoding="utf-8",
     )
 
-    _notify(sender, {ETR: _opto(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])}, etr_dict=TABLE_A)
+    _notify(sender, store, {ETR: _opto(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])}, etr_dict=TABLE_A)
     assert sender.messages == []
-    assert lineup_handler.load_notification_state()[ETR]["last_notified_projections"] is None
+    assert store.load()[ETR]["last_notified_projections"] is None
 
-    _notify(sender, {ETR: _opto(ETR, TABLE_B, [("PG", "Ace"), ("SG", "Eff")])}, etr_dict=TABLE_B)
+    _notify(sender, store, {ETR: _opto(ETR, TABLE_B, [("PG", "Ace"), ("SG", "Eff")])}, etr_dict=TABLE_B)
 
     assert sender.messages == [
         "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
@@ -211,7 +211,7 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
         "SG ➕ Eff (22.0) ➖ Bee\n"
         "```\n" + _full_lineup([("PG", "Ace", "31.5"), ("SG", "Eff", "22.0")])
     ]
-    saved = lineup_handler.load_notification_state()[ETR]["last_notified_projections"]
+    saved = store.load()[ETR]["last_notified_projections"]
     assert saved is not None
     assert saved["Eff"] == {"points": 22.0, "minutes": 29.0}
 
@@ -224,25 +224,27 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
     ],
 )
 def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notification(
-    temp_lineup_file, send_notifications: bool, notify_lineups: dict[str, bool]
+    send_notifications: bool, notify_lineups: dict[str, bool]
 ) -> None:
-    sender = _RecordingSender()
-    _notify(sender, {ETR: _opto(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore()
+    _notify(sender, store, {ETR: _opto(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
 
     _notify(
         sender,
+        store,
         {ETR: _opto(ETR, TABLE_B, [("PG", "Ace"), ("SG", "Dee")])},
         etr_dict=TABLE_B,
         send_notifications=send_notifications,
         notify_lineups=notify_lineups,
     )
     assert len(sender.messages) == 1
-    saved = lineup_handler.load_notification_state()[ETR]["last_notified_projections"]
+    saved = store.load()[ETR]["last_notified_projections"]
     assert saved is not None
     assert saved["Eff"] == {"points": 18.0, "minutes": 26.0}
 
     table_c = _table({"Ace": (31.5, 33.0), "Dee": (28.0, 30.0), "Eff": (24.0, 30.0)})
-    _notify(sender, {ETR: _opto(ETR, table_c, [("PG", "Ace"), ("SG", "Eff")])}, etr_dict=table_c)
+    _notify(sender, store, {ETR: _opto(ETR, table_c, [("PG", "Ace"), ("SG", "Eff")])}, etr_dict=table_c)
 
     # Player deltas, total change and added/removed are all measured against run 1, the last
     # notification, not the unsent run 2 (Ace + Dee, Eff at 22.0 / 29 min).
@@ -263,12 +265,13 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
     ]
 
 
-def test_minutes_only_change_shows_minutes_delta_without_points_delta(temp_lineup_file) -> None:
-    sender = _RecordingSender()
+def test_minutes_only_change_shows_minutes_delta_without_points_delta() -> None:
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore()
     table_b = _table({"Ace": (30.0, 32.0), "Bee": (25.0, 30.0), "Hal": (21.0, 33.5)})
 
-    _notify(sender, {ETR: _opto(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])}, etr_dict=TABLE_A)
-    _notify(sender, {ETR: _opto(ETR, table_b, [("PG", "Ace"), ("SG", "Hal")])}, etr_dict=table_b)
+    _notify(sender, store, {ETR: _opto(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])}, etr_dict=TABLE_A)
+    _notify(sender, store, {ETR: _opto(ETR, table_b, [("PG", "Ace"), ("SG", "Hal")])}, etr_dict=table_b)
 
     assert sender.messages[1] == (
         "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"
@@ -293,9 +296,10 @@ def test_minutes_only_change_shows_minutes_delta_without_points_delta(temp_lineu
     ],
 )
 def test_each_metric_measures_player_deltas_on_its_own_projection_table(
-    temp_lineup_file, metric: str, display_name: str, table_kwarg: str, projection_field: str
+    metric: str, display_name: str, table_kwarg: str, projection_field: str
 ) -> None:
-    sender = _RecordingSender()
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore()
     table_a = _table({"Ace": (30.0, 32.0), "Bee": (25.0, 30.0), "Eff": (18.0, 26.0)}, projection_field)
     table_b = _table({"Ace": (31.0, 32.0), "Bee": (25.0, 30.0), "Eff": (20.5, 26.0)}, projection_field)
     notify_lineups = {metric: True}
@@ -304,6 +308,7 @@ def test_each_metric_measures_player_deltas_on_its_own_projection_table(
 
     _notify(
         sender,
+        store,
         {metric: _opto(metric, table_a, [("PG", "Ace"), ("SG", "Bee")], projection_field)},
         etr_dict=etr_noise,
         notify_lineups=notify_lineups,
@@ -312,6 +317,7 @@ def test_each_metric_measures_player_deltas_on_its_own_projection_table(
     )
     _notify(
         sender,
+        store,
         {metric: _opto(metric, table_b, [("PG", "Ace"), ("SG", "Eff")], projection_field)},
         etr_dict=etr_noise,
         notify_lineups=notify_lineups,
@@ -348,18 +354,21 @@ GARLAND_AFTER = {
 }
 
 
-def test_deltas_block_lists_added_players_with_aligned_points_and_minutes_columns(temp_lineup_file) -> None:
-    sender = _RecordingSender()
+def test_deltas_block_lists_added_players_with_aligned_points_and_minutes_columns() -> None:
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore()
     before = _table(GARLAND_BEFORE)
     after = _table(GARLAND_AFTER)
 
     _notify(
         sender,
+        store,
         {ETR: _opto(ETR, before, [("PG", "Jalen Brunson"), ("SG", "Anthony Edwards")])},
         etr_dict=before,
     )
     _notify(
         sender,
+        store,
         {
             ETR: _opto(
                 ETR,
@@ -397,24 +406,29 @@ def test_deltas_block_lists_added_players_with_aligned_points_and_minutes_column
     )
 
 
-def test_changes_lines_stay_in_pre_delta_form_when_deltas_exist(temp_lineup_file) -> None:
-    sender = _RecordingSender()
+def test_changes_lines_stay_in_pre_delta_form_when_deltas_exist() -> None:
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore()
     before = _table(GARLAND_BEFORE)
     after = _table(GARLAND_AFTER)
 
-    _notify(sender, {ETR: _opto(ETR, before, [("PG", "Jalen Brunson"), ("SG", "Kevin Ellis")])}, etr_dict=before)
-    _notify(sender, {ETR: _opto(ETR, after, [("PG", "Jalen Brunson"), ("SG", "Darius Garland")])}, etr_dict=after)
+    _notify(sender, store, {ETR: _opto(ETR, before, [("PG", "Jalen Brunson"), ("SG", "Kevin Ellis")])}, etr_dict=before)
+    _notify(
+        sender, store, {ETR: _opto(ETR, after, [("PG", "Jalen Brunson"), ("SG", "Darius Garland")])}, etr_dict=after
+    )
 
     assert "Changes:\n```text\nSG ➕ D. Garland (40.2) ➖ K. Ellis\n```\nDeltas:\n" in sender.messages[1]
 
 
-def test_deltas_block_is_left_out_when_no_added_player_has_a_delta(temp_lineup_file) -> None:
-    sender = _RecordingSender()
+def test_deltas_block_is_left_out_when_no_added_player_has_a_delta() -> None:
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore()
 
-    _notify(sender, {ETR: _opto(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
+    _notify(sender, store, {ETR: _opto(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
     # Eff keeps its projection, so swapping it in gives a Changes line but no Deltas block.
     _notify(
         sender,
+        store,
         {ETR: _opto(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee"), ("SF", "Eff"), ("PF", "Hal")])},
         etr_dict=TABLE_A,
     )
@@ -431,24 +445,21 @@ def test_deltas_block_is_left_out_when_no_added_player_has_a_delta(temp_lineup_f
     )
 
 
-def test_bootstrap_compares_against_previous_run_opto_with_no_player_deltas(temp_lineup_file) -> None:
-    sender = _RecordingSender()
+def test_bootstrap_compares_against_previous_run_opto_with_no_player_deltas() -> None:
+    sender = RecordingSender()
     new_opto = _opto(ETR, TABLE_B, [("PG", "Ace"), ("SG", "Bee"), ("SF", "Cee"), ("PF", "Dee")])
-    temp_lineup_file.write_text(
-        json.dumps(
-            {
-                ETR: {
-                    "current_lineup": _opto(ETR, TABLE_A, SLOTS_A),
-                    "last_notified_lineup": None,
-                    "last_notified_projections": None,
-                    "pending_bootstrap_notification": False,
-                }
+    store = InMemoryNotificationStateStore(
+        {
+            ETR: {
+                "current_lineup": _opto(ETR, TABLE_A, SLOTS_A),
+                "last_notified_lineup": None,
+                "last_notified_projections": None,
+                "pending_bootstrap_notification": False,
             }
-        ),
-        encoding="utf-8",
+        }
     )
 
-    _notify(sender, {ETR: new_opto}, etr_dict=TABLE_B)
+    _notify(sender, store, {ETR: new_opto}, etr_dict=TABLE_B)
 
     # The total change and Changes are against the previous run's Opto, not an empty baseline.
     # There is no snapshot to measure Player deltas against, so there is no Deltas block.
@@ -462,28 +473,25 @@ def test_bootstrap_compares_against_previous_run_opto_with_no_player_deltas(temp
         "```\n"
         + _full_lineup([("PG", "Ace", "31.5"), ("SG", "Bee", "25.0"), ("SF", "Cee", "19.0"), ("PF", "Dee", "28.0")])
     ]
-    saved = lineup_handler.load_notification_state()[ETR]
+    saved = store.load()[ETR]
     assert saved["last_notified_lineup"] == new_opto
 
 
-def test_pending_bootstrap_with_unchanged_players_reports_zero_total_change(temp_lineup_file) -> None:
-    sender = _RecordingSender()
+def test_pending_bootstrap_with_unchanged_players_reports_zero_total_change() -> None:
+    sender = RecordingSender()
     opto = _opto(ETR, TABLE_A, SLOTS_A)
-    temp_lineup_file.write_text(
-        json.dumps(
-            {
-                ETR: {
-                    "current_lineup": opto,
-                    "last_notified_lineup": None,
-                    "last_notified_projections": None,
-                    "pending_bootstrap_notification": True,
-                }
+    store = InMemoryNotificationStateStore(
+        {
+            ETR: {
+                "current_lineup": opto,
+                "last_notified_lineup": None,
+                "last_notified_projections": None,
+                "pending_bootstrap_notification": True,
             }
-        ),
-        encoding="utf-8",
+        }
     )
 
-    _notify(sender, {ETR: opto}, etr_dict=TABLE_A)
+    _notify(sender, store, {ETR: opto}, etr_dict=TABLE_A)
 
     assert sender.messages == [
         "🚨 ETR Opto changed (ETR n/a | FL n/a)\n"

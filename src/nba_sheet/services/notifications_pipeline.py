@@ -3,19 +3,14 @@ from __future__ import annotations
 import logging
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import cast
+from typing import Callable, cast
 
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import topn_structure_notification_state as topn_notification_state
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
 from nba_sheet.services.lineup_comparison_identity import lineups_effectively_same, lineups_have_same_players
-from nba_sheet.services.lineup_handler import (
-    compare_lineups,
-    inject_deltas,
-    load_notification_state,
-    save_notification_state,
-)
+from nba_sheet.services.lineup_handler import NotificationStateStore, compare_lineups, inject_deltas
 from nba_sheet.services.metrics import AVERAGED, ETR, FL, METRICS
 from nba_sheet.services.player_deltas_service import PlayerDeltas, build_projection_snapshot, compute_player_deltas
 from nba_sheet.services.topn_structure_notifications import decide_topn_structure_notification
@@ -128,6 +123,7 @@ def _dispatch_metric_notifications(
     etr_last_updated: datetime | None,
     flabs_last_updated: datetime | None,
     flabs_status: str,
+    now: datetime,
     bot: WebhookSender,
     send_notifications: bool,
     logger: logging.Logger,
@@ -144,6 +140,7 @@ def _dispatch_metric_notifications(
                 etr_last_updated=etr_last_updated,
                 flabs_last_updated=flabs_last_updated,
                 flabs_status=flabs_status,
+                now=now,
             )
             for notification in notifications:
                 rendered = notification
@@ -377,6 +374,7 @@ def _process_metric(
     etr_last_updated: datetime | None,
     flabs_last_updated: datetime | None,
     flabs_status: str,
+    now: datetime,
     bot: WebhookSender,
     send_notifications: bool,
     lineup_notification_delta_threshold: float,
@@ -433,6 +431,7 @@ def _process_metric(
         etr_last_updated=etr_last_updated,
         flabs_last_updated=flabs_last_updated,
         flabs_status=flabs_status,
+        now=now,
         bot=bot,
         send_notifications=send_notifications,
         logger=logger,
@@ -490,6 +489,11 @@ def _handle_topn_structure_notification(
         topn_notification_state.save_notification_state(topn_decision["next_state"])
 
 
+def utc_now() -> datetime:
+    """The production clock for lineup notifications."""
+    return datetime.now(timezone.utc)
+
+
 def handle_notifications_and_changes(
     optimal_lineups: OptimalLineups,
     bot: WebhookSender,
@@ -505,6 +509,8 @@ def handle_notifications_and_changes(
     flabs_status: str = "available",
     lineup_notification_delta_threshold: float = 0.0,
     *,
+    state_store: NotificationStateStore,
+    clock: Callable[[], datetime],
     etr_dict: ProjectionTable | None = None,
     flabs_dict: ProjectionTable | None = None,
     etr_topn_analysis: EtrTopNAnalysis | None = None,
@@ -516,18 +522,23 @@ def handle_notifications_and_changes(
     topn_structure_movers_hard_cap: int = 7,
     topn_structure_tier_max_names: int = 8,
 ) -> None:
-    """Handle lineup changes and send notifications.
+    """Decide, render, send and persist each Metric's lineup notification for this run.
 
     ``etr_dict``, ``flabs_dict`` and ``combined_dict`` are this run's ETR, FL and Averaged projection
     tables. Each Metric's Player deltas compare its table with the baseline snapshot saved at that
     Metric's last notification.
+
+    ``state_store`` loads the notification state once and saves it after each Metric. ``bot`` sends
+    the messages. ``clock`` gives the time the data-age line in messages is measured from. Metrics
+    missing from ``optimal_lineups`` keep their stored state.
     """
     logger = logging.getLogger(__name__)
     if not optimal_lineups:
         logger.warning("No optimal lineups generated; skipping lineup processing.")
         return
 
-    state = load_notification_state()
+    state = state_store.load()
+    now = clock()
     snapshots = _projection_snapshots(etr_dict, flabs_dict, combined_dict)
     player_deltas_by_metric = _player_deltas_by_metric(optimal_lineups, state, snapshots)
     inject_deltas(optimal_lineups, player_deltas_by_metric)
@@ -552,6 +563,7 @@ def handle_notifications_and_changes(
             etr_last_updated=etr_last_updated,
             flabs_last_updated=flabs_last_updated,
             flabs_status=flabs_status,
+            now=now,
             bot=bot,
             send_notifications=send_notifications,
             lineup_notification_delta_threshold=lineup_notification_delta_threshold,
@@ -560,7 +572,7 @@ def handle_notifications_and_changes(
         )
         # Persist after each Metric so its baseline survives a later Metric's (or the
         # Top-N) send raising. A Metric whose own send raises is never saved.
-        save_notification_state(state)
+        state_store.save(state)
 
     _handle_topn_structure_notification(
         etr_topn_analysis=etr_topn_analysis,

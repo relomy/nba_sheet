@@ -1,16 +1,23 @@
 import json
 
-from nba_sheet.services import lineup_handler
+from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore
 from nba_sheet.services.types import NotificationStateByMetric
 
 
-def test_load_state_normalizes_legacy_shape(temp_lineup_file) -> None:
-    temp_lineup_file.write_text(
+def test_load_without_a_state_file_is_empty(tmp_path) -> None:
+    store = JsonFileNotificationStateStore(tmp_path / "optimized_lineups.json")
+
+    assert store.load() == {}
+
+
+def test_load_state_normalizes_legacy_shape(tmp_path) -> None:
+    state_file = tmp_path / "optimized_lineups.json"
+    state_file.write_text(
         json.dumps({"ETR DK Points": {"Lineup": [], "Total ETR DK Points": 0.0}}),
         encoding="utf-8",
     )
 
-    state = lineup_handler.load_notification_state()
+    state = JsonFileNotificationStateStore(state_file).load()
 
     metric_state = state["ETR DK Points"]
     assert metric_state["current_lineup"] == {"Lineup": [], "Total ETR DK Points": 0.0}
@@ -19,9 +26,10 @@ def test_load_state_normalizes_legacy_shape(temp_lineup_file) -> None:
     assert metric_state["pending_bootstrap_notification"] is False
 
 
-def test_load_state_without_projection_snapshot_keeps_lineups_and_has_no_snapshot(temp_lineup_file) -> None:
+def test_load_state_without_projection_snapshot_keeps_lineups_and_has_no_snapshot(tmp_path) -> None:
     lineup = {"Lineup": [], "Total ETR DK Points": 0.0}
-    temp_lineup_file.write_text(
+    state_file = tmp_path / "optimized_lineups.json"
+    state_file.write_text(
         json.dumps(
             {
                 "ETR DK Points": {
@@ -34,7 +42,7 @@ def test_load_state_without_projection_snapshot_keeps_lineups_and_has_no_snapsho
         encoding="utf-8",
     )
 
-    state = lineup_handler.load_notification_state()
+    state = JsonFileNotificationStateStore(state_file).load()
 
     assert state == {
         "ETR DK Points": {
@@ -46,7 +54,7 @@ def test_load_state_without_projection_snapshot_keeps_lineups_and_has_no_snapsho
     }
 
 
-def test_save_state_round_trips_canonical_shape(temp_lineup_file) -> None:
+def test_save_state_round_trips_canonical_shape(tmp_path) -> None:
     state: NotificationStateByMetric = {
         "ETR DK Points": {
             "current_lineup": {"Lineup": [], "Total ETR DK Points": 0.0},
@@ -59,8 +67,11 @@ def test_save_state_round_trips_canonical_shape(temp_lineup_file) -> None:
         }
     }
 
-    lineup_handler.save_notification_state(state)
+    state_file = tmp_path / "optimized_lineups.json"
+    store = JsonFileNotificationStateStore(state_file)
 
-    raw = json.loads(temp_lineup_file.read_text(encoding="utf-8"))
+    store.save(state)
+
+    raw = json.loads(state_file.read_text(encoding="utf-8"))
     assert raw == state
-    assert lineup_handler.load_notification_state() == state
+    assert store.load() == state

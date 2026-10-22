@@ -1,11 +1,13 @@
 from datetime import datetime
-from typing import cast
+from typing import Callable, cast
 
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.pipeline import HandleNotificationsAndChanges, PipelineDeps, run_pipeline
 from nba_sheet.services.final_outputs import FinalOutputsWriter
+from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.types import EtrTopNAnalysis, NotifyLineups, OptimalLineups, ProjectionTable
+from tests.lineup_notification_fakes import FixedClock, InMemoryNotificationStateStore
 
 ETR_ANALYSIS = {
     "requested_count": 5,
@@ -85,6 +87,8 @@ class _DepsFactory:
         self.combined_values = ["combined_values"]
         self.combined_dict = {"combined_dict": True}
         self.etr_topn_analysis = ETR_ANALYSIS
+        self.state_store = InMemoryNotificationStateStore()
+        self.clock = FixedClock()
 
     def deps(self, send_notifications=True, allow_updates=True):
         def setup(force_update):
@@ -175,6 +179,8 @@ class _DepsFactory:
             flabs_status: str = "available",
             lineup_notification_delta_threshold: float = 0.0,
             *,
+            state_store: NotificationStateStore,
+            clock: Callable[[], datetime],
             etr_dict: ProjectionTable | None = None,
             flabs_dict: ProjectionTable | None = None,
             etr_topn_analysis: EtrTopNAnalysis | None = None,
@@ -201,6 +207,8 @@ class _DepsFactory:
                 flabs_last_updated,
                 flabs_status,
                 lineup_notification_delta_threshold,
+                state_store=state_store,
+                clock=clock,
                 etr_dict=etr_dict,
                 flabs_dict=flabs_dict,
                 etr_topn_analysis=etr_topn_analysis,
@@ -262,6 +270,8 @@ class _DepsFactory:
             handle_notifications_and_changes=cast(HandleNotificationsAndChanges, notify),
             write_final_outputs=cast(FinalOutputsWriter, final_out),
             write_last_updated=write_last,
+            notification_state_store=self.state_store,
+            clock=self.clock,
         )
 
 
@@ -448,3 +458,13 @@ def test_pipeline_passes_empty_fl_projection_table_to_notifications_without_flab
 
     notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
     assert notify_call[2]["flabs_dict"] == {}
+
+
+def test_pipeline_passes_notification_state_store_and_clock_to_notifications():
+    factory = _DepsFactory()
+
+    run_pipeline(factory.deps(), force_update=False, last_updated_file="last.json")
+
+    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    assert notify_call[2]["state_store"] is factory.state_store
+    assert notify_call[2]["clock"] is factory.clock

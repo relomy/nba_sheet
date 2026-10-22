@@ -1,5 +1,5 @@
 from datetime import datetime, timezone
-from typing import Any, cast
+from typing import Any, Callable, cast
 from unittest.mock import Mock
 
 import pytest
@@ -7,8 +7,10 @@ from dfs_common.discord import WebhookSender
 
 from nba_sheet.pipeline import HandleNotificationsAndChanges, PipelineDeps, run_pipeline
 from nba_sheet.services.final_outputs import FinalOutputsWriter
+from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.projections_pipeline import write_etr_sheet
 from nba_sheet.services.types import EtrTopNAnalysis, NotifyLineups, OptimalLineups, ProjectionTable
+from tests.lineup_notification_fakes import FixedClock, InMemoryNotificationStateStore
 
 
 class _Recorder:
@@ -125,6 +127,8 @@ class _DepsFactory:
             flabs_status: str = "available",
             lineup_notification_delta_threshold: float = 0.0,
             *,
+            state_store: NotificationStateStore,
+            clock: Callable[[], datetime],
             etr_dict: ProjectionTable | None = None,
             flabs_dict: ProjectionTable | None = None,
             etr_topn_analysis: EtrTopNAnalysis | None = None,
@@ -190,6 +194,8 @@ class _DepsFactory:
             handle_notifications_and_changes=cast(HandleNotificationsAndChanges, notify),
             write_final_outputs=cast(FinalOutputsWriter, final_out),
             write_last_updated=write_last,
+            notification_state_store=InMemoryNotificationStateStore(),
+            clock=FixedClock(),
         )
         base.update(overrides)
         return PipelineDeps(**base)
@@ -319,6 +325,8 @@ def test_pipeline_notification_failure_aborts_before_final_outputs(caplog):
         flabs_status: str = "available",
         lineup_notification_delta_threshold: float = 0.0,
         *,
+        state_store: NotificationStateStore,
+        clock: Callable[[], datetime],
         etr_dict: ProjectionTable | None = None,
         flabs_dict: ProjectionTable | None = None,
         etr_topn_analysis: EtrTopNAnalysis | None = None,
