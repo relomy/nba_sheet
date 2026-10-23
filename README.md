@@ -72,6 +72,7 @@ uv run python the_scheduler.py
 Common lineup/notification controls:
 - `fetch_flabs_data`
 - `send_notifications`
+- `discord_components_v2`
 - `lineup_notification_delta_threshold`
 - `top_lineups_count`
 - `must_have_min_appearances`

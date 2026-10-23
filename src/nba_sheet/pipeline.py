@@ -58,6 +58,8 @@ class HandleNotificationsAndChanges(Protocol):
         topn_structure_movers_count: int = 5,
         topn_structure_movers_hard_cap: int = 7,
         topn_structure_tier_max_names: int = 8,
+        discord_components_v2: bool = False,
+        spreadsheet_id: str = "",
     ) -> None: ...
 
 
@@ -202,6 +204,8 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             topn_structure_movers_count=setup_data["topn_structure_movers_count"],
             topn_structure_movers_hard_cap=setup_data["topn_structure_movers_hard_cap"],
             topn_structure_tier_max_names=setup_data["topn_structure_tier_max_names"],
+            discord_components_v2=setup_data["discord_components_v2"],
+            spreadsheet_id=setup_data["spreadsheet_id"],
         )
     except Exception:
         logger.exception(

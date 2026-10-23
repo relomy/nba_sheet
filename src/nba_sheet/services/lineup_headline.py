@@ -25,6 +25,13 @@ def _swap_names(names: list[str], head: str) -> str:
     return " ".join(shown)
 
 
+def is_alert(delta_points: float | None, swap_count: int) -> bool:
+    """A Rebuild, or a total change of at least ``ALERT_MIN_DELTA``, raises 🚨; a first message never does."""
+    if delta_points is None:
+        return False
+    return swap_count >= REBUILD_MIN_SWAPS or abs(round(delta_points, 1)) >= ALERT_MIN_DELTA
+
+
 def build_headline(
     display_name: str,
     total_points: float,
@@ -45,4 +52,4 @@ def build_headline(
         head = f"{head} · rebuild · {len(swap_names)} swaps"
     elif swap_names:
         head = f"{head} · {_swap_names(swap_names, head + ' ·')}"
-    return f"🚨 {head}" if rebuild or abs(delta) >= ALERT_MIN_DELTA else head
+    return f"🚨 {head}" if is_alert(delta_points, len(swap_names)) else head

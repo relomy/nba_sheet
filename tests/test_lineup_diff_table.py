@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
+from nba_sheet.services.lineup_diff_table import build_lineup_diff_table
 from nba_sheet.services.types import LineupEntry
 from tests.lineup_notification_helpers import assert_code_block_lines_fit_budget, lineup_entry
 from tests.typed_fixtures import lineup_change
@@ -75,15 +76,16 @@ def test_one_player_swap_shows_the_removed_player_under_the_slot_they_left() -> 
         "🚨 **ETR** ↗ 297.4 (+15.4) · +Barrett\n"
         "-# Why: re-optimized (no projection moves among swaps) · ETR n/a · FL n/a\n"
         "```diff\n"
-        "  PG Garland  LAC  7.0 40.2\n"
-        "+ SG Barrett  TOR  6.1 33.5\n"
-        "- SG Ellis    BKN  3.2 18.1\n"
-        "  SF Leonard  TOR  7.4 42.4\n"
-        "  PF Adebayo  MIA 10.0 54.6\n"
-        "  C  Wagner   BKN  3.3 18.9\n"
-        "  G  Dunn     LAC  3.7 22.7\n"
-        "  F  Davis    WAS  7.6 43.4\n"
-        "  UT Young    WAS  7.8 41.7\n"
+        "  POS PLAYER   TM   SAL  PTS\n"
+        "  PG  Garland  LAC  7.0 40.2\n"
+        "+ SG  Barrett  TOR  6.1 33.5\n"
+        "- SG  Ellis    BKN  3.2 18.1\n"
+        "  SF  Leonard  TOR  7.4 42.4\n"
+        "  PF  Adebayo  MIA 10.0 54.6\n"
+        "  C   Wagner   BKN  3.3 18.9\n"
+        "  G   Dunn     LAC  3.7 22.7\n"
+        "  F   Davis    WAS  7.6 43.4\n"
+        "  UT  Young    WAS  7.8 41.7\n"
         "```"
     )
 
@@ -103,17 +105,18 @@ def test_multiple_swaps_with_moves_mark_moved_players_with_their_old_slot() -> N
     message = _render(_lineup(OLD_SLOTS), _lineup(new_slots))
 
     assert message.split("```diff\n", 1)[1] == (
-        "+ PG Schroder  CHA  3.7 22.2\n"
-        "+ SG Barrett   TOR  6.1 33.5\n"
-        "- SG Ellis     BKN  3.2 18.1\n"
-        "  SF Leonard   TOR  7.4 42.4\n"
-        "  PF Adebayo   MIA 10.0 54.6\n"
-        "+ C  Green     GSW  4.5 24.0\n"
-        "- C  Wagner    BKN  3.3 18.9\n"
-        "  G  Garland   LAC  7.0 40.2 ↻PG\n"
-        "  F  Davis     WAS  7.6 43.4\n"
-        "  UT Dunn      LAC  3.7 22.7 ↻G\n"
-        "- UT Young     WAS  7.8 41.7\n"
+        "  POS PLAYER    TM   SAL  PTS\n"
+        "+ PG  Schroder  CHA  3.7 22.2\n"
+        "+ SG  Barrett   TOR  6.1 33.5\n"
+        "- SG  Ellis     BKN  3.2 18.1\n"
+        "  SF  Leonard   TOR  7.4 42.4\n"
+        "  PF  Adebayo   MIA 10.0 54.6\n"
+        "+ C   Green     GSW  4.5 24.0\n"
+        "- C   Wagner    BKN  3.3 18.9\n"
+        "  G   Garland   LAC  7.0 40.2 ↻PG\n"
+        "  F   Davis     WAS  7.6 43.4\n"
+        "  UT  Dunn      LAC  3.7 22.7 ↻G\n"
+        "- UT  Young     WAS  7.8 41.7\n"
         "```"
     )
 
@@ -133,14 +136,15 @@ def test_rebuild_collapses_removed_players_into_out_lines() -> None:
     message = _render(_lineup(OLD_SLOTS), _lineup(new_slots))
 
     assert message.split("```diff\n", 1)[1] == (
-        "+ PG Schroder  CHA  3.7 22.2\n"
-        "+ SG Barrett   TOR  6.1 33.5\n"
-        "  SF Leonard   TOR  7.4 42.4\n"
-        "  PF Adebayo   MIA 10.0 54.6\n"
-        "+ C  Green     GSW  4.5 24.0\n"
-        "  G  Dunn      LAC  3.7 22.7\n"
-        "+ F  Jerome    MEM  5.2 30.1\n"
-        "  UT Young     WAS  7.8 41.7\n"
+        "  POS PLAYER    TM   SAL  PTS\n"
+        "+ PG  Schroder  CHA  3.7 22.2\n"
+        "+ SG  Barrett   TOR  6.1 33.5\n"
+        "  SF  Leonard   TOR  7.4 42.4\n"
+        "  PF  Adebayo   MIA 10.0 54.6\n"
+        "+ C   Green     GSW  4.5 24.0\n"
+        "  G   Dunn      LAC  3.7 22.7\n"
+        "+ F   Jerome    MEM  5.2 30.1\n"
+        "  UT  Young     WAS  7.8 41.7\n"
         "- out Garland·Ellis·Wagner·Davis\n"
         "```"
     )
@@ -161,14 +165,15 @@ def test_full_rebuild_wraps_out_lines_at_36_characters() -> None:
     message = _render(_lineup(OLD_SLOTS), _lineup(new_slots))
 
     assert message.split("```diff\n", 1)[1] == (
-        "+ PG Schroder  CHA 3.7 22.2\n"
-        "+ SG Barrett   TOR 6.1 33.5\n"
-        "+ SF Siakam    TOR 6.8 35.0\n"
-        "+ PF Jackson   MEM 7.9 44.1\n"
-        "+ C  Green     GSW 4.5 24.0\n"
-        "+ G  Jerome    MEM 5.2 30.1\n"
-        "+ F  Oubre     IND 4.8 26.3\n"
-        "+ UT Diabate   CHA 3.5 21.0\n"
+        "  POS PLAYER    TM  SAL  PTS\n"
+        "+ PG  Schroder  CHA 3.7 22.2\n"
+        "+ SG  Barrett   TOR 6.1 33.5\n"
+        "+ SF  Siakam    TOR 6.8 35.0\n"
+        "+ PF  Jackson   MEM 7.9 44.1\n"
+        "+ C   Green     GSW 4.5 24.0\n"
+        "+ G   Jerome    MEM 5.2 30.1\n"
+        "+ F   Oubre     IND 4.8 26.3\n"
+        "+ UT  Diabate   CHA 3.5 21.0\n"
         "- out Garland·Ellis·Leonard·Adebayo\n"
         "- out Wagner·Dunn·Davis·Young\n"
         "```"
@@ -182,8 +187,13 @@ def test_tip_column_shows_when_tip_data_is_present() -> None:
     message = _render(old, new)
 
     assert message.split("```diff\n", 1)[1] == (
-        "  PG Garland  LAC 730  7.0 40.2\n+ SG Barrett  TOR ?    6.1 33.5\n- SG Ellis    BKN 1030 3.2 18.1\n```"
+        "  POS PLAYER   TM  TIP  SAL  PTS\n"
+        "  PG  Garland  LAC 730  7.0 40.2\n+ SG  Barrett  TOR ?    6.1 33.5\n- SG  Ellis    BKN 1030 3.2 18.1\n```"
     )
+
+
+def test_empty_table_has_no_header() -> None:
+    assert build_lineup_diff_table(ETR, [], [], [], {}, {}) == []
 
 
 def test_long_names_are_cut_to_keep_rows_within_the_line_width_budget() -> None:
@@ -199,9 +209,10 @@ def test_long_names_are_cut_to_keep_rows_within_the_line_width_budget() -> None:
     message = _render(old, new)
 
     assert message.split("```diff\n", 1)[1] == (
-        "+ SG Alexand…  ATL ?     5.0  25.0\n"
-        "- SG Ellis     BKN ?     3.2  18.1\n"
-        "  SF Antetok…  MIL 1030 10.0 104.6 ↻PG\n"
+        "  POS PLAYER   TM  TIP   SAL   PTS\n"
+        "+ SG  Alexan…  ATL ?     5.0  25.0\n"
+        "- SG  Ellis    BKN ?     3.2  18.1\n"
+        "  SF  Anteto…  MIL 1030 10.0 104.6 ↻PG\n"
         "```"
     )
 
@@ -222,15 +233,16 @@ def test_players_sharing_a_last_name_get_first_initials() -> None:
     message = _render(_with_sg(P_WILLIAMS), _with_sg(K_WILLIAMS))
 
     assert message.split("```diff\n", 1)[1] == (
-        "  PG Garland     LAC  7.0 40.2\n"
-        "+ SG K.Williams  OKC  3.0 20.0\n"
-        "- SG P.Williams  CHI  3.1 19.0\n"
-        "  SF Leonard     TOR  7.4 42.4\n"
-        "  PF Adebayo     MIA 10.0 54.6\n"
-        "  C  Wagner      BKN  3.3 18.9\n"
-        "  G  Dunn        LAC  3.7 22.7\n"
-        "  F  Davis       WAS  7.6 43.4\n"
-        "  UT Young       WAS  7.8 41.7\n"
+        "  POS PLAYER      TM   SAL  PTS\n"
+        "  PG  Garland     LAC  7.0 40.2\n"
+        "+ SG  K.Williams  OKC  3.0 20.0\n"
+        "- SG  P.Williams  CHI  3.1 19.0\n"
+        "  SF  Leonard     TOR  7.4 42.4\n"
+        "  PF  Adebayo     MIA 10.0 54.6\n"
+        "  C   Wagner      BKN  3.3 18.9\n"
+        "  G   Dunn        LAC  3.7 22.7\n"
+        "  F   Davis       WAS  7.6 43.4\n"
+        "  UT  Young       WAS  7.8 41.7\n"
         "```"
     )
 
@@ -239,15 +251,16 @@ def test_players_sharing_a_last_name_and_initial_get_full_first_names() -> None:
     message = _render(_with_sg(JAYLIN_WILLIAMS), _with_sg(JALEN_WILLIAMS))
 
     assert message.split("```diff\n", 1)[1] == (
-        "  PG Garland          LAC  7.0 40.2\n"
-        "+ SG Jalen Williams   OKC  6.0 33.0\n"
-        "- SG Jaylin Williams  OKC  3.0 17.0\n"
-        "  SF Leonard          TOR  7.4 42.4\n"
-        "  PF Adebayo          MIA 10.0 54.6\n"
-        "  C  Wagner           BKN  3.3 18.9\n"
-        "  G  Dunn             LAC  3.7 22.7\n"
-        "  F  Davis            WAS  7.6 43.4\n"
-        "  UT Young            WAS  7.8 41.7\n"
+        "  POS PLAYER           TM   SAL  PTS\n"
+        "  PG  Garland          LAC  7.0 40.2\n"
+        "+ SG  Jalen Williams   OKC  6.0 33.0\n"
+        "- SG  Jaylin Williams  OKC  3.0 17.0\n"
+        "  SF  Leonard          TOR  7.4 42.4\n"
+        "  PF  Adebayo          MIA 10.0 54.6\n"
+        "  C   Wagner           BKN  3.3 18.9\n"
+        "  G   Dunn             LAC  3.7 22.7\n"
+        "  F   Davis            WAS  7.6 43.4\n"
+        "  UT  Young            WAS  7.8 41.7\n"
         "```"
     )
 
@@ -267,14 +280,15 @@ def test_rebuild_out_lines_use_the_table_wide_disambiguated_names() -> None:
     message = _render(_with_sg(P_WILLIAMS), _lineup(new_slots))
 
     assert message.split("```diff\n", 1)[1] == (
-        "+ PG Schroder    CHA 3.7 22.2\n"
-        "+ SG K.Williams  OKC 3.0 20.0\n"
-        "+ SF Barrett     TOR 6.1 33.5\n"
-        "+ PF Green       GSW 4.5 24.0\n"
-        "+ C  Jerome      MEM 5.2 30.1\n"
-        "  G  Dunn        LAC 3.7 22.7\n"
-        "  F  Davis       WAS 7.6 43.4\n"
-        "  UT Young       WAS 7.8 41.7\n"
+        "  POS PLAYER      TM  SAL  PTS\n"
+        "+ PG  Schroder    CHA 3.7 22.2\n"
+        "+ SG  K.Williams  OKC 3.0 20.0\n"
+        "+ SF  Barrett     TOR 6.1 33.5\n"
+        "+ PF  Green       GSW 4.5 24.0\n"
+        "+ C   Jerome      MEM 5.2 30.1\n"
+        "  G   Dunn        LAC 3.7 22.7\n"
+        "  F   Davis       WAS 7.6 43.4\n"
+        "  UT  Young       WAS 7.8 41.7\n"
         "- out Garland·P.Williams·Leonard\n"
         "- out Adebayo·Wagner\n"
         "```"

@@ -17,6 +17,7 @@ Resolution precedence is: `env var > config.json > default`.
 - `spreadsheet_id` (required)
 - `fetch_flabs_data` (optional, defaults to `true`)
 - `send_notifications` (optional, defaults to `true`)
+- `discord_components_v2` (optional, defaults to `true`)
 - `lineup_notification_delta_threshold` (optional, defaults to `0.0`, non-negative)
 - `top_lineups_count` (optional, defaults to `5`, must be `>=1`)
 - `must_have_min_appearances` (optional, defaults to `4`, must be `>=1`)
@@ -27,6 +28,12 @@ Resolution precedence is: `env var > config.json > default`.
 - Notify when `abs(new_total - last_notified_total) > threshold`
 - Suppress when delta is `<= threshold`
 - `0.5` means suppress within `[-0.5, +0.5]`
+
+`discord_components_v2` sends lineup notifications as Discord Components V2 cards, with a
+button that opens the Sheet (`spreadsheet_id`), and Top-N structure notifications as a card too.
+When ETR's lineup notification and a Top-N update both send, they go as one message, ETR's card
+first. A card Discord rejects is re-sent as the plain text message. Set it to `false` to send plain text only. Environment override:
+`DISCORD_COMPONENTS_V2`.
 
 Environment override is supported via `LINEUP_NOTIFICATION_DELTA_THRESHOLD`.
 Environment overrides are also supported via:

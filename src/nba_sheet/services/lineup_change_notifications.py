@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+from dataclasses import dataclass
 from datetime import datetime
 
 from nba_sheet.services.discord_notification_builder import NotificationSection, render_sectioned_discord_notification
+from nba_sheet.services.lineup_card import LineupPieces, build_lineup_card
 from nba_sheet.services.lineup_diff_table import build_lineup_diff_table
-from nba_sheet.services.lineup_headline import build_headline
+from nba_sheet.services.lineup_headline import build_headline, is_alert
 from nba_sheet.services.lineup_notification_derivation import (
     build_position_maps,
     filter_moved_players,
@@ -17,8 +19,9 @@ from nba_sheet.services.lineup_notification_rendering import (
     pad_display,
     team_initials,
 )
-from nba_sheet.services.lineup_why_line import build_why_line
-from nba_sheet.services.metrics import display_name_for_key
+from nba_sheet.services.lineup_swap_rows import SwapRow, build_swap_rows, swap_rows_shown
+from nba_sheet.services.lineup_why_line import build_why_line, why_parts
+from nba_sheet.services.metrics import AVERAGED, ETR, FL, display_name_for_key
 from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
 
 
@@ -45,22 +48,21 @@ def _compute_data_age(
     return f"ETR {etr_age} · FL {flabs_age}"
 
 
-def _headline_lines(
-    display_name: str,
+def _subtext(
     data_age: str,
-    total_points: float,
     delta_points: float | None,
-    added: list[LineupEntry],
     names: dict[str, str],
     player_deltas: dict[str, PlayerDeltas],
     no_baseline: bool,
-) -> list[str]:
-    """The headline, then the ``-#`` subtext line: the Why line, or just the data age when there is no Why."""
-    headline = build_headline(display_name, total_points, delta_points, [names[entry["Name"]] for entry in added])
-    # No Why for a first message (``delta_points`` is None: nothing changed) or a Metric with no baseline.
-    no_why = delta_points is None or no_baseline
-    subtext = f"-# {data_age}" if no_why else build_why_line(data_age, player_deltas, names)
-    return [headline, subtext]
+) -> tuple[str, list[str] | None]:
+    """The ``-#`` subtext line under the headline, and the Why parts it shows (``None`` with no Why).
+
+    There is no Why for a first message (``delta_points`` is None: nothing changed) or a Metric with
+    no baseline; the subtext is then just the data age.
+    """
+    if delta_points is None or no_baseline:
+        return f"-# {data_age}", None
+    return build_why_line(data_age, player_deltas, names), why_parts(data_age, player_deltas, names)
 
 
 _Swaps = tuple[list[LineupEntry], list[LineupEntry], dict[str, str], dict[str, str]]
@@ -82,37 +84,6 @@ def _swaps_and_names(
     added, removed = filter_moved_players(added, removed, moved_names(old_positions, new_positions))
     names = display_names([*(entry["Name"] for entry in [*new_lineup, *removed]), *other_names])
     return added, removed, old_positions, names
-
-
-def _build_change_sections(
-    display_name: str,
-    data_age: str,
-    conflicts: list[str],
-    total_points: float,
-    delta_points: float | None,
-    metric: str,
-    deltas_dict: dict[str, PlayerDeltas],
-    no_baseline: bool,
-    swaps: _Swaps,
-    new_lineup: list[LineupEntry],
-) -> list[NotificationSection]:
-    added, removed, old_positions, names = swaps
-    header_lines = _headline_lines(
-        display_name, data_age, total_points, delta_points, added, names, deltas_dict, no_baseline
-    )
-    if conflicts:
-        header_lines.append(f"Note: ignored overrides required for {', '.join(names[name] for name in conflicts)}.")
-    sections = [NotificationSection(title=None, lines=header_lines)]
-
-    sections.append(
-        NotificationSection(
-            title=None,
-            lines=build_lineup_diff_table(metric, new_lineup, added, removed, old_positions, names),
-            fenced=True,
-            fence_language="diff",
-        )
-    )
-    return sections
 
 
 def _player_team(name: str, new_lineup: list[LineupEntry]) -> str:
@@ -159,89 +130,207 @@ def _compute_totals(
     return total_points, total_points - sum(player[metric] for player in old_lineup)
 
 
-def _build_same_as_etr_sections(
-    display_name: str, data_age: str, change: LineupChange, total_points: float, delta_points: float | None
-) -> list[NotificationSection]:
-    added, _removed, _old_positions, names = _swaps_and_names(
-        change["added"], change["removed"], change.get("old_lineup", []), change.get("new_lineup", []), []
-    )
-    lines = _headline_lines(
-        display_name,
-        data_age,
-        total_points,
-        delta_points,
-        added,
-        names,
-        change.get("player_deltas", {}),
-        bool(change.get("no_baseline")),
-    )
-    lines.append("Note: ETR/FL averaged lineup is the same as ETR (players + salary).")
-    return [NotificationSection(title=None, lines=lines)]
-
-
-def _append_optional_player_sections(
-    sections: list[NotificationSection],
+def _player_sections(
     filtered_required_players: list[str],
     ignored_players: list[str],
     new_lineup: list[LineupEntry],
     names: dict[str, str],
-) -> None:
-    required_section = _build_required_players_section(filtered_required_players, new_lineup, names)
-    if required_section is not None:
-        sections.append(required_section)
-
-    ignored_section = _build_ignored_players_section(ignored_players, new_lineup, names)
-    if ignored_section is not None:
-        sections.append(ignored_section)
-
-
-def _build_lineup_change_sections(
-    change: LineupChange,
-    display_name: str,
-    data_age: str,
-    totals: tuple[float, float | None],
-    final_conflicts: list[str],
-    filtered_required_players: list[str],
-    ignored_players: list[str],
-) -> list[NotificationSection]:
-    new_lineup = change.get("new_lineup", [])
-    conflicts = [name for name in final_conflicts if name]
-    other_names = [*filtered_required_players, *ignored_players, *conflicts]
-    swaps = _swaps_and_names(change["added"], change["removed"], change.get("old_lineup", []), new_lineup, other_names)
-    sections = _build_change_sections(
-        display_name,
-        data_age,
-        conflicts,
-        *totals,
-        change["metric"],
-        change.get("player_deltas", {}),
-        bool(change.get("no_baseline")),
-        swaps,
-        new_lineup,
-    )
-    if filtered_required_players or ignored_players:
-        _append_optional_player_sections(sections, filtered_required_players, ignored_players, new_lineup, swaps[3])
-    return sections
-
-
-def _build_notification_for_change(
-    change: LineupChange,
-    data_age: str,
-    final_conflicts: list[str],
-    filtered_required_players: list[str],
-    ignored_players: list[str],
-) -> str:
-    metric = change["metric"]
-    display_name = display_name_for_key(metric)
-
-    totals = _compute_totals(change.get("new_lineup", []), change.get("old_lineup", []), metric)
-    if change.get("same_as_etr"):
-        sections = _build_same_as_etr_sections(display_name, data_age, change, *totals)
-    else:
-        sections = _build_lineup_change_sections(
-            change, display_name, data_age, totals, final_conflicts, filtered_required_players, ignored_players
+) -> str | None:
+    """The rendered Required players and Ignored players blocks, ``None`` when both are empty."""
+    sections = [
+        section
+        for section in (
+            _build_required_players_section(filtered_required_players, new_lineup, names),
+            _build_ignored_players_section(ignored_players, new_lineup, names),
         )
-    return render_sectioned_discord_notification(sections)
+        if section is not None
+    ]
+    return render_sectioned_discord_notification(sections) if sections else None
+
+
+@dataclass(frozen=True)
+class _Context:
+    """This run's inputs every lineup notification shares."""
+
+    data_age: str
+    now: datetime | None
+    data_updated: dict[str, list[tuple[str, datetime | None]]]
+    final_conflicts: list[str]
+    filtered_required_players: list[str]
+    ignored_players: list[str]
+
+
+def _data_updated(
+    etr_last_updated: datetime | None, flabs_last_updated: datetime | None
+) -> dict[str, list[tuple[str, datetime | None]]]:
+    """Each Metric's data-age sources for its card: ETR's, FL's, and both for Averaged."""
+    etr, fl = ("ETR", etr_last_updated), ("FL", flabs_last_updated)
+    return {ETR.key: [etr], FL.key: [fl], AVERAGED.key: [etr, fl]}
+
+
+def _rendered_diff_table(
+    metric: str,
+    new_lineup: list[LineupEntry],
+    swaps: _Swaps,
+) -> str:
+    added, removed, old_positions, names = swaps
+    table = build_lineup_diff_table(metric, new_lineup, added, removed, old_positions, names)
+    return render_sectioned_discord_notification(
+        [NotificationSection(title=None, lines=table, fenced=True, fence_language="diff")]
+    )
+
+
+def _tipoff_seconds(entry: LineupEntry) -> int | None:
+    try:
+        return int(str(entry.get("TipoffSortKey") or ""))
+    except ValueError:
+        return None
+
+
+def _next_lock(
+    new_lineup: list[LineupEntry], names: dict[str, str], now: datetime | None
+) -> tuple[int, list[str]] | None:
+    """The earliest Lock still ahead of ``now`` among the Opto's players, with every player who has it."""
+    if now is None:
+        return None
+    ahead = [
+        (tip, entry) for entry in new_lineup if (tip := _tipoff_seconds(entry)) is not None and tip > now.timestamp()
+    ]
+    if not ahead:
+        return None
+    lock_at = min(tip for tip, _ in ahead)
+    return lock_at, [names[entry["Name"]] for tip, entry in ahead if tip == lock_at]
+
+
+def _conflict_note(conflicts: list[str], names: dict[str, str]) -> str | None:
+    if not conflicts:
+        return None
+    return f"Note: ignored overrides required for {', '.join(names[name] for name in conflicts)}."
+
+
+def _player_lists(change: LineupChange, context: _Context) -> tuple[list[str], list[str], list[str]]:
+    """The required, ignored and conflicting players the message shows; a same-as-ETR message shows none."""
+    if change.get("same_as_etr"):
+        return [], [], []
+    conflicts = [name for name in context.final_conflicts if name]
+    return context.filtered_required_players, context.ignored_players, conflicts
+
+
+def _swap_rows(
+    change: LineupChange,
+    swaps: _Swaps,
+    player_deltas: dict[str, PlayerDeltas],
+    names: dict[str, str],
+    debug_note: str | None,
+) -> list[SwapRow] | None:
+    """The card's Swap-in rows, ``None`` where the Why line is shown instead."""
+    added, removed = swaps[0], swaps[1]
+    plain = bool(change.get("no_baseline") or change.get("same_as_etr") or debug_note)
+    if not swap_rows_shown(added, removed, player_deltas, sendable=not plain):
+        return None
+    return build_swap_rows(added, change.get("old_lineup", []), player_deltas, names)
+
+
+def _build_pieces(change: LineupChange, context: _Context, debug_note: str | None) -> LineupPieces:
+    metric = change["metric"]
+    new_lineup = change.get("new_lineup", [])
+    old_lineup = change.get("old_lineup", [])
+    same_as_etr = bool(change.get("same_as_etr"))
+    required, ignored, conflicts = _player_lists(change, context)
+    swaps = _swaps_and_names(
+        change["added"], change["removed"], old_lineup, new_lineup, [*required, *ignored, *conflicts]
+    )
+    added, names = swaps[0], swaps[3]
+    player_deltas = change.get("player_deltas", {})
+    display_name = display_name_for_key(metric)
+    total_points, delta_points = _compute_totals(new_lineup, old_lineup, metric)
+    no_baseline = bool(change.get("no_baseline"))
+    subtext, shown_why = _subtext(context.data_age, delta_points, names, player_deltas, no_baseline)
+    return LineupPieces(
+        display_name=display_name,
+        total_points=total_points,
+        delta_points=delta_points,
+        swap_count=len(added),
+        move_count=len(moved_names(*build_position_maps(old_lineup, new_lineup))),
+        alert=is_alert(delta_points, len(added)),
+        no_baseline=no_baseline,
+        headline=build_headline(display_name, total_points, delta_points, [names[entry["Name"]] for entry in added]),
+        subtext=subtext,
+        why_parts=shown_why,
+        swap_rows=_swap_rows(change, swaps, player_deltas, names, debug_note),
+        data_updated=context.data_updated.get(metric, []),
+        debug_note=debug_note,
+        same_as_etr_note=_SAME_AS_ETR_NOTE if same_as_etr else None,
+        conflict_note=_conflict_note(conflicts, names),
+        diff_table=None if same_as_etr else _rendered_diff_table(metric, new_lineup, swaps),
+        player_sections=_player_sections(required, ignored, new_lineup, names),
+        next_lock=_next_lock(new_lineup, names, context.now),
+    )
+
+
+_SAME_AS_ETR_NOTE = "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
+
+
+def _lineup_text(pieces: LineupPieces) -> str:
+    """The stage 1 text: headline and subtext (and a note), the diff table, then the player blocks."""
+    header = [pieces.headline, pieces.subtext]
+    header.extend(note for note in (pieces.same_as_etr_note, pieces.conflict_note) if note)
+    blocks = [render_sectioned_discord_notification([NotificationSection(title=None, lines=header)])]
+    blocks.extend(block for block in (pieces.diff_table, pieces.player_sections) if block)
+    text = "\n".join(blocks)
+    return f"{pieces.debug_note}\n\n{text}" if pieces.debug_note else text
+
+
+@dataclass(frozen=True)
+class LineupNotification:
+    """One Metric's lineup notification: the Components V2 container and its stage 1 text fallback."""
+
+    text: str
+    container: dict
+
+
+def _context(
+    required_players: list[str] | None,
+    ignored_players: list[str] | None,
+    constraint_conflicts: list[str] | None,
+    etr_last_updated: datetime | None,
+    flabs_last_updated: datetime | None,
+    flabs_status: str,
+    now: datetime | None,
+) -> _Context:
+    ignored = list(ignored_players or [])
+    filtered_required_players, final_conflicts = _resolve_conflicts(
+        list(required_players or []), ignored, constraint_conflicts
+    )
+    return _Context(
+        data_age=_compute_data_age(etr_last_updated, flabs_last_updated, flabs_status, now),
+        now=now,
+        data_updated=_data_updated(etr_last_updated, flabs_last_updated),
+        final_conflicts=final_conflicts,
+        filtered_required_players=filtered_required_players,
+        ignored_players=ignored,
+    )
+
+
+def render_lineup_notification(
+    change: LineupChange,
+    *,
+    required_players: list[str],
+    ignored_players: list[str],
+    constraint_conflicts: list[str],
+    etr_last_updated: datetime | None,
+    flabs_last_updated: datetime | None,
+    flabs_status: str,
+    now: datetime,
+    sheet_url: str,
+    debug_note: str | None = None,
+) -> LineupNotification:
+    """Render ``change`` once into its card and its stage 1 text; ``debug_note`` heads both."""
+    context = _context(
+        required_players, ignored_players, constraint_conflicts, etr_last_updated, flabs_last_updated, flabs_status, now
+    )
+    pieces = _build_pieces(change, context, debug_note)
+    return LineupNotification(text=_lineup_text(pieces), container=build_lineup_card(pieces, sheet_url=sheet_url))
 
 
 def generate_compact_change_notifications(
@@ -254,14 +343,8 @@ def generate_compact_change_notifications(
     flabs_status: str = "available",
     now: datetime | None = None,
 ) -> list[str]:
-    required_players = list(required_players or [])
-    ignored_players = list(ignored_players or [])
-    filtered_required_players, final_conflicts = _resolve_conflicts(
-        required_players, ignored_players, constraint_conflicts
+    """The stage 1 text of each change's lineup notification."""
+    context = _context(
+        required_players, ignored_players, constraint_conflicts, etr_last_updated, flabs_last_updated, flabs_status, now
     )
-    data_age = _compute_data_age(etr_last_updated, flabs_last_updated, flabs_status, now)
-
-    return [
-        _build_notification_for_change(change, data_age, final_conflicts, filtered_required_players, ignored_players)
-        for change in changes
-    ]
+    return [_lineup_text(_build_pieces(change, context, None)) for change in changes]

@@ -27,3 +27,9 @@ _Avoid_: change, replacement
 **Rebuild**:
 An Opto change with more than 3 Swaps.
 _Avoid_: full change, overhaul
+
+**Move**:
+A player in both the old and new Opto whose roster slot changed. Not a Swap.
+
+**Lock**:
+The tip-off of a player's game, after which they can't be swapped.

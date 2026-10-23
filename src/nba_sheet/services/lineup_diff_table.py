@@ -72,20 +72,34 @@ def _row_cells(row: _Row, metric: str, names: dict[str, str]) -> dict[str, str]:
     }
 
 
+_COLUMN_HEADERS = {"pos": "POS", "name": "PLAYER", "team": "TM", "tip": "TIP", "sal": "SAL", "pts": "PTS", "suffix": ""}
+
+
+def _column_widths(cells: list[dict[str, str]]) -> dict[str, int]:
+    """Reserve enough room for each column's label as well as its player values."""
+    return {
+        key: max(display_width(_COLUMN_HEADERS[key]), *(display_width(cell[key]) for cell in cells))
+        for key in ("team", "tip", "sal", "pts")
+    }
+
+
 def _format_rows(rows: list[_Row], metric: str, names: dict[str, str]) -> list[str]:
+    if not rows:
+        return []
     cells = [_row_cells(row, metric, names) for row in rows]
     show_tip = any(cell["tip"] != _NO_TIP for cell in cells)
-    width = {key: max((display_width(cell[key]) for cell in cells), default=0) for key in ("team", "tip", "sal", "pts")}
+    width = _column_widths(cells)
+    table = [(" ", _COLUMN_HEADERS), *((row.marker, cell) for row, cell in zip(rows, cells, strict=True))]
     return fit_name_column(
         [
             (
-                f"{row.marker} {cell['pos']:<2} ",
+                f"{marker} {cell['pos']:<3} ",
                 cell["name"],
                 f"  {pad_display(cell['team'], width['team'])} "
                 f"{pad_display(cell['tip'], width['tip']) + ' ' if show_tip else ''}"
                 f"{cell['sal']:>{width['sal']}} {cell['pts']:>{width['pts']}}{cell['suffix']}",
             )
-            for row, cell in zip(rows, cells, strict=True)
+            for marker, cell in table
         ]
     )
 
