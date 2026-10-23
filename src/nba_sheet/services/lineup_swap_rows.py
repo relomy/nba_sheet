@@ -10,8 +10,12 @@ from nba_sheet.services.types import LineupEntry, PlayerDeltas
 
 ESPN_LOGO_URL = "https://a.espncdn.com/i/teamlogos/nba/500/{code}.png"
 
-# Roster codes whose ESPN logo code differs, NBA-style and DK-style; any other code is lowercased.
+# The 24 of the 30 NBA teams whose roster code, lowercased, is their ESPN logo code.
+_SAME_CODES = "ATL BOS BKN CHA CHI CLE DAL DEN DET HOU IND LAC LAL MEM MIA MIL MIN OKC ORL PHI PHX POR SAC TOR".split()
+
+# Every roster code with a logo, NBA-style and DK-style, mapped to its ESPN logo code.
 _ESPN_CODES = {
+    **{code: code.lower() for code in _SAME_CODES},
     "GSW": "gs",
     "GS": "gs",
     "NOP": "no",
@@ -48,10 +52,9 @@ def _team_code(team: str | None) -> str:
 
 
 def espn_logo_url(team: str) -> str | None:
-    """The ESPN logo for a roster team code, ``None`` when there is no team."""
-    if not team:
-        return None
-    return ESPN_LOGO_URL.format(code=_ESPN_CODES.get(team.upper(), team.lower()))
+    """The ESPN logo for an NBA team's roster code, ``None`` for no team or an unknown code."""
+    code = _ESPN_CODES.get(team.upper())
+    return ESPN_LOGO_URL.format(code=code) if code else None
 
 
 def _delta_text(name: str, deltas: PlayerDeltas) -> str:

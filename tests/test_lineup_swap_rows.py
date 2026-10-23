@@ -153,6 +153,16 @@ def test_logo_uses_the_espn_code_for_a_roster_code(roster: str, espn: str) -> No
     assert _components(sender)[1] == _section(f"**+ Cee** · {roster} SG\n+4.0 pts · for Bee", roster, espn)
 
 
+def test_unknown_team_code_gets_a_plain_text_row() -> None:
+    old = opto(ETR, [_entry("Bee", "SG", 50.0)])
+    new = opto(ETR, [_entry("Cee", "SG", 52.0, team="XYZ")])
+    sender = RecordingSender()
+
+    _notify(sender, old, new, {"Cee": {"points": 48.0, "minutes": 30}}, {"Cee": (52.0, 30)})
+
+    assert _components(sender)[1] == {"type": 10, "content": "**+ Cee** · XYZ SG\n+4.0 pts · for Bee"}
+
+
 def test_unmapped_team_gets_a_plain_text_row() -> None:
     old = opto(ETR, [_entry("Bee", "SG", 50.0)])
     new = opto(ETR, [_entry("Cee", "SG", 52.0, team="")])
