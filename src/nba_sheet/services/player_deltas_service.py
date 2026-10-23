@@ -56,5 +56,7 @@ def compute_player_deltas(current: ProjectionSnapshot, baseline: ProjectionSnaps
         deltas[name] = PlayerDeltas(
             points=_player_delta(projection["points"], previous["points"]),
             minutes=_player_delta(projection["minutes"], previous["minutes"]),
+            minutes_before=previous["minutes"],
+            minutes_now=projection["minutes"],
         )
     return deltas

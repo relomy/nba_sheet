@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
@@ -17,6 +18,7 @@ from nba_sheet.services.lineup_notification_rendering import (
     short_position,
     team_initials,
 )
+from nba_sheet.services.topn_structure_card import TierEntry, TierPiece, TopNPieces, build_topn_card
 from nba_sheet.services.topn_structure_notification_state import (
     default_cooldown_state,
     default_notification_state,
@@ -35,6 +37,15 @@ from nba_sheet.services.types import (
     TopNStructureNotificationState,
     TopNStructureSnapshot,
 )
+
+
+@dataclass(frozen=True)
+class TopNNotification:
+    """A Top-N notification rendered both ways: the stage 1 ``text`` and the Components V2 ``container``."""
+
+    text: str
+    container: dict
+
 
 TopNStructureReason = Literal[
     "baseline_seeded",
@@ -263,7 +274,7 @@ def _movement_marker(previous_tier_rank: int, current_tier_rank: int) -> str:
     return ""
 
 
-_TIER_LABELS = {_TIER_CORE: "CORE", _TIER_MUST: "MUST", _TIER_POOL: "POOL"}
+_TIER_NAMES = {_TIER_CORE: "CORE", _TIER_MUST: "MUST", _TIER_POOL: "POOL"}
 _TIER_INDENT = " " * 5
 _TIER_SEPARATOR = "·"
 
@@ -303,23 +314,31 @@ def _tier_players(snapshot: TopNStructureSnapshot, tier_rank: int) -> list[str]:
     return [name for _, _, name in members]
 
 
-def _render_tier_lines(
+def _tier_piece(
     *,
     shown: list[str],
     omitted: int,
     previous_snapshot: TopNStructureSnapshot | None,
     tier_rank: int,
     names: dict[str, str],
-) -> list[str]:
-    """The tier's line(s): each shown player with a movement marker, then ``+N more`` for the omitted."""
-    labels = [
-        f"{names[name]}{_movement_marker(_tier_rank_for_player(previous_snapshot, name), tier_rank)}" for name in shown
-    ]
-    if not labels:
-        return []
-    if omitted:
-        labels.append(f"+{omitted} more")
-    return _wrap_tier_line(_TIER_LABELS[tier_rank], labels)
+) -> TierPiece | None:
+    """The tier's shown players, each with the tier it moved from; ``None`` for an empty tier."""
+    if not shown:
+        return None
+    entries = []
+    for name in shown:
+        previous_rank = _tier_rank_for_player(previous_snapshot, name)
+        arrow = _movement_marker(previous_rank, tier_rank).strip()
+        entries.append(TierEntry(names[name], arrow, _TIER_NAMES[previous_rank].title() if arrow else ""))
+    return TierPiece(_TIER_NAMES[tier_rank].title(), entries, omitted)
+
+
+def _tier_text_lines(tier: TierPiece) -> list[str]:
+    """The stage 1 text lines for a tier: a movement marker after each moved player."""
+    labels = [f"{entry.name} {entry.arrow}" if entry.arrow else entry.name for entry in tier.entries]
+    if tier.omitted:
+        labels.append(f"+{tier.omitted} more")
+    return _wrap_tier_line(tier.label.upper(), labels)
 
 
 def _mover_context(
@@ -434,35 +453,33 @@ def _message_names(shown_by_tier: dict[int, list[str]], movers: list[TopNExposur
     return display_names([*shown, *(move["name"] for move in movers)])
 
 
-def _tier_block(
+def _tier_pieces(
     tiers: dict[int, list[str]],
     shown_by_tier: dict[int, list[str]],
     previous_snapshot: TopNStructureSnapshot | None,
     names: dict[str, str],
-) -> list[str]:
-    lines: list[str] = []
-    for tier_rank, shown in shown_by_tier.items():
-        lines.extend(
-            _render_tier_lines(
-                shown=shown,
-                omitted=len(tiers[tier_rank]) - len(shown),
-                previous_snapshot=previous_snapshot,
-                tier_rank=tier_rank,
-                names=names,
-            )
+) -> list[TierPiece]:
+    pieces = (
+        _tier_piece(
+            shown=shown,
+            omitted=len(tiers[tier_rank]) - len(shown),
+            previous_snapshot=previous_snapshot,
+            tier_rank=tier_rank,
+            names=names,
         )
-    return lines
+        for tier_rank, shown in shown_by_tier.items()
+    )
+    return [piece for piece in pieces if piece is not None]
 
 
-def render_topn_structure_message(
+def _build_pieces(
     snapshot: TopNStructureSnapshot,
     diff: TopNStructureDiff,
-    *,
-    previous_snapshot: TopNStructureSnapshot | None = None,
-    topn_structure_movers_count: int = 5,
-    topn_structure_movers_hard_cap: int = 7,
-    topn_structure_tier_max_names: int = 8,
-) -> str:
+    previous_snapshot: TopNStructureSnapshot | None,
+    topn_structure_movers_count: int,
+    topn_structure_movers_hard_cap: int,
+    topn_structure_tier_max_names: int,
+) -> TopNPieces:
     tier_max_names = max(1, int(topn_structure_tier_max_names))
     movers_count = max(1, int(topn_structure_movers_count))
     movers_hard_cap = max(movers_count, int(topn_structure_movers_hard_cap))
@@ -478,14 +495,61 @@ def render_topn_structure_message(
     tiers = {rank: _tier_players(snapshot, rank) for rank in (_TIER_CORE, _TIER_MUST, _TIER_POOL)}
     shown_by_tier = {rank: players[:tier_max_names] for rank, players in tiers.items()}
     names = _message_names(shown_by_tier, selected_movers)
-    lines = [f"Top-{requested} · {found}/{requested} · min diff {min_diff}"]
-    lines.extend(_tier_block(tiers, shown_by_tier, previous_snapshot, names))
+    mover_rows: list[str] = []
     if selected_movers:
-        lines.extend(_render_mover_rows(selected_movers, snapshot, previous_snapshot, names))
+        mover_rows.extend(_render_mover_rows(selected_movers, snapshot, previous_snapshot, names))
     if omitted_tied > 0:
-        lines.append(f"(+{omitted_tied} tied)")
+        mover_rows.append(f"(+{omitted_tied} tied)")
+    return TopNPieces(
+        header=f"Top-{requested} · {found}/{requested} · min diff {min_diff}",
+        tiers=_tier_pieces(tiers, shown_by_tier, previous_snapshot, names),
+        mover_rows=mover_rows,
+    )
 
-    return render_full_block_discord_notification([NotificationSection(title=None, lines=lines, fence_language="diff")])
+
+def render_topn_structure_notification(
+    snapshot: TopNStructureSnapshot,
+    diff: TopNStructureDiff,
+    *,
+    previous_snapshot: TopNStructureSnapshot | None = None,
+    topn_structure_movers_count: int = 5,
+    topn_structure_movers_hard_cap: int = 7,
+    topn_structure_tier_max_names: int = 8,
+) -> TopNNotification:
+    """The Top-N notification as its stage 1 text and as a Components V2 container, from the same pieces."""
+    pieces = _build_pieces(
+        snapshot,
+        diff,
+        previous_snapshot,
+        topn_structure_movers_count,
+        topn_structure_movers_hard_cap,
+        topn_structure_tier_max_names,
+    )
+    lines = [pieces.header]
+    for tier in pieces.tiers:
+        lines.extend(_tier_text_lines(tier))
+    lines.extend(pieces.mover_rows)
+    text = render_full_block_discord_notification([NotificationSection(title=None, lines=lines, fence_language="diff")])
+    return TopNNotification(text=text, container=build_topn_card(pieces))
+
+
+def render_topn_structure_message(
+    snapshot: TopNStructureSnapshot,
+    diff: TopNStructureDiff,
+    *,
+    previous_snapshot: TopNStructureSnapshot | None = None,
+    topn_structure_movers_count: int = 5,
+    topn_structure_movers_hard_cap: int = 7,
+    topn_structure_tier_max_names: int = 8,
+) -> str:
+    return render_topn_structure_notification(
+        snapshot,
+        diff,
+        previous_snapshot=previous_snapshot,
+        topn_structure_movers_count=topn_structure_movers_count,
+        topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
+        topn_structure_tier_max_names=topn_structure_tier_max_names,
+    ).text
 
 
 def _is_unseeded_state(state: TopNStructureNotificationState | None) -> bool:
@@ -618,6 +682,7 @@ def decide_topn_structure_notification(
             "action": "suppress",
             "reasons": ["baseline_seeded"],
             "message": None,
+            "container": None,
             "next_state": next_state,
             "snapshot": current_snapshot,
             "diff": diff_topn_structure_snapshots(
@@ -638,6 +703,7 @@ def decide_topn_structure_notification(
             "action": "suppress",
             "reasons": ["notifications_disabled"],
             "message": None,
+            "container": None,
             "next_state": current_state,
             "snapshot": current_snapshot,
             "diff": diff,
@@ -670,6 +736,7 @@ def decide_topn_structure_notification(
             "action": "suppress",
             "reasons": reasons_for_empty_diff,
             "message": None,
+            "container": None,
             "next_state": next_state,
             "snapshot": current_snapshot,
             "diff": diff,
@@ -684,7 +751,7 @@ def decide_topn_structure_notification(
             "snapshot": current_snapshot,
             "until": now + timedelta(minutes=topn_structure_notification_cooldown_minutes),
         }
-        message = render_topn_structure_message(
+        notification = render_topn_structure_notification(
             current_snapshot,
             diff,
             previous_snapshot=baseline_snapshot,
@@ -695,7 +762,8 @@ def decide_topn_structure_notification(
         return {
             "action": "send",
             "reasons": reasons,
-            "message": message,
+            "message": notification.text,
+            "container": notification.container,
             "next_state": next_state,
             "snapshot": current_snapshot,
             "diff": diff,
@@ -708,6 +776,7 @@ def decide_topn_structure_notification(
             "action": "suppress",
             "reasons": ["no_significant_change"],
             "message": None,
+            "container": None,
             "next_state": next_state,
             "snapshot": current_snapshot,
             "diff": diff,
@@ -724,6 +793,7 @@ def decide_topn_structure_notification(
             "action": "defer",
             "reasons": reasons,
             "message": None,
+            "container": None,
             "next_state": next_state,
             "snapshot": current_snapshot,
             "diff": diff,
@@ -737,7 +807,7 @@ def decide_topn_structure_notification(
             "snapshot": current_snapshot,
             "until": now + timedelta(minutes=topn_structure_notification_cooldown_minutes),
         }
-        message = render_topn_structure_message(
+        notification = render_topn_structure_notification(
             current_snapshot,
             diff,
             previous_snapshot=baseline_snapshot,
@@ -748,7 +818,8 @@ def decide_topn_structure_notification(
         return {
             "action": "send",
             "reasons": reasons,
-            "message": message,
+            "message": notification.text,
+            "container": notification.container,
             "next_state": next_state,
             "snapshot": current_snapshot,
             "diff": diff,
@@ -759,6 +830,7 @@ def decide_topn_structure_notification(
         "action": "defer",
         "reasons": reasons,
         "message": None,
+        "container": None,
         "next_state": next_state,
         "snapshot": current_snapshot,
         "diff": diff,
@@ -771,4 +843,5 @@ __all__ = [
     "decide_topn_structure_notification",
     "diff_topn_structure_snapshots",
     "render_topn_structure_message",
+    "render_topn_structure_notification",
 ]

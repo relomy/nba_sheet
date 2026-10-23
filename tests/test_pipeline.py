@@ -117,6 +117,8 @@ class _DepsFactory:
                 "topn_structure_movers_count": 5,
                 "topn_structure_movers_hard_cap": 7,
                 "topn_structure_tier_max_names": 8,
+                "discord_components_v2": True,
+                "spreadsheet_id": "sheet-id",
                 "etr_changed": True,
                 "flabs_service": object(),
                 "flabs_disabled": False,
@@ -194,6 +196,8 @@ class _DepsFactory:
             topn_structure_movers_count: int = 5,
             topn_structure_movers_hard_cap: int = 7,
             topn_structure_tier_max_names: int = 8,
+            discord_components_v2: bool = False,
+            spreadsheet_id: str = "",
         ) -> None:
             self.rec.record(
                 "notify",
@@ -223,6 +227,8 @@ class _DepsFactory:
                 topn_structure_movers_count=topn_structure_movers_count,
                 topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
                 topn_structure_tier_max_names=topn_structure_tier_max_names,
+                discord_components_v2=discord_components_v2,
+                spreadsheet_id=spreadsheet_id,
             )
 
         def final_out(
@@ -371,6 +377,16 @@ def test_pipeline_contract_data_flow_and_order():
     assert last[1][2] == "flabs_dt"
     assert last[1][3] == "Req"
     assert last[1][4] == "Skip"
+
+
+def test_pipeline_passes_card_settings_to_notifications():
+    factory = _DepsFactory()
+
+    run_pipeline(factory.deps(), force_update=False, last_updated_file="last.json")
+
+    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    assert notify_call[2]["discord_components_v2"] is True
+    assert notify_call[2]["spreadsheet_id"] == "sheet-id"
 
 
 def test_pipeline_exits_when_no_update_needed():

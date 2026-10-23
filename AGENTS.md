@@ -14,6 +14,11 @@ mandatory gate alongside tests. Docs-only changes may skip tests.
 ## Commits
 `type(scope): short summary`, lowercase `type`, imperative summary.
 
+## Branches
+- No merge commits. Feature branches rebase onto their integration branch and
+  are merged with `git merge --ff-only`.
+- One PR per spec, opened when the spec's work is complete.
+
 ## Handoff
 State what changed (files and behavior), the commands run, what passed or
 failed with exact failure summaries, and any follow-up risk.

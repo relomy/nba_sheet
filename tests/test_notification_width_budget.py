@@ -11,9 +11,14 @@ from nba_sheet.services.topn_structure_notifications import (
     build_topn_structure_snapshot,
     diff_topn_structure_snapshots,
     render_topn_structure_message,
+    render_topn_structure_notification,
 )
 from nba_sheet.services.types import PlayerDeltas
-from tests.lineup_notification_helpers import assert_code_block_lines_fit_budget, lineup_entry
+from tests.lineup_notification_helpers import (
+    assert_code_block_lines_fit_budget,
+    assert_components_fit_discord_limits,
+    lineup_entry,
+)
 from tests.test_topn_structure_notifications import _analysis
 from tests.typed_fixtures import lineup_change
 
@@ -57,11 +62,12 @@ def test_worst_case_lineup_message_fits_the_budget() -> None:
         "🚨 **ETR** ↗ 165.8 (+36.5) · +Gilgeous-Alexander\n"
         "-# Why: Gilgeous-Alexander +4.1 (+4 min) · ETR n/a · FL n/a\n"
         "```diff\n"
-        "+ PG Gilgeous…  OKC 730  10.2 55.5\n"
-        "  SG Jalen Wi…  OKC 1030  6.0 33.0 ↻PG\n"
-        "- SG P.Willia…  CHI 800   3.1 19.0\n"
-        "  SF Jaylin W…  OKC 1030  3.0 17.0\n"
-        "  PF Antetoko…  MIL 800  11.0 60.2\n"
+        "  POS PLAYER    TM  TIP   SAL  PTS\n"
+        "+ PG  Gilgeou…  OKC 730  10.2 55.5\n"
+        "  SG  Jalen W…  OKC 1030  6.0 33.0 ↻PG\n"
+        "- SG  P.Willi…  CHI 800   3.1 19.0\n"
+        "  SF  Jaylin …  OKC 1030  3.0 17.0\n"
+        "  PF  Antetok…  MIL 800  11.0 60.2\n"
         "```\n"
         "Required players:\n"
         "```text\n"
@@ -115,3 +121,16 @@ def test_worst_case_top_n_message_fits_the_budget() -> None:
         "- Jalen Willi… MIL PF/C □□□□□ 8→0/20\n"
         "```"
     )
+
+    movers_block = (
+        "```diff\n"
+        "+ K.Williams   MIL PF/C ■■■■□ 2→16/20\n"
+        "+ Nwankwo-Ony… MIL PF/C ■■■□□ 0→12/20\n"
+        "+ Jaylin Will… MIL PF/C ■■■■■ 18→20/20\n"
+        "- Jalen Willi… MIL PF/C □□□□□ 8→0/20\n"
+        "```"
+    )
+    card = render_topn_structure_notification(current, diff, previous_snapshot=previous).container
+    assert card["components"][1]["content"] == movers_block
+    assert_code_block_lines_fit_budget(movers_block)
+    assert_components_fit_discord_limits([card])

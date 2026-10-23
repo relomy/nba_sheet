@@ -68,6 +68,8 @@ def _run(
         "topn_structure_movers_count": 5,
         "topn_structure_movers_hard_cap": 7,
         "topn_structure_tier_max_names": 8,
+        "discord_components_v2": False,
+        "spreadsheet_id": "sheet-id",
     }
     deps = PipelineDeps(
         setup_services_and_config=lambda force_update: cast(Any, setup_data),
@@ -137,18 +139,20 @@ def test_fl_and_averaged_player_at_zero_in_run_one_shows_full_change_in_run_two(
         "**FL** ↗ 58.0 (+3.0) · +Dee\n"
         "-# Why: Dee +28.0 (+30 min) · ETR n/a · FL n/a\n"
         "```diff\n"
-        "  PG Ace  MIN 5.0 30.0\n"
-        "+ SG Dee  MIN 5.0 28.0\n"
-        "- SG Bee  MIN 5.0 25.0\n"
+        "  POS PLAYER  TM  SAL  PTS\n"
+        "  PG  Ace     MIN 5.0 30.0\n"
+        "+ SG  Dee     MIN 5.0 28.0\n"
+        "- SG  Bee     MIN 5.0 25.0\n"
         "```"
     )
     assert sender.messages[3] == (
         "**ETR/FL Averaged** ↘ 54.5 (−0.5) · +Dee\n"
         "-# Why: Dee +24.0 · ETR n/a · FL n/a\n"
         "```diff\n"
-        "  PG Ace  MIN 5.0 30.5\n"
-        "+ SG Dee  MIN 5.0 24.0\n"
-        "- SG Bee  MIN 5.0 24.5\n"
+        "  POS PLAYER  TM  SAL  PTS\n"
+        "  PG  Ace     MIN 5.0 30.5\n"
+        "+ SG  Dee     MIN 5.0 24.0\n"
+        "- SG  Bee     MIN 5.0 24.5\n"
         "```"
     )
 

@@ -146,6 +146,7 @@ class TopNStructureNotificationDecision(TypedDict):
     action: TopNStructureNotificationAction
     reasons: list[str]
     message: str | None
+    container: dict | None
     next_state: TopNStructureNotificationState
     snapshot: TopNStructureSnapshot
     diff: TopNStructureDiff
@@ -170,6 +171,9 @@ class PlayerDeltas:
 
     points: float | None = None
     minutes: float | None = None
+    # The projected minutes at the baseline and now; ``None`` with no baseline entry.
+    minutes_before: float | None = None
+    minutes_now: float | None = None
 
 
 class MetricNotificationState(TypedDict):
@@ -178,6 +182,10 @@ class MetricNotificationState(TypedDict):
     # Player delta baseline: the Metric's full projection table when last_notified_lineup was sent.
     last_notified_projections: ProjectionSnapshot | None
     pending_bootstrap_notification: bool
+    # Set when this Metric's last notification failed to send; the next run re-sends it.
+    undelivered: bool
+    # The DEBUG note of that undelivered notification, so its re-send is a DEBUG send too; else None.
+    undelivered_debug_note: str | None
 
 
 NotificationStateByMetric: TypeAlias = dict[str, MetricNotificationState]

@@ -86,6 +86,7 @@ def setup_services_and_config(force_update: bool) -> SetupData:
     topn_structure_movers_count = int(config.get("topn_structure_movers_count", 5))
     topn_structure_movers_hard_cap = int(config.get("topn_structure_movers_hard_cap", 7))
     topn_structure_tier_max_names = int(config.get("topn_structure_tier_max_names", 8))
+    discord_components_v2 = bool(config.get("discord_components_v2", True))
     notify_lineups = config.get("notify_lineups", default_notify_lineups())
 
     last_updated = read_last_updated(LAST_UPDATED_FILE)
@@ -144,6 +145,8 @@ def setup_services_and_config(force_update: bool) -> SetupData:
         "topn_structure_movers_count": topn_structure_movers_count,
         "topn_structure_movers_hard_cap": topn_structure_movers_hard_cap,
         "topn_structure_tier_max_names": topn_structure_tier_max_names,
+        "discord_components_v2": discord_components_v2,
+        "spreadsheet_id": spreadsheet_id,
         "notify_lineups": notify_lineups,
         "last_updated_etr": last_updated_etr,
         "last_updated_flabs": last_updated_flabs,

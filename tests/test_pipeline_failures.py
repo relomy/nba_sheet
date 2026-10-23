@@ -8,9 +8,16 @@ from dfs_common.discord import WebhookSender
 from nba_sheet.pipeline import HandleNotificationsAndChanges, PipelineDeps, run_pipeline
 from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.lineup_handler import NotificationStateStore
+from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.projections_pipeline import write_etr_sheet
 from nba_sheet.services.types import EtrTopNAnalysis, NotifyLineups, OptimalLineups, ProjectionTable
-from tests.lineup_notification_helpers import FixedClock, InMemoryNotificationStateStore
+from tests.lineup_notification_helpers import (
+    FixedClock,
+    InMemoryNotificationStateStore,
+    RecordingSender,
+    lineup_entry,
+    opto,
+)
 
 
 class _Recorder:
@@ -62,6 +69,8 @@ class _DepsFactory:
                 "topn_structure_movers_count": 5,
                 "topn_structure_movers_hard_cap": 7,
                 "topn_structure_tier_max_names": 8,
+                "discord_components_v2": True,
+                "spreadsheet_id": "sheet-id",
                 "etr_changed": True,
                 "force_update": force_update,
             }
@@ -142,6 +151,8 @@ class _DepsFactory:
             topn_structure_movers_count: int = 5,
             topn_structure_movers_hard_cap: int = 7,
             topn_structure_tier_max_names: int = 8,
+            discord_components_v2: bool = False,
+            spreadsheet_id: str = "",
         ) -> None:
             self.rec.record(
                 "notify",
@@ -153,6 +164,8 @@ class _DepsFactory:
                 topn_structure_movers_count=topn_structure_movers_count,
                 topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
                 topn_structure_tier_max_names=topn_structure_tier_max_names,
+                discord_components_v2=discord_components_v2,
+                spreadsheet_id=spreadsheet_id,
             )
 
         def final_out(
@@ -310,47 +323,26 @@ def test_pipeline_write_etr_failure_stops_pipeline():
     ]
 
 
-def test_pipeline_notification_failure_aborts_before_final_outputs(caplog):
+def test_pipeline_notification_send_failure_still_writes_final_outputs(caplog):
     factory = _DepsFactory()
+    factory.sheet = Mock()
+    factory.bot = RecordingSender(fail_on_calls=(1, 2))  # the card, then its text fallback
+    factory.etr_data = {}
+    factory.etr_all = {}
+    factory.flabs_all = {}
+    factory.combined_dict = {}
+    factory.combined_all = {}
 
-    def notify(
-        optimal: OptimalLineups,
-        bot: WebhookSender,
-        required: list[str],
-        ignored: list[str],
-        conflicts: list[str],
-        etr_available: bool,
-        combined: ProjectionTable,
-        notify_lineups: NotifyLineups,
-        send_notifications: bool = False,
-        etr_last_updated: datetime | None = None,
-        flabs_last_updated: datetime | None = None,
-        flabs_status: str = "available",
-        lineup_notification_delta_threshold: float = 0.0,
-        *,
-        state_store: NotificationStateStore,
-        clock: Callable[[], datetime],
-        etr_dict: ProjectionTable | None = None,
-        flabs_dict: ProjectionTable | None = None,
-        combined_all_dict: ProjectionTable,
-        etr_topn_analysis: EtrTopNAnalysis | None = None,
-        topn_structure_notification_enabled: bool = True,
-        topn_structure_notification_cooldown_minutes: int = 15,
-        topn_structure_exposure_move_threshold: float = 20.0,
-        topn_structure_stabilization_runs: int = 2,
-        topn_structure_movers_count: int = 5,
-        topn_structure_movers_hard_cap: int = 7,
-        topn_structure_tier_max_names: int = 8,
-    ) -> None:
-        factory.rec.record("notify")
-        raise RuntimeError("notify failed")
+    def optimize(a, b, c, etr_available, setup_data, tips, matchups):
+        factory.rec.record("optimize")
+        return ({"ETR DK Points": opto("ETR DK Points", [lineup_entry("ETR DK Points", "A", "PG", 50.0)])}, None)
 
-    deps = factory.deps(handle_notifications_and_changes=cast(HandleNotificationsAndChanges, notify))
+    deps = factory.deps(optimize_lineups=optimize, handle_notifications_and_changes=handle_notifications_and_changes)
 
     caplog.set_level("ERROR")
-    with pytest.raises(RuntimeError, match="notify failed"):
-        run_pipeline(deps, force_update=False, last_updated_file="last.json")
+    run_pipeline(deps, force_update=False, last_updated_file="last.json")
 
-    assert "final_out" not in factory.rec.names()
-    assert "write_last" not in factory.rec.names()
-    assert "NOTIFICATION_FAILURE" in caplog.text
+    assert factory.rec.names()[-2:] == ["final_out", "write_last"]
+    assert [r.getMessage() for r in caplog.records if "NOTIFICATION_FAILURE" in r.getMessage()] == [
+        "NOTIFICATION_FAILURE notification=ETR DK Points error=send 2 failed"
+    ]
