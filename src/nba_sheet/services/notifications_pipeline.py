@@ -5,7 +5,7 @@ from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Callable, cast
 
-from dfs_common.discord import WebhookSender
+from dfs_common.discord import WebhookSender, WebhookSendError
 
 from nba_sheet.services import topn_structure_notification_state as topn_notification_state
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
@@ -23,6 +23,7 @@ from nba_sheet.services.types import (
     OptimalLineups,
     ProjectionSnapshot,
     ProjectionTable,
+    TopNStructureNotificationState,
 )
 
 
@@ -31,7 +32,6 @@ class _MetricDecision:
     notify: bool
     reason: str
     set_pending_bootstrap: bool = False
-    clear_pending_bootstrap: bool = False
 
 
 _ZERO_DELTA_EPSILON = 1e-9
@@ -84,12 +84,12 @@ def _should_notify_metric(
 ) -> _MetricDecision:
     if not players_changed:
         if baseline_total is None and pending_bootstrap_notification and notifications_enabled:
-            return _MetricDecision(notify=True, reason="bootstrap", clear_pending_bootstrap=True)
+            return _MetricDecision(notify=True, reason="bootstrap")
         return _MetricDecision(notify=False, reason="same_players")
 
     if baseline_total is None:
         if notifications_enabled:
-            return _MetricDecision(notify=True, reason="bootstrap", clear_pending_bootstrap=True)
+            return _MetricDecision(notify=True, reason="bootstrap")
         return _MetricDecision(notify=False, reason="bootstrap_pending_disabled", set_pending_bootstrap=True)
 
     if not notifications_enabled:
@@ -99,6 +99,29 @@ def _should_notify_metric(
         return _MetricDecision(notify=True, reason="threshold_exceeded")
 
     return _MetricDecision(notify=False, reason="under_threshold")
+
+
+def _resend_undelivered_or_decide(
+    *,
+    undelivered: bool,
+    players_changed: bool,
+    baseline_total: float | None,
+    new_total: float,
+    threshold: float,
+    notifications_enabled: bool,
+    pending_bootstrap_notification: bool,
+) -> _MetricDecision:
+    """An undelivered notification is re-sent whatever the players and threshold say."""
+    if undelivered and notifications_enabled:
+        return _MetricDecision(notify=True, reason="undelivered")
+    return _should_notify_metric(
+        players_changed=players_changed,
+        baseline_total=baseline_total,
+        new_total=new_total,
+        threshold=threshold,
+        notifications_enabled=notifications_enabled,
+        pending_bootstrap_notification=pending_bootstrap_notification,
+    )
 
 
 def _to_float(value: object, default: float = 0.0) -> float:
@@ -206,7 +229,8 @@ def _decide_metric(
     baseline_total = _metric_total(baseline_lineup, metric) if baseline_lineup else None
     new_total = _metric_total(new_lineup, metric)
     delta_total = (new_total - baseline_total) if baseline_total is not None else None
-    decision = _should_notify_metric(
+    decision = _resend_undelivered_or_decide(
+        undelivered=metric_state["undelivered"],
         players_changed=players_changed,
         baseline_total=baseline_total,
         new_total=new_total,
@@ -289,12 +313,13 @@ def _process_metric(
 
 
 def _record_run(metric_state: MetricNotificationState, new_lineup: LineupResult, decision: _MetricDecision) -> None:
-    """Every run moves the Metric's current Opto forward, sent or not."""
+    """Every run moves the Metric's current Opto forward, sent or not.
+
+    A pending bootstrap is cleared only once its message is delivered (``_send_notification``).
+    """
     metric_state["current_lineup"] = new_lineup
     if decision.set_pending_bootstrap:
         metric_state["pending_bootstrap_notification"] = True
-    if decision.clear_pending_bootstrap:
-        metric_state["pending_bootstrap_notification"] = False
 
 
 def _send_notification(
@@ -305,7 +330,11 @@ def _send_notification(
     projection_snapshot: ProjectionSnapshot,
     notification_prefix: str | None,
 ) -> None:
-    """Render and send the Metric's message, then move its notification baseline forward."""
+    """Render and send the Metric's message, then move its notification baseline forward.
+
+    A failed send is logged and leaves the baseline where it was, marking the Metric undelivered so
+    the next run re-sends it.
+    """
     # Player deltas are computed once, here, only for a Metric that sends.
     baseline = metric_state["last_notified_projections"]
     change["player_deltas"] = compute_player_deltas(projection_snapshot, baseline)
@@ -316,11 +345,24 @@ def _send_notification(
     if notification_prefix:
         notification = f"{notification_prefix}\n\n{notification}"
     run.logger.info(notification)
-    run.bot.send_message(notification)
+    if not _deliver(run.bot, notification, notification_name=change["metric"], logger=run.logger):
+        metric_state["undelivered"] = True
+        return
 
     metric_state["last_notified_lineup"] = new_lineup
     metric_state["last_notified_projections"] = projection_snapshot
     metric_state["pending_bootstrap_notification"] = False
+    metric_state["undelivered"] = False
+
+
+def _deliver(bot: WebhookSender, message: str, *, notification_name: str, logger: logging.Logger) -> bool:
+    """Send ``message``; a failed send is logged as ``NOTIFICATION_FAILURE`` and returns False."""
+    try:
+        bot.send_message(message)
+    except WebhookSendError as exc:
+        logger.error("NOTIFICATION_FAILURE notification=%s error=%s", notification_name, exc)
+        return False
+    return True
 
 
 def _handle_topn_structure_notification(
@@ -362,12 +404,19 @@ def _handle_topn_structure_notification(
     if topn_decision["action"] == "send" and topn_decision["message"] is not None:
         logger.info(topn_decision["message"])
         if send_notifications:
-            bot.send_message(topn_decision["message"])
-            topn_notification_state.save_notification_state(topn_decision["next_state"])
+            _send_topn_and_save_state(bot, topn_decision["message"], topn_decision["next_state"], logger)
         else:
             logger.info("Notifications disabled; would send Top-N structure update.")
     else:
         topn_notification_state.save_notification_state(topn_decision["next_state"])
+
+
+def _send_topn_and_save_state(
+    bot: WebhookSender, message: str, next_state: TopNStructureNotificationState, logger: logging.Logger
+) -> None:
+    """A failed send leaves the saved Top-N state as it was, so the next run decides again."""
+    if _deliver(bot, message, notification_name="Top-N", logger=logger):
+        topn_notification_state.save_notification_state(next_state)
 
 
 def utc_now() -> datetime:
@@ -442,8 +491,7 @@ def handle_notifications_and_changes(
     for metric, new_lineup in optimal_lineups.items():
         metric_state = state[metric] = normalize_metric_state(state.get(metric))
         _process_metric(run, metric, new_lineup, metric_state, snapshots.get(metric, {}))
-        # Persist after each Metric so its baseline survives a later Metric's (or the
-        # Top-N) send raising. A Metric whose own send raises is never saved.
+        # Persist after each Metric, so a failed state save stops the run before the next Metric sends.
         state_store.save(state)
 
     _handle_topn_structure_notification(

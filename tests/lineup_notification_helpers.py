@@ -6,6 +6,8 @@ import copy
 from datetime import datetime, timezone
 from typing import cast
 
+from dfs_common.discord import WebhookSendError
+
 from nba_sheet.services.discord_notification_builder import MOBILE_LINE_WIDTH
 from nba_sheet.services.lineup_notification_rendering import display_width
 from nba_sheet.services.types import LineupEntry, LineupResult, NotificationStateByMetric, ProjectionTable
@@ -27,13 +29,23 @@ class InMemoryNotificationStateStore:
 
 
 class RecordingSender:
-    """Records sent messages, failing the test if one has a code-block line wider than the mobile budget."""
+    """Records sent messages, failing the test if one has a code-block line wider than the mobile budget.
 
-    def __init__(self) -> None:
+    ``fail_on_calls`` lists the 1-based send calls that raise ``WebhookSendError`` instead of sending.
+    """
+
+    def __init__(self, *, fail_on_calls: tuple[int, ...] = ()) -> None:
         self.messages: list[str] = []
+        self.failed_messages: list[str] = []
+        self._fail_on_calls = fail_on_calls
+        self._calls = 0
 
     def send_message(self, message: str) -> None:
         assert_code_block_lines_fit_budget(message)
+        self._calls += 1
+        if self._calls in self._fail_on_calls:
+            self.failed_messages.append(message)
+            raise WebhookSendError(f"send {self._calls} failed")
         self.messages.append(message)
 
 

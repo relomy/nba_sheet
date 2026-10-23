@@ -47,12 +47,14 @@ def _metric_state(
     *,
     projections: dict | None = None,
     pending: bool = False,
+    undelivered: bool = False,
 ) -> MetricNotificationState:
     return {
         "current_lineup": current,
         "last_notified_lineup": last_notified,
         "last_notified_projections": projections,
         "pending_bootstrap_notification": pending,
+        "undelivered": undelivered,
     }
 
 
@@ -340,20 +342,14 @@ def test_topn_state_is_persisted_even_when_bot_send_is_suppressed() -> None:
     assert saved_topn_state["deferred_cooldown"] == topn_state.default_cooldown_state()
 
 
-def test_topn_send_failure_does_not_commit_sent_state() -> None:
+def test_topn_send_failure_keeps_its_saved_state_so_the_next_run_decides_again(caplog) -> None:
     store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
 
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
     _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
-    class _FailingBot(RecordingSender):
-        def send_message(self, message: str) -> None:
-            raise RuntimeError("discord down")
-
-    bot = _FailingBot()
-
-    with pytest.raises(RuntimeError, match="discord down"):
+    def run(bot: RecordingSender) -> None:
         _run(
             store=store,
             optimal_lineups={METRIC: OLD},
@@ -367,9 +363,26 @@ def test_topn_send_failure_does_not_commit_sent_state() -> None:
             topn_structure_stabilization_runs=2,
         )
 
+    failing_bot = RecordingSender(fail_on_calls=(1,))
+    with caplog.at_level(logging.ERROR):
+        run(failing_bot)
+
+    assert _failure_lines(caplog) == ["NOTIFICATION_FAILURE notification=Top-N error=send 1 failed"]
     saved_topn_state = topn_state.load_notification_state()
     assert saved_topn_state["last_sent_topn_snapshot"] == build_topn_structure_snapshot(baseline_topn)
     assert saved_topn_state["last_topn_alert_sent_at"] == datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
+
+    next_run_bot = RecordingSender()
+    run(next_run_bot)
+
+    assert next_run_bot.messages == failing_bot.failed_messages
+    assert topn_state.load_notification_state()["last_sent_topn_snapshot"] == build_topn_structure_snapshot(
+        current_topn
+    )
+
+
+def _failure_lines(caplog) -> list[str]:
+    return [record.getMessage() for record in caplog.records if "NOTIFICATION_FAILURE" in record.getMessage()]
 
 
 AVERAGED_OLD = _lineup(AVERAGED_METRIC, [("A", 50.0), ("B", 50.0)])
@@ -384,50 +397,74 @@ AVERAGED_SWAP_MESSAGE = (
 )
 
 
-def test_metric_state_is_saved_after_each_metric_send() -> None:
+FL_OLD = _lineup(FL_METRIC, [("A", 50.0), ("B", 50.0)])
+FL_SWAP_MESSAGE = (
+    "**FL** ↗ 102.0 (+2.0) · +E\n"
+    "-# ETR n/a · FL n/a\n"
+    "```diff\n"
+    "  PG A  T 5.0 50.0\n"
+    "+ SG E  T 5.1 52.0\n"
+    "- SG B  T 5.1 50.0\n"
+    "```"
+)
+
+
+def test_failed_metric_send_keeps_its_baseline_and_the_next_run_resends_it(caplog) -> None:
     store = InMemoryNotificationStateStore(
-        {METRIC: _metric_state(OLD, OLD), AVERAGED_METRIC: _metric_state(AVERAGED_OLD, AVERAGED_OLD)}
+        {
+            METRIC: _metric_state(OLD, OLD),
+            AVERAGED_METRIC: _metric_state(AVERAGED_OLD, AVERAGED_OLD),
+            FL_METRIC: _metric_state(FL_OLD, FL_OLD),
+        }
     )
     new_etr = _lineup(METRIC, [("A", 50.0), ("C", 60.0)])
     new_averaged = _lineup(AVERAGED_METRIC, [("A", 50.0), ("D", 55.0)])
-    new: OptimalLineups = {METRIC: new_etr, AVERAGED_METRIC: new_averaged}
-    notify_lineups = {METRIC: True, AVERAGED_METRIC: True}
+    new_fl = _lineup(FL_METRIC, [("A", 50.0), ("E", 52.0)])
+    new: OptimalLineups = {METRIC: new_etr, AVERAGED_METRIC: new_averaged, FL_METRIC: new_fl}
+    notify_lineups = {METRIC: True, AVERAGED_METRIC: True, FL_METRIC: True}
+    baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
+    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
-    class _FailOnAveragedBot(RecordingSender):
-        def send_message(self, message: str) -> None:
-            if "Averaged" in message:
-                raise RuntimeError("averaged send failed")
-            super().send_message(message)
-
-    first_run_bot = _FailOnAveragedBot()
-    with pytest.raises(RuntimeError, match="averaged send failed"):
+    def run(bot: RecordingSender) -> None:
         _run(
             store=store,
             optimal_lineups=new,
-            bot=first_run_bot,
+            bot=bot,
             send_notifications=True,
             notify_lineups=notify_lineups,
+            etr_topn_analysis=current_topn,
+            topn_structure_exposure_move_threshold=5.0,
         )
 
-    assert first_run_bot.messages == [_swap_message(60.0)]
+    first_run_bot = RecordingSender(fail_on_calls=(2,))
+    with caplog.at_level(logging.ERROR):
+        run(first_run_bot)
+
+    assert _failure_lines(caplog) == ["NOTIFICATION_FAILURE notification=Averaged DK Points error=send 2 failed"]
+    assert first_run_bot.failed_messages == [AVERAGED_SWAP_MESSAGE]
+    assert first_run_bot.messages == [
+        _swap_message(60.0),
+        FL_SWAP_MESSAGE,
+        "```diff\nTop-5 · 5/5 · min diff 2\nMUST Alpha\n```",
+    ]
     assert store.load() == {
         METRIC: _metric_state(new_etr, new_etr, projections={}),
-        AVERAGED_METRIC: _metric_state(AVERAGED_OLD, AVERAGED_OLD),
+        AVERAGED_METRIC: _metric_state(new_averaged, AVERAGED_OLD, undelivered=True),
+        FL_METRIC: _metric_state(new_fl, new_fl, projections={}),
     }
+    assert topn_state.load_notification_state()["last_sent_topn_snapshot"] == build_topn_structure_snapshot(
+        current_topn
+    )
 
     second_run_bot = RecordingSender()
-    _run(
-        store=store,
-        optimal_lineups=new,
-        bot=second_run_bot,
-        send_notifications=True,
-        notify_lineups=notify_lineups,
-    )
+    run(second_run_bot)
 
     assert second_run_bot.messages == [AVERAGED_SWAP_MESSAGE]
     assert store.load() == {
         METRIC: _metric_state(new_etr, new_etr, projections={}),
         AVERAGED_METRIC: _metric_state(new_averaged, new_averaged, projections={}),
+        FL_METRIC: _metric_state(new_fl, new_fl, projections={}),
     }
 
 
@@ -535,6 +572,35 @@ def test_reenabled_same_players_sends_pending_bootstrap_once() -> None:
     )
 
     assert bot.messages == [
+        "**ETR** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n  PG A  T 5.0 50.0\n  SG C  T 5.1 50.2\n```"
+    ]
+    assert store.load() == {METRIC: _metric_state(current, current, projections={})}
+
+
+def test_failed_pending_bootstrap_send_stays_pending_and_the_next_run_resends_it(caplog) -> None:
+    current = _lineup(METRIC, [("A", 50.0), ("C", 50.2)])
+    store = InMemoryNotificationStateStore({METRIC: _metric_state(current, None, pending=True)})
+
+    def run(bot: RecordingSender) -> None:
+        _run(
+            store=store,
+            optimal_lineups={METRIC: current},
+            bot=bot,
+            send_notifications=True,
+            notify_lineups={METRIC: True},
+        )
+
+    failing_bot = RecordingSender(fail_on_calls=(1,))
+    with caplog.at_level(logging.ERROR):
+        run(failing_bot)
+
+    assert _failure_lines(caplog) == ["NOTIFICATION_FAILURE notification=ETR DK Points error=send 1 failed"]
+    assert store.load() == {METRIC: _metric_state(current, None, pending=True, undelivered=True)}
+
+    next_run_bot = RecordingSender()
+    run(next_run_bot)
+
+    assert next_run_bot.messages == [
         "**ETR** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n  PG A  T 5.0 50.0\n  SG C  T 5.1 50.2\n```"
     ]
     assert store.load() == {METRIC: _metric_state(current, current, projections={})}

@@ -21,18 +21,6 @@ from tests.lineup_notification_helpers import (
 )
 
 
-class _BotFailTopNSend:
-    def __init__(self) -> None:
-        self.messages: list[str] = []
-        self._send_count = 0
-
-    def send_message(self, message: str) -> None:
-        self._send_count += 1
-        if self._send_count >= 2:
-            raise RuntimeError("topn send failed")
-        self.messages.append(message)
-
-
 def _player(name: str, position: str, points: float, salary: int = 5000) -> LineupEntry:
     entry = lineup_entry("ETR DK Points", name, position, points, salary=salary)
     entry["Tipoff (ET)"] = "2026-03-22 19:30"
@@ -513,8 +501,8 @@ def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision
     assert bot.messages == []
 
 
-def test_metric_state_is_persisted_when_topn_send_raises() -> None:
-    bot = _BotFailTopNSend()
+def test_metric_state_is_persisted_when_topn_send_fails() -> None:
+    bot = RecordingSender(fail_on_calls=(2,))
     store = InMemoryNotificationStateStore()
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
     _seed_topn_state(
@@ -523,32 +511,32 @@ def test_metric_state_is_persisted_when_topn_send_raises() -> None:
     )
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
-    with pytest.raises(RuntimeError, match="topn send failed"):
-        handle_notifications_and_changes(
-            _etr_optimal([_player("A", "PG", 10.0)]),
-            cast(WebhookSender, bot),
-            required_players=[],
-            ignored_players=[],
-            constraint_conflicts=[],
-            etr_data_available=True,
-            combined_dict={},
-            etr_dict={},
-            flabs_dict={},
-            combined_all_dict={},
-            notify_lineups={"ETR DK Points": True},
-            send_notifications=True,
-            state_store=store,
-            clock=FixedClock(),
-            etr_topn_analysis=current_topn,
-            topn_structure_notification_enabled=True,
-            topn_structure_notification_cooldown_minutes=15,
-            topn_structure_exposure_move_threshold=5.0,
-            topn_structure_stabilization_runs=2,
-        )
+    handle_notifications_and_changes(
+        _etr_optimal([_player("A", "PG", 10.0)]),
+        cast(WebhookSender, bot),
+        required_players=[],
+        ignored_players=[],
+        constraint_conflicts=[],
+        etr_data_available=True,
+        combined_dict={},
+        etr_dict={},
+        flabs_dict={},
+        combined_all_dict={},
+        notify_lineups={"ETR DK Points": True},
+        send_notifications=True,
+        state_store=store,
+        clock=FixedClock(),
+        etr_topn_analysis=current_topn,
+        topn_structure_notification_enabled=True,
+        topn_structure_notification_cooldown_minutes=15,
+        topn_structure_exposure_move_threshold=5.0,
+        topn_structure_stabilization_runs=2,
+    )
 
     metric_state = store.load()["ETR DK Points"]
     assert metric_state["last_notified_lineup"] is not None
     assert metric_state["pending_bootstrap_notification"] is False
+    assert metric_state["undelivered"] is False
 
 
 def test_lineup_entries_keep_no_player_delta_fields_in_state_or_for_the_sheet() -> None:

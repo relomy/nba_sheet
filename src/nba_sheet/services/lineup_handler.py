@@ -45,6 +45,7 @@ def normalize_metric_state(raw_metric_state: Any) -> MetricNotificationState:
         "last_notified_lineup": last_notified if isinstance(last_notified, dict) else None,
         "last_notified_projections": _normalize_projection_snapshot(raw_metric_state.get("last_notified_projections")),
         "pending_bootstrap_notification": bool(raw_metric_state.get("pending_bootstrap_notification", False)),
+        "undelivered": bool(raw_metric_state.get("undelivered", False)),
     }
 
 

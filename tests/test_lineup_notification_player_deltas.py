@@ -228,6 +228,7 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
             "last_notified_lineup": old_opto,
             "last_notified_projections": None,
             "pending_bootstrap_notification": False,
+            "undelivered": False,
         }
     }
 
@@ -253,6 +254,7 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
                 "Hal": {"points": 21.0, "minutes": 29.0},
             },
             "pending_bootstrap_notification": False,
+            "undelivered": False,
         }
     }
 
@@ -307,6 +309,7 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
                 "Hal": {"points": 21.0, "minutes": 29.0},
             },
             "pending_bootstrap_notification": False,
+            "undelivered": False,
         }
     }
 
@@ -504,6 +507,7 @@ def test_bootstrap_compares_against_previous_run_opto_with_no_player_deltas() ->
                 "last_notified_lineup": None,
                 "last_notified_projections": None,
                 "pending_bootstrap_notification": False,
+                "undelivered": False,
             }
         }
     )
@@ -539,6 +543,7 @@ def test_pending_bootstrap_with_unchanged_players_reports_zero_total_change() ->
                 "last_notified_lineup": None,
                 "last_notified_projections": None,
                 "pending_bootstrap_notification": True,
+                "undelivered": False,
             }
         }
     )
