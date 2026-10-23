@@ -452,6 +452,8 @@ def handle_notifications_and_changes(
     topn_structure_movers_count: int = 5,
     topn_structure_movers_hard_cap: int = 7,
     topn_structure_tier_max_names: int = 8,
+    discord_components_v2: bool = False,
+    spreadsheet_id: str = "",
 ) -> None:
     """Decide, render, send and persist each Metric's lineup notification for this run.
 

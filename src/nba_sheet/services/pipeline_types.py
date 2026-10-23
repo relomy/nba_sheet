@@ -29,6 +29,8 @@ class SetupData(TypedDict):
     topn_structure_movers_count: int
     topn_structure_movers_hard_cap: int
     topn_structure_tier_max_names: int
+    discord_components_v2: bool
+    spreadsheet_id: str
     notify_lineups: NotifyLineups
     last_updated_etr: datetime | None
     last_updated_flabs: datetime | None

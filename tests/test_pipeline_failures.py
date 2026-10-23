@@ -69,6 +69,8 @@ class _DepsFactory:
                 "topn_structure_movers_count": 5,
                 "topn_structure_movers_hard_cap": 7,
                 "topn_structure_tier_max_names": 8,
+                "discord_components_v2": True,
+                "spreadsheet_id": "sheet-id",
                 "etr_changed": True,
                 "force_update": force_update,
             }
@@ -149,6 +151,8 @@ class _DepsFactory:
             topn_structure_movers_count: int = 5,
             topn_structure_movers_hard_cap: int = 7,
             topn_structure_tier_max_names: int = 8,
+            discord_components_v2: bool = False,
+            spreadsheet_id: str = "",
         ) -> None:
             self.rec.record(
                 "notify",
@@ -160,6 +164,8 @@ class _DepsFactory:
                 topn_structure_movers_count=topn_structure_movers_count,
                 topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
                 topn_structure_tier_max_names=topn_structure_tier_max_names,
+                discord_components_v2=discord_components_v2,
+                spreadsheet_id=spreadsheet_id,
             )
 
         def final_out(

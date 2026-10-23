@@ -231,6 +231,45 @@ def test_load_config_defaults_topn_structure_format_settings(monkeypatch):
     assert cfg["topn_structure_tier_max_names"] == 8
 
 
+_V2_BASE = {
+    "etr_username": "cfg_etr_u",
+    "etr_password": "cfg_etr_p",
+    "spreadsheet_id": "cfg_sheet",
+    "discord_webhook": "cfg_hook",
+    "send_notifications": True,
+    "fetch_flabs_data": False,
+}
+
+
+def test_load_config_defaults_discord_components_v2_to_true(monkeypatch):
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: dict(_V2_BASE))
+    monkeypatch.delenv("DISCORD_COMPONENTS_V2", raising=False)
+
+    cfg = setup_mod.load_config()
+
+    assert cfg["discord_components_v2"] is True
+
+
+def test_load_config_uses_file_value_for_discord_components_v2(monkeypatch):
+    base = {**_V2_BASE, "discord_components_v2": False}
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
+    monkeypatch.delenv("DISCORD_COMPONENTS_V2", raising=False)
+
+    cfg = setup_mod.load_config()
+
+    assert cfg["discord_components_v2"] is False
+
+
+def test_load_config_uses_env_override_for_discord_components_v2(monkeypatch):
+    base = {**_V2_BASE, "discord_components_v2": True}
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: base)
+    monkeypatch.setenv("DISCORD_COMPONENTS_V2", "0")
+
+    cfg = setup_mod.load_config()
+
+    assert cfg["discord_components_v2"] is False
+
+
 def test_load_config_uses_env_overrides_for_top_lineup_settings(monkeypatch):
     base = {
         "etr_username": "cfg_etr_u",

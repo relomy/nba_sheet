@@ -89,6 +89,16 @@ def _resolve_topn_structure_notification_enabled(config_data: dict[str, object])
     )
 
 
+def _resolve_discord_components_v2(config_data: dict[str, object]) -> bool:
+    return common_config.resolve_setting(
+        name="discord_components_v2",
+        env_name="DISCORD_COMPONENTS_V2",
+        config=config_data,
+        default=True,
+        parser=common_config.parse_bool,
+    )
+
+
 def _resolve_topn_structure_notification_cooldown_minutes(config_data: dict[str, object]) -> int:
     return common_config.resolve_setting(
         name="topn_structure_notification_cooldown_minutes",
@@ -222,6 +232,7 @@ def load_config() -> Config:
     merged["top_lineups_count"] = _resolve_top_lineups_count(config_data)
     merged["must_have_min_appearances"] = _resolve_must_have_min_appearances(config_data)
     merged["min_lineup_diff"] = _resolve_min_lineup_diff(config_data)
+    merged["discord_components_v2"] = _resolve_discord_components_v2(config_data)
     merged["topn_structure_notification_enabled"] = _resolve_topn_structure_notification_enabled(config_data)
     merged["topn_structure_notification_cooldown_minutes"] = _resolve_topn_structure_notification_cooldown_minutes(
         config_data
