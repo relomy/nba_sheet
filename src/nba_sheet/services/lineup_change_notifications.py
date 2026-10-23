@@ -152,6 +152,7 @@ class _Context:
     """This run's inputs every lineup notification shares."""
 
     data_age: str
+    now: datetime | None
     data_updated: dict[str, list[tuple[str, datetime | None]]]
     final_conflicts: list[str]
     filtered_required_players: list[str]
@@ -176,6 +177,28 @@ def _rendered_diff_table(
     return render_sectioned_discord_notification(
         [NotificationSection(title=None, lines=table, fenced=True, fence_language="diff")]
     )
+
+
+def _tipoff_seconds(entry: LineupEntry) -> int | None:
+    try:
+        return int(str(entry.get("TipoffSortKey") or ""))
+    except ValueError:
+        return None
+
+
+def _next_lock(
+    new_lineup: list[LineupEntry], names: dict[str, str], now: datetime | None
+) -> tuple[int, list[str]] | None:
+    """The earliest Lock still ahead of ``now`` among the Opto's players, with every player who has it."""
+    if now is None:
+        return None
+    ahead = [
+        (tip, entry) for entry in new_lineup if (tip := _tipoff_seconds(entry)) is not None and tip > now.timestamp()
+    ]
+    if not ahead:
+        return None
+    lock_at = min(tip for tip, _ in ahead)
+    return lock_at, [names[entry["Name"]] for tip, entry in ahead if tip == lock_at]
 
 
 def _conflict_note(conflicts: list[str], names: dict[str, str]) -> str | None:
@@ -223,6 +246,7 @@ def _build_pieces(change: LineupChange, context: _Context, debug_note: str | Non
         conflict_note=_conflict_note(conflicts, names),
         diff_table=None if same_as_etr else _rendered_diff_table(metric, new_lineup, swaps),
         player_sections=_player_sections(required, ignored, new_lineup, names),
+        next_lock=_next_lock(new_lineup, names, context.now),
     )
 
 
@@ -262,6 +286,7 @@ def _context(
     )
     return _Context(
         data_age=_compute_data_age(etr_last_updated, flabs_last_updated, flabs_status, now),
+        now=now,
         data_updated=_data_updated(etr_last_updated, flabs_last_updated),
         final_conflicts=final_conflicts,
         filtered_required_players=filtered_required_players,

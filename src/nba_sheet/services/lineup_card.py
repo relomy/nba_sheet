@@ -31,7 +31,9 @@ class LineupPieces:
     ``headline`` and ``subtext`` are the stage 1 text's first two lines. ``why_parts`` are the Why
     line's shown Player deltas (``None`` when the message has no Why). ``data_updated`` lists the
     Metric's data-age sources as ``(label, updated at)``; one source is shown without its label.
-    ``diff_table`` and ``player_sections`` are rendered blocks, ``None`` when absent.
+    ``diff_table`` and ``player_sections`` are rendered blocks, ``None`` when absent. ``next_lock`` is the
+    earliest Lock still ahead of the run's clock as ``(Unix seconds, display names)``, ``None`` when no
+    Opto player's Lock is ahead.
     """
 
     display_name: str
@@ -50,6 +52,7 @@ class LineupPieces:
     conflict_note: str | None = None
     diff_table: str | None = None
     player_sections: str | None = None
+    next_lock: tuple[int, list[str]] | None = None
 
 
 def _text(lines: list[str]) -> dict:
@@ -105,9 +108,17 @@ def _data_updated_line(pieces: LineupPieces) -> str:
     return f"-# data updated {sources}"
 
 
+def _lock_line(pieces: LineupPieces) -> list[str]:
+    if pieces.next_lock is None:
+        return []
+    lock_at, players = pieces.next_lock
+    return [f"-# {' · '.join(players)} lock <t:{lock_at}:R>"]
+
+
 def _header(pieces: LineupPieces) -> dict:
     lines = [f"-# {pieces.debug_note}"] if pieces.debug_note else []
     lines.extend([_total_line(pieces), _name_line(pieces), _data_updated_line(pieces)])
+    lines.extend(_lock_line(pieces))
     return _text(lines)
 
 
