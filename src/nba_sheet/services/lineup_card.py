@@ -10,6 +10,7 @@ from datetime import datetime
 
 from nba_sheet.services.discord_notification_builder import NotificationSection, render_sectioned_discord_notification
 from nba_sheet.services.lineup_notification_rendering import signed
+from nba_sheet.services.lineup_swap_rows import SwapRow
 
 GREEN = 0x57F287
 RED = 0xED4245
@@ -18,7 +19,9 @@ GREY = 0x95A5A6
 _ACTION_ROW = 1
 _BUTTON = 2
 _LINK_BUTTON_STYLE = 5
+_SECTION = 9
 _TEXT_DISPLAY = 10
+_THUMBNAIL = 11
 _CONTAINER = 17
 
 SHEET_URL = "https://docs.google.com/spreadsheets/d/{spreadsheet_id}"
@@ -31,9 +34,10 @@ class LineupPieces:
     ``headline`` and ``subtext`` are the stage 1 text's first two lines. ``why_parts`` are the Why
     line's shown Player deltas (``None`` when the message has no Why). ``data_updated`` lists the
     Metric's data-age sources as ``(label, updated at)``; one source is shown without its label.
-    ``diff_table`` and ``player_sections`` are rendered blocks, ``None`` when absent. ``next_lock`` is the
-    earliest Lock still ahead of the run's clock as ``(Unix seconds, display names)``, ``None`` when no
-    Opto player's Lock is ahead.
+    ``swap_rows`` are the Swap-in rows that replace the Why line on the card (``None`` where the Why
+    line stays). ``diff_table`` and ``player_sections`` are rendered blocks, ``None`` when absent.
+    ``next_lock`` is the earliest Lock still ahead of the run's clock as ``(Unix seconds, display
+    names)``, ``None`` when no Opto player's Lock is ahead.
     """
 
     display_name: str
@@ -46,6 +50,7 @@ class LineupPieces:
     headline: str
     subtext: str
     why_parts: list[str] | None
+    swap_rows: list[SwapRow] | None
     data_updated: list[tuple[str, datetime | None]]
     debug_note: str | None = None
     same_as_etr_note: str | None = None
@@ -127,9 +132,19 @@ def _sheet_button(sheet_url: str) -> dict:
     return {"type": _ACTION_ROW, "components": [button]}
 
 
+def _swap_row(row: SwapRow) -> dict:
+    text = _text([row.title, row.detail] if row.detail else [row.title])
+    if row.logo_url is None:
+        return text
+    thumbnail = {"type": _THUMBNAIL, "media": {"url": row.logo_url}, "description": row.team}
+    return {"type": _SECTION, "components": [text], "accessory": thumbnail}
+
+
 def _body(pieces: LineupPieces) -> list[dict]:
     body: list[dict] = []
-    if pieces.why_parts is not None:
+    if pieces.swap_rows:
+        body.extend(_swap_row(row) for row in pieces.swap_rows)
+    elif pieces.why_parts is not None:
         body.append(_text([f"-# Why: {' · '.join(pieces.why_parts)}"]))
     if pieces.same_as_etr_note:
         body.append(_text([pieces.same_as_etr_note]))

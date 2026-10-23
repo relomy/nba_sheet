@@ -19,6 +19,7 @@ from nba_sheet.services.lineup_notification_rendering import (
     pad_display,
     team_initials,
 )
+from nba_sheet.services.lineup_swap_rows import SwapRow, build_swap_rows, swap_rows_shown
 from nba_sheet.services.lineup_why_line import build_why_line, why_parts
 from nba_sheet.services.metrics import AVERAGED, ETR, FL, display_name_for_key
 from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
@@ -215,6 +216,21 @@ def _player_lists(change: LineupChange, context: _Context) -> tuple[list[str], l
     return context.filtered_required_players, context.ignored_players, conflicts
 
 
+def _swap_rows(
+    change: LineupChange,
+    swaps: _Swaps,
+    player_deltas: dict[str, PlayerDeltas],
+    names: dict[str, str],
+    debug_note: str | None,
+) -> list[SwapRow] | None:
+    """The card's Swap-in rows, ``None`` where the Why line is shown instead."""
+    added, removed = swaps[0], swaps[1]
+    plain = bool(change.get("no_baseline") or change.get("same_as_etr") or debug_note)
+    if not swap_rows_shown(added, removed, player_deltas, sendable=not plain):
+        return None
+    return build_swap_rows(added, change.get("old_lineup", []), player_deltas, names)
+
+
 def _build_pieces(change: LineupChange, context: _Context, debug_note: str | None) -> LineupPieces:
     metric = change["metric"]
     new_lineup = change.get("new_lineup", [])
@@ -225,10 +241,11 @@ def _build_pieces(change: LineupChange, context: _Context, debug_note: str | Non
         change["added"], change["removed"], old_lineup, new_lineup, [*required, *ignored, *conflicts]
     )
     added, names = swaps[0], swaps[3]
+    player_deltas = change.get("player_deltas", {})
     display_name = display_name_for_key(metric)
     total_points, delta_points = _compute_totals(new_lineup, old_lineup, metric)
     no_baseline = bool(change.get("no_baseline"))
-    subtext, shown_why = _subtext(context.data_age, delta_points, names, change.get("player_deltas", {}), no_baseline)
+    subtext, shown_why = _subtext(context.data_age, delta_points, names, player_deltas, no_baseline)
     return LineupPieces(
         display_name=display_name,
         total_points=total_points,
@@ -240,6 +257,7 @@ def _build_pieces(change: LineupChange, context: _Context, debug_note: str | Non
         headline=build_headline(display_name, total_points, delta_points, [names[entry["Name"]] for entry in added]),
         subtext=subtext,
         why_parts=shown_why,
+        swap_rows=_swap_rows(change, swaps, player_deltas, names, debug_note),
         data_updated=context.data_updated.get(metric, []),
         debug_note=debug_note,
         same_as_etr_note=_SAME_AS_ETR_NOTE if same_as_etr else None,

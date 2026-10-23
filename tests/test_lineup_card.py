@@ -122,7 +122,15 @@ def test_one_player_swap_is_sent_as_a_green_card() -> None:
                         "type": 10,
                         "content": f"# 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>",
                     },
-                    {"type": 10, "content": "-# Why: Cee +4.0 (+4 min)"},
+                    {
+                        "type": 9,
+                        "components": [{"type": 10, "content": "**+ Cee** · MIN SG\n+4.0 pts · 28→32 min · for Bee"}],
+                        "accessory": {
+                            "type": 11,
+                            "media": {"url": "https://a.espncdn.com/i/teamlogos/nba/500/min.png"},
+                            "description": "MIN",
+                        },
+                    },
                     {"type": 10, "content": PAIR_TABLE},
                     SHEET_BUTTON,
                 ],

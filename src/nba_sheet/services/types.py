@@ -170,6 +170,9 @@ class PlayerDeltas:
 
     points: float | None = None
     minutes: float | None = None
+    # The projected minutes at the baseline and now; ``None`` with no baseline entry.
+    minutes_before: float | None = None
+    minutes_now: float | None = None
 
 
 class MetricNotificationState(TypedDict):
