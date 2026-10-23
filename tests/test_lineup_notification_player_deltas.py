@@ -229,6 +229,7 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
             "last_notified_projections": None,
             "pending_bootstrap_notification": False,
             "undelivered": False,
+            "undelivered_debug_note": None,
         }
     }
 
@@ -255,6 +256,7 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
             },
             "pending_bootstrap_notification": False,
             "undelivered": False,
+            "undelivered_debug_note": None,
         }
     }
 
@@ -310,6 +312,7 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
             },
             "pending_bootstrap_notification": False,
             "undelivered": False,
+            "undelivered_debug_note": None,
         }
     }
 
@@ -508,6 +511,7 @@ def test_bootstrap_compares_against_previous_run_opto_with_no_player_deltas() ->
                 "last_notified_projections": None,
                 "pending_bootstrap_notification": False,
                 "undelivered": False,
+                "undelivered_debug_note": None,
             }
         }
     )
@@ -544,6 +548,7 @@ def test_pending_bootstrap_with_unchanged_players_reports_zero_total_change() ->
                 "last_notified_projections": None,
                 "pending_bootstrap_notification": True,
                 "undelivered": False,
+                "undelivered_debug_note": None,
             }
         }
     )

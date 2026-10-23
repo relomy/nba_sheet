@@ -53,6 +53,7 @@ def test_load_state_without_projection_snapshot_keeps_lineups_and_has_no_snapsho
             "last_notified_projections": None,
             "pending_bootstrap_notification": True,
             "undelivered": False,
+            "undelivered_debug_note": None,
         }
     }
 
@@ -67,7 +68,8 @@ def test_save_state_round_trips_canonical_shape(tmp_path) -> None:
                 "Bee": {"points": 28.5, "minutes": 31.0},
             },
             "pending_bootstrap_notification": False,
-            "undelivered": False,
+            "undelivered": True,
+            "undelivered_debug_note": "DEBUG: Sent despite delta threshold",
         }
     }
 

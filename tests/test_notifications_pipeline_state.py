@@ -55,6 +55,7 @@ def _metric_state(
         "last_notified_projections": projections,
         "pending_bootstrap_notification": pending,
         "undelivered": undelivered,
+        "undelivered_debug_note": None,
     }
 
 

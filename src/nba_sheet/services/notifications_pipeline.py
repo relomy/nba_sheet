@@ -326,6 +326,9 @@ def _process_metric(
     send, notification_prefix = _resolve_send(run, metric, decision, delta_total)
     if not send:
         return None
+    if decision.reason == "undelivered":
+        # A re-send goes out as the send that failed did: a DEBUG send keeps its DEBUG note.
+        notification_prefix = metric_state["undelivered_debug_note"]
     return _send_notification(run, change, new_lineup, metric_state, projection_snapshot, notification_prefix, topn)
 
 
@@ -372,12 +375,14 @@ def _send_notification(
         )
     if not delivered:
         metric_state["undelivered"] = True
+        metric_state["undelivered_debug_note"] = notification_prefix
         return topn_delivered
 
     metric_state["last_notified_lineup"] = new_lineup
     metric_state["last_notified_projections"] = projection_snapshot
     metric_state["pending_bootstrap_notification"] = False
     metric_state["undelivered"] = False
+    metric_state["undelivered_debug_note"] = None
     return topn_delivered
 
 

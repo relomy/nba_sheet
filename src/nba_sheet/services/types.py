@@ -184,6 +184,8 @@ class MetricNotificationState(TypedDict):
     pending_bootstrap_notification: bool
     # Set when this Metric's last notification failed to send; the next run re-sends it.
     undelivered: bool
+    # The DEBUG note of that undelivered notification, so its re-send is a DEBUG send too; else None.
+    undelivered_debug_note: str | None
 
 
 NotificationStateByMetric: TypeAlias = dict[str, MetricNotificationState]

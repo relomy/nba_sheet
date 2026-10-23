@@ -138,6 +138,7 @@ def _state(lineup: LineupResult, projections: dict[str, tuple[float, float]] | N
         },
         "pending_bootstrap_notification": False,
         "undelivered": False,
+        "undelivered_debug_note": None,
     }
 
 

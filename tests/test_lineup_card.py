@@ -61,6 +61,7 @@ def _state(
         "last_notified_projections": projections,
         "pending_bootstrap_notification": False,
         "undelivered": undelivered,
+        "undelivered_debug_note": None,
     }
 
 
@@ -278,6 +279,33 @@ def test_debug_send_has_the_debug_note_at_the_top() -> None:
         _text("-# Why: re-optimized (no projection moves among swaps)"),
         _text("```diff\n  PG Ace  MIN 5.0 50.0\n+ SG Cee  MIN 5.1 50.4\n- SG Bee  MIN 5.1 50.0\n```"),
     )
+
+
+def test_failed_debug_send_is_re_sent_next_run_as_the_same_debug_card() -> None:
+    new = opto(ETR, [_entry(ETR, "Ace", "PG", 50.0), _entry(ETR, "Cee", "SG", 50.4, 5100)])
+    store = InMemoryNotificationStateStore(
+        {ETR: _state(OLD_PAIR, projections={"Cee": {"points": 48.0, "minutes": 28}})}
+    )
+    points = {"Ace": (50.0, 30.0), "Cee": (52.0, 32.0)}
+    debug_card = _card(
+        GREEN,
+        _text(
+            "-# DEBUG: Sent despite delta threshold (|delta|=0.40 <= threshold=0.50); "
+            "this would normally be suppressed.\n"
+            f"# 100.4 ▲ +0.4\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"
+        ),
+        _text("-# Why: Cee +4.0 (+4 min)"),
+        _text("```diff\n  PG Ace  MIN 5.0 50.0\n+ SG Cee  MIN 5.1 50.4\n- SG Bee  MIN 5.1 50.0\n```"),
+    )
+    failing = RecordingSender(fail_on_calls=(1, 2))
+    _notify(failing, store, {ETR: new}, etr_points=points, threshold=0.5)
+    assert failing.failed_components == debug_card
+
+    sender = RecordingSender()
+    _notify(sender, store, {ETR: new}, etr_points=points, threshold=0.5)
+
+    assert sender.components == debug_card
+    assert store.load()[ETR]["undelivered"] is False
 
 
 ONE_SWAP_TEXT = (

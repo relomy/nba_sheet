@@ -54,6 +54,7 @@ def _notify(
                 "last_notified_projections": baseline,
                 "pending_bootstrap_notification": False,
                 "undelivered": False,
+                "undelivered_debug_note": None,
             }
         }
     )
