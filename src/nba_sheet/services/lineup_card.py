@@ -127,9 +127,12 @@ def _header(pieces: LineupPieces) -> dict:
     return _text(lines)
 
 
-def _sheet_button(sheet_url: str) -> dict:
+def _sheet_button(sheet_url: str) -> list[dict]:
+    """The Sheet button, or none without a Sheet URL."""
+    if not sheet_url:
+        return []
     button = {"type": _BUTTON, "style": _LINK_BUTTON_STYLE, "label": "Open Sheet", "url": sheet_url}
-    return {"type": _ACTION_ROW, "components": [button]}
+    return [{"type": _ACTION_ROW, "components": [button]}]
 
 
 def _swap_row(row: SwapRow) -> dict:
@@ -157,11 +160,14 @@ def _body(pieces: LineupPieces) -> list[dict]:
 
 
 def build_lineup_card(pieces: LineupPieces, *, sheet_url: str) -> dict:
-    """The lineup container: accent, header, Why line, diff table, then the Sheet button."""
+    """The lineup container: accent, header, Why line, diff table, then the Sheet button.
+
+    An empty ``sheet_url`` (no spreadsheet ID configured) leaves the button out.
+    """
     return {
         "type": _CONTAINER,
         "accent_color": _accent(pieces),
-        "components": [_header(pieces), *_body(pieces), _sheet_button(sheet_url)],
+        "components": [_header(pieces), *_body(pieces), *_sheet_button(sheet_url)],
     }
 
 

@@ -75,6 +75,7 @@ def _notify(
     discord_components_v2: bool = True,
     required_players: list[str] | None = None,
     ignored_players: list[str] | None = None,
+    spreadsheet_id: str = "SHEET",
 ) -> None:
     handle_notifications_and_changes(
         optimal_lineups,
@@ -95,7 +96,7 @@ def _notify(
         state_store=store,
         clock=FixedClock(),
         discord_components_v2=discord_components_v2,
-        spreadsheet_id="SHEET",
+        spreadsheet_id=spreadsheet_id,
     )
 
 
@@ -134,6 +135,27 @@ def test_one_player_swap_is_sent_as_a_green_card() -> None:
                     },
                     {"type": 10, "content": PAIR_TABLE},
                     SHEET_BUTTON,
+                ],
+            }
+        ]
+    ]
+
+
+def test_card_without_a_spreadsheet_id_has_no_sheet_button() -> None:
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore({ETR: _state(OLD_PAIR, projections={})})
+
+    _notify(sender, store, {ETR: NEW_PAIR}, spreadsheet_id="")
+
+    assert sender.components == [
+        [
+            {
+                "type": 17,
+                "accent_color": GREEN,
+                "components": [
+                    {"type": 10, "content": f"# 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"},
+                    {"type": 10, "content": "-# Why: re-optimized (no projection moves among swaps)"},
+                    {"type": 10, "content": PAIR_TABLE},
                 ],
             }
         ]

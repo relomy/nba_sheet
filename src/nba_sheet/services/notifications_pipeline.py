@@ -573,7 +573,8 @@ def handle_notifications_and_changes(
     missing from ``optimal_lineups`` keep their stored state.
 
     With ``discord_components_v2`` each lineup notification is sent as a card whose button opens the
-    Sheet ``spreadsheet_id``, falling back to its stage 1 text; without it, only the text is sent.
+    Sheet ``spreadsheet_id`` (no button when it is empty), falling back to its stage 1 text; without it,
+    only the text is sent.
     When ETR's notification and a Top-N card both send, they go as one message, ETR's card first.
     """
     logger = logging.getLogger(__name__)
@@ -599,7 +600,7 @@ def handle_notifications_and_changes(
         bot=bot,
         logger=logger,
         discord_components_v2=discord_components_v2,
-        sheet_url=SHEET_URL.format(spreadsheet_id=spreadsheet_id),
+        sheet_url=SHEET_URL.format(spreadsheet_id=spreadsheet_id) if spreadsheet_id else "",
     )
 
     # Top-N is decided first, so ETR's lineup notification can carry it in the same message.
