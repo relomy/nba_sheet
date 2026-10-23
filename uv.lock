@@ -1,5 +1,5 @@
 version = 1
-revision = 5
+revision = 3
 requires-python = "==3.13.*"
 
 [[package]]
@@ -343,9 +343,8 @@ wheels = [
 
 [[package]]
 name = "nba-sheet"
-version = "0.3.1"
+version = "0.4.0"
 source = { editable = "." }
-default-groups = ["test"]
 dependencies = [
     { name = "apscheduler" },
     { name = "bs4" },
