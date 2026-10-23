@@ -192,5 +192,5 @@ def test_custom_name_shortcut_appears_in_the_logo_row_exactly_as_in_the_text(tmp
     assert text_sender.messages == [
         "**ETR** ↗ 52.0 (+2.0) · +Greek\n"
         "-# Why: Greek +4.0 · Joker −1.0 · ETR 1m · FL n/a\n"
-        "```diff\n+ C  Greek  MIL 5.0 52.0\n- C  Joker  MIN 5.0 50.0\n```"
+        "```diff\n  POS PLAYER  TM  SAL  PTS\n+ C   Greek   MIL 5.0 52.0\n- C   Joker   MIN 5.0 50.0\n```"
     ]

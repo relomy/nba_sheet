@@ -102,7 +102,7 @@ def _notify(
 
 OLD_PAIR = opto(ETR, [_entry(ETR, "Ace", "PG", 50.0), _entry(ETR, "Bee", "SG", 50.0, 5100)])
 NEW_PAIR = opto(ETR, [_entry(ETR, "Ace", "PG", 50.0), _entry(ETR, "Cee", "SG", 52.0, 5100)])
-PAIR_TABLE = "```diff\n  PG Ace  MIN 5.0 50.0\n+ SG Cee  MIN 5.1 52.0\n- SG Bee  MIN 5.1 50.0\n```"
+PAIR_TABLE = "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 52.0\n- SG  Bee     MIN 5.1 50.0\n```"
 
 
 def test_one_player_swap_is_sent_as_a_green_card() -> None:
@@ -201,12 +201,13 @@ def test_multi_swap_drop_with_moves_is_a_red_card() -> None:
         _text("-# Why: re-optimized (no projection moves among swaps)"),
         _text(
             "```diff\n"
-            "  PG Bee  MIN 5.0 40.0 ↻SG\n"
-            "- PG Ace  MIN 5.0 40.0\n"
-            "+ SG Eff  MIN 5.0 38.0\n"
-            "+ SF Gee  MIN 5.0 38.3\n"
-            "- SF Cee  MIN 5.0 40.0\n"
-            "  C  Dee  MIN 5.0 40.0 ↻PF\n"
+            "  POS PLAYER  TM  SAL  PTS\n"
+            "  PG  Bee     MIN 5.0 40.0 ↻SG\n"
+            "- PG  Ace     MIN 5.0 40.0\n"
+            "+ SG  Eff     MIN 5.0 38.0\n"
+            "+ SF  Gee     MIN 5.0 38.3\n"
+            "- SF  Cee     MIN 5.0 40.0\n"
+            "  C   Dee     MIN 5.0 40.0 ↻PF\n"
             "```"
         ),
     )
@@ -226,10 +227,11 @@ def test_rebuild_card_has_the_alert() -> None:
         _text("-# Why: re-optimized (no projection moves among swaps)"),
         _text(
             "```diff\n"
-            "+ PG E  MIN 5.0 30.5\n"
-            "+ SG F  MIN 5.0 30.5\n"
-            "+ SF G  MIN 5.0 30.5\n"
-            "+ PF H  MIN 5.0 30.5\n"
+            "  POS PLAYER  TM  SAL  PTS\n"
+            "+ PG  E       MIN 5.0 30.5\n"
+            "+ SG  F       MIN 5.0 30.5\n"
+            "+ SF  G       MIN 5.0 30.5\n"
+            "+ PF  H       MIN 5.0 30.5\n"
             "- out A·B·C·D\n"
             "```"
         ),
@@ -252,10 +254,11 @@ def test_rebuild_with_moved_projections_shows_the_why_line_and_no_logo_rows() ->
         _text("-# Why: E +3.5 (+2 min) · F +3.5 (+2 min)"),
         _text(
             "```diff\n"
-            "+ PG E  MIN 5.0 30.5\n"
-            "+ SG F  MIN 5.0 30.5\n"
-            "+ SF G  MIN 5.0 30.5\n"
-            "+ PF H  MIN 5.0 30.5\n"
+            "  POS PLAYER  TM  SAL  PTS\n"
+            "+ PG  E       MIN 5.0 30.5\n"
+            "+ SG  F       MIN 5.0 30.5\n"
+            "+ SF  G       MIN 5.0 30.5\n"
+            "+ PF  H       MIN 5.0 30.5\n"
             "- out A·B·C·D\n"
             "```"
         ),
@@ -274,7 +277,9 @@ def test_zero_change_total_is_a_grey_card() -> None:
         GREY,
         _text(f"# 100.0 +0.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"),
         _text("-# Why: re-optimized (no projection moves among swaps)"),
-        _text("```diff\n  PG Ace  MIN 5.0 50.0\n+ SG Cee  MIN 5.1 50.0\n- SG Bee  MIN 5.1 50.0\n```"),
+        _text(
+            "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.0\n- SG  Bee     MIN 5.1 50.0\n```"
+        ),
     )
 
 
@@ -287,7 +292,7 @@ def test_no_baseline_is_a_grey_card_without_a_why_line() -> None:
     assert sender.components == _card(
         GREY,
         _text(f"# 100.0\n**ETR Opto**\n-# data updated <t:{ETR_TS}:R>"),
-        _text("```diff\n+ PG Ace  MIN 5.0 50.0\n+ SG Bee  MIN 5.1 50.0\n```"),
+        _text("```diff\n  POS PLAYER  TM  SAL  PTS\n+ PG  Ace     MIN 5.0 50.0\n+ SG  Bee     MIN 5.1 50.0\n```"),
     )
 
 
@@ -325,7 +330,9 @@ def test_debug_send_has_the_debug_note_at_the_top() -> None:
             f"# 100.4 ▲ +0.4\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"
         ),
         _text("-# Why: re-optimized (no projection moves among swaps)"),
-        _text("```diff\n  PG Ace  MIN 5.0 50.0\n+ SG Cee  MIN 5.1 50.4\n- SG Bee  MIN 5.1 50.0\n```"),
+        _text(
+            "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.4\n- SG  Bee     MIN 5.1 50.0\n```"
+        ),
     )
 
 
@@ -343,7 +350,9 @@ def test_failed_debug_send_is_re_sent_next_run_as_the_same_debug_card() -> None:
             f"# 100.4 ▲ +0.4\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"
         ),
         _text("-# Why: Cee +4.0 (+4 min)"),
-        _text("```diff\n  PG Ace  MIN 5.0 50.0\n+ SG Cee  MIN 5.1 50.4\n- SG Bee  MIN 5.1 50.0\n```"),
+        _text(
+            "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.4\n- SG  Bee     MIN 5.1 50.0\n```"
+        ),
     )
     failing = RecordingSender(fail_on_calls=(1, 2))
     _notify(failing, store, {ETR: new}, etr_points=points, threshold=0.5)
@@ -496,5 +505,5 @@ def test_lock_line_uses_name_shortcuts(tmp_path, monkeypatch) -> None:
 
     assert sender.components[0][0]["components"][0] == _lock_card_header(f"-# Greek lock <t:{int(tip.timestamp())}:R>")
     assert sender.components[0][0]["components"][2] == _text(
-        "```diff\n  PG Ace    MIN 5.0 50.0\n+ SG Greek  MIN 5.1 52.0\n- SG Bee    MIN 5.1 50.0\n```"
+        "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Greek   MIN 5.1 52.0\n- SG  Bee     MIN 5.1 50.0\n```"
     )

@@ -33,7 +33,7 @@ ETR_TS = int(ETR_UPDATED.timestamp())
 
 OLD_PAIR = opto(ETR, [lineup_entry(ETR, "Ace", "PG", 50.0), lineup_entry(ETR, "Bee", "SG", 50.0, salary=5100)])
 NEW_PAIR = opto(ETR, [lineup_entry(ETR, "Ace", "PG", 50.0), lineup_entry(ETR, "Cee", "SG", 52.0, salary=5100)])
-PAIR_TABLE = "```diff\n  PG Ace  MIN 5.0 50.0\n+ SG Cee  MIN 5.1 52.0\n- SG Bee  MIN 5.1 50.0\n```"
+PAIR_TABLE = "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 52.0\n- SG  Bee     MIN 5.1 50.0\n```"
 
 ETR_CONTAINER = {
     "type": 17,

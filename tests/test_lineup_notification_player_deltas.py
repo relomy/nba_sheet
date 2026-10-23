@@ -88,13 +88,14 @@ def test_second_notification_why_line_shows_player_deltas_since_first_notificati
         "**ETR** ↗ 96.5 (+0.5) · +Dee +Eff +Gee\n"
         "-# Why: Dee +28.0 (+30 min) · ETR n/a · FL n/a\n"
         "```diff\n"
-        "  PG Ace  MIN 5.0 31.5\n"
-        "+ SG Dee  MIN 5.0 28.0\n"
-        "- SG Bee  MIN 5.0 25.0\n"
-        "+ SF Eff  MIN 5.0 22.0\n"
-        "- SF Cee  MIN 5.0 20.0\n"
-        "+ PF Gee  MIN 5.0 15.0\n"
-        "- PF Hal  MIN 5.0 21.0\n"
+        "  POS PLAYER  TM  SAL  PTS\n"
+        "  PG  Ace     MIN 5.0 31.5\n"
+        "+ SG  Dee     MIN 5.0 28.0\n"
+        "- SG  Bee     MIN 5.0 25.0\n"
+        "+ SF  Eff     MIN 5.0 22.0\n"
+        "- SF  Cee     MIN 5.0 20.0\n"
+        "+ PF  Gee     MIN 5.0 15.0\n"
+        "- PF  Hal     MIN 5.0 21.0\n"
         "```"
     )
     saved = store.load()[ETR]
@@ -130,10 +131,11 @@ def test_why_line_shows_biggest_player_deltas_among_players_who_came_in_went_out
         "**ETR** ↘ 73.6 (−1.4) · +Eff\n"
         "-# Why: Eff +4.1 (+4 min) · Bee −2.4 · ETR n/a · FL n/a\n"
         "```diff\n"
-        "  PG Ace  MIN 5.0 31.2\n"
-        "+ SG Eff  MIN 5.0 22.1\n"
-        "- SG Bee  MIN 5.0 25.0\n"
-        "  SF Cee  MIN 5.0 20.3\n"
+        "  POS PLAYER  TM  SAL  PTS\n"
+        "  PG  Ace     MIN 5.0 31.2\n"
+        "+ SG  Eff     MIN 5.0 22.1\n"
+        "- SG  Bee     MIN 5.0 25.0\n"
+        "  SF  Cee     MIN 5.0 20.3\n"
         "```"
     )
 
@@ -156,9 +158,10 @@ def test_why_line_uses_the_message_display_names_and_breaks_ties_by_name() -> No
         "🚨 **ETR** ↘ 50.0 (−5.0) · +K.Williams\n"
         "-# Why: J.Williams −2.0 · K.Williams +2.0 · ETR n/a · FL n/a\n"
         "```diff\n"
-        "  PG Ace         MIN 5.0 30.0\n"
-        "+ SG K.Williams  MIN 5.0 20.0\n"
-        "- SG J.Williams  MIN 5.0 25.0\n"
+        "  POS PLAYER      TM  SAL  PTS\n"
+        "  PG  Ace         MIN 5.0 30.0\n"
+        "+ SG  K.Williams  MIN 5.0 20.0\n"
+        "- SG  J.Williams  MIN 5.0 25.0\n"
         "```"
     )
 
@@ -166,9 +169,11 @@ def test_why_line_uses_the_message_display_names_and_breaks_ties_by_name() -> No
 def _diff_table(rows: list[tuple[str, str, str, str]]) -> str:
     """The expected ```diff block from ``(marker, slot, name, points)`` rows.
 
-    Every player here has a three-letter name, team MIN and a $5,000 salary.
+    These fixtures use team MIN and a $5,000 salary; display names vary in length.
     """
-    lines = [f"{marker} {pos} {name}  MIN 5.0 {pts}" for marker, pos, name, pts in rows]
+    name_width = max(6, *(len(name) for _, _, name, _ in rows))
+    lines = ["  POS PLAYER" + " " * (name_width - 6) + "  TM  SAL  PTS"]
+    lines.extend(f"{marker} {pos:<3} {name:<{name_width}}  MIN 5.0 {pts:>3}" for marker, pos, name, pts in rows)
     return "```diff\n" + "\n".join(lines) + "\n```"
 
 
@@ -440,10 +445,11 @@ def test_why_line_leaves_out_players_whose_points_did_not_move() -> None:
         "🚨 **ETR** ↗ 165.2 (+70.2) · +Garland +Ellis\n"
         "-# Why: Garland +2.8 (+3 min) · ETR n/a · FL n/a\n"
         "```diff\n"
-        "  PG Brunson  MIN 5.0 48.0\n"
-        "  SG Edwards  MIN 5.0 47.0\n"
-        "+ SF Garland  MIN 5.0 40.2\n"
-        "+ PF Ellis    MIN 5.0 30.0\n"
+        "  POS PLAYER   TM  SAL  PTS\n"
+        "  PG  Brunson  MIN 5.0 48.0\n"
+        "  SG  Edwards  MIN 5.0 47.0\n"
+        "+ SF  Garland  MIN 5.0 40.2\n"
+        "+ PF  Ellis    MIN 5.0 30.0\n"
         "```"
     )
 
@@ -468,7 +474,12 @@ def test_diff_rows_stay_in_pre_delta_form_when_deltas_exist() -> None:
     )
 
     assert sender.messages[1].endswith(
-        "```diff\n  PG Brunson  MIN 5.0 48.0\n+ SG Garland  MIN 5.0 40.2\n- SG Ellis    MIN 5.0 30.0\n```"
+        "```diff\n"
+        "  POS PLAYER   TM  SAL  PTS\n"
+        "  PG  Brunson  MIN 5.0 48.0\n"
+        "+ SG  Garland  MIN 5.0 40.2\n"
+        "- SG  Ellis    MIN 5.0 30.0\n"
+        "```"
     )
 
 
