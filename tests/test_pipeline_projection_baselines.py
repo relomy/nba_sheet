@@ -68,6 +68,8 @@ def _run(
         "topn_structure_movers_count": 5,
         "topn_structure_movers_hard_cap": 7,
         "topn_structure_tier_max_names": 8,
+        "discord_components_v2": False,
+        "spreadsheet_id": "sheet-id",
     }
     deps = PipelineDeps(
         setup_services_and_config=lambda force_update: cast(Any, setup_data),

@@ -326,7 +326,7 @@ def test_pipeline_write_etr_failure_stops_pipeline():
 def test_pipeline_notification_send_failure_still_writes_final_outputs(caplog):
     factory = _DepsFactory()
     factory.sheet = Mock()
-    factory.bot = RecordingSender(fail_on_calls=(1,))
+    factory.bot = RecordingSender(fail_on_calls=(1, 2))  # the card, then its text fallback
     factory.etr_data = {}
     factory.etr_all = {}
     factory.flabs_all = {}
@@ -344,5 +344,5 @@ def test_pipeline_notification_send_failure_still_writes_final_outputs(caplog):
 
     assert factory.rec.names()[-2:] == ["final_out", "write_last"]
     assert [r.getMessage() for r in caplog.records if "NOTIFICATION_FAILURE" in r.getMessage()] == [
-        "NOTIFICATION_FAILURE notification=ETR DK Points error=send 1 failed"
+        "NOTIFICATION_FAILURE notification=ETR DK Points error=send 2 failed"
     ]

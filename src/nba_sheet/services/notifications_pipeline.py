@@ -8,7 +8,8 @@ from typing import Callable, cast
 from dfs_common.discord import WebhookSender, WebhookSendError
 
 from nba_sheet.services import topn_structure_notification_state as topn_notification_state
-from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
+from nba_sheet.services.lineup_card import SHEET_URL
+from nba_sheet.services.lineup_change_notifications import LineupNotification, render_lineup_notification
 from nba_sheet.services.lineup_comparison_identity import lineups_effectively_same, lineups_have_same_players
 from nba_sheet.services.lineup_handler import NotificationStateStore, compare_lineups, normalize_metric_state
 from nba_sheet.services.metrics import AVERAGED, ETR, FL, METRICS, default_notify_lineups
@@ -55,13 +56,15 @@ class _Run:
     now: datetime
     bot: WebhookSender
     logger: logging.Logger
+    discord_components_v2: bool
+    sheet_url: str
 
     def notifications_enabled(self, metric: str) -> bool:
         return bool(self.send_notifications and self.notify_lineups[metric])
 
-    def render(self, change: LineupChange) -> str:
-        (notification,) = generate_compact_change_notifications(
-            [change],
+    def render(self, change: LineupChange, debug_note: str | None) -> LineupNotification:
+        return render_lineup_notification(
+            change,
             required_players=self.required_players,
             ignored_players=self.ignored_players,
             constraint_conflicts=self.constraint_conflicts,
@@ -69,8 +72,9 @@ class _Run:
             flabs_last_updated=self.flabs_last_updated,
             flabs_status=self.flabs_status,
             now=self.now,
+            sheet_url=self.sheet_url,
+            debug_note=debug_note,
         )
-        return notification
 
 
 def _should_notify_metric(
@@ -341,11 +345,13 @@ def _send_notification(
     change["no_baseline"] = baseline is None
     if change["metric"] == AVERAGED.key:
         change["same_as_etr"] = _same_as_etr(run.optimal_lineups, new_lineup)
-    notification = run.render(change)
-    if notification_prefix:
-        notification = f"{notification_prefix}\n\n{notification}"
-    run.logger.info(notification)
-    if not _deliver(run.bot, notification, notification_name=change["metric"], logger=run.logger):
+    notification = run.render(change, notification_prefix)
+    run.logger.info(notification.text)
+    components = [notification.container] if run.discord_components_v2 else None
+    delivered = _deliver(
+        run.bot, notification.text, components=components, notification_name=change["metric"], logger=run.logger
+    )
+    if not delivered:
         metric_state["undelivered"] = True
         return
 
@@ -355,8 +361,28 @@ def _send_notification(
     metric_state["undelivered"] = False
 
 
-def _deliver(bot: WebhookSender, message: str, *, notification_name: str, logger: logging.Logger) -> bool:
-    """Send ``message``; a failed send is logged as ``NOTIFICATION_FAILURE`` and returns False."""
+def _deliver(
+    bot: WebhookSender,
+    message: str,
+    *,
+    components: list[dict] | None = None,
+    notification_name: str,
+    logger: logging.Logger,
+) -> bool:
+    """Send ``components`` as a Components V2 message, falling back to ``message``; or just ``message``.
+
+    A failed V2 send is logged and re-sent as ``message``. A failed text send is logged as
+    ``NOTIFICATION_FAILURE`` and returns False.
+    """
+    if components is not None:
+        try:
+            bot.send_components(components)
+        except WebhookSendError as exc:
+            logger.warning(
+                "Components V2 send failed; falling back to text. notification=%s error=%s", notification_name, exc
+            )
+        else:
+            return True
     try:
         bot.send_message(message)
     except WebhookSendError as exc:
@@ -465,6 +491,9 @@ def handle_notifications_and_changes(
     ``state_store`` loads the notification state once and saves it after each Metric. ``bot`` sends
     the messages. ``clock`` gives the time the data-age line in messages is measured from. Metrics
     missing from ``optimal_lineups`` keep their stored state.
+
+    With ``discord_components_v2`` each lineup notification is sent as a card whose button opens the
+    Sheet ``spreadsheet_id``, falling back to its stage 1 text; without it, only the text is sent.
     """
     logger = logging.getLogger(__name__)
     if not optimal_lineups:
@@ -488,6 +517,8 @@ def handle_notifications_and_changes(
         now=clock(),
         bot=bot,
         logger=logger,
+        discord_components_v2=discord_components_v2,
+        sheet_url=SHEET_URL.format(spreadsheet_id=spreadsheet_id),
     )
 
     for metric, new_lineup in optimal_lineups.items():
