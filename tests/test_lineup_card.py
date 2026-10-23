@@ -214,6 +214,32 @@ def test_rebuild_card_has_the_alert() -> None:
     )
 
 
+def test_rebuild_with_moved_projections_shows_the_why_line_and_no_logo_rows() -> None:
+    old = opto(ETR, [_entry(ETR, name, pos, 30.0) for name, pos in zip("ABCD", ["PG", "SG", "SF", "PF"], strict=True)])
+    new = opto(ETR, [_entry(ETR, name, pos, 30.5) for name, pos in zip("EFGH", ["PG", "SG", "SF", "PF"], strict=True)])
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore(
+        {ETR: _state(old, projections={name: {"points": 27.0, "minutes": 28} for name in "EFGH"})}
+    )
+
+    _notify(sender, store, {ETR: new}, etr_points={name: (30.5, 30.0) for name in "EFGH"})
+
+    assert sender.components == _card(
+        GREEN,
+        _text(f"# 🚨 122.0 ▲ +2.0\n**ETR Opto** · 4 swaps\n-# data updated <t:{ETR_TS}:R>"),
+        _text("-# Why: E +3.5 (+2 min) · F +3.5 (+2 min)"),
+        _text(
+            "```diff\n"
+            "+ PG E  MIN 5.0 30.5\n"
+            "+ SG F  MIN 5.0 30.5\n"
+            "+ SF G  MIN 5.0 30.5\n"
+            "+ PF H  MIN 5.0 30.5\n"
+            "- out A·B·C·D\n"
+            "```"
+        ),
+    )
+
+
 def test_zero_change_total_is_a_grey_card() -> None:
     # An undelivered notification is re-sent whatever the threshold says, so a zero change can send.
     new = opto(ETR, [_entry(ETR, "Ace", "PG", 50.0), _entry(ETR, "Cee", "SG", 50.0, 5100)])
