@@ -146,6 +146,7 @@ class TopNStructureNotificationDecision(TypedDict):
     action: TopNStructureNotificationAction
     reasons: list[str]
     message: str | None
+    container: dict | None
     next_state: TopNStructureNotificationState
     snapshot: TopNStructureSnapshot
     diff: TopNStructureDiff

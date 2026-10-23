@@ -404,6 +404,7 @@ def _handle_topn_structure_notification(
     topn_structure_movers_count: int,
     topn_structure_movers_hard_cap: int,
     topn_structure_tier_max_names: int,
+    discord_components_v2: bool,
 ) -> None:
     if etr_topn_analysis is None or not _is_valid_topn_analysis_payload(etr_topn_analysis):
         logger.warning("Top-N structure notification decision: action=suppress reasons=invalid_topn_analysis")
@@ -430,18 +431,27 @@ def _handle_topn_structure_notification(
     if topn_decision["action"] == "send" and topn_decision["message"] is not None:
         logger.info(topn_decision["message"])
         if send_notifications:
-            _send_topn_and_save_state(bot, topn_decision["message"], topn_decision["next_state"], logger)
+            components = _topn_components(topn_decision["container"], discord_components_v2)
+            _send_topn_and_save_state(bot, topn_decision["message"], components, topn_decision["next_state"], logger)
         else:
             logger.info("Notifications disabled; would send Top-N structure update.")
     else:
         topn_notification_state.save_notification_state(topn_decision["next_state"])
 
 
+def _topn_components(container: dict | None, discord_components_v2: bool) -> list[dict] | None:
+    return [container] if container and discord_components_v2 else None
+
+
 def _send_topn_and_save_state(
-    bot: WebhookSender, message: str, next_state: TopNStructureNotificationState, logger: logging.Logger
+    bot: WebhookSender,
+    message: str,
+    components: list[dict] | None,
+    next_state: TopNStructureNotificationState,
+    logger: logging.Logger,
 ) -> None:
     """A failed send leaves the saved Top-N state as it was, so the next run decides again."""
-    if _deliver(bot, message, notification_name="Top-N", logger=logger):
+    if _deliver(bot, message, components=components, notification_name="Top-N", logger=logger):
         topn_notification_state.save_notification_state(next_state)
 
 
@@ -539,4 +549,5 @@ def handle_notifications_and_changes(
         topn_structure_movers_count=topn_structure_movers_count,
         topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
         topn_structure_tier_max_names=topn_structure_tier_max_names,
+        discord_components_v2=discord_components_v2,
     )

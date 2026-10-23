@@ -11,9 +11,14 @@ from nba_sheet.services.topn_structure_notifications import (
     build_topn_structure_snapshot,
     diff_topn_structure_snapshots,
     render_topn_structure_message,
+    render_topn_structure_notification,
 )
 from nba_sheet.services.types import PlayerDeltas
-from tests.lineup_notification_helpers import assert_code_block_lines_fit_budget, lineup_entry
+from tests.lineup_notification_helpers import (
+    assert_code_block_lines_fit_budget,
+    assert_components_fit_discord_limits,
+    lineup_entry,
+)
 from tests.test_topn_structure_notifications import _analysis
 from tests.typed_fixtures import lineup_change
 
@@ -115,3 +120,16 @@ def test_worst_case_top_n_message_fits_the_budget() -> None:
         "- Jalen Willi… MIL PF/C □□□□□ 8→0/20\n"
         "```"
     )
+
+    movers_block = (
+        "```diff\n"
+        "+ K.Williams   MIL PF/C ■■■■□ 2→16/20\n"
+        "+ Nwankwo-Ony… MIL PF/C ■■■□□ 0→12/20\n"
+        "+ Jaylin Will… MIL PF/C ■■■■■ 18→20/20\n"
+        "- Jalen Willi… MIL PF/C □□□□□ 8→0/20\n"
+        "```"
+    )
+    card = render_topn_structure_notification(current, diff, previous_snapshot=previous).container
+    assert card["components"][1]["content"] == movers_block
+    assert_code_block_lines_fit_budget(movers_block)
+    assert_components_fit_discord_limits([card])
