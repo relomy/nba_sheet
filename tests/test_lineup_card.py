@@ -495,4 +495,6 @@ def test_lock_line_uses_name_shortcuts(tmp_path, monkeypatch) -> None:
     sender = _send_tipped(_tipped_pair(None, tip, cee_name="Giannis Antetokounmpo"))
 
     assert sender.components[0][0]["components"][0] == _lock_card_header(f"-# Greek lock <t:{int(tip.timestamp())}:R>")
-    assert "Greek" in sender.components[0][0]["components"][2]["content"]
+    assert sender.components[0][0]["components"][2] == _text(
+        "```diff\n  PG Ace    MIN 5.0 50.0\n+ SG Greek  MIN 5.1 52.0\n- SG Bee    MIN 5.1 50.0\n```"
+    )

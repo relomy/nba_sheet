@@ -189,5 +189,8 @@ def test_custom_name_shortcut_appears_in_the_logo_row_exactly_as_in_the_text(tmp
 
     row = "**+ Greek** · MIL C\n+4.0 pts · for Joker −1.0"
     assert _components(card_sender)[1] == _section(row, "MIL", "mil")
-    assert "+Greek" in text_sender.messages[0]
-    assert "- C  Joker" in text_sender.messages[0]
+    assert text_sender.messages == [
+        "**ETR** ↗ 52.0 (+2.0) · +Greek\n"
+        "-# Why: Greek +4.0 · Joker −1.0 · ETR 1m · FL n/a\n"
+        "```diff\n+ C  Greek  MIL 5.0 52.0\n- C  Joker  MIN 5.0 50.0\n```"
+    ]
