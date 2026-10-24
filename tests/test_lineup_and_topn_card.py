@@ -39,9 +39,11 @@ ETR_CONTAINER = {
     "type": 17,
     "accent_color": GREEN,
     "components": [
-        {"type": 10, "content": f"# 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"},
+        {"type": 10, "content": f"## 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"},
         {"type": 10, "content": "-# Why: re-optimized (no projection moves among swaps)"},
         {"type": 10, "content": PAIR_TABLE},
+        {"type": 14, "divider": True, "spacing": 1},
+        {"type": 10, "content": "```diff\n+ IN  Cee\n- OUT Bee\n```"},
         {
             "type": 1,
             "components": [
@@ -51,9 +53,9 @@ ETR_CONTAINER = {
     ],
 }
 ETR_TEXT = (
-    "**ETR** ↗ 102.0 (+2.0) · +Cee\n"
+    "**ETR Opto** · 1 swap ↗ 102.0 (+2.0)\n"
     "-# Why: re-optimized (no projection moves among swaps) · ETR 1m · FL 2h\n"
-    f"{PAIR_TABLE}"
+    f"{PAIR_TABLE}\n───\n```diff\n+ IN  Cee\n- OUT Bee\n```"
 )
 
 # (name, team, position, appearances)
@@ -332,7 +334,7 @@ def _topn_players(appearances: list[int]) -> list[Player]:
 
 
 def test_heaviest_combined_message_stays_within_discord_limits() -> None:
-    """A three-Swap ETR card with logo rows and the Lock line, plus a full Top-N card with seven movers.
+    """A three-Swap ETR card with a compact ledger and the Lock line, plus a full Top-N card with seven movers.
 
     The sender fails the test past 40 components or 4,000 Text Display characters.
     """
@@ -354,8 +356,8 @@ def test_heaviest_combined_message_stays_within_discord_limits() -> None:
 
     [[etr_card, topn_card]] = sender.components
     etr_parts = _walk([etr_card])
-    assert [part["type"] for part in etr_parts].count(9) == 3
+    assert [part["type"] for part in etr_parts].count(9) == 0
     assert "lock <t:" in etr_parts[1]["content"]
     assert topn_card["accent_color"] == BLURPLE
     assert topn_card["components"][1]["content"].count("\n") == 9
-    assert len(_walk([etr_card, topn_card])) == 18  # of the 40 allowed
+    assert len(_walk([etr_card, topn_card])) == 11  # of the 40 allowed

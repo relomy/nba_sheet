@@ -12,6 +12,7 @@ from nba_sheet.services.lineup_notification_rendering import (
     pad_display,
     short_position,
     team_initials,
+    truncate_display,
 )
 from nba_sheet.services.types import LineupEntry
 
@@ -105,10 +106,11 @@ def _format_rows(rows: list[_Row], metric: str, names: dict[str, str]) -> list[s
 
 
 def _out_lines(removed: list[LineupEntry], names: dict[str, str]) -> list[str]:
-    """Removed players' display names in slot order, packed into ``- out`` lines of at most 36 characters."""
+    """Removed players' display names in slot order, packed into ``- out`` lines of at most 36 columns."""
     lines: list[str] = []
     current = ""
     for name in (names[entry["Name"]] for entry in sorted(removed, key=_slot_index)):
+        name = truncate_display(name, OUT_LINE_WIDTH - display_width(_OUT_PREFIX))
         candidate = f"{current}{_OUT_SEPARATOR}{name}" if current else name
         if current and display_width(_OUT_PREFIX + candidate) > OUT_LINE_WIDTH:
             lines.append(_OUT_PREFIX + current)

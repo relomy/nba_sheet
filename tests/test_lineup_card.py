@@ -122,18 +122,11 @@ def test_one_player_swap_is_sent_as_a_green_card() -> None:
                 "components": [
                     {
                         "type": 10,
-                        "content": f"# 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>",
-                    },
-                    {
-                        "type": 9,
-                        "components": [{"type": 10, "content": "**+ Cee** · MIN SG\n+4.0 pts · 28→32 min · for Bee"}],
-                        "accessory": {
-                            "type": 11,
-                            "media": {"url": "https://a.espncdn.com/i/teamlogos/nba/500/min.png"},
-                            "description": "MIN",
-                        },
+                        "content": f"## 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>",
                     },
                     {"type": 10, "content": PAIR_TABLE},
+                    {"type": 14, "divider": True, "spacing": 1},
+                    {"type": 10, "content": "```diff\n+ IN  Cee\n+     Cee +4.0 (+4 min)\n- OUT Bee\n```"},
                     SHEET_BUTTON,
                 ],
             }
@@ -153,9 +146,11 @@ def test_card_without_a_spreadsheet_id_has_no_sheet_button() -> None:
                 "type": 17,
                 "accent_color": GREEN,
                 "components": [
-                    {"type": 10, "content": f"# 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"},
+                    {"type": 10, "content": f"## 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"},
                     {"type": 10, "content": "-# Why: re-optimized (no projection moves among swaps)"},
                     {"type": 10, "content": PAIR_TABLE},
+                    {"type": 14, "divider": True, "spacing": 1},
+                    {"type": 10, "content": "```diff\n+ IN  Cee\n- OUT Bee\n```"},
                 ],
             }
         ]
@@ -197,7 +192,7 @@ def test_multi_swap_drop_with_moves_is_a_red_card() -> None:
 
     assert sender.components == _card(
         RED,
-        _text(f"# 156.3 ▼ −3.7\n**ETR Opto** · 2 swaps · 2 moved\n-# data updated <t:{ETR_TS}:R>"),
+        _text(f"## 156.3 ▼ −3.7\n**ETR Opto** · 2 swaps · 2 moves\n-# data updated <t:{ETR_TS}:R>"),
         _text("-# Why: re-optimized (no projection moves among swaps)"),
         _text(
             "```diff\n"
@@ -210,6 +205,8 @@ def test_multi_swap_drop_with_moves_is_a_red_card() -> None:
             "  C   Dee     MIN 5.0 40.0 ↻PF\n"
             "```"
         ),
+        {"type": 14, "divider": True, "spacing": 1},
+        _text("```diff\n+ IN  Eff · Gee\n- OUT Ace · Cee\n\n↻ MOVE Bee SG → PG\n       Dee PF → C\n```"),
     )
 
 
@@ -223,7 +220,7 @@ def test_rebuild_card_has_the_alert() -> None:
 
     assert sender.components == _card(
         GREEN,
-        _text(f"# 🚨 122.0 ▲ +2.0\n**ETR Opto** · 4 swaps\n-# data updated <t:{ETR_TS}:R>"),
+        _text(f"## 🚨 122.0 ▲ +2.0\n**ETR Opto** · 4 swaps\n-# data updated <t:{ETR_TS}:R>"),
         _text("-# Why: re-optimized (no projection moves among swaps)"),
         _text(
             "```diff\n"
@@ -235,10 +232,12 @@ def test_rebuild_card_has_the_alert() -> None:
             "- out A·B·C·D\n"
             "```"
         ),
+        {"type": 14, "divider": True, "spacing": 1},
+        _text("```diff\n+ IN  E · F · G · H\n- OUT A · B · C · D\n```"),
     )
 
 
-def test_rebuild_with_moved_projections_shows_the_why_line_and_no_logo_rows() -> None:
+def test_rebuild_with_moved_projections_keeps_all_details_inside_the_ledger() -> None:
     old = opto(ETR, [_entry(ETR, name, pos, 30.0) for name, pos in zip("ABCD", ["PG", "SG", "SF", "PF"], strict=True)])
     new = opto(ETR, [_entry(ETR, name, pos, 30.5) for name, pos in zip("EFGH", ["PG", "SG", "SF", "PF"], strict=True)])
     sender = RecordingSender()
@@ -250,8 +249,7 @@ def test_rebuild_with_moved_projections_shows_the_why_line_and_no_logo_rows() ->
 
     assert sender.components == _card(
         GREEN,
-        _text(f"# 🚨 122.0 ▲ +2.0\n**ETR Opto** · 4 swaps\n-# data updated <t:{ETR_TS}:R>"),
-        _text("-# Why: E +3.5 (+2 min) · F +3.5 (+2 min)"),
+        _text(f"## 🚨 122.0 ▲ +2.0\n**ETR Opto** · 4 swaps\n-# data updated <t:{ETR_TS}:R>"),
         _text(
             "```diff\n"
             "  POS PLAYER  TM  SAL  PTS\n"
@@ -261,6 +259,10 @@ def test_rebuild_with_moved_projections_shows_the_why_line_and_no_logo_rows() ->
             "+ PF  H       MIN 5.0 30.5\n"
             "- out A·B·C·D\n"
             "```"
+        ),
+        {"type": 14, "divider": True, "spacing": 1},
+        _text(
+            "```diff\n+ IN  E · F · G · H\n+     E +3.5 (+2 min)\n+     F +3.5 (+2 min)\n+     G +3.5 (+2 min)\n+     H +3.5 (+2 min)\n- OUT A · B · C · D\n```"
         ),
     )
 
@@ -275,11 +277,13 @@ def test_zero_change_total_is_a_grey_card() -> None:
 
     assert sender.components == _card(
         GREY,
-        _text(f"# 100.0 +0.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"),
+        _text(f"## 100.0 +0.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"),
         _text("-# Why: re-optimized (no projection moves among swaps)"),
         _text(
             "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.0\n- SG  Bee     MIN 5.1 50.0\n```"
         ),
+        {"type": 14, "divider": True, "spacing": 1},
+        _text("```diff\n+ IN  Cee\n- OUT Bee\n```"),
     )
 
 
@@ -291,7 +295,7 @@ def test_no_baseline_is_a_grey_card_without_a_why_line() -> None:
 
     assert sender.components == _card(
         GREY,
-        _text(f"# 100.0\n**ETR Opto**\n-# data updated <t:{ETR_TS}:R>"),
+        _text(f"## 100.0\n**ETR Opto**\n-# data updated <t:{ETR_TS}:R>"),
         _text("```diff\n  POS PLAYER  TM  SAL  PTS\n+ PG  Ace     MIN 5.0 50.0\n+ SG  Bee     MIN 5.1 50.0\n```"),
     )
 
@@ -308,7 +312,7 @@ def test_same_as_etr_card_shows_both_data_ages_and_the_note() -> None:
     assert sender.components == _card(
         GREEN,
         _text(
-            f"# 101.0 ▲ +1.0\n**ETR/FL Averaged Opto** · 1 swap\n-# data updated ETR <t:{ETR_TS}:R> · FL <t:{FL_TS}:R>"
+            f"## 101.0 ▲ +1.0\n**ETR/FL Averaged Opto** · 1 swap\n-# data updated ETR <t:{ETR_TS}:R> · FL <t:{FL_TS}:R>"
         ),
         _text("-# Why: re-optimized (no projection moves among swaps)"),
         _text("Note: ETR/FL averaged lineup is the same as ETR (players + salary)."),
@@ -327,12 +331,14 @@ def test_debug_send_has_the_debug_note_at_the_top() -> None:
         _text(
             "-# DEBUG: Sent despite delta threshold (|delta|=0.40 <= threshold=0.50); "
             "this would normally be suppressed.\n"
-            f"# 100.4 ▲ +0.4\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"
+            f"## 100.4 ▲ +0.4\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"
         ),
         _text("-# Why: re-optimized (no projection moves among swaps)"),
         _text(
             "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.4\n- SG  Bee     MIN 5.1 50.0\n```"
         ),
+        {"type": 14, "divider": True, "spacing": 1},
+        _text("```diff\n+ IN  Cee\n- OUT Bee\n```"),
     )
 
 
@@ -347,12 +353,13 @@ def test_failed_debug_send_is_re_sent_next_run_as_the_same_debug_card() -> None:
         _text(
             "-# DEBUG: Sent despite delta threshold (|delta|=0.40 <= threshold=0.50); "
             "this would normally be suppressed.\n"
-            f"# 100.4 ▲ +0.4\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"
+            f"## 100.4 ▲ +0.4\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"
         ),
-        _text("-# Why: Cee +4.0 (+4 min)"),
         _text(
             "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.4\n- SG  Bee     MIN 5.1 50.0\n```"
         ),
+        {"type": 14, "divider": True, "spacing": 1},
+        _text("```diff\n+ IN  Cee\n+     Cee +4.0 (+4 min)\n- OUT Bee\n```"),
     )
     failing = RecordingSender(fail_on_calls=(1, 2))
     _notify(failing, store, {ETR: new}, etr_points=points, threshold=0.5)
@@ -366,9 +373,9 @@ def test_failed_debug_send_is_re_sent_next_run_as_the_same_debug_card() -> None:
 
 
 ONE_SWAP_TEXT = (
-    "**ETR** ↗ 102.0 (+2.0) · +Cee\n"
+    "**ETR Opto** · 1 swap ↗ 102.0 (+2.0)\n"
     "-# Why: re-optimized (no projection moves among swaps) · ETR 1m · FL 2h\n"
-    f"{PAIR_TABLE}"
+    f"{PAIR_TABLE}\n───\n```diff\n+ IN  Cee\n- OUT Bee\n```"
 )
 
 
@@ -406,9 +413,11 @@ def test_required_and_ignored_players_and_the_conflict_note_follow_the_diff_tabl
 
     assert sender.components == _card(
         GREEN,
-        _text(f"# 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"),
+        _text(f"## 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"),
         _text("-# Why: re-optimized (no projection moves among swaps)"),
         _text(PAIR_TABLE),
+        {"type": 14, "divider": True, "spacing": 1},
+        _text("```diff\n+ IN  Cee\n- OUT Bee\n```"),
         _text(
             "Note: ignored overrides required for Bee.\n"
             "Required players:\n```text\nAce  MIN\n```\n"
@@ -451,7 +460,7 @@ def _tipped_pair(ace_tip: datetime | None, cee_tip: datetime | None, cee_name: s
 
 
 def _lock_card_header(lock_line: str | None) -> dict:
-    lines = f"# 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"
+    lines = f"## 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"
     return _text(lines if lock_line is None else f"{lines}\n{lock_line}")
 
 
