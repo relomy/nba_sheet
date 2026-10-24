@@ -3,7 +3,11 @@ from __future__ import annotations
 from dataclasses import dataclass
 from datetime import datetime
 
-from nba_sheet.services.discord_notification_builder import NotificationSection, render_sectioned_discord_notification
+from nba_sheet.services.discord_notification_builder import (
+    MOBILE_LINE_WIDTH,
+    NotificationSection,
+    render_sectioned_discord_notification,
+)
 from nba_sheet.services.lineup_card import LineupPieces, build_lineup_card
 from nba_sheet.services.lineup_diff_table import build_lineup_diff_table
 from nba_sheet.services.lineup_headline import build_headline, is_alert
@@ -15,11 +19,13 @@ from nba_sheet.services.lineup_notification_derivation import (
 from nba_sheet.services.lineup_notification_rendering import (
     display_names,
     display_width,
+    fit_name_column,
     format_relative_age,
     pad_display,
+    short_position,
     team_initials,
+    truncate_display,
 )
-from nba_sheet.services.lineup_swap_rows import SwapRow, build_swap_rows, swap_rows_shown
 from nba_sheet.services.lineup_why_line import build_why_line, why_parts
 from nba_sheet.services.metrics import AVERAGED, ETR, FL, display_name_for_key
 from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
@@ -216,19 +222,48 @@ def _player_lists(change: LineupChange, context: _Context) -> tuple[list[str], l
     return context.filtered_required_players, context.ignored_players, conflicts
 
 
-def _swap_rows(
-    change: LineupChange,
-    swaps: _Swaps,
-    player_deltas: dict[str, PlayerDeltas],
-    names: dict[str, str],
-    debug_note: str | None,
-) -> list[SwapRow] | None:
-    """The card's Swap-in rows, ``None`` where the Why line is shown instead."""
-    added, removed = swaps[0], swaps[1]
-    plain = bool(change.get("no_baseline") or change.get("same_as_etr") or debug_note)
-    if not swap_rows_shown(added, removed, player_deltas, sendable=not plain):
+def _ledger_names(prefix: str, entries: list[LineupEntry], names: dict[str, str]) -> list[str]:
+    lines: list[str] = []
+    current = prefix
+    for entry in entries:
+        name = truncate_display(names[entry["Name"]], MOBILE_LINE_WIDTH - display_width(prefix))
+        candidate = f"{current} · {name}" if current != prefix else prefix + name
+        if display_width(candidate) > MOBILE_LINE_WIDTH:
+            lines.append(current)
+            candidate = prefix + name
+        current = candidate
+    if current != prefix:
+        lines.append(current)
+    return lines
+
+
+def _change_ledger(change: LineupChange, swaps: _Swaps) -> str | None:
+    """One shared roster ledger; only an old Opto provides a comparison, regardless of Player deltas."""
+    if not change.get("old_lineup") or change.get("same_as_etr"):
         return None
-    return build_swap_rows(added, change.get("old_lineup", []), player_deltas, names)
+    added, removed, old_positions, names = swaps
+    lines = [*_ledger_names("+ IN  ", added, names), *_ledger_names("- OUT ", removed, names)]
+    new_positions = build_position_maps([], change.get("new_lineup", []))[1]
+    moves = moved_names(old_positions, new_positions)
+    if moves and lines:
+        lines.append("")
+    lines.extend(
+        fit_name_column(
+            [
+                (
+                    "↻ MOVE " if index == 0 else "       ",
+                    names[name],
+                    f" {short_position(old_positions[name])} → {short_position(new_positions[name])}",
+                )
+                for index, name in enumerate(moves)
+            ]
+        )
+    )
+    if not lines:
+        return None
+    return render_sectioned_discord_notification(
+        [NotificationSection(title=None, lines=lines, fenced=True, fence_language="diff")]
+    )
 
 
 def _build_pieces(change: LineupChange, context: _Context, debug_note: str | None) -> LineupPieces:
@@ -245,19 +280,20 @@ def _build_pieces(change: LineupChange, context: _Context, debug_note: str | Non
     display_name = display_name_for_key(metric)
     total_points, delta_points = _compute_totals(new_lineup, old_lineup, metric)
     no_baseline = bool(change.get("no_baseline"))
+    move_count = len(moved_names(*build_position_maps(old_lineup, new_lineup)))
     subtext, shown_why = _subtext(context.data_age, delta_points, names, player_deltas, no_baseline)
     return LineupPieces(
         display_name=display_name,
         total_points=total_points,
         delta_points=delta_points,
         swap_count=len(added),
-        move_count=len(moved_names(*build_position_maps(old_lineup, new_lineup))),
+        move_count=move_count,
         alert=is_alert(delta_points, len(added)),
         no_baseline=no_baseline,
-        headline=build_headline(display_name, total_points, delta_points, [names[entry["Name"]] for entry in added]),
+        headline=build_headline(display_name, total_points, delta_points, len(added), move_count),
         subtext=subtext,
         why_parts=shown_why,
-        swap_rows=_swap_rows(change, swaps, player_deltas, names, debug_note),
+        change_ledger=_change_ledger(change, swaps),
         data_updated=context.data_updated.get(metric, []),
         debug_note=debug_note,
         same_as_etr_note=_SAME_AS_ETR_NOTE if same_as_etr else None,
@@ -272,11 +308,16 @@ _SAME_AS_ETR_NOTE = "Note: ETR/FL averaged lineup is the same as ETR (players + 
 
 
 def _lineup_text(pieces: LineupPieces) -> str:
-    """The stage 1 text: headline and subtext (and a note), the diff table, then the player blocks."""
+    """The text fallback: headline and subtext, full lineup, ledger, then the player blocks."""
     header = [pieces.headline, pieces.subtext]
-    header.extend(note for note in (pieces.same_as_etr_note, pieces.conflict_note) if note)
+    header.extend(filter(None, (pieces.same_as_etr_note, pieces.conflict_note)))
     blocks = [render_sectioned_discord_notification([NotificationSection(title=None, lines=header)])]
-    blocks.extend(block for block in (pieces.diff_table, pieces.player_sections) if block)
+    if pieces.diff_table:
+        blocks.append(pieces.diff_table)
+    if pieces.change_ledger:
+        blocks.extend(["───", pieces.change_ledger])
+    if pieces.player_sections:
+        blocks.append(pieces.player_sections)
     text = "\n".join(blocks)
     return f"{pieces.debug_note}\n\n{text}" if pieces.debug_note else text
 

@@ -73,7 +73,7 @@ def test_one_player_swap_shows_the_removed_player_under_the_slot_they_left() -> 
     message = _render(_lineup(OLD_SLOTS), _lineup(new_slots))
 
     assert message == (
-        "🚨 **ETR** ↗ 297.4 (+15.4) · +Barrett\n"
+        "🚨 **ETR Opto** · 1 swap ↗ 297.4 (+15.4)\n"
         "-# Why: re-optimized (no projection moves among swaps) · ETR n/a · FL n/a\n"
         "```diff\n"
         "  POS PLAYER   TM   SAL  PTS\n"
@@ -87,6 +87,7 @@ def test_one_player_swap_shows_the_removed_player_under_the_slot_they_left() -> 
         "  F   Davis    WAS  7.6 43.4\n"
         "  UT  Young    WAS  7.8 41.7\n"
         "```"
+        "\n───\n```diff\n+ IN  Barrett\n- OUT Ellis\n```"
     )
 
 
@@ -104,7 +105,7 @@ def test_multiple_swaps_with_moves_mark_moved_players_with_their_old_slot() -> N
 
     message = _render(_lineup(OLD_SLOTS), _lineup(new_slots))
 
-    assert message.split("```diff\n", 1)[1] == (
+    assert message.split("```diff\n", 1)[1].split("\n───", 1)[0] == (
         "  POS PLAYER    TM   SAL  PTS\n"
         "+ PG  Schroder  CHA  3.7 22.2\n"
         "+ SG  Barrett   TOR  6.1 33.5\n"
@@ -135,7 +136,7 @@ def test_rebuild_collapses_removed_players_into_out_lines() -> None:
 
     message = _render(_lineup(OLD_SLOTS), _lineup(new_slots))
 
-    assert message.split("```diff\n", 1)[1] == (
+    assert message.split("```diff\n", 1)[1].split("\n───", 1)[0] == (
         "  POS PLAYER    TM   SAL  PTS\n"
         "+ PG  Schroder  CHA  3.7 22.2\n"
         "+ SG  Barrett   TOR  6.1 33.5\n"
@@ -164,7 +165,7 @@ def test_full_rebuild_wraps_out_lines_at_36_characters() -> None:
 
     message = _render(_lineup(OLD_SLOTS), _lineup(new_slots))
 
-    assert message.split("```diff\n", 1)[1] == (
+    assert message.split("```diff\n", 1)[1].split("\n───", 1)[0] == (
         "  POS PLAYER    TM  SAL  PTS\n"
         "+ PG  Schroder  CHA 3.7 22.2\n"
         "+ SG  Barrett   TOR 6.1 33.5\n"
@@ -186,7 +187,7 @@ def test_tip_column_shows_when_tip_data_is_present() -> None:
 
     message = _render(old, new)
 
-    assert message.split("```diff\n", 1)[1] == (
+    assert message.split("```diff\n", 1)[1].split("\n───", 1)[0] == (
         "  POS PLAYER   TM  TIP  SAL  PTS\n"
         "  PG  Garland  LAC 730  7.0 40.2\n+ SG  Barrett  TOR ?    6.1 33.5\n- SG  Ellis    BKN 1030 3.2 18.1\n```"
     )
@@ -208,7 +209,7 @@ def test_long_names_are_cut_to_keep_rows_within_the_line_width_budget() -> None:
 
     message = _render(old, new)
 
-    assert message.split("```diff\n", 1)[1] == (
+    assert message.split("```diff\n", 1)[1].split("\n───", 1)[0] == (
         "  POS PLAYER   TM  TIP   SAL   PTS\n"
         "+ SG  Alexan…  ATL ?     5.0  25.0\n"
         "- SG  Ellis    BKN ?     3.2  18.1\n"
@@ -232,7 +233,7 @@ def _with_sg(player: tuple[str, str, int, float]) -> list[LineupEntry]:
 def test_players_sharing_a_last_name_get_first_initials() -> None:
     message = _render(_with_sg(P_WILLIAMS), _with_sg(K_WILLIAMS))
 
-    assert message.split("```diff\n", 1)[1] == (
+    assert message.split("```diff\n", 1)[1].split("\n───", 1)[0] == (
         "  POS PLAYER      TM   SAL  PTS\n"
         "  PG  Garland     LAC  7.0 40.2\n"
         "+ SG  K.Williams  OKC  3.0 20.0\n"
@@ -250,7 +251,7 @@ def test_players_sharing_a_last_name_get_first_initials() -> None:
 def test_players_sharing_a_last_name_and_initial_get_full_first_names() -> None:
     message = _render(_with_sg(JAYLIN_WILLIAMS), _with_sg(JALEN_WILLIAMS))
 
-    assert message.split("```diff\n", 1)[1] == (
+    assert message.split("```diff\n", 1)[1].split("\n───", 1)[0] == (
         "  POS PLAYER           TM   SAL  PTS\n"
         "  PG  Garland          LAC  7.0 40.2\n"
         "+ SG  Jalen Williams   OKC  6.0 33.0\n"
@@ -279,7 +280,7 @@ def test_rebuild_out_lines_use_the_table_wide_disambiguated_names() -> None:
 
     message = _render(_with_sg(P_WILLIAMS), _lineup(new_slots))
 
-    assert message.split("```diff\n", 1)[1] == (
+    assert message.split("```diff\n", 1)[1].split("\n───", 1)[0] == (
         "  POS PLAYER      TM  SAL  PTS\n"
         "+ PG  Schroder    CHA 3.7 22.2\n"
         "+ SG  K.Williams  OKC 3.0 20.0\n"

@@ -153,14 +153,14 @@ def _swap_message(new_points: float, *, data_age: str = "ETR n/a · FL n/a") -> 
     delta = new_points - 50.0
     alert = "🚨 " if abs(delta) >= 5.0 else ""
     return (
-        f"{alert}**ETR** {'↗' if delta >= 0 else '↘'} {50.0 + new_points:.1f} ({delta:+.1f}) · +C\n"
+        f"{alert}**ETR Opto** · 1 swap {'↗' if delta >= 0 else '↘'} {50.0 + new_points:.1f} ({delta:+.1f})\n"
         f"-# {data_age}\n"
         "```diff\n"
         "  POS PLAYER  TM SAL  PTS\n"
         "  PG  A       T  5.0 50.0\n"
         f"+ SG  C       T  5.1 {new_points:4.1f}\n"
         "- SG  B       T  5.1 50.0\n"
-        "```"
+        "```\n───\n```diff\n+ IN  C\n- OUT B\n```"
     )
 
 
@@ -199,7 +199,7 @@ def test_first_run_bootstraps_regardless_of_threshold() -> None:
     )
 
     assert bot.messages == [
-        "**ETR** 100.0\n-# ETR n/a · FL n/a\n```diff\n"
+        "**ETR Opto** 100.0\n-# ETR n/a · FL n/a\n```diff\n"
         "  POS PLAYER  TM SAL  PTS\n"
         "+ PG  A       T  5.0 50.0\n"
         "+ SG  B       T  5.1 50.0\n```",
@@ -257,7 +257,7 @@ def test_changed_players_over_threshold_notifies_and_advances_baseline() -> None
 
     assert bot.messages == [
         (
-            "**ETR** ↗ 100.7 (+0.7) · +C\n"
+            "**ETR Opto** · 1 swap ↗ 100.7 (+0.7)\n"
             "-# ETR n/a · FL n/a\n"
             "```diff\n"
             "  POS PLAYER  TM SAL  PTS\n"
@@ -265,6 +265,7 @@ def test_changed_players_over_threshold_notifies_and_advances_baseline() -> None
             "+ SG  C       T  5.1 50.7\n"
             "- SG  B       T  5.1 50.0\n"
             "```"
+            "\n───\n```diff\n+ IN  C\n- OUT B\n```"
         )
     ]
     assert store.load() == {METRIC: _metric_state(new, new, projections={})}
@@ -395,7 +396,7 @@ def _failure_lines(caplog) -> list[str]:
 
 AVERAGED_OLD = _lineup(AVERAGED_METRIC, [("A", 50.0), ("B", 50.0)])
 AVERAGED_SWAP_MESSAGE = (
-    "🚨 **ETR/FL Averaged** ↗ 105.0 (+5.0) · +D\n"
+    "🚨 **ETR/FL Averaged Opto** · 1 swap ↗ 105.0 (+5.0)\n"
     "-# ETR n/a · FL n/a\n"
     "```diff\n"
     "  POS PLAYER  TM SAL  PTS\n"
@@ -403,12 +404,13 @@ AVERAGED_SWAP_MESSAGE = (
     "+ SG  D       T  5.1 55.0\n"
     "- SG  B       T  5.1 50.0\n"
     "```"
+    "\n───\n```diff\n+ IN  D\n- OUT B\n```"
 )
 
 
 FL_OLD = _lineup(FL_METRIC, [("A", 50.0), ("B", 50.0)])
 FL_SWAP_MESSAGE = (
-    "**FL** ↗ 102.0 (+2.0) · +E\n"
+    "**FL Opto** · 1 swap ↗ 102.0 (+2.0)\n"
     "-# ETR n/a · FL n/a\n"
     "```diff\n"
     "  POS PLAYER  TM SAL  PTS\n"
@@ -416,6 +418,7 @@ FL_SWAP_MESSAGE = (
     "+ SG  E       T  5.1 52.0\n"
     "- SG  B       T  5.1 50.0\n"
     "```"
+    "\n───\n```diff\n+ IN  E\n- OUT B\n```"
 )
 
 
@@ -582,7 +585,7 @@ def test_reenabled_same_players_sends_pending_bootstrap_once() -> None:
     )
 
     assert bot.messages == [
-        "**ETR** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n"
+        "**ETR Opto** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n"
         "  POS PLAYER  TM SAL  PTS\n"
         "  PG  A       T  5.0 50.0\n"
         "  SG  C       T  5.1 50.2\n```"
@@ -614,7 +617,7 @@ def test_failed_pending_bootstrap_send_stays_pending_and_the_next_run_resends_it
     run(next_run_bot)
 
     assert next_run_bot.messages == [
-        "**ETR** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n"
+        "**ETR Opto** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n"
         "  POS PLAYER  TM SAL  PTS\n"
         "  PG  A       T  5.0 50.0\n"
         "  SG  C       T  5.1 50.2\n```"
@@ -637,7 +640,7 @@ def test_averaged_notification_says_same_as_etr_when_optos_match() -> None:
     )
 
     assert bot.messages == [
-        "**ETR/FL Averaged** 79.0\n"
+        "**ETR/FL Averaged Opto** 79.0\n"
         "-# ETR n/a · FL n/a\n"
         "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
     ]
@@ -667,7 +670,7 @@ def test_failed_state_save_after_one_metric_stops_the_run_before_the_next_metric
         )
 
     assert bot.messages == [
-        "**ETR** 79.0\n-# ETR n/a · FL n/a\n```diff\n"
+        "**ETR Opto** 79.0\n-# ETR n/a · FL n/a\n```diff\n"
         "  POS PLAYER  TM SAL  PTS\n"
         "+ PG  A       T  5.0 40.0\n"
         "+ SG  B       T  5.1 39.0\n```",

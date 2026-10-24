@@ -136,7 +136,7 @@ def test_fl_and_averaged_player_at_zero_in_run_one_shows_full_change_in_run_two(
 
     assert len(sender.messages) == 4
     assert sender.messages[2] == (
-        "**FL** ↗ 58.0 (+3.0) · +Dee\n"
+        "**FL Opto** · 1 swap ↗ 58.0 (+3.0)\n"
         "-# Why: Dee +28.0 (+30 min) · ETR n/a · FL n/a\n"
         "```diff\n"
         "  POS PLAYER  TM  SAL  PTS\n"
@@ -144,9 +144,10 @@ def test_fl_and_averaged_player_at_zero_in_run_one_shows_full_change_in_run_two(
         "+ SG  Dee     MIN 5.0 28.0\n"
         "- SG  Bee     MIN 5.0 25.0\n"
         "```"
+        "\n───\n```diff\n+ IN  Dee\n- OUT Bee\n```"
     )
     assert sender.messages[3] == (
-        "**ETR/FL Averaged** ↘ 54.5 (−0.5) · +Dee\n"
+        "**ETR/FL Averaged Opto** · 1 swap ↘ 54.5 (−0.5)\n"
         "-# Why: Dee +24.0 · ETR n/a · FL n/a\n"
         "```diff\n"
         "  POS PLAYER  TM  SAL  PTS\n"
@@ -154,6 +155,7 @@ def test_fl_and_averaged_player_at_zero_in_run_one_shows_full_change_in_run_two(
         "+ SG  Dee     MIN 5.0 24.0\n"
         "- SG  Bee     MIN 5.0 24.5\n"
         "```"
+        "\n───\n```diff\n+ IN  Dee\n- OUT Bee\n```"
     )
 
 
