@@ -9,8 +9,8 @@ from dataclasses import dataclass
 from datetime import datetime
 
 from nba_sheet.services.discord_notification_builder import NotificationSection, render_sectioned_discord_notification
+from nba_sheet.services.lineup_headline import opto_label
 from nba_sheet.services.lineup_notification_rendering import signed
-from nba_sheet.services.lineup_swap_rows import SwapRow
 
 GREEN = 0x57F287
 RED = 0xED4245
@@ -19,9 +19,8 @@ GREY = 0x95A5A6
 _ACTION_ROW = 1
 _BUTTON = 2
 _LINK_BUTTON_STYLE = 5
-_SECTION = 9
 _TEXT_DISPLAY = 10
-_THUMBNAIL = 11
+_SEPARATOR = 14
 _CONTAINER = 17
 
 SHEET_URL = "https://docs.google.com/spreadsheets/d/{spreadsheet_id}"
@@ -34,8 +33,7 @@ class LineupPieces:
     ``headline`` and ``subtext`` are the stage 1 text's first two lines. ``why_parts`` are the Why
     line's shown Player deltas (``None`` when the message has no Why). ``data_updated`` lists the
     Metric's data-age sources as ``(label, updated at)``; one source is shown without its label.
-    ``swap_rows`` are the Swap-in rows that replace the Why line on the card (``None`` where the Why
-    line stays). ``diff_table`` and ``player_sections`` are rendered blocks, ``None`` when absent.
+    ``change_ledger``, ``diff_table`` and ``player_sections`` are rendered blocks, ``None`` when absent.
     ``next_lock`` is the earliest Lock still ahead of the run's clock as ``(Unix seconds, display
     names)``, ``None`` when no Opto player's Lock is ahead.
     """
@@ -50,7 +48,7 @@ class LineupPieces:
     headline: str
     subtext: str
     why_parts: list[str] | None
-    swap_rows: list[SwapRow] | None
+    change_ledger: str | None
     data_updated: list[tuple[str, datetime | None]]
     debug_note: str | None = None
     same_as_etr_note: str | None = None
@@ -78,28 +76,17 @@ def _accent(pieces: LineupPieces) -> int:
 
 
 def _total_line(pieces: LineupPieces) -> str:
-    """``# 282.9 ▲ +2.0``, ``# 279.2 ▼ −3.7``, ``# 282.9 +0.0``; 🚨 in front on an alert."""
+    """``## 282.9 ▲ +2.0``, ``## 279.2 ▼ −3.7``, ``## 282.9 +0.0``; 🚨 on an alert."""
     line = f"{pieces.total_points:.1f}"
     delta = _rounded_delta(pieces)
     if delta is not None:
         arrow = "▲ " if delta > 0 else "▼ " if delta < 0 else ""
         line = f"{line} {arrow}{signed(delta, '.1f')}"
-    return f"# 🚨 {line}" if pieces.alert else f"# {line}"
-
-
-def _count(count: int, singular: str, plural: str) -> str:
-    return f"{count} {singular if count == 1 else plural}"
+    return f"## 🚨 {line}" if pieces.alert else f"## {line}"
 
 
 def _name_line(pieces: LineupPieces) -> str:
-    """``**ETR Opto** · 3 swaps · 2 moved``; zero counts, and counts on a first message, are left out."""
-    parts = [f"**{pieces.display_name} Opto**"]
-    if pieces.delta_points is not None:
-        if pieces.swap_count:
-            parts.append(_count(pieces.swap_count, "swap", "swaps"))
-        if pieces.move_count:
-            parts.append(f"{pieces.move_count} moved")
-    return " · ".join(parts)
+    return opto_label(pieces.display_name, pieces.delta_points, pieces.swap_count, pieces.move_count)
 
 
 def _timestamp(updated_at: datetime | None) -> str:
@@ -135,24 +122,17 @@ def _sheet_button(sheet_url: str) -> list[dict]:
     return [{"type": _ACTION_ROW, "components": [button]}]
 
 
-def _swap_row(row: SwapRow) -> dict:
-    text = _text([row.title, row.detail] if row.detail else [row.title])
-    if row.logo_url is None:
-        return text
-    thumbnail = {"type": _THUMBNAIL, "media": {"url": row.logo_url}, "description": row.team}
-    return {"type": _SECTION, "components": [text], "accessory": thumbnail}
-
-
 def _body(pieces: LineupPieces) -> list[dict]:
     body: list[dict] = []
-    if pieces.swap_rows:
-        body.extend(_swap_row(row) for row in pieces.swap_rows)
-    elif pieces.why_parts is not None:
+    if pieces.why_parts is not None:
         body.append(_text([f"-# Why: {' · '.join(pieces.why_parts)}"]))
     if pieces.same_as_etr_note:
         body.append(_text([pieces.same_as_etr_note]))
     if pieces.diff_table:
         body.append({"type": _TEXT_DISPLAY, "content": pieces.diff_table})
+    if pieces.change_ledger:
+        body.append({"type": _SEPARATOR, "divider": True, "spacing": 1})
+        body.append({"type": _TEXT_DISPLAY, "content": pieces.change_ledger})
     after_table = [text for text in (pieces.conflict_note, pieces.player_sections) if text]
     if after_table:
         body.append({"type": _TEXT_DISPLAY, "content": "\n".join(after_table)})
@@ -160,7 +140,7 @@ def _body(pieces: LineupPieces) -> list[dict]:
 
 
 def build_lineup_card(pieces: LineupPieces, *, sheet_url: str) -> dict:
-    """The lineup container: accent, header, Why line, diff table, then the Sheet button.
+    """The lineup container: accent, header, Why line, full lineup, ledger, then the Sheet button.
 
     An empty ``sheet_url`` (no spreadsheet ID configured) leaves the button out.
     """

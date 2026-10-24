@@ -59,8 +59,8 @@ def test_worst_case_lineup_message_fits_the_budget() -> None:
 
     assert_code_block_lines_fit_budget(message)
     assert message == (
-        "🚨 **ETR** ↗ 165.8 (+36.5) · +Gilgeous-Alexander\n"
-        "-# Why: Gilgeous-Alexander +4.1 (+4 min) · ETR n/a · FL n/a\n"
+        "🚨 **ETR Opto** · 1 swap · 1 move ↗ 165.8 (+36.5)\n"
+        "-# ETR n/a · FL n/a\n"
         "```diff\n"
         "  POS PLAYER    TM  TIP   SAL  PTS\n"
         "+ PG  Gilgeou…  OKC 730  10.2 55.5\n"
@@ -69,6 +69,7 @@ def test_worst_case_lineup_message_fits_the_budget() -> None:
         "  SF  Jaylin …  OKC 1030  3.0 17.0\n"
         "  PF  Antetok…  MIL 800  11.0 60.2\n"
         "```\n"
+        "───\n```diff\n+ IN  Gilgeous-Alexander\n+     Gilgeous-Alexander +4.1 (+4 min)\n- OUT P.Williams\n-     P.Williams −2.4\n\n↻ MOVE Jalen Williams PG → SG\n```\n"
         "Required players:\n"
         "```text\n"
         "Jaylin Williams  OKC\n"
