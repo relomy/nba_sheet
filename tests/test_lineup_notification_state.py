@@ -1,7 +1,9 @@
+import errno
 import json
 
 import pytest
 
+from nba_sheet.services import file_handler
 from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore
 from nba_sheet.services.types import NotificationStateByMetric
 
@@ -88,3 +90,30 @@ def test_save_raises_when_the_state_file_cannot_be_written(tmp_path) -> None:
 
     with pytest.raises(OSError):
         store.save({})
+
+
+def test_save_failure_preserves_previous_state_and_removes_temporary_file(tmp_path, monkeypatch) -> None:
+    state_file = tmp_path / "optimized_lineups.json"
+    store = JsonFileNotificationStateStore(state_file)
+    previous_state: NotificationStateByMetric = {
+        "ETR DK Points": {
+            "current_lineup": {"Lineup": [], "Total ETR DK Points": 12.0},
+            "last_notified_lineup": None,
+            "last_notified_projections": None,
+            "pending_bootstrap_notification": False,
+            "undelivered": False,
+            "undelivered_debug_note": None,
+        }
+    }
+    store.save(previous_state)
+
+    def fail_fsync(_file_descriptor: int) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(file_handler.os, "fsync", fail_fsync)
+
+    with pytest.raises(OSError, match="No space left on device"):
+        store.save({})
+
+    assert store.load() == previous_state
+    assert not state_file.with_name(state_file.name + ".tmp").exists()
