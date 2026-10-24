@@ -23,6 +23,7 @@ from nba_sheet.services.lineup_notification_rendering import (
     format_relative_age,
     pad_display,
     short_position,
+    signed,
     team_initials,
     truncate_display,
 )
@@ -60,13 +61,14 @@ def _subtext(
     names: dict[str, str],
     player_deltas: dict[str, PlayerDeltas],
     no_baseline: bool,
+    swaps_explained: bool,
 ) -> tuple[str, list[str] | None]:
     """The ``-#`` subtext line under the headline, and the Why parts it shows (``None`` with no Why).
 
-    There is no Why for a first message (``delta_points`` is None: nothing changed) or a Metric with
-    no baseline; the subtext is then just the data age.
+    There is no Why for a first message (``delta_points`` is None: nothing changed), a Metric with
+    no baseline, or Swaps explained in the ledger; the subtext is then just the data age.
     """
-    if delta_points is None or no_baseline:
+    if delta_points is None or no_baseline or swaps_explained:
         return f"-# {data_age}", None
     return build_why_line(data_age, player_deltas, names), why_parts(data_age, player_deltas, names)
 
@@ -237,12 +239,34 @@ def _ledger_names(prefix: str, entries: list[LineupEntry], names: dict[str, str]
     return lines
 
 
+def _player_delta_text(delta: PlayerDeltas) -> str:
+    points = signed(delta.points, ".1f") if delta.points is not None else ""
+    minutes = f"{signed(delta.minutes, 'g')} min" if delta.minutes is not None else ""
+    return f"{points} ({minutes})" if points and minutes else points or minutes
+
+
+def _ledger_player_deltas(
+    prefix: str, entries: list[LineupEntry], names: dict[str, str], player_deltas: dict[str, PlayerDeltas]
+) -> list[str]:
+    rows: list[tuple[str, str, str]] = []
+    for entry in entries:
+        detail = _player_delta_text(player_deltas.get(entry["Name"], PlayerDeltas()))
+        if detail:
+            rows.append((prefix, names[entry["Name"]], f" {detail}"))
+    return fit_name_column(rows)
+
+
 def _change_ledger(change: LineupChange, swaps: _Swaps) -> str | None:
     """One shared roster ledger; only an old Opto provides a comparison, regardless of Player deltas."""
     if not change.get("old_lineup") or change.get("same_as_etr"):
         return None
     added, removed, old_positions, names = swaps
-    lines = [*_ledger_names("+ IN  ", added, names), *_ledger_names("- OUT ", removed, names)]
+    lines = [
+        *_ledger_names("+ IN  ", added, names),
+        *_ledger_player_deltas("+     ", added, names, change.get("player_deltas", {})),
+        *_ledger_names("- OUT ", removed, names),
+        *_ledger_player_deltas("-     ", removed, names, change.get("player_deltas", {})),
+    ]
     new_positions = build_position_maps([], change.get("new_lineup", []))[1]
     moves = moved_names(old_positions, new_positions)
     if moves and lines:
@@ -281,7 +305,11 @@ def _build_pieces(change: LineupChange, context: _Context, debug_note: str | Non
     total_points, delta_points = _compute_totals(new_lineup, old_lineup, metric)
     no_baseline = bool(change.get("no_baseline"))
     move_count = len(moved_names(*build_position_maps(old_lineup, new_lineup)))
-    subtext, shown_why = _subtext(context.data_age, delta_points, names, player_deltas, no_baseline)
+    swaps_explained = (
+        any(_player_delta_text(player_deltas.get(entry["Name"], PlayerDeltas())) for entry in [*added, *swaps[1]])
+        and not same_as_etr
+    )
+    subtext, shown_why = _subtext(context.data_age, delta_points, names, player_deltas, no_baseline, swaps_explained)
     return LineupPieces(
         display_name=display_name,
         total_points=total_points,

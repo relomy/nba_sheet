@@ -124,13 +124,9 @@ def test_one_player_swap_is_sent_as_a_green_card() -> None:
                         "type": 10,
                         "content": f"## 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>",
                     },
-                    {
-                        "type": 10,
-                        "content": "-# Why: Cee +4.0 (+4 min)",
-                    },
                     {"type": 10, "content": PAIR_TABLE},
                     {"type": 14, "divider": True, "spacing": 1},
-                    {"type": 10, "content": "```diff\n+ IN  Cee\n- OUT Bee\n```"},
+                    {"type": 10, "content": "```diff\n+ IN  Cee\n+     Cee +4.0 (+4 min)\n- OUT Bee\n```"},
                     SHEET_BUTTON,
                 ],
             }
@@ -241,7 +237,7 @@ def test_rebuild_card_has_the_alert() -> None:
     )
 
 
-def test_rebuild_with_moved_projections_shows_the_why_line_and_no_logo_rows() -> None:
+def test_rebuild_with_moved_projections_keeps_all_details_inside_the_ledger() -> None:
     old = opto(ETR, [_entry(ETR, name, pos, 30.0) for name, pos in zip("ABCD", ["PG", "SG", "SF", "PF"], strict=True)])
     new = opto(ETR, [_entry(ETR, name, pos, 30.5) for name, pos in zip("EFGH", ["PG", "SG", "SF", "PF"], strict=True)])
     sender = RecordingSender()
@@ -254,7 +250,6 @@ def test_rebuild_with_moved_projections_shows_the_why_line_and_no_logo_rows() ->
     assert sender.components == _card(
         GREEN,
         _text(f"## 🚨 122.0 ▲ +2.0\n**ETR Opto** · 4 swaps\n-# data updated <t:{ETR_TS}:R>"),
-        _text("-# Why: E +3.5 (+2 min) · F +3.5 (+2 min)"),
         _text(
             "```diff\n"
             "  POS PLAYER  TM  SAL  PTS\n"
@@ -266,7 +261,9 @@ def test_rebuild_with_moved_projections_shows_the_why_line_and_no_logo_rows() ->
             "```"
         ),
         {"type": 14, "divider": True, "spacing": 1},
-        _text("```diff\n+ IN  E · F · G · H\n- OUT A · B · C · D\n```"),
+        _text(
+            "```diff\n+ IN  E · F · G · H\n+     E +3.5 (+2 min)\n+     F +3.5 (+2 min)\n+     G +3.5 (+2 min)\n+     H +3.5 (+2 min)\n- OUT A · B · C · D\n```"
+        ),
     )
 
 
@@ -358,12 +355,11 @@ def test_failed_debug_send_is_re_sent_next_run_as_the_same_debug_card() -> None:
             "this would normally be suppressed.\n"
             f"## 100.4 ▲ +0.4\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"
         ),
-        _text("-# Why: Cee +4.0 (+4 min)"),
         _text(
             "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.4\n- SG  Bee     MIN 5.1 50.0\n```"
         ),
         {"type": 14, "divider": True, "spacing": 1},
-        _text("```diff\n+ IN  Cee\n- OUT Bee\n```"),
+        _text("```diff\n+ IN  Cee\n+     Cee +4.0 (+4 min)\n- OUT Bee\n```"),
     )
     failing = RecordingSender(fail_on_calls=(1, 2))
     _notify(failing, store, {ETR: new}, etr_points=points, threshold=0.5)

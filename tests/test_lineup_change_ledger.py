@@ -140,7 +140,7 @@ def test_move_chain_out_list_contains_only_the_player_who_left_the_opto() -> Non
     ]
 
 
-def test_multi_swap_lists_names_and_keeps_the_existing_why_explanation() -> None:
+def test_multi_swap_lists_names_and_attaches_available_explanation() -> None:
     old = opto(ETR, [_entry("Ace", "PG", 40.0), _entry("Ellis", "SG", 40.0), _entry("Fox", "SF", 40.0)])
     new = opto(
         ETR, [_entry("Ace", "PG", 40.0), _entry("Barrett", "SG", 46.0, "TOR"), _entry("Gray", "SF", 41.0, "BOS")]
@@ -151,13 +151,12 @@ def test_multi_swap_lists_names_and_keeps_the_existing_why_explanation() -> None
 
     assert _components(sender) == [
         {"type": 10, "content": f"## 🚨 127.0 ▲ +7.0\n**ETR Opto** · 2 swaps\n-# data updated <t:{ETR_TS}:R>"},
-        {"type": 10, "content": "-# Why: Barrett +6.4 (+4 min)"},
         {
             "type": 10,
             "content": "```diff\n  POS PLAYER   TM  SAL  PTS\n  PG  Ace      MIN 5.0 40.0\n+ SG  Barrett  TOR 5.0 46.0\n- SG  Ellis    MIN 5.0 40.0\n+ SF  Gray     BOS 5.0 41.0\n- SF  Fox      MIN 5.0 40.0\n```",
         },
         {"type": 14, "divider": True, "spacing": 1},
-        {"type": 10, "content": "```diff\n+ IN  Barrett · Gray\n- OUT Ellis · Fox\n```"},
+        {"type": 10, "content": "```diff\n+ IN  Barrett · Gray\n+     Barrett +6.4 (+4 min)\n- OUT Ellis · Fox\n```"},
         SHEET_BUTTON,
     ]
 
@@ -197,7 +196,7 @@ def test_projection_only_retry_has_no_separator_or_ledger() -> None:
     ]
 
 
-def test_ledger_uses_the_same_configured_shortcuts_as_the_table_and_why(tmp_path: Path, monkeypatch) -> None:
+def test_ledger_uses_the_same_configured_shortcuts_as_the_table_and_details(tmp_path: Path, monkeypatch) -> None:
     shortcuts = tmp_path / "shortcuts.json"
     shortcuts.write_text(json.dumps({"Giannis Antetokounmpo": "Greek", "Nikola Jokic": "Joker"}))
     monkeypatch.setenv("NBA_SHEET_NAME_SHORTCUTS_FILE", str(shortcuts))
@@ -218,9 +217,9 @@ def test_ledger_uses_the_same_configured_shortcuts_as_the_table_and_why(tmp_path
 
         assert sender.messages == [
             "**ETR Opto** · 1 swap ↗ 52.0 (+2.0)\n"
-            "-# Why: Greek +4.0 · ETR 1m · FL n/a\n"
+            "-# ETR 1m · FL n/a\n"
             "```diff\n  POS PLAYER  TM  SAL  PTS\n+ C   Greek   MIL 5.0 52.0\n- C   Joker   MIN 5.0 50.0\n```\n"
-            "───\n```diff\n+ IN  Greek\n- OUT Joker\n```"
+            "───\n```diff\n+ IN  Greek\n+     Greek +4.0\n- OUT Joker\n```"
         ]
     finally:
         rendering._load_name_shortcuts.cache_clear()

@@ -360,4 +360,4 @@ def test_heaviest_combined_message_stays_within_discord_limits() -> None:
     assert "lock <t:" in etr_parts[1]["content"]
     assert topn_card["accent_color"] == BLURPLE
     assert topn_card["components"][1]["content"].count("\n") == 9
-    assert len(_walk([etr_card, topn_card])) == 12  # of the 40 allowed
+    assert len(_walk([etr_card, topn_card])) == 11  # of the 40 allowed
