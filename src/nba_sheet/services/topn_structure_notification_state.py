@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any, cast
 
 from nba_sheet import config as app_config
+from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.types import (
     EtrExposureRow,
     TopNCooldownState,
@@ -238,8 +239,8 @@ def save_notification_state(state: TopNStructureNotificationState) -> None:
         payload = json.dumps(_to_jsonable(normalize_notification_state(state)), indent=4)
         state_path = _topn_notification_state_file_path()
         state_path.parent.mkdir(parents=True, exist_ok=True)
-        with open(state_path, "w", encoding="utf-8") as file:
-            file.write(payload)
+        atomic_write_text(state_path, payload)
         logger.info("Top-N notification state successfully saved to %s.", state_path)
     except Exception as exc:  # pragma: no cover - defensive logging path
         logger.error("Failed to save Top-N notification state: %s", exc)
+        raise
