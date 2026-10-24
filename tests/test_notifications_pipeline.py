@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import logging
+import os
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import cast
 
 import pytest
@@ -9,6 +11,7 @@ from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import notifications_pipeline
 from nba_sheet.services import topn_structure_notification_state as topn_state
+from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
 from nba_sheet.services.types import EtrTopNAnalysis, LineupEntry, LineupResult, OptimalLineups, ProjectionTable
@@ -537,6 +540,76 @@ def test_metric_state_is_persisted_when_topn_send_fails() -> None:
     assert metric_state["last_notified_lineup"] is not None
     assert metric_state["pending_bootstrap_notification"] is False
     assert metric_state["undelivered"] is False
+
+
+@pytest.mark.parametrize(("discord_components_v2", "card_sizes", "text_count"), [(True, [2], 0), (False, [], 2)])
+def test_topn_save_failure_preserves_delivered_etr_without_resending(
+    tmp_path, monkeypatch, caplog, discord_components_v2, card_sizes, text_count
+) -> None:
+    bot = RecordingSender()
+    lineup_path = tmp_path / "lineups.json"
+    topn_path = tmp_path / "topn_notification_state.json"
+    optimal = _etr_optimal([_player("A", "PG", 10.0)])
+    baseline_topn = _topn_analysis(core_locks=["Alpha"])
+    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    previous_topn = topn_state.load_notification_state()
+    current_topn = _topn_analysis(core_locks=["Alpha", "Delta"])
+
+    def run() -> None:
+        handle_notifications_and_changes(
+            optimal,
+            cast(WebhookSender, bot),
+            required_players=[],
+            ignored_players=[],
+            constraint_conflicts=[],
+            etr_data_available=True,
+            combined_dict={},
+            etr_dict={},
+            flabs_dict={},
+            combined_all_dict={},
+            notify_lineups={"ETR DK Points": True},
+            send_notifications=True,
+            state_store=JsonFileNotificationStateStore(lineup_path),
+            clock=FixedClock(),
+            etr_topn_analysis=current_topn,
+            discord_components_v2=discord_components_v2,
+        )
+
+    replace = os.replace
+
+    def fail_topn_replace(src, dst) -> None:
+        if Path(dst) == topn_path:
+            raise OSError("Top-N replace failed")
+        replace(src, dst)
+
+    with monkeypatch.context() as patch:
+        patch.setattr(os, "replace", fail_topn_replace)
+        with pytest.raises(OSError, match="Top-N replace failed"):
+            run()
+
+    assert "Failed to save Top-N notification state: Top-N replace failed" in caplog.text
+    saved = JsonFileNotificationStateStore(lineup_path).load()["ETR DK Points"]
+    assert saved == {
+        "current_lineup": optimal["ETR DK Points"],
+        "last_notified_lineup": optimal["ETR DK Points"],
+        "last_notified_projections": {},
+        "pending_bootstrap_notification": False,
+        "undelivered": False,
+        "undelivered_debug_note": None,
+    }
+    assert topn_state.load_notification_state() == previous_topn
+    assert ([len(cards) for cards in bot.components], len(bot.messages)) == (card_sizes, text_count)
+    expected_retry_cards = [cards[-1:] for cards in bot.components]
+    expected_retry_text = bot.messages[-1:]
+    card_count = len(bot.components)
+
+    # A new store instance in run() reloads the delivered ETR baseline from disk.
+    run()
+
+    assert (bot.components[card_count:], bot.messages[text_count:]) == (expected_retry_cards, expected_retry_text)
+    assert topn_state.load_notification_state()["last_sent_topn_snapshot"] == build_topn_structure_snapshot(
+        current_topn
+    )
 
 
 def test_lineup_entries_keep_no_player_delta_fields_in_state_or_for_the_sheet() -> None:

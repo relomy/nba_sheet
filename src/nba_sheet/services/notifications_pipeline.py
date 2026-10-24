@@ -655,11 +655,11 @@ def _process_metrics(
         metric_state = state[metric] = normalize_metric_state(state.get(metric))
         carried = topn if metric == ETR.key else None
         topn_delivered = _process_metric(run, metric, new_lineup, metric_state, snapshots.get(metric, {}), carried)
+        # Persist before Top-N, so its save failure cannot lose an already-delivered Metric's baseline.
+        state_store.save(state)
         if topn_delivered is not None:
             topn_sent_with_etr = True
             _save_delivered_topn_state(topn_decision, topn_delivered)
-        # Persist after each Metric, so a failed state save stops the run before the next Metric sends.
-        state_store.save(state)
     return topn_sent_with_etr
 
 
