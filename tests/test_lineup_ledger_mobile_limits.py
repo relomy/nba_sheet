@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import copy
 import json
 from datetime import timedelta
+from pathlib import Path
 from typing import cast
 
 import pytest
+import requests
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import lineup_notification_rendering as rendering
@@ -56,7 +59,7 @@ def _assert_delivered(store: InMemoryNotificationStateStore, new: LineupResult) 
 
 
 def _notify(
-    sender: RecordingSender,
+    sender: RecordingSender | WebhookSender,
     old: LineupResult,
     new: LineupResult,
     *,
@@ -267,12 +270,13 @@ def test_maximum_combined_rejection_keeps_primary_ledger_and_topn_fallback(maxim
     fallback = RecordingSender(fail_on_calls=(1,))
     _maximum_run(fallback)
     assert fallback.failed_components == combined.components
-    assert ledger in fallback.messages[0]
-    assert len(fallback.messages) == 2
+    assert fallback.messages[0].endswith("\n```\n───")
+    assert fallback.messages[1].startswith(ledger + "\nRequired players:")
+    assert len(fallback.messages) == 3
     _seed_topn()
     text_only = RecordingSender()
     _notify(text_only, new, new, analysis=analysis, cards=False)
-    assert fallback.messages[1:] == text_only.messages
+    assert fallback.messages[2:] == text_only.messages
 
 
 @pytest.mark.parametrize("cards", [True, False])
@@ -428,7 +432,7 @@ def test_wide_unicode_lists_pack_between_players_and_oversized_collisions_stay_d
 
 
 def _attributed_stress_run(
-    sender: RecordingSender,
+    sender: RecordingSender | WebhookSender,
     *,
     swaps: int = 8,
     cards: bool = True,
@@ -512,7 +516,9 @@ def test_maximum_attributed_rebuild_retries_without_advancing_its_projection_bas
     [[primary, _]] = retry.components
     ledger = _texts(primary)[-2]
     _assert_stress_attribution(ledger, 8)
-    assert ledger in sender.failed_messages[0]
+    expected = json.loads((Path(__file__).parent / "fixtures/lineup_ledger_fallback.json").read_text())
+    # A failure in the first text chunk stops that primary; Top-N still attempts its own delivery.
+    assert sender.failed_messages == [expected[0], expected[2]]
     _assert_delivered(store, new)
 
 
@@ -530,7 +536,8 @@ def _assert_stress_moves(ledger: str, swaps: int) -> None:
 def test_maximum_numeric_attribution_keeps_primary_and_topn_text_on_delivery(delivery: str) -> None:
     sender = RecordingSender(fail_on_calls=(1,) if delivery == "fallback" else ())
     new, analysis, store = _attributed_stress_run(sender, cards=delivery != "text")
-    primary, topn = sender.messages
+    primary_head, primary_tail, topn = sender.messages
+    primary = primary_head + "\n" + primary_tail
     ledger = primary.split("───\n", 1)[1].split("Required players:", 1)[0].rstrip()
     _assert_stress_attribution(ledger, 8)
     _assert_delivered(store, new)
@@ -569,4 +576,111 @@ def test_oversized_unicode_names_keep_attributed_deltas_with_maximum_topn(delive
     assert [line for line in lines if line.startswith("-     Old")][2:] == [
         f"-     Old{index}界界界界… −999.9 (+99.5 min)" for index in range(2, 8)
     ]
+    _assert_delivered(store, new)
+
+
+def _captured_webhook(
+    monkeypatch: pytest.MonkeyPatch, statuses: tuple[int, ...] = ()
+) -> tuple[WebhookSender, list[dict]]:
+    payloads: list[dict] = []
+
+    def capture_post(url: str, *, json: dict, timeout: int) -> requests.Response:
+        assert url in (
+            "https://discord.invalid/capture",
+            "https://discord.invalid/capture?with_components=true&wait=true",
+        )
+        payloads.append(copy.deepcopy(json))
+        response = requests.Response()
+        response.status_code = statuses[len(payloads) - 1] if len(payloads) <= len(statuses) else 204
+        response._content = b"local response"
+        response.headers["Retry-After"] = "0"
+        return response
+
+    monkeypatch.setattr(requests, "post", capture_post)
+    return WebhookSender("https://discord.invalid/capture", chunk_messages=True), payloads
+
+
+@pytest.mark.parametrize("cards", [False, True])
+def test_long_fallback_reaches_the_webhook_as_complete_bounded_code_blocks(
+    monkeypatch: pytest.MonkeyPatch, cards: bool
+) -> None:
+    sender, payloads = _captured_webhook(monkeypatch, statuses=(400,) if cards else ())
+
+    new, _, store = _attributed_stress_run(sender, cards=cards)
+
+    # Exact content/order from the pre-fix real-adapter trace, regrouped at the ledger boundary.
+    expected = json.loads((Path(__file__).parent / "fixtures/lineup_ledger_fallback.json").read_text())
+    assert payloads[int(cards) :] == [{"content": text} for text in expected]
+    if cards:
+        reference = RecordingSender()
+        _attributed_stress_run(reference)
+        assert payloads[0] == {"components": reference.components[0], "flags": 1 << 15}
+    assert all(len(text) <= 1900 and text.count("```") % 2 == 0 for text in expected)
+    _assert_delivered(store, new)
+
+
+def test_failed_later_chunk_keeps_baseline_and_retries_the_complete_primary_only(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    sender, payloads = _captured_webhook(monkeypatch, statuses=(400, 204, 400))
+    new, analysis, store = _attributed_stress_run(sender)
+    expected = json.loads((Path(__file__).parent / "fixtures/lineup_ledger_fallback.json").read_text())
+    assert payloads[1:] == [{"content": text} for text in expected]
+    saved = store.load()[ETR]
+    assert saved["undelivered"] is True
+    assert saved["last_notified_lineup"] != new
+    old_names, new_names = _stress_names("Old", 8, False), _stress_names("New", 8, False)
+    assert saved["last_notified_projections"] == dict.fromkeys(old_names + new_names, {"points": 40.0, "minutes": 30.0})
+    assert topn_state.load_notification_state()["last_sent_topn_snapshot"] == topn_state.normalize_topn_snapshot(
+        analysis
+    )
+
+    retry_sender, retry_payloads = _captured_webhook(monkeypatch)
+    _notify(
+        retry_sender,
+        new,
+        new,
+        cards=False,
+        store=store,
+        analysis=analysis,
+        projections=dict.fromkeys(old_names, (-959.9, 129.5)) | dict.fromkeys(new_names, (1039.9, 129.5)),
+        required=new_names[:2],
+        ignored=old_names[-2:],
+    )
+
+    assert retry_payloads == [{"content": text} for text in expected[:2]]
+    _assert_delivered(store, new)
+    assert store.load()[ETR]["last_notified_projections"] == dict.fromkeys(
+        old_names, {"points": -959.9, "minutes": 129.5}
+    ) | dict.fromkeys(new_names, {"points": 1039.9, "minutes": 129.5})
+
+
+def test_rate_limited_chunk_uses_the_existing_adapter_retry(monkeypatch: pytest.MonkeyPatch) -> None:
+    sender, payloads = _captured_webhook(monkeypatch, statuses=(204, 429, 204))
+
+    new, _, store = _attributed_stress_run(sender, cards=False)
+
+    expected = json.loads((Path(__file__).parent / "fixtures/lineup_ledger_fallback.json").read_text())
+    assert payloads == [{"content": text} for text in [expected[0], expected[1], expected[1], expected[2]]]
+    _assert_delivered(store, new)
+
+
+def test_oversized_required_players_block_is_reopened_without_losing_rows(monkeypatch: pytest.MonkeyPatch) -> None:
+    sender, payloads = _captured_webhook(monkeypatch)
+    old = opto(ETR, [lineup_entry(ETR, "Old", "PG", 40.0)])
+    new = opto(ETR, [lineup_entry(ETR, "New", "PG", 42.0)])
+    required = [f"Required{index:03d}abcdefghijklmnopqrs" for index in range(80)]
+
+    store = _notify(sender, old, new, cards=False, required=required)
+
+    contents = [payload["content"] for payload in payloads]
+    assert all(len(text) <= 1900 and text.count("```") % 2 == 0 for text in contents)
+    required_rows = [
+        line
+        for text in contents
+        for block in text.split("```text\n")[1:]
+        for line in block.split("```", 1)[0].splitlines()
+    ]
+    assert required_rows == required
+    assert sum(text.count("Required players:") for text in contents) == 1
     _assert_delivered(store, new)

@@ -8,6 +8,7 @@ from typing import Callable, cast
 from dfs_common.discord import WebhookSender, WebhookSendError
 
 from nba_sheet.services import topn_structure_notification_state as topn_notification_state
+from nba_sheet.services.discord_notification_builder import split_discord_notification
 from nba_sheet.services.lineup_card import SHEET_URL
 from nba_sheet.services.lineup_change_notifications import LineupNotification, render_lineup_notification
 from nba_sheet.services.lineup_comparison_identity import lineups_effectively_same, lineups_have_same_players
@@ -371,7 +372,11 @@ def _send_notification(
     else:
         components = [notification.container] if run.discord_components_v2 else None
         delivered = _deliver(
-            run.bot, notification.text, components=components, notification_name=change["metric"], logger=run.logger
+            run.bot,
+            split_discord_notification(notification.text),
+            components=components,
+            notification_name=change["metric"],
+            logger=run.logger,
         )
     if not delivered:
         metric_state["undelivered"] = True
@@ -401,23 +406,25 @@ def _deliver_with_topn(
         )
     else:
         return True, True
-    lineup_delivered = _deliver(run.bot, notification.text, notification_name=notification_name, logger=run.logger)
-    topn_delivered = _deliver(run.bot, topn.message, notification_name="Top-N", logger=run.logger)
+    lineup_delivered = _deliver(
+        run.bot, split_discord_notification(notification.text), notification_name=notification_name, logger=run.logger
+    )
+    topn_delivered = _deliver(run.bot, [topn.message], notification_name="Top-N", logger=run.logger)
     return lineup_delivered, topn_delivered
 
 
 def _deliver(
     bot: WebhookSender,
-    message: str,
+    messages: list[str],
     *,
     components: list[dict] | None = None,
     notification_name: str,
     logger: logging.Logger,
 ) -> bool:
-    """Send ``components`` as a Components V2 message, falling back to ``message``; or just ``message``.
+    """Send ``components`` as a Components V2 message, falling back to the prepared text messages.
 
-    A failed V2 send is logged and re-sent as ``message``. A failed text send is logged as
-    ``NOTIFICATION_FAILURE`` and returns False.
+    A failed V2 send is logged and re-sent as text. Any failed text send is logged as
+    ``NOTIFICATION_FAILURE`` and returns False, including after a partially delivered sequence.
     """
     if components is not None:
         try:
@@ -428,8 +435,13 @@ def _deliver(
             )
         else:
             return True
+    return _deliver_text(bot, messages, notification_name=notification_name, logger=logger)
+
+
+def _deliver_text(bot: WebhookSender, messages: list[str], *, notification_name: str, logger: logging.Logger) -> bool:
     try:
-        bot.send_message(message)
+        for message in messages:
+            bot.send_message(message)
     except WebhookSendError as exc:
         logger.error("NOTIFICATION_FAILURE notification=%s error=%s", notification_name, exc)
         return False
@@ -521,7 +533,7 @@ def _send_topn_and_save_state(
     logger: logging.Logger,
 ) -> None:
     """A failed send leaves the saved Top-N state as it was, so the next run decides again."""
-    if _deliver(bot, message, components=components, notification_name="Top-N", logger=logger):
+    if _deliver(bot, [message], components=components, notification_name="Top-N", logger=logger):
         topn_notification_state.save_notification_state(next_state)
 
 
