@@ -5,7 +5,10 @@
       "release-type": "python",
       "package-name": "nba_sheet",
       "changelog-path": "CHANGELOG.md",
-      "skip-changelog": true
+      "skip-changelog": true,
+      "extra-files": [
+        { "type": "toml", "path": "uv.lock", "jsonpath": "$.package[?(@.name.value=='nba-sheet')].version" }
+      ]
     }
   }
 }
