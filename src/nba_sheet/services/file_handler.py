@@ -81,11 +81,18 @@ def write_last_updated(
 def atomic_write_text(path: str | Path, contents: str) -> None:
     target = Path(path)
     tmp_path = target.with_name(target.name + ".tmp")
-    with open(tmp_path, "w", encoding="utf-8") as file:
-        file.write(contents)
-        file.flush()
-        os.fsync(file.fileno())
-    os.replace(tmp_path, target)
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as file:
+            file.write(contents)
+            file.flush()
+            os.fsync(file.fileno())
+        os.replace(tmp_path, target)
+    except BaseException:
+        try:
+            tmp_path.unlink(missing_ok=True)
+        except BaseException:
+            pass
+        raise
 
 
 def _parse_dt(value: Optional[str]) -> Optional[datetime]:
