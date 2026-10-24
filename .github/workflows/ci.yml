@@ -43,6 +43,8 @@ jobs:
 
       - name: Setup uv
         uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.5"
 
       - name: Install native CBC
         if: runner.os == 'macOS'
