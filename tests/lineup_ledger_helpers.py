@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import copy
+import json
 from datetime import timedelta
+from pathlib import Path
 from typing import cast
 
 import pytest
@@ -34,30 +36,30 @@ def _temp_topn_state_file(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", tmp_path / "topn.json")
 
 
-def _lineup(names: list[str], points: float) -> LineupResult:
+def ledger_lineup(names: list[str], points: float) -> LineupResult:
     return opto(ETR, [lineup_entry(ETR, name, slot, points) for name, slot in zip(names, SLOTS, strict=True)])
 
 
-def _texts(card: dict) -> list[str]:
+def card_texts(card: dict) -> list[str]:
     return [part["content"] for part in card["components"] if part["type"] == 10]
 
 
-def _table_and_ledger(sender: RecordingSender) -> tuple[str, str]:
+def table_and_ledger(sender: RecordingSender) -> tuple[str, str]:
     if sender.messages:
         [text] = sender.messages
         table, ledger = text.split("───\n")
         return "```diff\n" + table.split("```diff\n", 1)[1].rstrip(), ledger
     [[card]] = sender.components
-    contents = _texts(card)
+    contents = card_texts(card)
     return contents[-2], contents[-1]
 
 
-def _assert_delivered(store: InMemoryNotificationStateStore, new: LineupResult) -> None:
+def assert_delivered(store: InMemoryNotificationStateStore, new: LineupResult) -> None:
     saved = store.load()[ETR]
     assert (saved["last_notified_lineup"], saved["undelivered"]) == (new, False)
 
 
-def _notify(
+def notify(
     sender: RecordingSender | WebhookSender,
     old: LineupResult,
     new: LineupResult,
@@ -108,7 +110,7 @@ def _notify(
     return store
 
 
-def _topn_analysis(counts: list[int]) -> EtrTopNAnalysis:
+def topn_analysis(counts: list[int]) -> EtrTopNAnalysis:
     names = [f"Top{index:02d}abcdefghijklmnopqrstuvwxy" for index in range(24)]
     return cast(
         EtrTopNAnalysis,
@@ -137,25 +139,25 @@ def _topn_analysis(counts: list[int]) -> EtrTopNAnalysis:
     )
 
 
-def _seed_topn() -> None:
+def seed_topn() -> None:
     state = topn_state.default_notification_state()
-    state["last_sent_topn_snapshot"] = topn_state.normalize_topn_snapshot(_topn_analysis([6] * 8 + [20] * 8 + [15] * 8))
+    state["last_sent_topn_snapshot"] = topn_state.normalize_topn_snapshot(topn_analysis([6] * 8 + [20] * 8 + [15] * 8))
     state["last_topn_alert_sent_at"] = FIXED_NOW - timedelta(hours=1)
     topn_state.save_notification_state(state)
 
 
-def _block(contents: list[str], prefix: str) -> str:
+def block_starting(contents: list[str], prefix: str) -> str:
     return next(content for content in contents if content.startswith(prefix))
 
 
-def _stress_names(prefix: str, count: int, wide: bool) -> list[str]:
+def stress_names(prefix: str, count: int, wide: bool) -> list[str]:
     return [
         f"{prefix}{index}" + ("界" * 20 if wide and index >= 2 else "abcdefghijklmnopqrstuvwxyzab")
         for index in range(count)
     ]
 
 
-def _attributed_stress_run(
+def attributed_stress_run(
     sender: RecordingSender | WebhookSender,
     *,
     swaps: int = 8,
@@ -164,17 +166,17 @@ def _attributed_stress_run(
     wide: bool = False,
 ) -> tuple[LineupResult, EtrTopNAnalysis, InMemoryNotificationStateStore]:
     # 32-column names fill roster rows; synthetic numbers stress all numeric columns.
-    old_names = _stress_names("Old", 8, wide)
-    incoming = _stress_names("New", swaps, wide)
+    old_names = stress_names("Old", 8, wide)
+    incoming = stress_names("New", swaps, wide)
     new_names = incoming + old_names[: 8 - swaps] if swaps else old_names[1:] + old_names[:1]
-    old, new = _lineup(old_names, 40.0), _lineup(new_names, 1039.9)
+    old, new = ledger_lineup(old_names, 40.0), ledger_lineup(new_names, 1039.9)
     tip = FIXED_NOW + timedelta(hours=1)
     for entry in new["Lineup"]:
         entry.update({"Salary": 15000, "Tipoff (ET)": "2026-03-22 19:00", "TipoffSortKey": str(int(tip.timestamp()))})
     projections = {name: (1039.9 if name in new_names else -959.9, 129.5) for name in old_names + incoming}
-    analysis = _topn_analysis([20] * 8 + [15] * 8 + [6] * 8)
-    _seed_topn()
-    store = _notify(
+    analysis = topn_analysis([20] * 8 + [15] * 8 + [6] * 8)
+    seed_topn()
+    store = notify(
         sender,
         old,
         new,
@@ -189,7 +191,7 @@ def _attributed_stress_run(
     return new, analysis, store
 
 
-def _assert_stress_attribution(ledger: str, swaps: int) -> None:
+def assert_stress_attribution(ledger: str, swaps: int) -> None:
     lines = ledger.splitlines()
     assert [line for line in lines if line.startswith("+ IN")] == [
         f"+ IN  New{index}abcdefghijklmnopqrstuvwxyzab" for index in range(swaps)
@@ -205,7 +207,7 @@ def _assert_stress_attribution(ledger: str, swaps: int) -> None:
     ]
 
 
-def _captured_webhook(
+def captured_webhook(
     monkeypatch: pytest.MonkeyPatch, statuses: tuple[int, ...] = ()
 ) -> tuple[WebhookSender, list[dict]]:
     payloads: list[dict] = []
@@ -224,3 +226,8 @@ def _captured_webhook(
 
     monkeypatch.setattr(requests, "post", capture_post)
     return WebhookSender("https://discord.invalid/capture", chunk_messages=True), payloads
+
+
+def fallback_chunks() -> list[str]:
+    """Expected text chunks of the maximum attributed primary delivered as a fallback."""
+    return json.loads((Path(__file__).parent / "fixtures/lineup_ledger_fallback.json").read_text())

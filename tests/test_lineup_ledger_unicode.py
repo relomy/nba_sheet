@@ -9,12 +9,12 @@ import pytest
 from nba_sheet.services import lineup_notification_rendering as rendering
 from tests.lineup_ledger_helpers import (
     ETR,
-    _assert_delivered,
-    _lineup,
-    _notify,
-    _table_and_ledger,
     _temp_topn_state_file,  # noqa: F401
-    _texts,
+    assert_delivered,
+    card_texts,
+    ledger_lineup,
+    notify,
+    table_and_ledger,
 )
 from tests.lineup_notification_helpers import (
     RecordingSender,
@@ -29,7 +29,7 @@ def test_shortcuts_collisions_and_unicode_share_names_across_table_and_mixed_led
     shortcuts.write_text(json.dumps({"Stephen Curry": "Chef"}))
     monkeypatch.setenv("NBA_SHEET_NAME_SHORTCUTS_FILE", str(shortcuts))
     rendering._load_name_shortcuts.cache_clear()
-    old = _lineup(
+    old = ledger_lineup(
         [
             "Jaylin Williams",
             "Jalen Williams",
@@ -42,7 +42,7 @@ def test_shortcuts_collisions_and_unicode_share_names_across_table_and_mixed_led
         ],
         40.0,
     )
-    new = _lineup(
+    new = ledger_lineup(
         [
             "Jalen Williams",
             "Jaylin Williams",
@@ -58,7 +58,7 @@ def test_shortcuts_collisions_and_unicode_share_names_across_table_and_mixed_led
     sender = RecordingSender()
 
     try:
-        _notify(sender, old, new, cards=cards)
+        notify(sender, old, new, cards=cards)
     finally:
         rendering._load_name_shortcuts.cache_clear()
 
@@ -75,7 +75,7 @@ def test_shortcuts_collisions_and_unicode_share_names_across_table_and_mixed_led
         "       Chef            F → G\n"
         "```"
     )
-    table, sent_ledger = _table_and_ledger(sender)
+    table, sent_ledger = table_and_ledger(sender)
     assert sent_ledger == ledger
     assert all(
         name in table
@@ -97,19 +97,19 @@ def test_shortcuts_collisions_and_unicode_share_names_across_table_and_mixed_led
 
 def test_oversized_unicode_moves_keep_directions_and_retry_the_complete_ledger() -> None:
     names = ["界界界界界界界界界界界界界界界界界界界界", "短", "Ace", "Bee", "Cee", "Dee", "Eff", "Gee"]
-    old = _lineup(names, 40.0)
-    new = _lineup([*names[1:], names[0]], 42.0)
+    old = ledger_lineup(names, 40.0)
+    new = ledger_lineup([*names[1:], names[0]], 42.0)
     failed = RecordingSender(fail_on_calls=(1, 2))
 
-    store = _notify(failed, old, new, undelivered=True)
+    store = notify(failed, old, new, undelivered=True)
 
     saved = store.load()[ETR]
     assert (saved["last_notified_lineup"], saved["current_lineup"], saved["undelivered"]) == (old, new, True)
     sender = RecordingSender()
-    _notify(sender, old, new, store=store)
+    notify(sender, old, new, store=store)
 
     [[card]] = sender.components
-    contents = _texts(card)
+    contents = card_texts(card)
     ledger = (
         "```diff\n"
         "↻ MOVE 短                      SG → PG\n"
@@ -129,15 +129,15 @@ def test_oversized_unicode_moves_keep_directions_and_retry_the_complete_ledger()
     assert "↻PG" in contents[-2]
     assert "↻UT" in contents[-2]
     assert "· 8 moves" in contents[0]
-    _assert_delivered(store, new)
+    assert_delivered(store, new)
 
 
 @pytest.mark.parametrize("cards", [True, False])
 def test_wide_unicode_lists_pack_between_players_and_oversized_collisions_stay_distinct(cards: bool) -> None:
-    old = _lineup(
+    old = ledger_lineup(
         ["一一一一", "二二二二", "三三三三", "四四四四", "五五五五", "六六六六", "七七七七", "八八八八"], 40.0
     )
-    new = _lineup(
+    new = ledger_lineup(
         [
             "Jalen abcdefghijklmnopqrstuvwxyzabcdefghijk",
             "Jaylin abcdefghijklmnopqrstuvwxyzabcdefghijk",
@@ -152,7 +152,7 @@ def test_wide_unicode_lists_pack_between_players_and_oversized_collisions_stay_d
     )
     sender = RecordingSender()
 
-    _notify(sender, old, new, cards=cards)
+    notify(sender, old, new, cards=cards)
 
     ledger = (
         "```diff\n"
