@@ -51,10 +51,7 @@ def test_oversized_staged_file_fails_with_its_tokens_budget_and_overage(repo: Re
     result = repo.check()
 
     assert result.returncode == 1
-    assert "pkg/big.py" in result.stderr
-    assert "5100 tokens" in result.stderr
-    assert "budget 5000" in result.stderr
-    assert "over by 100" in result.stderr
+    assert "pkg/big.py: 5100 tokens, budget 5000, over by 100\n" in result.stderr
 
 
 def test_file_of_exactly_the_budget_passes(repo: Repo) -> None:
@@ -72,7 +69,7 @@ def test_measures_the_staged_content_not_the_working_copy(repo: Repo) -> None:
     result = repo.check()
 
     assert result.returncode == 1
-    assert "big_staged.py" in result.stderr
+    assert "big_staged.py: 7500 tokens, budget 5000, over by 2500\n" in result.stderr
     assert "small_staged.py" not in result.stderr
 
 
@@ -82,18 +79,19 @@ def test_handles_paths_with_spaces(repo: Repo) -> None:
     result = repo.check()
 
     assert result.returncode == 1
-    assert "my docs/big notes.md: 7500 tokens" in result.stderr
+    assert "my docs/big notes.md: 7500 tokens, budget 5000, over by 2500\n" in result.stderr
 
 
-def test_path_arguments_replace_the_staged_set(repo: Repo) -> None:
+@pytest.mark.parametrize("marker", [(), ("--paths",)])
+def test_path_arguments_replace_the_staged_set(repo: Repo, marker: tuple[str, ...]) -> None:
     repo.stage("committed big.py", "x" * 30_000)
     repo.commit()
     repo.stage("staged_big.py", "x" * 30_000)
 
-    result = repo.check("committed big.py")
+    result = repo.check(*marker, "committed big.py")
 
     assert result.returncode == 1
-    assert "committed big.py" in result.stderr
+    assert "committed big.py: 7500 tokens, budget 5000, over by 2500\n" in result.stderr
     assert "staged_big.py" not in result.stderr
 
 
@@ -132,7 +130,8 @@ def test_binary_file_passes_at_any_size(repo: Repo) -> None:
     ("path", "recipe_fact"),
     [
         ("src/pkg/engine.py", "sibling modules"),
-        ("tests/test_engine.py", "conftest.py"),
+        ("tests/test_engine.py", "tests/test_<area>_<focus>.py"),
+        ("tests/engine_helpers.py", "tests/<area>_helpers.py"),
         ("docs/GUIDE.md", "H2"),
         ("data/notes.txt", "smaller files"),
     ],
@@ -144,13 +143,17 @@ def test_failure_explains_how_to_split_that_kind_of_file(repo: Repo, path: str, 
 
     assert result.returncode == 1
     assert recipe_fact in result.stderr
-    assert "See docs/TESTING.md#token-budget" in result.stderr
+    assert "See docs/TESTING.md#" in result.stderr
 
 
 def test_python_module_recipe_is_not_given_for_a_test_file(repo: Repo) -> None:
     repo.stage("tests/test_engine.py", "x" * 30_000)
 
-    assert "re-exports" not in repo.check().stderr
+    stderr = repo.check().stderr
+
+    assert "re-exports" not in stderr
+    assert "directory" not in stderr
+    assert "conftest.py" not in stderr
 
 
 def test_repository_marks_the_lockfile_as_generated() -> None:

@@ -11,6 +11,7 @@ set -u
 
 LIMIT=5000
 DOCS="docs/TESTING.md#token-budget"
+SPLIT_DOCS="docs/TESTING.md#splitting-an-over-budget-python-file"
 
 # Value of git attribute $1 for path $2, read from the index.
 attr() {
@@ -19,15 +20,15 @@ attr() {
 
 recipe() {
   case $1 in
-    test_*.py | */test_*.py | *_test.py | conftest.py | */conftest.py)
-      echo "  Python test: turn it into a test directory, tests/<area>/test_<behaviour>.py,"
-      echo "  with shared fakes and builders in conftest.py."
-      echo "  See $DOCS"
+    test_*.py | */test_*.py | *_test.py | conftest.py | */conftest.py | tests/*_helpers.py)
+      echo "  Python test: split it into sibling files tests/test_<area>_<focus>.py,"
+      echo "  with shared helpers and fakes in tests/<area>_helpers.py."
+      echo "  See $SPLIT_DOCS"
       ;;
     *.py)
       echo "  Python module: move cohesive parts into sibling modules and keep this"
       echo "  module as the public surface that re-exports the moved public names."
-      echo "  See $DOCS"
+      echo "  See $SPLIT_DOCS"
       ;;
     *.md)
       echo "  Markdown: split by H2 into linked pages, or move content that is not"
