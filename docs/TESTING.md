@@ -21,6 +21,41 @@ The `test` dependency group is installed by default. The `quality` group is
 not, so install all groups before running formatting, lint, type, or complexity
 checks.
 
+## Token budget
+
+Policy:
+
+- Tokens are estimated as file bytes divided by 4, rounded up. A file exactly at
+  5,000 tokens passes.
+- The budget is 5,000 tokens for every file. There are no per-file overrides and
+  no grandfathered files.
+- Never checked: deleted files, binaries, and files marked `linguist-generated`
+  in `.gitattributes` (currently `uv.lock`). Declare generated paths there, not
+  in the script.
+- Over-budget files are split along a real seam. The failure message gives a
+  recipe per kind of file; for Python, see
+  [Splitting an over-budget Python file](#splitting-an-over-budget-python-file).
+
+Enforcement:
+
+- Pre-commit hook: `.githooks/pre-commit` runs `scripts/check-token-budget.sh`
+  on the staged blobs before `scripts/check-quality.sh`, so a failure stops the
+  commit before any uv or quality tool runs. It needs only git and POSIX sh, so
+  it works before `uv sync`. Enable it with [Git hook](#git-hook).
+- CI: the `token-budget` job in `.github/workflows/ci.yml` runs on pull requests
+  only. It checks the files the PR added, copied, modified or renamed against the
+  PR base commit. It is a separate job that needs no Python, uv or secrets, and
+  it is the backstop because `--no-verify` cannot skip it.
+
+Local invocation (paths are read from the index, so stage changes first):
+
+```bash
+sh scripts/check-token-budget.sh                      # staged files, as the hook does
+sh scripts/check-token-budget.sh --paths <path>...   # these repo-root-relative paths
+git diff -z --name-only --diff-filter=ACMR <base>...HEAD |
+  xargs -0 sh scripts/check-token-budget.sh --paths  # what CI runs
+```
+
 ## Splitting an over-budget Python file
 
 Split along a real seam, then prove the split moved code without changing
