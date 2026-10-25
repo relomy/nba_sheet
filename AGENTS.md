@@ -8,20 +8,12 @@
   `docs/TESTING.md`).
 
 ## Before reporting completion
-Run the completion checks in `docs/TESTING.md`; `ruff format --check` is a
-mandatory gate alongside tests. Docs-only changes may skip tests.
+Run the completion checks in `docs/TESTING.md`. The `ruff format --check`
+gate is mandatory; docs-only changes may skip tests.
 
-## Commits
-`type(scope): short summary`, lowercase `type`, imperative summary.
-
-## Branches
-- No merge commits. Feature branches rebase onto their integration branch and
-  are merged with `git merge --ff-only`.
-- One PR per spec, opened when the spec's work is complete.
-
-## Handoff
-State what changed (files and behavior), the commands run, what passed or
-failed with exact failure summaries, and any follow-up risk.
+## Workflow
+For work involving branch or base selection, commits, PRs, review, merge, or
+handoff, follow [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
 
 ## Further guidance
 - **Testing, dependencies, hooks, splitting an over-budget Python file** — `docs/TESTING.md`
