@@ -21,6 +21,93 @@ The `test` dependency group is installed by default. The `quality` group is
 not, so install all groups before running formatting, lint, type, or complexity
 checks.
 
+## Token budget
+
+Policy:
+
+- Tokens are estimated as file bytes divided by 4, rounded up. A file exactly at
+  5,000 tokens passes.
+- The budget is 5,000 tokens for every file. There are no per-file overrides and
+  no grandfathered files.
+- Never checked: deleted files, binaries, and files marked `linguist-generated`
+  in `.gitattributes` (currently `uv.lock`). Declare generated paths there, not
+  in the script.
+- Over-budget files are split along a real seam. The failure message gives a
+  recipe per kind of file; for Python, see
+  [Splitting an over-budget Python file](#splitting-an-over-budget-python-file).
+
+Enforcement:
+
+- Pre-commit hook: `.githooks/pre-commit` runs `scripts/check-token-budget.sh`
+  on the staged blobs before `scripts/check-quality.sh`, so a failure stops the
+  commit before any uv or quality tool runs. It needs only git and POSIX sh, so
+  it works before `uv sync`. Enable it with [Git hook](#git-hook).
+- CI: the `token-budget` job in `.github/workflows/ci.yml` runs on pull requests
+  only. It checks the files the PR added, copied, modified or renamed against the
+  PR base commit. It is a separate job that needs no Python, uv or secrets, and
+  it is the backstop because `--no-verify` cannot skip it.
+
+Local invocation (paths are read from the index, so stage changes first):
+
+```bash
+sh scripts/check-token-budget.sh                      # staged files, as the hook does
+sh scripts/check-token-budget.sh --paths <path>...   # these repo-root-relative paths
+git diff -z --name-only --diff-filter=ACMR <base>...HEAD |
+  xargs -0 sh scripts/check-token-budget.sh --paths  # what CI runs
+```
+
+## Splitting an over-budget Python file
+
+Split along a real seam, then prove the split moved code without changing
+behavior.
+
+- Test file: two commits. Commit 1 is a pure move. Commit 2 cleans up within the
+  area (dedupe helpers, one home for shared builders, rename, simplify).
+- Source file: one commit, a pure move.
+- The original module stays the public surface: re-export moved names so
+  existing imports keep working.
+- A name that tests patch stays in the module they patch it on.
+- A function above the complexity floor stays in its original module.
+- Prefer sibling modules over converting a module to a package.
+- Test files become siblings `tests/test_<area>_<focus>.py`. Shared plain
+  helpers and fakes go in `tests/<area>_helpers.py`, imported as
+  `tests.<area>_helpers` (see `tests/lineup_notification_helpers.py`). A fixture
+  stays in the file that uses it, or in the helper module when several files
+  share it.
+- Merging helpers duplicated across areas is out of scope.
+
+### Pure-move check
+
+Run it by hand for each split commit; `<base>` is the commit before the split.
+
+```bash
+git worktree add ../split-base <base>
+(cd ../split-base && uv run pytest -o addopts="" --collect-only -q) | rg '::' | sed -E 's/.*:://; s/\[.*\]$//' | sort > /tmp/names.base
+uv run pytest -o addopts="" --collect-only -q | rg '::' | sed -E 's/.*:://; s/\[.*\]$//' | sort > /tmp/names.head
+git worktree remove --force ../split-base
+diff /tmp/names.base /tmp/names.head
+git grep -hE '^[[:space:]]*assert([^[:alnum:]_]|$)' <base> -- tests | sed -E 's/^[[:space:]]+//' | sort > /tmp/asserts.base
+git grep -hE '^[[:space:]]*assert([^[:alnum:]_]|$)' HEAD -- tests | sed -E 's/^[[:space:]]+//' | sort > /tmp/asserts.head
+diff /tmp/asserts.base /tmp/asserts.head
+uv run pytest
+```
+
+Pass when:
+- Test split, commit 1: both `diff`s print nothing (same collected test names
+  and the same multiset of `assert` lines, wherever they live) and the full
+  suite is green.
+- Test split, commit 2: the suite is green; assertions may change.
+- Source split: the assert `diff` prints nothing, the full suite is green, and
+  the source module's coverage is not down. Measure coverage at `<base>` and at
+  HEAD, and compare the module's total with the total of its new siblings:
+
+  ```bash
+  uv run --with 'pytest-cov==7.1.0' pytest --cov=src --cov-report=term
+  ```
+
+  `pytest-cov` is deliberately not a project dependency; `--with` installs it
+  into a throwaway environment for this manual check.
+
 ## Git hook
 
 Enable the versioned pre-commit hook once per clone:

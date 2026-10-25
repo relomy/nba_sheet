@@ -19,7 +19,7 @@ from tests.lineup_notification_helpers import (
     assert_components_fit_discord_limits,
     lineup_entry,
 )
-from tests.test_topn_structure_notifications import _analysis
+from tests.topn_structure_helpers import make_analysis, make_exposure
 from tests.typed_fixtures import lineup_change
 
 METRIC = "ETR DK Points"
@@ -85,19 +85,12 @@ def test_worst_case_top_n_message_fits_the_budget() -> None:
     def analysis(appearances: list[int]):
         names = ["Giannis Nwankwo-Onyekachukwu", "Jalen Williams", "Jaylin Williams", "Kenrich Williams"]
         return build_topn_structure_snapshot(
-            _analysis(
+            make_analysis(
                 requested_count=20,
                 found_count=20,
                 must_have_min_appearances=15,
                 exposures=[
-                    {
-                        "name": name,
-                        "team": "MIL",
-                        "position": "PF/C",
-                        "appearances": count,
-                        "exposure_pct": count * 5.0,
-                        "avg_points": 50.0 - index,
-                    }
+                    make_exposure(name, "MIL", "PF/C", count, count * 5.0, 50.0 - index)
                     for index, (name, count) in enumerate(zip(names, appearances, strict=True))
                 ],
             )

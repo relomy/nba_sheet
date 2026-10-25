@@ -7,7 +7,7 @@ from nba_sheet.services.topn_structure_notifications import (
 )
 from nba_sheet.services.types import EtrTopNAnalysis, TopNStructureSnapshot
 from tests.lineup_notification_helpers import assert_code_block_lines_fit_budget
-from tests.test_topn_structure_notifications import _analysis
+from tests.topn_structure_helpers import make_analysis, make_exposure
 
 
 def _snapshot(
@@ -18,17 +18,10 @@ def _snapshot(
     must_have_min_appearances: int = 3,
 ) -> TopNStructureSnapshot:
     exposures = [
-        {
-            "name": name,
-            "team": "AAA",
-            "position": "PG",
-            "appearances": appearances,
-            "exposure_pct": 100.0,
-            "avg_points": 50.0 - index,
-        }
+        make_exposure(name, "AAA", "PG", appearances, 100.0, 50.0 - index)
         for index, (name, appearances) in enumerate(players)
     ]
-    analysis: EtrTopNAnalysis = _analysis(
+    analysis: EtrTopNAnalysis = make_analysis(
         requested_count=requested_count,
         found_count=found_count,
         must_have_min_appearances=must_have_min_appearances,
