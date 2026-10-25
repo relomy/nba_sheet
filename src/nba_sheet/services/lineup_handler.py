@@ -3,6 +3,7 @@ import logging
 from pathlib import Path
 from typing import Any, Protocol
 
+from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.types import (
     LineupChange,
     MetricNotificationState,
@@ -91,8 +92,8 @@ class JsonFileNotificationStateStore:
     def save(self, state: NotificationStateByMetric) -> None:
         """Save canonical lineup notification state. A failed write is logged, then raised."""
         try:
-            with open(self.path, "w", encoding="utf-8") as file:
-                json.dump(state, file, indent=4)
+            contents = json.dumps(state, indent=4)
+            atomic_write_text(self.path, contents)
         except Exception as e:
             logger.error("Failed to save lineups: %s", e)
             raise

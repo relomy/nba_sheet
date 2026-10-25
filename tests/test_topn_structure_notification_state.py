@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import errno
 import json
 from datetime import datetime, timezone
 
@@ -7,6 +8,7 @@ import pytest
 
 from nba_sheet import config as app_config
 from nba_sheet.paths import repo_file
+from nba_sheet.services import file_handler
 from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.types import TopNStructureNotificationState, TopNStructureSnapshot
 
@@ -90,6 +92,26 @@ def test_save_and_load_round_trip(tmp_path, monkeypatch) -> None:
     topn_state.save_notification_state(state)
 
     assert topn_state.load_notification_state() == state
+
+
+def test_failed_save_preserves_previous_state_and_removes_temporary_file(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "topn_notification_state.json"
+    monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", path)
+    previous_state = _state()
+    next_state = _state()
+    next_state["last_topn_alert_sent_at"] = datetime(2026, 3, 30, 11, 15, tzinfo=timezone.utc)
+    topn_state.save_notification_state(previous_state)
+
+    def fail_fsync(_file_descriptor: int) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr(file_handler.os, "fsync", fail_fsync)
+
+    with pytest.raises(OSError, match="No space left on device"):
+        topn_state.save_notification_state(next_state)
+
+    assert topn_state.load_notification_state() == previous_state
+    assert not path.with_name(path.name + ".tmp").exists()
 
 
 def test_load_normalizes_missing_keys(tmp_path, monkeypatch) -> None:
