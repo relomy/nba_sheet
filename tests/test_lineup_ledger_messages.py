@@ -8,7 +8,7 @@ import pytest
 
 from nba_sheet.services.types import EtrTopNAnalysis, LineupResult
 from tests.lineup_ledger_helpers import (
-    _temp_topn_state_file,  # noqa: F401
+    _temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
     assert_delivered,
     block_starting,
     card_texts,

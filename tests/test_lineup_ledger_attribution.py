@@ -6,7 +6,7 @@ import pytest
 
 from tests.lineup_ledger_helpers import (
     ETR,
-    _temp_topn_state_file,  # noqa: F401
+    _temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
     assert_delivered,
     assert_stress_attribution,
     attributed_stress_run,

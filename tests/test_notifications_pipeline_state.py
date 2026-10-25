@@ -23,7 +23,7 @@ from tests.notifications_pipeline_state_helpers import (
     metric_state,
     run_pipeline,
     swap_message,
-    temp_topn_state_file,  # noqa: F401 - autouse fixture
+    temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
 )
 
 

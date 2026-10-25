@@ -7,7 +7,7 @@ import pytest
 from nba_sheet.services import topn_structure_notification_state as topn_state
 from tests.lineup_ledger_helpers import (
     ETR,
-    _temp_topn_state_file,  # noqa: F401
+    _temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
     assert_delivered,
     attributed_stress_run,
     captured_webhook,

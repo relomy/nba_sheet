@@ -16,7 +16,7 @@ from tests.notifications_pipeline_helpers import (
     _etr_optimal,
     _player,
     _seed_topn_state,
-    _temp_topn_state_file,  # noqa: F401
+    _temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
     _topn_analysis,
     run_pipeline,
 )
