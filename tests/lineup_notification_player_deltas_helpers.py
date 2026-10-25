@@ -12,6 +12,7 @@ from nba_sheet.services.types import OptimalLineups, ProjectionTable
 from tests.lineup_notification_helpers import (
     FixedClock,
     RecordingSender,
+    opto_from_table,
     projection_table,
 )
 
@@ -46,6 +47,13 @@ def notify(
         state_store=store,
         clock=FixedClock(),
     )
+
+
+def notify_etr(
+    sender: RecordingSender, store: NotificationStateStore, table: ProjectionTable, slots: list[tuple[str, str]]
+) -> None:
+    """Notify the ETR Metric for an Opto of ``slots`` drawn from ``table``, which is also the ETR projection table."""
+    notify(sender, store, {ETR: opto_from_table(ETR, table, slots)}, etr_dict=table)
 
 
 TABLE_A = projection_table(

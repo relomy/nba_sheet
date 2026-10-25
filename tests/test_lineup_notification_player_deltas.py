@@ -3,18 +3,25 @@ from __future__ import annotations
 from tests.lineup_notification_helpers import (
     InMemoryNotificationStateStore,
     RecordingSender,
-    opto_from_table,
     projection_table,
 )
-from tests.lineup_notification_player_deltas_helpers import ETR, SLOTS_A, SLOTS_B, TABLE_A, TABLE_B, diff_table, notify
+from tests.lineup_notification_player_deltas_helpers import (
+    ETR,
+    SLOTS_A,
+    SLOTS_B,
+    TABLE_A,
+    TABLE_B,
+    diff_table,
+    notify_etr,
+)
 
 
 def test_second_notification_ledger_shows_player_deltas_since_first_notification() -> None:
     sender = RecordingSender()
     store = InMemoryNotificationStateStore()
 
-    notify(sender, store, {ETR: opto_from_table(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
-    notify(sender, store, {ETR: opto_from_table(ETR, TABLE_B, SLOTS_B)}, etr_dict=TABLE_B)
+    notify_etr(sender, store, TABLE_A, SLOTS_A)
+    notify_etr(sender, store, TABLE_B, SLOTS_B)
 
     # Gee has no baseline; every available incoming/outgoing Player delta is attributed in the ledger.
     assert len(sender.messages) == 2
@@ -51,15 +58,8 @@ def test_ledger_attributes_all_swap_deltas_without_repeating_retained_player_del
     before = projection_table({"Ace": (30.0, 32.0), "Bee": (25.0, 30.0), "Cee": (20.0, 28.0), "Eff": (18.0, 26.0)})
     after = projection_table({"Ace": (31.2, 32.0), "Bee": (22.6, 30.0), "Cee": (20.3, 28.0), "Eff": (22.1, 30.0)})
 
-    notify(
-        sender,
-        store,
-        {ETR: opto_from_table(ETR, before, [("PG", "Ace"), ("SG", "Bee"), ("SF", "Cee")])},
-        etr_dict=before,
-    )
-    notify(
-        sender, store, {ETR: opto_from_table(ETR, after, [("PG", "Ace"), ("SG", "Eff"), ("SF", "Cee")])}, etr_dict=after
-    )
+    notify_etr(sender, store, before, [("PG", "Ace"), ("SG", "Bee"), ("SF", "Cee")])
+    notify_etr(sender, store, after, [("PG", "Ace"), ("SG", "Eff"), ("SF", "Cee")])
 
     # Eff entered and Bee left. Retained players' deltas are not repeated in a standalone Why.
     assert sender.messages[1] == (
@@ -82,12 +82,8 @@ def test_ledger_uses_the_message_display_names_for_incoming_and_outgoing_players
     before = projection_table({"Ace": (30.0, 32.0), "Jalen Williams": (25.0, 30.0), "Kenrich Williams": (18.0, 26.0)})
     after = projection_table({"Ace": (30.0, 32.0), "Jalen Williams": (23.0, 30.0), "Kenrich Williams": (20.0, 26.0)})
 
-    notify(
-        sender, store, {ETR: opto_from_table(ETR, before, [("PG", "Ace"), ("SG", "Jalen Williams")])}, etr_dict=before
-    )
-    notify(
-        sender, store, {ETR: opto_from_table(ETR, after, [("PG", "Ace"), ("SG", "Kenrich Williams")])}, etr_dict=after
-    )
+    notify_etr(sender, store, before, [("PG", "Ace"), ("SG", "Jalen Williams")])
+    notify_etr(sender, store, after, [("PG", "Ace"), ("SG", "Kenrich Williams")])
 
     # The Williams clash is resolved once for the whole message, including the attributed details.
     assert sender.messages[1] == (
@@ -115,8 +111,8 @@ def test_unchanged_projection_shows_no_delta_and_drop_shows_negative_delta() -> 
         }
     )
 
-    notify(sender, store, {ETR: opto_from_table(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])}, etr_dict=TABLE_A)
-    notify(sender, store, {ETR: opto_from_table(ETR, table_c, [("PG", "Hal"), ("SG", "Cee")])}, etr_dict=table_c)
+    notify_etr(sender, store, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])
+    notify_etr(sender, store, table_c, [("PG", "Hal"), ("SG", "Cee")])
 
     assert sender.messages[1] == (
         "🚨 **ETR Opto** · 2 swaps ↘ 40.0 (−15.0)\n"

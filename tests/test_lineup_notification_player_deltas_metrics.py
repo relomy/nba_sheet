@@ -16,6 +16,7 @@ from tests.lineup_notification_player_deltas_helpers import (
     TABLE_A,
     diff_table,
     notify,
+    notify_etr,
 )
 
 
@@ -24,8 +25,8 @@ def test_minutes_only_change_is_not_a_projection_move() -> None:
     store = InMemoryNotificationStateStore()
     table_b = projection_table({"Ace": (30.0, 32.0), "Bee": (25.0, 30.0), "Hal": (21.0, 33.5)})
 
-    notify(sender, store, {ETR: opto_from_table(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])}, etr_dict=TABLE_A)
-    notify(sender, store, {ETR: opto_from_table(ETR, table_b, [("PG", "Ace"), ("SG", "Hal")])}, etr_dict=table_b)
+    notify_etr(sender, store, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])
+    notify_etr(sender, store, table_b, [("PG", "Ace"), ("SG", "Hal")])
 
     assert sender.messages[1] == (
         "**ETR Opto** · 1 swap ↘ 51.0 (−4.0)\n"
@@ -86,12 +87,7 @@ def test_ledger_includes_minutes_only_changes_without_unchanged_players() -> Non
     before = projection_table(GARLAND_BEFORE)
     after = projection_table(GARLAND_AFTER)
 
-    notify(
-        sender,
-        store,
-        {ETR: opto_from_table(ETR, before, [("PG", "Jalen Brunson"), ("SG", "Anthony Edwards")])},
-        etr_dict=before,
-    )
+    notify_etr(sender, store, before, [("PG", "Jalen Brunson"), ("SG", "Anthony Edwards")])
     notify(
         sender,
         store,
@@ -127,18 +123,8 @@ def test_diff_rows_stay_in_pre_delta_form_when_deltas_exist() -> None:
     before = projection_table(GARLAND_BEFORE)
     after = projection_table(GARLAND_AFTER)
 
-    notify(
-        sender,
-        store,
-        {ETR: opto_from_table(ETR, before, [("PG", "Jalen Brunson"), ("SG", "Kevin Ellis")])},
-        etr_dict=before,
-    )
-    notify(
-        sender,
-        store,
-        {ETR: opto_from_table(ETR, after, [("PG", "Jalen Brunson"), ("SG", "Darius Garland")])},
-        etr_dict=after,
-    )
+    notify_etr(sender, store, before, [("PG", "Jalen Brunson"), ("SG", "Kevin Ellis")])
+    notify_etr(sender, store, after, [("PG", "Jalen Brunson"), ("SG", "Darius Garland")])
 
     assert (
         sender.messages[1]
@@ -158,14 +144,9 @@ def test_why_line_says_re_optimized_when_no_player_projection_moved() -> None:
     sender = RecordingSender()
     store = InMemoryNotificationStateStore()
 
-    notify(sender, store, {ETR: opto_from_table(ETR, TABLE_A, SLOTS_A)}, etr_dict=TABLE_A)
+    notify_etr(sender, store, TABLE_A, SLOTS_A)
     # No projection moved, so the Opto changed only because it was re-optimized.
-    notify(
-        sender,
-        store,
-        {ETR: opto_from_table(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee"), ("SF", "Eff"), ("PF", "Hal")])},
-        etr_dict=TABLE_A,
-    )
+    notify_etr(sender, store, TABLE_A, [("PG", "Ace"), ("SG", "Bee"), ("SF", "Eff"), ("PF", "Hal")])
 
     assert sender.messages[1] == (
         "**ETR Opto** · 1 swap ↘ 94.0 (−2.0)\n"

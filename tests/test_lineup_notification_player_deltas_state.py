@@ -11,7 +11,15 @@ from tests.lineup_notification_helpers import (
     opto_from_table,
     projection_table,
 )
-from tests.lineup_notification_player_deltas_helpers import ETR, SLOTS_A, TABLE_A, TABLE_B, diff_table, notify
+from tests.lineup_notification_player_deltas_helpers import (
+    ETR,
+    SLOTS_A,
+    TABLE_A,
+    TABLE_B,
+    diff_table,
+    notify,
+    notify_etr,
+)
 
 
 def test_old_state_without_snapshot_loads_without_resending_then_first_message_has_no_deltas(tmp_path) -> None:
@@ -33,7 +41,7 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
         encoding="utf-8",
     )
 
-    notify(sender, store, {ETR: opto_from_table(ETR, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])}, etr_dict=TABLE_A)
+    notify_etr(sender, store, TABLE_A, [("PG", "Ace"), ("SG", "Bee")])
     assert sender.messages == []
     assert store.load() == {
         ETR: {
@@ -131,7 +139,7 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
     }
 
     table_c = projection_table({"Ace": (31.5, 33.0), "Dee": (28.0, 30.0), "Eff": (24.0, 30.0)})
-    notify(sender, store, {ETR: opto_from_table(ETR, table_c, [("PG", "Ace"), ("SG", "Eff")])}, etr_dict=table_c)
+    notify_etr(sender, store, table_c, [("PG", "Ace"), ("SG", "Eff")])
 
     # Player deltas, total change and added/removed are all measured against run 1, the last
     # notification, not the unsent run 2 (Ace + Dee, Eff at 22.0 / 29 min).
