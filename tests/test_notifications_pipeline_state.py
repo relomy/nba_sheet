@@ -19,11 +19,11 @@ from tests.notifications_pipeline_state_helpers import (
     FL_METRIC,
     METRIC,
     OLD,
-    _lineup,
-    _metric_state,
-    _run,
-    _swap_message,
-    _temp_topn_state_file,  # noqa: F401 - autouse fixture
+    lineup,
+    metric_state,
+    run_pipeline,
+    swap_message,
+    temp_topn_state_file,  # noqa: F401 - autouse fixture
 )
 
 
@@ -35,21 +35,23 @@ from tests.notifications_pipeline_state_helpers import (
     ],
 )
 def test_same_players_updates_current_without_notify(entries: list[tuple[str, float]]) -> None:
-    new = _lineup(METRIC, entries)
-    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
+    new = lineup(METRIC, entries)
+    store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
 
     bot = RecordingSender()
-    _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
+    run_pipeline(
+        store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True}
+    )
 
     assert bot.messages == []
-    assert store.load() == {METRIC: _metric_state(new, OLD)}
+    assert store.load() == {METRIC: metric_state(new, OLD)}
 
 
 def test_first_run_bootstraps_regardless_of_threshold() -> None:
     store = InMemoryNotificationStateStore()
 
     bot = RecordingSender()
-    _run(
+    run_pipeline(
         store=store,
         optimal_lineups={METRIC: OLD},
         bot=bot,
@@ -64,7 +66,7 @@ def test_first_run_bootstraps_regardless_of_threshold() -> None:
         "+ PG  A       T  5.0 50.0\n"
         "+ SG  B       T  5.1 50.0\n```",
     ]
-    assert store.load() == {METRIC: _metric_state(OLD, OLD, projections={})}
+    assert store.load() == {METRIC: metric_state(OLD, OLD, projections={})}
 
 
 @pytest.mark.parametrize(
@@ -77,17 +79,19 @@ def test_first_run_bootstraps_regardless_of_threshold() -> None:
 def test_changed_players_at_or_under_threshold_sends_debug_notification_and_advances_baseline(
     new_points: float, delta_text: str
 ) -> None:
-    new = _lineup(METRIC, [("A", 50.0), ("C", new_points)])
-    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
+    new = lineup(METRIC, [("A", 50.0), ("C", new_points)])
+    store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
 
     bot = RecordingSender()
-    _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
+    run_pipeline(
+        store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True}
+    )
 
     assert bot.messages == [
         f"DEBUG: Sent despite delta threshold (|delta|={delta_text} <= threshold=0.50); "
-        "this would normally be suppressed.\n\n" + _swap_message(new_points)
+        "this would normally be suppressed.\n\n" + swap_message(new_points)
     ]
-    assert store.load() == {METRIC: _metric_state(new, new, projections={})}
+    assert store.load() == {METRIC: metric_state(new, new, projections={})}
 
 
 @pytest.mark.parametrize(
@@ -98,22 +102,26 @@ def test_changed_players_at_or_under_threshold_sends_debug_notification_and_adva
     ],
 )
 def test_changed_players_with_zero_total_change_stays_suppressed(new_points: float) -> None:
-    new = _lineup(METRIC, [("A", 50.0), ("C", new_points)])
-    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
+    new = lineup(METRIC, [("A", 50.0), ("C", new_points)])
+    store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
 
     bot = RecordingSender()
-    _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
+    run_pipeline(
+        store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True}
+    )
 
     assert bot.messages == []
-    assert store.load() == {METRIC: _metric_state(new, OLD)}
+    assert store.load() == {METRIC: metric_state(new, OLD)}
 
 
 def test_changed_players_over_threshold_notifies_and_advances_baseline() -> None:
-    new = _lineup(METRIC, [("A", 50.0), ("C", 50.7)])
-    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
+    new = lineup(METRIC, [("A", 50.0), ("C", 50.7)])
+    store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
 
     bot = RecordingSender()
-    _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
+    run_pipeline(
+        store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True}
+    )
 
     assert bot.messages == [
         (
@@ -128,15 +136,15 @@ def test_changed_players_over_threshold_notifies_and_advances_baseline() -> None
             "\n───\n```diff\n+ IN  C\n- OUT B\n```"
         )
     ]
-    assert store.load() == {METRIC: _metric_state(new, new, projections={})}
+    assert store.load() == {METRIC: metric_state(new, new, projections={})}
 
 
 def test_data_age_line_is_measured_from_the_clock() -> None:
-    new = _lineup(METRIC, [("A", 50.0), ("C", 60.0)])
-    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
+    new = lineup(METRIC, [("A", 50.0), ("C", 60.0)])
+    store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
 
     bot = RecordingSender()
-    _run(
+    run_pipeline(
         store=store,
         optimal_lineups={METRIC: new},
         bot=bot,
@@ -146,22 +154,22 @@ def test_data_age_line_is_measured_from_the_clock() -> None:
         flabs_last_updated=FIXED_NOW - timedelta(hours=2),
     )
 
-    assert bot.messages == [_swap_message(60.0, data_age="ETR 5m · FL 2h")]
+    assert bot.messages == [swap_message(60.0, data_age="ETR 5m · FL 2h")]
 
 
 def test_metric_missing_from_run_keeps_its_stored_state() -> None:
-    fl_lineup = _lineup(FL_METRIC, [("A", 48.0), ("D", 47.0)])
-    fl_state = _metric_state(
+    fl_lineup = lineup(FL_METRIC, [("A", 48.0), ("D", 47.0)])
+    fl_state = metric_state(
         fl_lineup,
         fl_lineup,
         projections={"A": {"points": 48.0, "minutes": 30.0}},
         pending=False,
     )
-    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD), FL_METRIC: fl_state})
-    new = _lineup(METRIC, [("A", 50.0), ("C", 50.7)])
+    store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD), FL_METRIC: fl_state})
+    new = lineup(METRIC, [("A", 50.0), ("C", 50.7)])
 
     bot = RecordingSender()
-    _run(
+    run_pipeline(
         store=store,
         optimal_lineups={METRIC: new},
         bot=bot,
@@ -169,12 +177,12 @@ def test_metric_missing_from_run_keeps_its_stored_state() -> None:
         notify_lineups={METRIC: True, FL_METRIC: True},
     )
 
-    assert bot.messages == [_swap_message(50.7)]
+    assert bot.messages == [swap_message(50.7)]
     assert store.load() == {
-        METRIC: _metric_state(new, new, projections={}),
-        FL_METRIC: _metric_state(
-            _lineup(FL_METRIC, [("A", 48.0), ("D", 47.0)]),
-            _lineup(FL_METRIC, [("A", 48.0), ("D", 47.0)]),
+        METRIC: metric_state(new, new, projections={}),
+        FL_METRIC: metric_state(
+            lineup(FL_METRIC, [("A", 48.0), ("D", 47.0)]),
+            lineup(FL_METRIC, [("A", 48.0), ("D", 47.0)]),
             projections={"A": {"points": 48.0, "minutes": 30.0}},
             pending=False,
         ),
@@ -182,16 +190,16 @@ def test_metric_missing_from_run_keeps_its_stored_state() -> None:
 
 
 def test_metric_missing_from_notify_lineups_uses_its_notify_default() -> None:
-    fl_old = _lineup(FL_METRIC, [("A", 50.0), ("B", 50.0)])
-    new_fl = _lineup(FL_METRIC, [("A", 50.0), ("C", 60.0)])
-    new_averaged = _lineup(AVERAGED_METRIC, [("A", 50.0), ("D", 55.0)])
+    fl_old = lineup(FL_METRIC, [("A", 50.0), ("B", 50.0)])
+    new_fl = lineup(FL_METRIC, [("A", 50.0), ("C", 60.0)])
+    new_averaged = lineup(AVERAGED_METRIC, [("A", 50.0), ("D", 55.0)])
     store = InMemoryNotificationStateStore(
-        {FL_METRIC: _metric_state(fl_old, fl_old), AVERAGED_METRIC: _metric_state(AVERAGED_OLD, AVERAGED_OLD)}
+        {FL_METRIC: metric_state(fl_old, fl_old), AVERAGED_METRIC: metric_state(AVERAGED_OLD, AVERAGED_OLD)}
     )
 
     bot = RecordingSender()
     # The config names neither FL (notify default off) nor Averaged (notify default on).
-    _run(
+    run_pipeline(
         store=store,
         optimal_lineups={FL_METRIC: new_fl, AVERAGED_METRIC: new_averaged},
         bot=bot,
@@ -201,24 +209,26 @@ def test_metric_missing_from_notify_lineups_uses_its_notify_default() -> None:
 
     assert bot.messages == [AVERAGED_SWAP_MESSAGE]
     assert store.load() == {
-        FL_METRIC: _metric_state(new_fl, fl_old),
-        AVERAGED_METRIC: _metric_state(new_averaged, new_averaged, projections={}),
+        FL_METRIC: metric_state(new_fl, fl_old),
+        AVERAGED_METRIC: metric_state(new_averaged, new_averaged, projections={}),
     }
 
 
 def test_delta_threshold_logs_sent_with_debug_when_under_threshold(caplog) -> None:
-    new = _lineup(METRIC, [("A", 50.0), ("C", 50.4)])
-    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
+    new = lineup(METRIC, [("A", 50.0), ("C", 50.4)])
+    store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
     caplog.set_level(logging.INFO, logger="nba_sheet.services.notifications_pipeline")
 
     bot = RecordingSender()
-    _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
+    run_pipeline(
+        store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True}
+    )
 
     assert bot.messages == [
         "DEBUG: Sent despite delta threshold (|delta|=0.40 <= threshold=0.50); "
-        "this would normally be suppressed.\n\n" + _swap_message(50.4)
+        "this would normally be suppressed.\n\n" + swap_message(50.4)
     ]
-    assert store.load() == {METRIC: _metric_state(new, new, projections={})}
+    assert store.load() == {METRIC: metric_state(new, new, projections={})}
     assert (
         "Sending debug visibility lineup notification for ETR DK Points: |delta|=0.40 <= threshold=0.50."
         in caplog.messages
@@ -226,14 +236,16 @@ def test_delta_threshold_logs_sent_with_debug_when_under_threshold(caplog) -> No
 
 
 def test_delta_threshold_logs_sent_when_over_threshold(caplog) -> None:
-    new = _lineup(METRIC, [("A", 50.0), ("C", 50.7)])
-    store = InMemoryNotificationStateStore({METRIC: _metric_state(OLD, OLD)})
+    new = lineup(METRIC, [("A", 50.0), ("C", 50.7)])
+    store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
     caplog.set_level(logging.INFO, logger="nba_sheet.services.notifications_pipeline")
 
     bot = RecordingSender()
-    _run(store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True})
+    run_pipeline(
+        store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True}
+    )
 
-    assert bot.messages == [_swap_message(50.7)]
+    assert bot.messages == [swap_message(50.7)]
     assert "Sending lineup notification for ETR DK Points: |delta|=0.70 > threshold=0.50." in caplog.messages
 
 
@@ -247,12 +259,12 @@ def test_delta_threshold_logs_sent_when_over_threshold(caplog) -> None:
 def test_missing_baseline_while_unsent_sets_pending_bootstrap(
     send_notifications: bool, notify_lineups: dict[str, bool]
 ) -> None:
-    current = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
-    new = _lineup(METRIC, [("A", 50.0), ("C", 50.2)])
-    store = InMemoryNotificationStateStore({METRIC: _metric_state(current, None)})
+    current = lineup(METRIC, [("A", 50.0), ("B", 50.0)])
+    new = lineup(METRIC, [("A", 50.0), ("C", 50.2)])
+    store = InMemoryNotificationStateStore({METRIC: metric_state(current, None)})
 
     bot = RecordingSender()
-    _run(
+    run_pipeline(
         store=store,
         optimal_lineups={METRIC: new},
         bot=bot,
@@ -261,22 +273,22 @@ def test_missing_baseline_while_unsent_sets_pending_bootstrap(
     )
 
     assert bot.messages == []
-    assert store.load() == {METRIC: _metric_state(new, None, pending=True)}
+    assert store.load() == {METRIC: metric_state(new, None, pending=True)}
 
 
 def test_reenabled_same_players_sends_pending_bootstrap_once() -> None:
-    current = _lineup(METRIC, [("A", 50.0), ("C", 50.2)])
-    store = InMemoryNotificationStateStore({METRIC: _metric_state(current, None, pending=True)})
+    current = lineup(METRIC, [("A", 50.0), ("C", 50.2)])
+    store = InMemoryNotificationStateStore({METRIC: metric_state(current, None, pending=True)})
 
     bot = RecordingSender()
-    _run(
+    run_pipeline(
         store=store,
         optimal_lineups={METRIC: current},
         bot=bot,
         send_notifications=True,
         notify_lineups={METRIC: True},
     )
-    _run(
+    run_pipeline(
         store=store,
         optimal_lineups={METRIC: current},
         bot=bot,
@@ -290,16 +302,16 @@ def test_reenabled_same_players_sends_pending_bootstrap_once() -> None:
         "  PG  A       T  5.0 50.0\n"
         "  SG  C       T  5.1 50.2\n```"
     ]
-    assert store.load() == {METRIC: _metric_state(current, current, projections={})}
+    assert store.load() == {METRIC: metric_state(current, current, projections={})}
 
 
 def test_averaged_notification_says_same_as_etr_when_optos_match() -> None:
-    etr_lineup = _lineup(METRIC, [("A", 40.0), ("B", 39.0)])
-    averaged_lineup = _lineup(AVERAGED_METRIC, [("A", 39.5), ("B", 39.5)])
+    etr_lineup = lineup(METRIC, [("A", 40.0), ("B", 39.0)])
+    averaged_lineup = lineup(AVERAGED_METRIC, [("A", 39.5), ("B", 39.5)])
     store = InMemoryNotificationStateStore()
 
     bot = RecordingSender()
-    _run(
+    run_pipeline(
         store=store,
         optimal_lineups={METRIC: etr_lineup, AVERAGED_METRIC: averaged_lineup},
         bot=bot,
@@ -313,6 +325,6 @@ def test_averaged_notification_says_same_as_etr_when_optos_match() -> None:
         "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
     ]
     assert store.load() == {
-        METRIC: _metric_state(etr_lineup, None, pending=True),
-        AVERAGED_METRIC: _metric_state(averaged_lineup, averaged_lineup, projections={}),
+        METRIC: metric_state(etr_lineup, None, pending=True),
+        AVERAGED_METRIC: metric_state(averaged_lineup, averaged_lineup, projections={}),
     }

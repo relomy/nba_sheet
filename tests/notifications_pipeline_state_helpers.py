@@ -26,7 +26,7 @@ AVERAGED_METRIC = "Averaged DK Points"
 FL_METRIC = "FL DK Points"
 
 
-def _lineup(metric: str, entries: list[tuple[str, float]]) -> LineupResult:
+def lineup(metric: str, entries: list[tuple[str, float]]) -> LineupResult:
     positions = ["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]
     return opto(
         metric,
@@ -37,7 +37,7 @@ def _lineup(metric: str, entries: list[tuple[str, float]]) -> LineupResult:
     )
 
 
-def _metric_state(
+def metric_state(
     current: LineupResult,
     last_notified: LineupResult | None,
     *,
@@ -55,7 +55,7 @@ def _metric_state(
     }
 
 
-def _run(
+def run_pipeline(
     *,
     store: InMemoryNotificationStateStore,
     optimal_lineups: OptimalLineups,
@@ -98,7 +98,7 @@ def _run(
     )
 
 
-def _swap_message(new_points: float, *, data_age: str = "ETR n/a · FL n/a") -> str:
+def swap_message(new_points: float, *, data_age: str = "ETR n/a · FL n/a") -> str:
     """The ETR message for an A + B -> A + C swap, where C scores ``new_points`` (no projection tables, so no deltas)."""
     delta = new_points - 50.0
     alert = "🚨 " if abs(delta) >= 5.0 else ""
@@ -114,9 +114,9 @@ def _swap_message(new_points: float, *, data_age: str = "ETR n/a · FL n/a") -> 
     )
 
 
-OLD = _lineup(METRIC, [("A", 50.0), ("B", 50.0)])
+OLD = lineup(METRIC, [("A", 50.0), ("B", 50.0)])
 
-AVERAGED_OLD = _lineup(AVERAGED_METRIC, [("A", 50.0), ("B", 50.0)])
+AVERAGED_OLD = lineup(AVERAGED_METRIC, [("A", 50.0), ("B", 50.0)])
 
 AVERAGED_SWAP_MESSAGE = (
     "🚨 **ETR/FL Averaged Opto** · 1 swap ↗ 105.0 (+5.0)\n"
@@ -132,5 +132,5 @@ AVERAGED_SWAP_MESSAGE = (
 
 
 @pytest.fixture(autouse=True)
-def _temp_topn_state_file(tmp_path, monkeypatch) -> None:
+def temp_topn_state_file(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", tmp_path / "topn_notification_state.json")
