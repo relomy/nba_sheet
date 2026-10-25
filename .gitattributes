@@ -1,0 +1,3 @@
+# The token-budget check (scripts/check-token-budget.sh) skips files marked
+# linguist-generated. Declare generated paths here, not in the script.
+uv.lock linguist-generated
