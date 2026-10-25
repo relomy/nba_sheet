@@ -11,11 +11,11 @@ from tests.lineup_card_helpers import (
     ETR,
     ETR_TS,
     OLD_PAIR,
-    _entry,
-    _notify,
-    _state,
     _temp_topn_state_file,  # noqa: F401
-    _text,
+    card_entry,
+    notify,
+    stored_state,
+    text_block,
 )
 from tests.lineup_notification_helpers import FIXED_NOW, InMemoryNotificationStateStore, RecordingSender, opto
 
@@ -33,19 +33,22 @@ def _tipped(entry: LineupEntry, tip: datetime | None) -> LineupEntry:
 def _tipped_pair(ace_tip: datetime | None, cee_tip: datetime | None, cee_name: str = "Cee") -> LineupResult:
     return opto(
         ETR,
-        [_tipped(_entry(ETR, "Ace", "PG", 50.0), ace_tip), _tipped(_entry(ETR, cee_name, "SG", 52.0, 5100), cee_tip)],
+        [
+            _tipped(card_entry(ETR, "Ace", "PG", 50.0), ace_tip),
+            _tipped(card_entry(ETR, cee_name, "SG", 52.0, 5100), cee_tip),
+        ],
     )
 
 
 def _lock_card_header(lock_line: str | None) -> dict:
     lines = f"## 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"
-    return _text(lines if lock_line is None else f"{lines}\n{lock_line}")
+    return text_block(lines if lock_line is None else f"{lines}\n{lock_line}")
 
 
 def _send_tipped(new: LineupResult) -> RecordingSender:
     sender = RecordingSender()
-    store = InMemoryNotificationStateStore({ETR: _state(OLD_PAIR, projections={})})
-    _notify(sender, store, {ETR: new})
+    store = InMemoryNotificationStateStore({ETR: stored_state(OLD_PAIR, projections={})})
+    notify(sender, store, {ETR: new})
     return sender
 
 
@@ -91,6 +94,6 @@ def test_lock_line_uses_name_shortcuts(tmp_path, monkeypatch) -> None:
     sender = _send_tipped(_tipped_pair(None, tip, cee_name="Giannis Antetokounmpo"))
 
     assert sender.components[0][0]["components"][0] == _lock_card_header(f"-# Greek lock <t:{int(tip.timestamp())}:R>")
-    assert sender.components[0][0]["components"][2] == _text(
+    assert sender.components[0][0]["components"][2] == text_block(
         "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Greek   MIN 5.1 52.0\n- SG  Bee     MIN 5.1 50.0\n```"
     )

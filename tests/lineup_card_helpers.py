@@ -46,11 +46,11 @@ def _temp_topn_state_file(tmp_path, monkeypatch) -> None:
     monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", tmp_path / "topn_notification_state.json")
 
 
-def _entry(metric: str, name: str, position: str, points: float, salary: int = 5000) -> LineupEntry:
+def card_entry(metric: str, name: str, position: str, points: float, salary: int = 5000) -> LineupEntry:
     return lineup_entry(metric, name, position, points, salary=salary)
 
 
-def _state(
+def stored_state(
     lineup: LineupResult, *, projections: dict | None = None, last_notified: bool = True, undelivered: bool = False
 ) -> MetricNotificationState:
     return {
@@ -63,7 +63,7 @@ def _state(
     }
 
 
-def _notify(
+def notify(
     sender: RecordingSender,
     store: InMemoryNotificationStateStore,
     optimal_lineups: OptimalLineups,
@@ -98,10 +98,10 @@ def _notify(
     )
 
 
-OLD_PAIR = opto(ETR, [_entry(ETR, "Ace", "PG", 50.0), _entry(ETR, "Bee", "SG", 50.0, 5100)])
-NEW_PAIR = opto(ETR, [_entry(ETR, "Ace", "PG", 50.0), _entry(ETR, "Cee", "SG", 52.0, 5100)])
+OLD_PAIR = opto(ETR, [card_entry(ETR, "Ace", "PG", 50.0), card_entry(ETR, "Bee", "SG", 50.0, 5100)])
+NEW_PAIR = opto(ETR, [card_entry(ETR, "Ace", "PG", 50.0), card_entry(ETR, "Cee", "SG", 52.0, 5100)])
 PAIR_TABLE = "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 52.0\n- SG  Bee     MIN 5.1 50.0\n```"
 
 
-def _text(content: str) -> dict:
+def text_block(content: str) -> dict:
     return {"type": 10, "content": content}
