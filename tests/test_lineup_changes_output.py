@@ -1,5 +1,4 @@
 import copy
-from datetime import datetime, timezone
 
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
 from nba_sheet.services.lineup_comparison_identity import (
@@ -8,6 +7,7 @@ from nba_sheet.services.lineup_comparison_identity import (
 )
 from nba_sheet.services.lineup_handler import compare_lineups
 from nba_sheet.services.types import OptimalLineups
+from tests.lineup_changes_helpers import ETR_UPDATED, FLABS_UPDATED, NOW
 from tests.typed_fixtures import lineup_change
 
 mock_old_lineups: OptimalLineups = {
@@ -328,7 +328,7 @@ def test_compact_notifications_same_as_etr_note() -> None:
 
 
 def test_compact_notifications_snapshot_same_as_etr() -> None:
-    now = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    now = NOW
     change = {
         "metric": "Averaged DK Points",
         "added": [],
@@ -348,8 +348,8 @@ def test_compact_notifications_snapshot_same_as_etr() -> None:
 
     message = generate_compact_change_notifications(
         [lineup_change(change)],
-        etr_last_updated=datetime(2026, 2, 8, 11, 58, tzinfo=timezone.utc),
-        flabs_last_updated=datetime(2026, 2, 8, 11, 40, tzinfo=timezone.utc),
+        etr_last_updated=ETR_UPDATED,
+        flabs_last_updated=FLABS_UPDATED,
         now=now,
     )[0]
     expected = (
@@ -361,7 +361,7 @@ def test_compact_notifications_snapshot_same_as_etr() -> None:
 
 
 def test_compact_notifications_snapshot_moves_and_changes() -> None:
-    now = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    now = NOW
     change = {
         "metric": "ETR DK Points",
         "added": [
@@ -421,8 +421,8 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
 
     message = generate_compact_change_notifications(
         [lineup_change(change)],
-        etr_last_updated=datetime(2026, 2, 8, 11, 58, tzinfo=timezone.utc),
-        flabs_last_updated=datetime(2026, 2, 8, 11, 40, tzinfo=timezone.utc),
+        etr_last_updated=ETR_UPDATED,
+        flabs_last_updated=FLABS_UPDATED,
         now=now,
     )[0]
     expected = (
@@ -440,7 +440,7 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
 
 
 def test_compact_notifications_snapshot_conflict_note() -> None:
-    now = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    now = NOW
     change = {
         "metric": "ETR DK Points",
         "added": [],
@@ -464,8 +464,8 @@ def test_compact_notifications_snapshot_conflict_note() -> None:
         [lineup_change(change)],
         required_players=["Player A", "Player B"],
         ignored_players=["Player A", "Player B", "Player C"],
-        etr_last_updated=datetime(2026, 2, 8, 11, 58, tzinfo=timezone.utc),
-        flabs_last_updated=datetime(2026, 2, 8, 11, 40, tzinfo=timezone.utc),
+        etr_last_updated=ETR_UPDATED,
+        flabs_last_updated=FLABS_UPDATED,
         now=now,
     )[0]
     expected = (
