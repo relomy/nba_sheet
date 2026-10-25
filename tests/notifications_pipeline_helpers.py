@@ -3,13 +3,15 @@
 from __future__ import annotations
 
 from datetime import datetime
-from typing import cast
+from typing import Any, cast
 
 import pytest
+from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import topn_structure_notification_state as topn_state
+from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import EtrTopNAnalysis, LineupEntry, OptimalLineups
-from tests.lineup_notification_helpers import lineup_entry, opto
+from tests.lineup_notification_helpers import FixedClock, lineup_entry, opto
 
 
 def _player(name: str, position: str, points: float, salary: int = 5000) -> LineupEntry:
@@ -75,3 +77,21 @@ def _seed_topn_state(
             "until": cooldown_until,
         }
     topn_state.save_notification_state(state)
+
+
+def run_pipeline(optimal: OptimalLineups, bot: object, **overrides: Any) -> None:
+    """Run the pipeline with empty projections and sends enabled; keyword arguments override."""
+    kwargs: dict[str, Any] = {
+        "required_players": [],
+        "ignored_players": [],
+        "constraint_conflicts": [],
+        "etr_data_available": True,
+        "combined_dict": {},
+        "etr_dict": {},
+        "flabs_dict": {},
+        "combined_all_dict": {},
+        "send_notifications": True,
+        "clock": FixedClock(),
+    }
+    kwargs.update(overrides)
+    handle_notifications_and_changes(optimal, cast(WebhookSender, bot), **kwargs)

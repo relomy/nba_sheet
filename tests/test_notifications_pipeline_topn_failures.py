@@ -7,16 +7,13 @@ from pathlib import Path
 from typing import cast
 
 import pytest
-from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import notifications_pipeline
 from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore
-from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
 from nba_sheet.services.types import EtrTopNAnalysis
 from tests.lineup_notification_helpers import (
-    FixedClock,
     InMemoryNotificationStateStore,
     RecordingSender,
 )
@@ -26,6 +23,7 @@ from tests.notifications_pipeline_helpers import (
     _seed_topn_state,
     _temp_topn_state_file,  # noqa: F401
     _topn_analysis,
+    run_pipeline,
 )
 
 
@@ -34,21 +32,11 @@ def test_topn_notifications_missing_analysis_suppresses_without_crashing(caplog)
     store = InMemoryNotificationStateStore()
     caplog.set_level(logging.INFO)
 
-    handle_notifications_and_changes(
+    run_pipeline(
         _etr_optimal([_player("A", "PG", 10.0)]),
-        cast(WebhookSender, bot),
-        required_players=[],
-        ignored_players=[],
-        constraint_conflicts=[],
-        etr_data_available=True,
-        combined_dict={},
-        etr_dict={},
-        flabs_dict={},
-        combined_all_dict={},
+        bot,
         notify_lineups={"ETR DK Points": False},
-        send_notifications=True,
         state_store=store,
-        clock=FixedClock(),
         etr_topn_analysis=None,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -110,21 +98,11 @@ def test_topn_notifications_malformed_dict_suppresses_without_invoking_decision_
     monkeypatch.setattr(notifications_pipeline, "decide_topn_structure_notification", _boom)
     caplog.set_level(logging.INFO)
 
-    handle_notifications_and_changes(
+    run_pipeline(
         _etr_optimal([_player("A", "PG", 10.0)]),
-        cast(WebhookSender, bot),
-        required_players=[],
-        ignored_players=[],
-        constraint_conflicts=[],
-        etr_data_available=True,
-        combined_dict={},
-        etr_dict={},
-        flabs_dict={},
-        combined_all_dict={},
+        bot,
         notify_lineups={"ETR DK Points": False},
-        send_notifications=True,
         state_store=store,
-        clock=FixedClock(),
         etr_topn_analysis=cast(EtrTopNAnalysis, payload),
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -192,21 +170,11 @@ def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision
     monkeypatch.setattr(notifications_pipeline, "decide_topn_structure_notification", _fake_decide)
     caplog.set_level(logging.INFO)
 
-    handle_notifications_and_changes(
+    run_pipeline(
         _etr_optimal([_player("A", "PG", 10.0)]),
-        cast(WebhookSender, bot),
-        required_players=[],
-        ignored_players=[],
-        constraint_conflicts=[],
-        etr_data_available=True,
-        combined_dict={},
-        etr_dict={},
-        flabs_dict={},
-        combined_all_dict={},
+        bot,
         notify_lineups={"ETR DK Points": False},
-        send_notifications=True,
         state_store=store,
-        clock=FixedClock(),
         etr_topn_analysis=payload,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -229,21 +197,11 @@ def test_metric_state_is_persisted_when_topn_send_fails() -> None:
     )
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
-    handle_notifications_and_changes(
+    run_pipeline(
         _etr_optimal([_player("A", "PG", 10.0)]),
-        cast(WebhookSender, bot),
-        required_players=[],
-        ignored_players=[],
-        constraint_conflicts=[],
-        etr_data_available=True,
-        combined_dict={},
-        etr_dict={},
-        flabs_dict={},
-        combined_all_dict={},
+        bot,
         notify_lineups={"ETR DK Points": True},
-        send_notifications=True,
         state_store=store,
-        clock=FixedClock(),
         etr_topn_analysis=current_topn,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -271,21 +229,11 @@ def test_topn_save_failure_preserves_delivered_etr_without_resending(
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"])
 
     def run() -> None:
-        handle_notifications_and_changes(
+        run_pipeline(
             optimal,
-            cast(WebhookSender, bot),
-            required_players=[],
-            ignored_players=[],
-            constraint_conflicts=[],
-            etr_data_available=True,
-            combined_dict={},
-            etr_dict={},
-            flabs_dict={},
-            combined_all_dict={},
+            bot,
             notify_lineups={"ETR DK Points": True},
-            send_notifications=True,
             state_store=JsonFileNotificationStateStore(lineup_path),
-            clock=FixedClock(),
             etr_topn_analysis=current_topn,
             discord_components_v2=discord_components_v2,
         )

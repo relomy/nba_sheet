@@ -4,15 +4,11 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import cast
 
-from dfs_common.discord import WebhookSender
-
 from nba_sheet.services import notifications_pipeline
 from nba_sheet.services import topn_structure_notification_state as topn_state
-from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
 from nba_sheet.services.types import LineupResult, OptimalLineups, ProjectionTable
 from tests.lineup_notification_helpers import (
-    FixedClock,
     InMemoryNotificationStateStore,
     RecordingSender,
 )
@@ -22,6 +18,7 @@ from tests.notifications_pipeline_helpers import (
     _seed_topn_state,
     _temp_topn_state_file,  # noqa: F401
     _topn_analysis,
+    run_pipeline,
 )
 
 
@@ -52,60 +49,31 @@ def test_notifications_use_last_sent_baseline_when_intermediate_run_not_sent() -
     ]
 
     # Initial run is sent and becomes baseline.
-    handle_notifications_and_changes(
+    run_pipeline(
         _etr_optimal(lineup_a),
-        cast(WebhookSender, bot),
-        required_players=[],
-        ignored_players=[],
-        constraint_conflicts=[],
-        etr_data_available=True,
-        combined_dict={},
-        etr_dict={},
-        flabs_dict={},
-        combined_all_dict={},
+        bot,
         notify_lineups=notify_lineups,
-        send_notifications=True,
         state_store=store,
-        clock=FixedClock(),
     )
     assert len(bot.messages) == 1
     first_message = bot.messages[0]
 
     # Intermediate run is not sent and should not advance baseline.
-    handle_notifications_and_changes(
+    run_pipeline(
         _etr_optimal(lineup_b),
-        cast(WebhookSender, bot),
-        required_players=[],
-        ignored_players=[],
-        constraint_conflicts=[],
-        etr_data_available=True,
-        combined_dict={},
-        etr_dict={},
-        flabs_dict={},
-        combined_all_dict={},
+        bot,
         notify_lineups=notify_lineups,
         send_notifications=False,
         state_store=store,
-        clock=FixedClock(),
     )
     assert len(bot.messages) == 1
 
     # Returning to the last sent lineup should produce no new alert.
-    handle_notifications_and_changes(
+    run_pipeline(
         _etr_optimal(lineup_a),
-        cast(WebhookSender, bot),
-        required_players=[],
-        ignored_players=[],
-        constraint_conflicts=[],
-        etr_data_available=True,
-        combined_dict={},
-        etr_dict={},
-        flabs_dict={},
-        combined_all_dict={},
+        bot,
         notify_lineups=notify_lineups,
-        send_notifications=True,
         state_store=store,
-        clock=FixedClock(),
     )
     assert bot.messages == [first_message]
 
@@ -118,21 +86,11 @@ def test_topn_notifications_send_independently_of_canonical_notifications(caplog
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
     caplog.set_level(logging.INFO)
-    handle_notifications_and_changes(
+    run_pipeline(
         _etr_optimal([_player("A", "PG", 10.0)]),
-        cast(WebhookSender, bot),
-        required_players=[],
-        ignored_players=[],
-        constraint_conflicts=[],
-        etr_data_available=True,
-        combined_dict={},
-        etr_dict={},
-        flabs_dict={},
-        combined_all_dict={},
+        bot,
         notify_lineups={"ETR DK Points": False},
-        send_notifications=True,
         state_store=store,
-        clock=FixedClock(),
         etr_topn_analysis=current_topn,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -194,21 +152,11 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
     monkeypatch.setattr(notifications_pipeline, "datetime", _FrozenDateTime)
     caplog.set_level(logging.INFO)
 
-    handle_notifications_and_changes(
+    run_pipeline(
         _etr_optimal([_player("A", "PG", 10.0)]),
-        cast(WebhookSender, bot),
-        required_players=[],
-        ignored_players=[],
-        constraint_conflicts=[],
-        etr_data_available=True,
-        combined_dict={},
-        etr_dict={},
-        flabs_dict={},
-        combined_all_dict={},
+        bot,
         notify_lineups={"ETR DK Points": False},
-        send_notifications=True,
         state_store=store,
-        clock=FixedClock(),
         etr_topn_analysis=current_topn,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -221,21 +169,11 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
     assert topn_state.load_notification_state()["pending_stabilization"]["run_count"] == 1
 
     _FrozenDateTime.current = start + timedelta(minutes=16)
-    handle_notifications_and_changes(
+    run_pipeline(
         _etr_optimal([_player("A", "PG", 10.0)]),
-        cast(WebhookSender, bot),
-        required_players=[],
-        ignored_players=[],
-        constraint_conflicts=[],
-        etr_data_available=True,
-        combined_dict={},
-        etr_dict={},
-        flabs_dict={},
-        combined_all_dict={},
+        bot,
         notify_lineups={"ETR DK Points": False},
-        send_notifications=True,
         state_store=store,
-        clock=FixedClock(),
         etr_topn_analysis=current_topn,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -256,20 +194,11 @@ def test_lineup_entries_keep_no_player_delta_fields_in_state_or_for_the_sheet() 
     def _run(lineup: list[dict[str, object]], etr_points: dict[str, float]) -> OptimalLineups:
         optimal = cast(OptimalLineups, _etr_optimal(lineup))
         optimal["ETR DK Points"]["Total ETR DK Points"] = sum(float(cast(float, p["ETR DK Points"])) for p in lineup)
-        handle_notifications_and_changes(
+        run_pipeline(
             optimal,
-            cast(WebhookSender, RecordingSender()),
-            required_players=[],
-            ignored_players=[],
-            constraint_conflicts=[],
-            etr_data_available=True,
-            combined_dict={},
-            flabs_dict={},
-            combined_all_dict={},
+            RecordingSender(),
             notify_lineups={"ETR DK Points": True},
-            send_notifications=True,
             state_store=store,
-            clock=FixedClock(),
             etr_dict=cast(
                 ProjectionTable,
                 {name: {"Name": name, "DK Points": pts, "Minutes": 30.0} for name, pts in etr_points.items()},
