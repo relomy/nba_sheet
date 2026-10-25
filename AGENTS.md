@@ -24,7 +24,7 @@ State what changed (files and behavior), the commands run, what passed or
 failed with exact failure summaries, and any follow-up risk.
 
 ## Further guidance
-- **Testing, dependencies, hooks** — `docs/TESTING.md`
+- **Testing, dependencies, hooks, splitting an over-budget Python file** — `docs/TESTING.md`
 - **Coding standards** (read during review) — `CODING_STANDARDS.md`
 
 ## Agent skills

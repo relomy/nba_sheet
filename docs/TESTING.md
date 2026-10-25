@@ -21,6 +21,55 @@ The `test` dependency group is installed by default. The `quality` group is
 not, so install all groups before running formatting, lint, type, or complexity
 checks.
 
+## Splitting an over-budget Python file
+
+Split along a real seam, then prove the split moved code without changing
+behavior.
+
+- Test file: two commits. Commit 1 is a pure move. Commit 2 cleans up within the
+  area (dedupe helpers, one home for shared builders, rename, simplify).
+- Source file: one commit, a pure move.
+- The original module stays the public surface: re-export moved names so
+  existing imports keep working.
+- A name that tests patch stays in the module they patch it on.
+- A function above the complexity floor stays in its original module.
+- Prefer sibling modules over converting a module to a package.
+- Test files become siblings `tests/test_<area>_<focus>.py`. Shared plain
+  helpers and fakes go in `tests/<area>_helpers.py`, imported as
+  `tests.<area>_helpers` (see `tests/lineup_notification_helpers.py`). A fixture
+  stays in the file that uses it, or in the helper module when several files
+  share it.
+- Merging helpers duplicated across areas is out of scope.
+
+### Pure-move check
+
+Run it by hand for each split commit; `<base>` is the commit before the split.
+
+```bash
+git worktree add ../split-base <base>
+(cd ../split-base && uv run pytest --collect-only -q) | rg '::' | sed 's/.*:://' | sort > /tmp/names.base
+uv run pytest --collect-only -q | rg '::' | sed 's/.*:://' | sort > /tmp/names.head
+git worktree remove --force ../split-base
+diff /tmp/names.base /tmp/names.head
+git grep -hE '^\s*assert\b' <base> -- tests | sed -E 's/^\s+//' | sort > /tmp/asserts.base
+git grep -hE '^\s*assert\b' HEAD -- tests | sed -E 's/^\s+//' | sort > /tmp/asserts.head
+diff /tmp/asserts.base /tmp/asserts.head
+uv run pytest
+```
+
+Pass when:
+- Test split, commit 1: both `diff`s print nothing (same collected test names
+  and the same multiset of `assert` lines, wherever they live) and the full
+  suite is green.
+- Test split, commit 2: the suite is green; assertions may change.
+- Source split: the assert `diff` prints nothing, the full suite is green, and
+  the source module's coverage is not down. Measure coverage at `<base>` and at
+  HEAD, and compare the module's total with the total of its new siblings:
+
+  ```bash
+  uv run --with pytest-cov pytest --cov=src --cov-report=term
+  ```
+
 ## Git hook
 
 Enable the versioned pre-commit hook once per clone:
