@@ -19,7 +19,7 @@ from tests.lineup_notification_helpers import (
     assert_components_fit_discord_limits,
     lineup_entry,
 )
-from tests.test_topn_structure_notifications import _analysis
+from tests.topn_structure_helpers import _analysis
 from tests.typed_fixtures import lineup_change
 
 METRIC = "ETR DK Points"

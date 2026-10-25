@@ -7,7 +7,7 @@ from nba_sheet.services.topn_structure_notifications import (
 )
 from nba_sheet.services.types import EtrTopNAnalysis, TopNStructureSnapshot
 from tests.lineup_notification_helpers import assert_code_block_lines_fit_budget
-from tests.test_topn_structure_notifications import _analysis
+from tests.topn_structure_helpers import _analysis
 
 
 def _snapshot(
