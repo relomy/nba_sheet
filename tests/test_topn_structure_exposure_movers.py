@@ -11,51 +11,23 @@ from nba_sheet.services.topn_structure_notifications import (
     render_topn_structure_message,
 )
 from nba_sheet.services.types import EtrTopNAnalysis
-from tests.topn_structure_helpers import _analysis
+from tests.topn_structure_helpers import make_analysis, make_exposure
 
 
 def test_exposure_missing_player_treated_as_zero_and_sorted_by_abs_delta_desc() -> None:
     baseline = build_topn_structure_snapshot(
-        _analysis(
+        make_analysis(
             exposures=[
-                {
-                    "name": "Alpha",
-                    "team": "A",
-                    "position": "PG",
-                    "appearances": 4,
-                    "exposure_pct": 10.0,
-                    "avg_points": 35.5,
-                },
-                {
-                    "name": "Bravo",
-                    "team": "B",
-                    "position": "SG",
-                    "appearances": 2,
-                    "exposure_pct": 70.0,
-                    "avg_points": 20.0,
-                },
+                make_exposure("Alpha", "A", "PG", 4, 10.0, 35.5),
+                make_exposure("Bravo", "B", "SG", 2, 70.0, 20.0),
             ]
         )
     )
     current = build_topn_structure_snapshot(
-        _analysis(
+        make_analysis(
             exposures=[
-                {
-                    "name": "Alpha",
-                    "team": "A",
-                    "position": "PG",
-                    "appearances": 4,
-                    "exposure_pct": 25.0,
-                    "avg_points": 35.5,
-                },
-                {
-                    "name": "Charlie",
-                    "team": "C",
-                    "position": "SF",
-                    "appearances": 1,
-                    "exposure_pct": 5.0,
-                    "avg_points": 12.0,
-                },
+                make_exposure("Alpha", "A", "PG", 4, 25.0, 35.5),
+                make_exposure("Charlie", "C", "SF", 1, 5.0, 12.0),
             ]
         )
     )
@@ -70,54 +42,19 @@ def test_exposure_missing_player_treated_as_zero_and_sorted_by_abs_delta_desc() 
 
 def test_exposure_threshold_filters_below_threshold_movers_and_reason() -> None:
     baseline = build_topn_structure_snapshot(
-        _analysis(
+        make_analysis(
             exposures=[
-                {
-                    "name": "Alpha",
-                    "team": "A",
-                    "position": "PG",
-                    "appearances": 4,
-                    "exposure_pct": 10.0,
-                    "avg_points": 35.5,
-                },
-                {
-                    "name": "Bravo",
-                    "team": "B",
-                    "position": "SG",
-                    "appearances": 2,
-                    "exposure_pct": 20.0,
-                    "avg_points": 20.0,
-                },
+                make_exposure("Alpha", "A", "PG", 4, 10.0, 35.5),
+                make_exposure("Bravo", "B", "SG", 2, 20.0, 20.0),
             ]
         )
     )
     current = build_topn_structure_snapshot(
-        _analysis(
+        make_analysis(
             exposures=[
-                {
-                    "name": "Alpha",
-                    "team": "A",
-                    "position": "PG",
-                    "appearances": 4,
-                    "exposure_pct": 13.0,
-                    "avg_points": 35.5,
-                },
-                {
-                    "name": "Bravo",
-                    "team": "B",
-                    "position": "SG",
-                    "appearances": 3,
-                    "exposure_pct": 27.0,
-                    "avg_points": 20.0,
-                },
-                {
-                    "name": "Charlie",
-                    "team": "C",
-                    "position": "SF",
-                    "appearances": 1,
-                    "exposure_pct": 4.0,
-                    "avg_points": 12.0,
-                },
+                make_exposure("Alpha", "A", "PG", 4, 13.0, 35.5),
+                make_exposure("Bravo", "B", "SG", 3, 27.0, 20.0),
+                make_exposure("Charlie", "C", "SF", 1, 4.0, 12.0),
             ]
         )
     )
@@ -132,46 +69,18 @@ def test_exposure_threshold_filters_below_threshold_movers_and_reason() -> None:
 
 def test_exposure_threshold_omits_below_threshold_movers_and_reason() -> None:
     baseline = build_topn_structure_snapshot(
-        _analysis(
+        make_analysis(
             exposures=[
-                {
-                    "name": "Alpha",
-                    "team": "A",
-                    "position": "PG",
-                    "appearances": 4,
-                    "exposure_pct": 10.0,
-                    "avg_points": 35.5,
-                },
-                {
-                    "name": "Bravo",
-                    "team": "B",
-                    "position": "SG",
-                    "appearances": 2,
-                    "exposure_pct": 20.0,
-                    "avg_points": 20.0,
-                },
+                make_exposure("Alpha", "A", "PG", 4, 10.0, 35.5),
+                make_exposure("Bravo", "B", "SG", 2, 20.0, 20.0),
             ]
         )
     )
     current = build_topn_structure_snapshot(
-        _analysis(
+        make_analysis(
             exposures=[
-                {
-                    "name": "Alpha",
-                    "team": "A",
-                    "position": "PG",
-                    "appearances": 4,
-                    "exposure_pct": 13.0,
-                    "avg_points": 35.5,
-                },
-                {
-                    "name": "Bravo",
-                    "team": "B",
-                    "position": "SG",
-                    "appearances": 2,
-                    "exposure_pct": 17.0,
-                    "avg_points": 20.0,
-                },
+                make_exposure("Alpha", "A", "PG", 4, 13.0, 35.5),
+                make_exposure("Bravo", "B", "SG", 2, 17.0, 20.0),
             ]
         )
     )

@@ -7,7 +7,7 @@ from nba_sheet.services.topn_structure_notifications import (
 )
 from nba_sheet.services.types import TopNStructureSnapshot
 from tests.lineup_notification_helpers import assert_code_block_lines_fit_budget
-from tests.topn_structure_helpers import _analysis
+from tests.topn_structure_helpers import make_analysis
 
 # (name, team, position, appearances)
 Player = tuple[str, str, str, int]
@@ -32,7 +32,7 @@ def _snapshot(
         for index, (name, team, position, appearances) in enumerate(players)
     ]
     return build_topn_structure_snapshot(
-        _analysis(
+        make_analysis(
             requested_count=requested_count,
             found_count=found,
             must_have_min_appearances=requested_count,

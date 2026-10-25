@@ -8,7 +8,25 @@ from nba_sheet.services.topn_structure_notifications import build_topn_structure
 from nba_sheet.services.types import EtrTopNAnalysis
 
 
-def _analysis(
+def make_exposure(
+    name: str,
+    team: str,
+    position: str,
+    appearances: int,
+    exposure_pct: float,
+    avg_points: float,
+) -> dict[str, object]:
+    return {
+        "name": name,
+        "team": team,
+        "position": position,
+        "appearances": appearances,
+        "exposure_pct": exposure_pct,
+        "avg_points": avg_points,
+    }
+
+
+def make_analysis(
     *,
     requested_count: int = 5,
     found_count: int = 5,
@@ -55,47 +73,23 @@ def _analysis(
             "core_locks": core_locks or [],
             "must_haves": must_haves or [],
             "strong_pool": strong_pool or [],
-            "exposures": exposures
-            or [
-                {
-                    "name": "Alpha",
-                    "team": "A",
-                    "position": "PG",
-                    "appearances": 4,
-                    "exposure_pct": 100.0,
-                    "avg_points": 35.5,
-                }
-            ],
+            "exposures": exposures or [make_exposure("Alpha", "A", "PG", 4, 100.0, 35.5)],
             "ranked_lineups": [lineup],
             "warning": warning,
         },
     )
 
 
-def _baseline_state() -> topn_state.TopNStructureNotificationState:
+def make_baseline_state() -> topn_state.TopNStructureNotificationState:
     state = topn_state.default_notification_state()
     state["last_sent_topn_snapshot"] = build_topn_structure_snapshot(
-        _analysis(
+        make_analysis(
             core_locks=["Alpha"],
             must_haves=["Beta"],
             strong_pool=["Gamma"],
             exposures=[
-                {
-                    "name": "Alpha",
-                    "team": "A",
-                    "position": "PG",
-                    "appearances": 4,
-                    "exposure_pct": 100.0,
-                    "avg_points": 35.5,
-                },
-                {
-                    "name": "Bravo",
-                    "team": "B",
-                    "position": "SG",
-                    "appearances": 2,
-                    "exposure_pct": 50.0,
-                    "avg_points": 20.0,
-                },
+                make_exposure("Alpha", "A", "PG", 4, 100.0, 35.5),
+                make_exposure("Bravo", "B", "SG", 2, 50.0, 20.0),
             ],
         )
     )

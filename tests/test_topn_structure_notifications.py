@@ -9,11 +9,11 @@ from nba_sheet.services.topn_structure_notifications import (
     decide_topn_structure_notification,
 )
 from nba_sheet.services.types import EtrTopNAnalysis
-from tests.topn_structure_helpers import _analysis, _baseline_state
+from tests.topn_structure_helpers import make_analysis, make_baseline_state, make_exposure
 
 
 def test_first_run_baseline_seeds_without_sending() -> None:
-    current = _analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
+    current = make_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
 
     decision = decide_topn_structure_notification(
         current,
@@ -28,7 +28,7 @@ def test_first_run_baseline_seeds_without_sending() -> None:
 
 
 def test_no_change_without_candidate_context_uses_no_change_reason() -> None:
-    state = _baseline_state()
+    state = make_baseline_state()
     current = state["last_sent_topn_snapshot"]
 
     decision = decide_topn_structure_notification(
@@ -44,31 +44,17 @@ def test_no_change_without_candidate_context_uses_no_change_reason() -> None:
 
 
 def test_stabilization_fingerprint_ignores_non_trigger_dimension_changes() -> None:
-    baseline = _baseline_state()
-    current = _analysis(
+    baseline = make_baseline_state()
+    current = make_analysis(
         core_locks=["Alpha"],
         must_haves=["Beta", "Delta"],
         strong_pool=["Gamma", "Echo"],
         exposures=[
-            {
-                "name": "Alpha",
-                "team": "A",
-                "position": "PG",
-                "appearances": 4,
-                "exposure_pct": 100.0,
-                "avg_points": 35.5,
-            },
-            {
-                "name": "Bravo",
-                "team": "B",
-                "position": "SG",
-                "appearances": 2,
-                "exposure_pct": 60.0,
-                "avg_points": 24.0,
-            },
+            make_exposure("Alpha", "A", "PG", 4, 100.0, 35.5),
+            make_exposure("Bravo", "B", "SG", 2, 60.0, 24.0),
         ],
     )
-    second_current = _analysis(
+    second_current = make_analysis(
         requested_count=8,
         found_count=8,
         core_locks=["Alpha"],
@@ -114,31 +100,17 @@ def test_stabilization_fingerprint_ignores_non_trigger_dimension_changes() -> No
 
 
 def test_stabilization_fingerprint_changes_when_trigger_payload_changes() -> None:
-    baseline = _baseline_state()
-    current = _analysis(
+    baseline = make_baseline_state()
+    current = make_analysis(
         core_locks=["Alpha"],
         must_haves=["Beta", "Delta"],
         strong_pool=["Gamma", "Echo"],
         exposures=[
-            {
-                "name": "Alpha",
-                "team": "A",
-                "position": "PG",
-                "appearances": 4,
-                "exposure_pct": 100.0,
-                "avg_points": 35.5,
-            },
-            {
-                "name": "Bravo",
-                "team": "B",
-                "position": "SG",
-                "appearances": 2,
-                "exposure_pct": 60.0,
-                "avg_points": 24.0,
-            },
+            make_exposure("Alpha", "A", "PG", 4, 100.0, 35.5),
+            make_exposure("Bravo", "B", "SG", 2, 60.0, 24.0),
         ],
     )
-    changed = _analysis(
+    changed = make_analysis(
         core_locks=["Alpha"],
         must_haves=["Beta", "Delta", "Zeta"],
         strong_pool=["Gamma", "Echo"],
@@ -173,54 +145,26 @@ def test_stabilization_fingerprint_changes_when_trigger_payload_changes() -> Non
 
 
 def test_cooldown_defers_then_sends_when_still_significant_after_cooldown() -> None:
-    baseline = _baseline_state()
-    current = _analysis(
+    baseline = make_baseline_state()
+    current = make_analysis(
         core_locks=["Alpha"],
         must_haves=["Beta", "Delta"],
         strong_pool=["Gamma"],
         exposures=[
-            {
-                "name": "Alpha",
-                "team": "A",
-                "position": "PG",
-                "appearances": 4,
-                "exposure_pct": 100.0,
-                "avg_points": 35.5,
-            },
-            {
-                "name": "Bravo",
-                "team": "B",
-                "position": "SG",
-                "appearances": 2,
-                "exposure_pct": 66.0,
-                "avg_points": 25.0,
-            },
+            make_exposure("Alpha", "A", "PG", 4, 100.0, 35.5),
+            make_exposure("Bravo", "B", "SG", 2, 66.0, 25.0),
         ],
     )
     start = datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc)
     baseline["deferred_cooldown"] = {
         "snapshot": build_topn_structure_snapshot(
-            _analysis(
+            make_analysis(
                 core_locks=["Alpha"],
                 must_haves=["Beta"],
                 strong_pool=["Gamma"],
                 exposures=[
-                    {
-                        "name": "Alpha",
-                        "team": "A",
-                        "position": "PG",
-                        "appearances": 4,
-                        "exposure_pct": 100.0,
-                        "avg_points": 35.5,
-                    },
-                    {
-                        "name": "Bravo",
-                        "team": "B",
-                        "position": "SG",
-                        "appearances": 2,
-                        "exposure_pct": 50.0,
-                        "avg_points": 20.0,
-                    },
+                    make_exposure("Alpha", "A", "PG", 4, 100.0, 35.5),
+                    make_exposure("Bravo", "B", "SG", 2, 50.0, 20.0),
                 ],
             )
         ),
@@ -254,12 +198,12 @@ def test_cooldown_defers_then_sends_when_still_significant_after_cooldown() -> N
 
 
 def test_cooldown_reversion_suppresses() -> None:
-    baseline = _baseline_state()
+    baseline = make_baseline_state()
     reverted = baseline["last_sent_topn_snapshot"]
     state = baseline
     state["deferred_cooldown"] = {
         "snapshot": build_topn_structure_snapshot(
-            _analysis(core_locks=["Alpha"], must_haves=["Beta", "Delta"], strong_pool=["Gamma"])
+            make_analysis(core_locks=["Alpha"], must_haves=["Beta", "Delta"], strong_pool=["Gamma"])
         ),
         "until": datetime(2026, 3, 30, 10, 15, tzinfo=timezone.utc),
     }
