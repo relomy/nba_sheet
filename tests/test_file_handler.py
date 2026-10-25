@@ -1,9 +1,15 @@
+import errno
 import json
 from datetime import datetime, timezone
+from pathlib import Path
 
+import pytest
+
+from nba_sheet.services import file_handler
 from nba_sheet.services.file_handler import (
     _format_dt,
     _parse_dt,
+    atomic_write_text,
     file_exists,
     load_from_file,
     read_last_updated,
@@ -95,6 +101,57 @@ def test_write_last_updated_uses_injected_writer() -> None:
     assert data["flabs_last_updated"] == flabs.isoformat()
     assert data["required_players_signature"] == "req:v1"
     assert data["ignored_players_signature"] == "ign:v1"
+
+
+def test_atomic_write_text_removes_temp_after_fsync_failure(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "state.json"
+    path.write_text("previous state", encoding="utf-8")
+
+    def fail_fsync(_fd: int) -> None:
+        raise OSError(errno.ENOSPC, "disk full")
+
+    monkeypatch.setattr(file_handler.os, "fsync", fail_fsync)
+
+    with pytest.raises(OSError, match="disk full"):
+        atomic_write_text(path, "next state")
+
+    assert path.read_text(encoding="utf-8") == "previous state"
+    assert not (tmp_path / "state.json.tmp").exists()
+
+
+def test_atomic_write_text_preserves_fsync_error_when_cleanup_fails(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "state.json"
+    original_error = OSError(errno.ENOSPC, "disk full")
+
+    def fail_fsync(_fd: int) -> None:
+        raise original_error
+
+    def fail_unlink(_path: Path, *, missing_ok: bool = False) -> None:
+        raise PermissionError("cleanup denied")
+
+    monkeypatch.setattr(file_handler.os, "fsync", fail_fsync)
+    monkeypatch.setattr(Path, "unlink", fail_unlink)
+
+    with pytest.raises(OSError) as exc_info:
+        atomic_write_text(path, "next state")
+
+    assert exc_info.value is original_error
+
+
+def test_atomic_write_text_removes_temp_after_replace_failure(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "state.json"
+    path.write_text("previous state", encoding="utf-8")
+
+    def fail_replace(_source: Path, _target: Path) -> None:
+        raise OSError("replace failed")
+
+    monkeypatch.setattr(file_handler.os, "replace", fail_replace)
+
+    with pytest.raises(OSError, match="replace failed"):
+        atomic_write_text(path, "next state")
+
+    assert path.read_text(encoding="utf-8") == "previous state"
+    assert not (tmp_path / "state.json.tmp").exists()
 
 
 def test_file_helpers_round_trip(tmp_path) -> None:
