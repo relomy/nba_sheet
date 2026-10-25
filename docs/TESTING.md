@@ -102,8 +102,11 @@ Pass when:
   HEAD, and compare the module's total with the total of its new siblings:
 
   ```bash
-  uv run --with pytest-cov pytest --cov=src --cov-report=term
+  uv run --with 'pytest-cov==7.1.0' pytest --cov=src --cov-report=term
   ```
+
+  `pytest-cov` is deliberately not a project dependency; `--with` installs it
+  into a throwaway environment for this manual check.
 
 ## Git hook
 
