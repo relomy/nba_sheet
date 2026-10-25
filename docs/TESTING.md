@@ -47,12 +47,12 @@ Run it by hand for each split commit; `<base>` is the commit before the split.
 
 ```bash
 git worktree add ../split-base <base>
-(cd ../split-base && uv run pytest --collect-only -q) | rg '::' | sed 's/.*:://' | sort > /tmp/names.base
-uv run pytest --collect-only -q | rg '::' | sed 's/.*:://' | sort > /tmp/names.head
+(cd ../split-base && uv run pytest -o addopts="" --collect-only -q) | rg '::' | sed -E 's/.*:://; s/\[.*\]$//' | sort > /tmp/names.base
+uv run pytest -o addopts="" --collect-only -q | rg '::' | sed -E 's/.*:://; s/\[.*\]$//' | sort > /tmp/names.head
 git worktree remove --force ../split-base
 diff /tmp/names.base /tmp/names.head
-git grep -hE '^\s*assert\b' <base> -- tests | sed -E 's/^\s+//' | sort > /tmp/asserts.base
-git grep -hE '^\s*assert\b' HEAD -- tests | sed -E 's/^\s+//' | sort > /tmp/asserts.head
+git grep -hE '^[[:space:]]*assert([^[:alnum:]_]|$)' <base> -- tests | sed -E 's/^[[:space:]]+//' | sort > /tmp/asserts.base
+git grep -hE '^[[:space:]]*assert([^[:alnum:]_]|$)' HEAD -- tests | sed -E 's/^[[:space:]]+//' | sort > /tmp/asserts.head
 diff /tmp/asserts.base /tmp/asserts.head
 uv run pytest
 ```
