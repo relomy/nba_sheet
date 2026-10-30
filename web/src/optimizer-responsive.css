@@ -1,0 +1,52 @@
+@media(max-width:1080px){.page-wrap{padding-left:28px;padding-right:28px}.workspace-grid{grid-template-columns:minmax(0,1.35fr) minmax(310px,.9fr);gap:13px}.pool-toolbar{padding-left:12px;padding-right:12px}.player-table th:first-child,.player-table td:first-child{padding-left:12px}.player-table th{padding-left:7px;padding-right:7px}.player-table td{padding-left:7px;padding-right:7px}.player-table th:first-child{width:auto}.sample-note{font-size:9px}}
+@media(max-width:790px){.topbar{height:59px;padding:0 20px;gap:24px}.nav-context{font-size:11px}.context-kicker{display:none}.context-divider{display:none}.page-wrap{padding:31px 20px 22px}.hero-row{align-items:flex-start;gap:14px;flex-direction:column;margin-bottom:20px}.hero-actions{padding:0}.slate-strip{gap:12px;padding:0 12px;height:65px}.strip-item{min-width:auto;gap:8px}.strip-icon{width:28px;height:28px}.strip-label{font-size:7px}.strip-item strong{font-size:10px}.strip-item small{font-size:8px}.strip-separator{height:25px}.sample-note{max-width:135px;font-size:8px;line-height:1.35}.workspace-grid{grid-template-columns:1fr}.lineup-panel{grid-row:1}.pool-panel{grid-row:2}.lineup-panel{display:grid;grid-template-columns:1fr 1fr;align-items:start}.lineup-heading{grid-column:1/-1}.projection-card{grid-column:1;margin:0 9px 12px 15px}.salary-block{grid-column:2;grid-row:2;margin:14px 15px 12px 9px}.roster-title,.roster-slots,.lineup-status,.solve-btn,.solver-foot{grid-column:1/-1}.roster-title{padding:0 16px 7px}.roster-slots{padding:0 13px}.lineup-status{margin-left:15px;margin-right:15px}.solve-btn{width:calc(100% - 30px);margin:0 15px}.solver-foot{margin-left:16px;margin-right:16px}.page-footer{padding-top:18px}}
+@media(max-width:510px){.topbar{padding:0 14px;gap:15px}.brand{font-size:18px}.brand-mark{width:27px;height:27px}.topbar-right{gap:9px}.slate-badge{font-size:7px;padding:0 6px}.top-action{display:none}.page-wrap{padding:27px 12px 16px}.hero-row h1{font-size:35px}.hero-actions{width:100%}.hero-actions button{font-size:9px;padding:8px 9px}.slate-strip{height:auto;min-height:67px;gap:8px;padding:8px}.strip-item{gap:5px}.strip-icon{width:23px;height:23px}.strip-icon svg{width:13px}.strip-item strong{font-size:9px}.strip-item small{display:block;font-size:7px;margin-top:2px}.strip-label{font-size:6px;letter-spacing:.6px}.strip-separator{height:28px}.sample-note{display:none}.strip-spacer{display:none}.panel-heading{padding-left:14px;padding-right:14px}.pool-toolbar{height:auto;flex-wrap:wrap;padding:9px}.searchbox{flex-basis:100%}.filter-wrap{flex:1;justify-content:center}.team-filter{flex:1}.table-scroll{min-height:420px}.player-table{min-width:480px}.player-table th:first-child{width:42%}.pool-footer{padding:0 10px;font-size:8px}.pool-legend{font-size:0;gap:3px}.pool-legend svg{width:12px}.legend-dot{margin-left:3px}.lineup-panel{grid-template-columns:1fr 1fr}.projection-card{padding:12px 11px;margin-left:10px}.projection-number{font-size:32px}.projection-card-top{font-size:7px}.projection-trend{font-size:6px}.salary-block{margin-right:10px}.salary-label-row span{font-size:7px}.salary-label-row strong{font-size:10px}.salary-label-row small{font-size:8px}.roster-slot{height:41px}.slot-player strong{font-size:9px}.page-footer{font-size:7px;gap:8px}.page-footer span:last-child{text-align:right}}
+
+:root{color-scheme:dark;--page:#111827;--surface:#1f2937;--surface-raised:#273449;--text:#f1f5f9;--muted-text:#b2bfd0;--subtle-text:#93a4b8;--border:#39485d;--accent-color:#75a7ff;--accent-strong:#4f83e5;--success:#78c8a0;--warning:#e4ad68;--danger:#ed817e}
+:root[data-theme="light"]{color-scheme:light;--page:#f4f6f9;--surface:#ffffff;--surface-raised:#f5f8fc;--text:#172235;--muted-text:#526178;--subtle-text:#68778e;--border:#d9e1eb;--accent-color:#2865c7;--accent-strong:#1f56ae;--success:#16724a;--warning:#995b15;--danger:#b33f43}
+:root[data-theme="dark"]{color-scheme:dark}
+body{background:var(--page);color:var(--text)}
+.theme-toggle{min-height:32px;padding:0 10px;display:flex;align-items:center;gap:7px;border:1px solid var(--border);border-radius:6px;background:var(--surface-raised);color:var(--text);font-size:11px;font-weight:600}
+.theme-toggle:hover{border-color:var(--accent-color)}
+button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(--accent-color)}
+.topbar{background:var(--surface);border-color:var(--border)}
+.brand,.brand-mark,.nav-context,.slate-badge,.hero-sub,.hero-row h1,.strip-item strong,.panel-heading h2,.player-name,.player-table td,.salary-label-row strong,.slot-player strong,.slot-stats strong{color:var(--text)}
+.brand-mark{background:var(--accent-color);color:#10213d}
+.brand-dot,.eyebrow-rule,.live-dot,.sample-pip,.engine-dot,.footer-dot{color:var(--accent-color);background-color:var(--accent-color)}
+.context-kicker,.eyebrow,.section-overline,.strip-label,.player-meta,.muted,.pool-footer,.salary-foot,.roster-title,.slot-player span,.solver-foot,.page-footer,.hero-sub{color:var(--muted-text)}
+.ghost-btn,.secondary-btn,.slate-badge,.subtle-icon,.filter-wrap,.searchbox,.lineup-status,.count-pill,.slot-code{border-color:var(--border)}
+.ghost-btn,.secondary-btn,.filter-wrap,.lineup-status,.slot-code,.strip-icon,.count-pill{background:var(--surface-raised);color:var(--text)}
+.slate-strip,.panel,.projection-card{background:var(--surface);border-color:var(--border);box-shadow:0 12px 34px #0f172a12}
+.panel-heading,.pool-toolbar,.player-table tbody tr,.roster-slot{border-color:var(--border)}
+.player-table thead{background:var(--surface-raised)}
+.player-table tbody tr:hover{background:color-mix(in srgb,var(--accent-color) 7%,var(--surface))}
+.player-table tbody tr.in-lineup{background:color-mix(in srgb,var(--accent-color) 9%,var(--surface))}
+.player-table th,.section-overline,.strip-label,.salary-label-row span,.roster-title{color:var(--muted-text)}
+.searchbox,.filter-wrap{background:var(--surface-raised)}
+.searchbox input,.filter-wrap select,.projection-edit input{color:var(--text)}
+.filter-wrap option{background:var(--surface)}
+.sort-active,.projection-edit input,.compact.is-locked,.slot-stats span,.lineup-status>svg{color:var(--accent-color)}
+.projection-edit input:hover,.projection-edit input:focus{border-bottom-color:var(--accent-color)}
+.projection-card{background:linear-gradient(145deg,var(--surface-raised),var(--surface))}
+.projection-card-top,.projection-number,.salary-label-row strong,.slot-stats strong{color:var(--text)}
+.projection-trend,.projection-number span,.projection-scale,.salary-label-row small,.slot-stats span{color:var(--muted-text)}
+.projection-meter,.salary-track{background:var(--border)}
+.projection-meter span,.salary-track span{background:var(--accent-color)}
+.solve-btn{border-color:var(--accent-strong);background:var(--accent-color);color:#10213d;box-shadow:0 3px 16px color-mix(in srgb,var(--accent-color) 18%,transparent)}
+.solve-btn span{color:#193969}
+.solve-btn.is-busy{background:var(--surface-raised);border-color:var(--border);color:var(--text)}
+.lineup-status:has(svg:nth-child(1)):has(span){border-color:color-mix(in srgb,var(--danger) 45%,var(--border));color:var(--danger);background:color-mix(in srgb,var(--danger) 8%,var(--surface))}
+.status-dot{background:var(--warning)}
+.spinner{border-color:var(--border);border-top-color:var(--accent-color)}
+.avatar,.user-avatar{background:var(--surface-raised);border-color:var(--border);color:var(--muted-text)}
+.slot-pg,.slot-sg,.slot-sf,.slot-pf,.slot-c,.slot-g,.slot-f,.slot-util{color:var(--accent-color)}
+.compact.is-excluded{color:var(--danger);background:color-mix(in srgb,var(--danger) 10%,transparent)}
+.locked-row .player-name:after{color:var(--accent-color)}
+
+:root[data-theme="light"] .brand-mark{color:#fff}
+:root[data-theme="light"] .topbar{background:color-mix(in srgb,var(--surface) 94%,transparent)}
+:root[data-theme="light"] .slate-strip{background:linear-gradient(105deg,#fff,#f8faff)}
+:root[data-theme="light"] .panel{background:#fff}
+:root[data-theme="light"] .projection-card{background:linear-gradient(145deg,#f5f8fd,#fff)}
+:root[data-theme="light"] .player-table tbody tr.in-lineup{background:#2865c70d}
+:root[data-theme="light"] .avatar-ny,:root[data-theme="light"] .avatar-ph,:root[data-theme="light"] .avatar-bos,:root[data-theme="light"] .avatar-or,:root[data-theme="light"] .avatar-de{background:var(--surface-raised);border-color:var(--border);color:var(--muted-text)}
