@@ -24,8 +24,13 @@ the Python toolchain. The build command installs the locked frontend dependencie
 with `npm ci` and builds the Vite app. Wrangler then reads `wrangler.jsonc` and
 uploads `dist/`. A push to the configured production branch can publish
 immediately, so check the production branch selection before enabling automatic
-builds. Preview branch behavior can be set separately in the Workers Builds
-settings.
+builds. Configure the feature branch as a preview branch in Workers Builds to
+get a branch preview. The top-level `previews: {}` block in `wrangler.jsonc`
+enables Wrangler Previews for this static app, which uses only top-level Worker
+settings. Wrangler Previews are separate from Workers Builds branch previews;
+deploying a feature branch with `npx wrangler deploy` is still a deployment, so
+use the preview workflow for feature branches and reserve production deploys for
+the configured production branch.
 
 ## Local deployment
 
