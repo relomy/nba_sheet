@@ -1,0 +1,435 @@
+{
+  "schemaVersion": 1,
+  "snapshotId": "synthetic-practice-example",
+  "slate": {
+    "name": "Practice slate",
+    "date": "2000-01-01T00:00:00.000Z",
+    "site": "DraftKings",
+    "contestType": "Classic",
+    "salaryCap": 50000
+  },
+  "source": {
+    "name": "Synthetic fixture",
+    "updatedAt": "2000-01-01T00:00:00.000Z"
+  },
+  "capturedAt": "2000-01-01T00:00:00.000Z",
+  "metric": "Example projection",
+  "players": [
+    {
+      "id": "p1",
+      "name": "Jalen Brunson",
+      "team": "NYK",
+      "positions": [
+        "PG"
+      ],
+      "salary": 9800,
+      "projection": 48.7,
+      "minutes": 36,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p2",
+      "name": "Tyrese Maxey",
+      "team": "PHI",
+      "positions": [
+        "PG",
+        "SG"
+      ],
+      "salary": 9300,
+      "projection": 46.3,
+      "minutes": 37,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p3",
+      "name": "De'Aaron Fox",
+      "team": "SAC",
+      "positions": [
+        "PG"
+      ],
+      "salary": 8800,
+      "projection": 43.1,
+      "minutes": 35,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p4",
+      "name": "Derrick White",
+      "team": "BOS",
+      "positions": [
+        "PG",
+        "SG"
+      ],
+      "salary": 6900,
+      "projection": 34.6,
+      "minutes": 34,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p5",
+      "name": "Jrue Holiday",
+      "team": "BOS",
+      "positions": [
+        "PG",
+        "SG"
+      ],
+      "salary": 6100,
+      "projection": 29.4,
+      "minutes": 31,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p6",
+      "name": "Donovan Mitchell",
+      "team": "CLE",
+      "positions": [
+        "SG",
+        "PG"
+      ],
+      "salary": 9400,
+      "projection": 45.8,
+      "minutes": 36,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p7",
+      "name": "Desmond Bane",
+      "team": "MEM",
+      "positions": [
+        "SG"
+      ],
+      "salary": 7900,
+      "projection": 38.7,
+      "minutes": 34,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p8",
+      "name": "Jalen Green",
+      "team": "HOU",
+      "positions": [
+        "SG"
+      ],
+      "salary": 6800,
+      "projection": 33.9,
+      "minutes": 33,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p9",
+      "name": "Mikal Bridges",
+      "team": "NYK",
+      "positions": [
+        "SF",
+        "SG"
+      ],
+      "salary": 7500,
+      "projection": 37.4,
+      "minutes": 37,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p10",
+      "name": "Franz Wagner",
+      "team": "ORL",
+      "positions": [
+        "SF",
+        "PF"
+      ],
+      "salary": 8300,
+      "projection": 41.2,
+      "minutes": 35,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p11",
+      "name": "OG Anunoby",
+      "team": "NYK",
+      "positions": [
+        "SF",
+        "PF"
+      ],
+      "salary": 6500,
+      "projection": 32.6,
+      "minutes": 34,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p12",
+      "name": "Herb Jones",
+      "team": "NOP",
+      "positions": [
+        "SF",
+        "PF"
+      ],
+      "salary": 5600,
+      "projection": 28.1,
+      "minutes": 32,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p13",
+      "name": "Jayson Tatum",
+      "team": "BOS",
+      "positions": [
+        "PF",
+        "SF"
+      ],
+      "salary": 10200,
+      "projection": 51.6,
+      "minutes": 37,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p14",
+      "name": "Paolo Banchero",
+      "team": "ORL",
+      "positions": [
+        "PF"
+      ],
+      "salary": 9100,
+      "projection": 44.4,
+      "minutes": 36,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p15",
+      "name": "Jabari Smith Jr.",
+      "team": "HOU",
+      "positions": [
+        "PF",
+        "C"
+      ],
+      "salary": 6200,
+      "projection": 30.7,
+      "minutes": 32,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p16",
+      "name": "Naz Reid",
+      "team": "MIN",
+      "positions": [
+        "PF",
+        "C"
+      ],
+      "salary": 5700,
+      "projection": 29.2,
+      "minutes": 27,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p17",
+      "name": "Nikola Jokic",
+      "team": "DEN",
+      "positions": [
+        "C"
+      ],
+      "salary": 11800,
+      "projection": 58.1,
+      "minutes": 36,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p18",
+      "name": "Domantas Sabonis",
+      "team": "SAC",
+      "positions": [
+        "C"
+      ],
+      "salary": 10400,
+      "projection": 52.6,
+      "minutes": 36,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p19",
+      "name": "Bam Adebayo",
+      "team": "MIA",
+      "positions": [
+        "C"
+      ],
+      "salary": 8200,
+      "projection": 41.4,
+      "minutes": 34,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p20",
+      "name": "Daniel Gafford",
+      "team": "DAL",
+      "positions": [
+        "C"
+      ],
+      "salary": 5400,
+      "projection": 27.8,
+      "minutes": 25,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p21",
+      "name": "Immanuel Quickley",
+      "team": "TOR",
+      "positions": [
+        "PG"
+      ],
+      "salary": 7200,
+      "projection": 35.1,
+      "minutes": 34,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p22",
+      "name": "Austin Reaves",
+      "team": "LAL",
+      "positions": [
+        "SG",
+        "PG"
+      ],
+      "salary": 7000,
+      "projection": 36.2,
+      "minutes": 35,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p23",
+      "name": "Trey Murphy III",
+      "team": "NOP",
+      "positions": [
+        "SF"
+      ],
+      "salary": 7000,
+      "projection": 34.4,
+      "minutes": 32,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p24",
+      "name": "Deni Avdija",
+      "team": "POR",
+      "positions": [
+        "PF",
+        "SF"
+      ],
+      "salary": 6800,
+      "projection": 34.1,
+      "minutes": 33,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p25",
+      "name": "Walker Kessler",
+      "team": "UTA",
+      "positions": [
+        "C"
+      ],
+      "salary": 5300,
+      "projection": 27.3,
+      "minutes": 26,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p26",
+      "name": "Coby White",
+      "team": "CHI",
+      "positions": [
+        "PG",
+        "SG"
+      ],
+      "salary": 7600,
+      "projection": 38.1,
+      "minutes": 35,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p27",
+      "name": "Brook Lopez",
+      "team": "MIL",
+      "positions": [
+        "C"
+      ],
+      "salary": 5100,
+      "projection": 25.8,
+      "minutes": 28,
+      "locked": false,
+      "excluded": false
+    },
+    {
+      "id": "p28",
+      "name": "Cam Thomas",
+      "team": "BKN",
+      "positions": [
+        "SG"
+      ],
+      "salary": 6300,
+      "projection": 32.4,
+      "minutes": 30,
+      "locked": false,
+      "excluded": false
+    }
+  ],
+  "recommendation": {
+    "picks": [
+      {
+        "playerId": "p22",
+        "slot": "PG"
+      },
+      {
+        "playerId": "p28",
+        "slot": "SG"
+      },
+      {
+        "playerId": "p11",
+        "slot": "SF"
+      },
+      {
+        "playerId": "p16",
+        "slot": "PF"
+      },
+      {
+        "playerId": "p20",
+        "slot": "C"
+      },
+      {
+        "playerId": "p26",
+        "slot": "G"
+      },
+      {
+        "playerId": "p15",
+        "slot": "F"
+      },
+      {
+        "playerId": "p25",
+        "slot": "UTIL"
+      }
+    ],
+    "points": 254.29999999999998,
+    "salary": 50000
+  }
+}

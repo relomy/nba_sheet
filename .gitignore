@@ -27,6 +27,17 @@ logs/
 .DS_Store
 Pipfile.lock
 
+# Browser optimizer frontend
+node_modules/
+dist/
+tsconfig.tsbuildinfo
+!package.json
+!package-lock.json
+!tsconfig.json
+!index.html
+!web/fixtures/synthetic-slate.json
+!web/fixtures/synthetic-example-snapshot.json
+
 # sensitive
 client_secret.json
 cookies*.pkl
