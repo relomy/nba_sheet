@@ -15,7 +15,7 @@ for lineup and exposure changes.
 
 ## Installation
 
-1. Use Python `>=3.11,<3.12`.
+1. Use Python `>=3.13,<3.14`.
 2. `dfs-common` installs automatically as a git dependency (`relomy/dfs-common`,
    tracking `main`) — GitHub read access is required, no sibling checkout.
 3. Install dependencies:
@@ -83,7 +83,7 @@ Common lineup/notification controls:
 
 - Setup: `uv sync`
 - Tests: `uv run pytest`
-- Format check: `uv run --group quality ruff format --check --exclude .ci .`
+- Format check: `uv run --group quality ruff format --check .`
 - Lint: `uv run --group quality ruff check`
 - Types: `uv run --group quality ty check`
 - Complexity floor: `uv run --group quality xenon --max-absolute C src`
@@ -109,7 +109,7 @@ Before opening a PR, run:
 ```bash
 uv run pytest
 uv run --group quality xenon --max-absolute C src
-uv run --group quality ruff format --check --exclude .ci .
+uv run --group quality ruff format --check .
 uv run --group quality ruff check
 uv run --group quality ty check
 ```
