@@ -92,6 +92,77 @@ def _build_team_id_map() -> Dict[int, str]:
     return id_map
 
 
+def _record_game(
+    tipoffs: Dict[str, datetime], matchups: Dict[str, str], home: str, away: str, dt_utc: datetime
+) -> None:
+    """Keep each team's earliest tipoff and its matchup."""
+    matchup = f"{away}@{home}"
+    for tm in (home, away):
+        prev = tipoffs.get(tm)
+        if prev is None or dt_utc < prev:
+            tipoffs[tm] = dt_utc
+            matchups[tm] = matchup
+
+
+def _live_game_slot(game: dict) -> Tuple[str, str, datetime] | None:
+    iso_utc = game.get("gameTimeUTC")  # e.g., '2025-10-27T23:30:00Z'
+    if not iso_utc:
+        return None
+    try:
+        dt_utc = datetime.fromisoformat(iso_utc.replace("Z", "+00:00")).astimezone(UTC)
+    except Exception:
+        return None
+    home = _normalize_team_abbr(game.get("homeTeam", {}).get("teamTricode", ""))
+    away = _normalize_team_abbr(game.get("awayTeam", {}).get("teamTricode", ""))
+    if not home or not away:
+        return None
+    return home, away, dt_utc
+
+
+def _stats_row_game(row, slate_date: date, team_id_map) -> Tuple[str, str, datetime] | None:
+    txt = str(row.get("GAME_STATUS_TEXT", "") or "").strip().upper()
+    # Only handle '7:30 PM ET' style. Ignore 'FINAL', 'HALFTIME', etc.
+    if not txt or "ET" not in txt or any(w in txt for w in ("FINAL", "HALF", "Q", "OT")):
+        return None
+    try:
+        tstr = txt.replace("ET", "").strip()  # '7:30 PM'
+        dt_local = datetime.strptime(tstr, "%I:%M %p").replace(
+            year=slate_date.year,
+            month=slate_date.month,
+            day=slate_date.day,
+            tzinfo=ET,
+        )
+        dt_utc = dt_local.astimezone(UTC)
+    except Exception:
+        return None
+    try:
+        home_id = int(row.get("HOME_TEAM_ID"))
+        away_id = int(row.get("VISITOR_TEAM_ID"))
+    except Exception:
+        return None
+    home = _normalize_team_abbr(team_id_map.get(home_id, ""))
+    away = _normalize_team_abbr(team_id_map.get(away_id, ""))
+    if not home or not away:
+        return None
+    return home, away, dt_utc
+
+
+def _fresh_cached_schedule(paths, logger) -> Tuple[Dict[str, datetime], Dict[str, str]] | None:
+    cached_tip_iso, cached_matchups = _load_cached(paths.file, logger)
+    cache_age = None
+    if paths.file.exists():
+        cache_dt = datetime.fromtimestamp(paths.file.stat().st_mtime, timezone.utc)
+        cache_age = (datetime.now(timezone.utc) - cache_dt).total_seconds()
+    if cached_tip_iso and cached_matchups and cache_age is not None and cache_age <= 3600:
+        try:
+            tipoffs = {k: datetime.fromisoformat(v).astimezone(UTC) for k, v in cached_tip_iso.items()}
+            return tipoffs, cached_matchups
+        except Exception:
+            # continue to refetch
+            pass
+    return None
+
+
 def _try_live_scoreboard_for(
     slate_date: date, logger: logging.Logger | None
 ) -> Tuple[Dict[str, datetime], Dict[str, str]]:
@@ -109,23 +180,9 @@ def _try_live_scoreboard_for(
         tipoffs: Dict[str, datetime] = {}
         matchups: Dict[str, str] = {}
         for g in games:
-            iso_utc = g.get("gameTimeUTC")  # e.g., '2025-10-27T23:30:00Z'
-            if not iso_utc:
-                continue
-            try:
-                dt_utc = datetime.fromisoformat(iso_utc.replace("Z", "+00:00")).astimezone(UTC)
-            except Exception:
-                continue
-            home = _normalize_team_abbr(g.get("homeTeam", {}).get("teamTricode", ""))
-            away = _normalize_team_abbr(g.get("awayTeam", {}).get("teamTricode", ""))
-            if not home or not away:
-                continue
-            matchup = f"{away}@{home}"
-            for tm in (home, away):
-                prev = tipoffs.get(tm)
-                if prev is None or dt_utc < prev:
-                    tipoffs[tm] = dt_utc
-                    matchups[tm] = matchup
+            game = _live_game_slot(g)
+            if game is not None:
+                _record_game(tipoffs, matchups, *game)
         return tipoffs, matchups
     except Exception as ex:  # pragma: no cover
         if logger:
@@ -148,38 +205,9 @@ def _try_stats_scoreboard_for(
         sb = stats_scoreboard.ScoreboardV2(game_date=fmt, day_offset=0)
         df = sb.game_header.get_data_frame()
         for _, row in df.iterrows():
-            txt = str(row.get("GAME_STATUS_TEXT", "") or "").strip().upper()
-            # Only handle '7:30 PM ET' style. Ignore 'FINAL', 'HALFTIME', etc.
-            if not txt or "ET" not in txt or any(w in txt for w in ("FINAL", "HALF", "Q", "OT")):
-                continue
-            try:
-                tstr = txt.replace("ET", "").strip()  # '7:30 PM'
-                dt_local = datetime.strptime(tstr, "%I:%M %p").replace(
-                    year=slate_date.year,
-                    month=slate_date.month,
-                    day=slate_date.day,
-                    tzinfo=ET,
-                )
-                dt_utc = dt_local.astimezone(UTC)
-            except Exception:
-                continue
-
-            try:
-                home_id = int(row.get("HOME_TEAM_ID"))
-                away_id = int(row.get("VISITOR_TEAM_ID"))
-            except Exception:
-                continue
-
-            home = _normalize_team_abbr(team_id_map.get(home_id, ""))
-            away = _normalize_team_abbr(team_id_map.get(away_id, ""))
-            if not home or not away:
-                continue
-            matchup = f"{away}@{home}"
-            for tm in (home, away):
-                prev = tipoffs.get(tm)
-                if prev is None or dt_utc < prev:
-                    tipoffs[tm] = dt_utc
-                    matchups[tm] = matchup
+            game = _stats_row_game(row, slate_date, team_id_map)
+            if game is not None:
+                _record_game(tipoffs, matchups, *game)
     except Exception as ex:  # pragma: no cover
         if logger:
             logger.debug("stats_scoreboard fallback: %s", ex)
@@ -213,18 +241,9 @@ def get_team_schedule(
       4) save cache
     """
     paths = (cache_paths_for or _cache_paths_for)(slate_date)
-    cached_tip_iso, cached_matchups = _load_cached(paths.file, logger)
-    cache_age = None
-    if paths.file.exists():
-        cache_dt = datetime.fromtimestamp(paths.file.stat().st_mtime, timezone.utc)
-        cache_age = (datetime.now(timezone.utc) - cache_dt).total_seconds()
-    if cached_tip_iso and cached_matchups and cache_age is not None and cache_age <= 3600:
-        try:
-            tipoffs = {k: datetime.fromisoformat(v).astimezone(UTC) for k, v in cached_tip_iso.items()}
-            return tipoffs, cached_matchups
-        except Exception:
-            # continue to refetch
-            pass
+    cached = _fresh_cached_schedule(paths, logger)
+    if cached is not None:
+        return cached
 
     tipoffs, matchups = (live_fetch or _try_live_scoreboard_for)(slate_date, logger)
     if not tipoffs:
