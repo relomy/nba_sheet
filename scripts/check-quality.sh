@@ -19,5 +19,5 @@ run() {
 run uv run --locked --group quality ruff format --check .
 run uv run --locked --group quality ruff check
 run uv run --locked --group quality ty check
-run uv run --locked --group quality xenon --max-absolute C src
+run uv run --locked --group quality xenon --max-absolute B src
 run uv run --locked --group quality complexity-ratchet --base "$base_ref" --worktree
