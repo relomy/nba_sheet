@@ -163,6 +163,24 @@ def setup_services_and_config(force_update: bool) -> SetupData:
     }
 
 
+def _check_flabs_metadata(
+    setup_data: SetupData, last_updated_flabs: datetime | None, logger: logging.Logger
+) -> tuple[Any, datetime | None, bool]:
+    """Return (metadata, updated_at, changed) for FLabs, without a network call when disabled."""
+    if setup_data.get("flabs_disabled", False):
+        logger.info("FLabs disabled by config; skipping metadata check.")
+        return {}, None, False
+    flabs_service = setup_data["flabs_service"]
+    if flabs_service is None:
+        logger.warning("Skipping FLabs metadata check; not logged in.")
+        return {}, last_updated_flabs or datetime.now(timezone.utc), False
+    flabs_provider = FlabsProvider(flabs_service.session, logger)
+    flabs_update = flabs_provider.check_update(previous_updated_at=last_updated_flabs)
+    metadata = flabs_update.metadata
+    logger.info(f"Metadata received: {metadata}")
+    return metadata, cast(datetime, flabs_update.updated_at), flabs_update.changed
+
+
 def check_update_conditions(setup_data: SetupData) -> bool:
     """Check if updates are needed."""
     logger = logging.getLogger(__name__)
@@ -171,25 +189,7 @@ def check_update_conditions(setup_data: SetupData) -> bool:
     last_updated_etr = setup_data["last_updated_etr"]
     last_updated_flabs = setup_data["last_updated_flabs"]
 
-    if setup_data.get("flabs_disabled", False):
-        metadata = {}
-        flabs_created_dt = None
-        flabs_changed = False
-        logger.info("FLabs disabled by config; skipping metadata check.")
-    else:
-        flabs_service = setup_data["flabs_service"]
-        if flabs_service is None:
-            metadata = {}
-            flabs_created_dt = last_updated_flabs or datetime.now(timezone.utc)
-            flabs_changed = False
-            logger.warning("Skipping FLabs metadata check; not logged in.")
-        else:
-            flabs_provider = FlabsProvider(flabs_service.session, logger)
-            flabs_update = flabs_provider.check_update(previous_updated_at=last_updated_flabs)
-            metadata = flabs_update.metadata
-            logger.info(f"Metadata received: {metadata}")
-            flabs_created_dt = cast(datetime, flabs_update.updated_at)
-            flabs_changed = flabs_update.changed
+    metadata, flabs_created_dt, flabs_changed = _check_flabs_metadata(setup_data, last_updated_flabs, logger)
 
     etr_service = setup_data["etr_service"]
     etr_provider = EtrProvider(etr_service, logger)

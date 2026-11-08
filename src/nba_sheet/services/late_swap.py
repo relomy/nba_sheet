@@ -399,6 +399,22 @@ def _constrained_fallback(
     return None
 
 
+def _warn_infeasible(logger, infeasible_slots, eligible_by_slot, slot_counts) -> None:
+    if logger.isEnabledFor(logging.WARNING):
+        logger.warning(
+            "Late-swap infeasible: slot eligibility counts %s",
+            {slot: (len(eligible_by_slot.get(slot, [])), slot_counts[slot]) for slot in infeasible_slots},
+        )
+
+
+def _warn_fallback_failed(logger) -> None:
+    if logger.isEnabledFor(logging.WARNING):
+        logger.warning(
+            "Late-swap constrained fallback failed; returning original lineup. "
+            "Hint: ensure lineup rows include 'Eligible' or 'DK Position'/'YPosition'.",
+        )
+
+
 def rebalance_for_late_swap(
     lineup: List[Dict[str, object]],
     team_tipoffs: Dict[str, datetime],
@@ -434,11 +450,7 @@ def rebalance_for_late_swap(
 
         infeasible_slots = _infeasible_slots(slot_counts, eligible_by_slot)
         if infeasible_slots:
-            if logger.isEnabledFor(logging.WARNING):
-                logger.warning(
-                    "Late-swap infeasible: slot eligibility counts %s",
-                    {slot: (len(eligible_by_slot.get(slot, [])), slot_counts[slot]) for slot in infeasible_slots},
-                )
+            _warn_infeasible(logger, infeasible_slots, eligible_by_slot, slot_counts)
             return lineup
 
         locked_assigned, used, remaining_slots = _lock_tight_slots(
@@ -459,11 +471,7 @@ def rebalance_for_late_swap(
         if fallback_assigned is not None:
             return _finalize_late_swap(lineup, fallback_assigned, logger, log_mode=log_mode)
 
-        if logger.isEnabledFor(logging.WARNING):
-            logger.warning(
-                "Late-swap constrained fallback failed; returning original lineup. "
-                "Hint: ensure lineup rows include 'Eligible' or 'DK Position'/'YPosition'.",
-            )
+        _warn_fallback_failed(logger)
         return lineup
     except Exception as e:
         logger = logger or logging.getLogger(__name__)
@@ -492,27 +500,37 @@ def _finalize_late_swap(
 
     # Sanity check passed; print BEFORE → AFTER when a slot actually changed
     try:
-        before_by_name = {str(p.get("Name")): str(p.get("Position", "")) for p in lineup}
-        any_changes = False
-        for p in assigned:
-            name = str(p.get("Name"))
-            before = before_by_name.get(name, "")
-            after = str(p.get("Position", ""))
-            if before and after and before != after:
-                any_changes = True
-                if log_position_changes:
-                    logger.info(
-                        "Late-swap: %s  %s → %s  (Team=%s, Tipoff=%s, Eligible=%s)",
-                        name,
-                        before,
-                        after,
-                        str(p.get("Team", "")),
-                        str(p.get("Tipoff (ET)", "")),
-                        _eligibility_source(p),
-                    )
-        if not any_changes and debug_details and logger.isEnabledFor(logging.DEBUG):
-            logger.debug("Late-swap: no position changes.")
+        _log_late_swap_changes(lineup, assigned, logger, log_position_changes, debug_details)
     except Exception as ex:
         logger.warning("Late-swap change-log failed: %s", ex)
 
     return assigned
+
+
+def _log_late_swap_changes(
+    lineup: List[Dict[str, object]],
+    assigned: List[Dict[str, object]],
+    logger: logging.Logger,
+    log_position_changes: bool,
+    debug_details: bool,
+) -> None:
+    before_by_name = {str(p.get("Name")): str(p.get("Position", "")) for p in lineup}
+    any_changes = False
+    for p in assigned:
+        name = str(p.get("Name"))
+        before = before_by_name.get(name, "")
+        after = str(p.get("Position", ""))
+        if before and after and before != after:
+            any_changes = True
+            if log_position_changes:
+                logger.info(
+                    "Late-swap: %s  %s → %s  (Team=%s, Tipoff=%s, Eligible=%s)",
+                    name,
+                    before,
+                    after,
+                    str(p.get("Team", "")),
+                    str(p.get("Tipoff (ET)", "")),
+                    _eligibility_source(p),
+                )
+    if not any_changes and debug_details and logger.isEnabledFor(logging.DEBUG):
+        logger.debug("Late-swap: no position changes.")

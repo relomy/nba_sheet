@@ -112,6 +112,50 @@ def _resolve_zero_projection_players(
     return resolve_flabs_names(zero_projection_dict, etr_all_dict, alias_path=ALIAS_FILE, unmatched_path=None)
 
 
+def _enrich_flabs_player(
+    name: str,
+    fl_player: dict,
+    data_dict: ProjectionTable,
+    etr_all_dict: ProjectionTable,
+    main_teams: set[str],
+    logger: logging.Logger,
+) -> None:
+    team = fl_player.get("Team", "").upper()
+    minutes = fl_player.get("Minutes", 0.0)
+    dk_points = fl_player.get("DK Points", 0.0)
+
+    etr_rec = data_dict.get(name, etr_all_dict.get(name, {}))
+    if not etr_rec:
+        if team and team in main_teams:
+            logger.warning(
+                "Player '%s' from FLabs not found in ETR data; will be removed due to missing salary/position.",
+                name,
+            )
+        else:
+            logger.debug(
+                "Player '%s' from FLabs not in ETR data; skipping for optimizer.",
+                name,
+            )
+    salary_str = normalize_salary_str(etr_rec.get("DK Salary", "0") or "0")
+    salary = parse_salary_int_optional(salary_str)
+    pos = etr_rec.get("DK Position", "")
+
+    pts_per_k = round(dk_points / (salary / 1000), 2) if salary else 0.0
+
+    fl_player.update(
+        {
+            "Team": team,
+            "Name": name,
+            "Position": pos,
+            "DK Position": pos,
+            "Minutes": minutes,
+            "DK Points": dk_points,
+            "DK Salary": salary_str,
+            "PTS/$1k": pts_per_k,
+        }
+    )
+
+
 def process_flabs_projections(
     flabs_dict: ProjectionTable,
     data_dict: ProjectionTable,
@@ -153,40 +197,7 @@ def process_flabs_projections(
     main_teams = {str(rec.get("Team", "")).upper() for rec in data_dict.values()}
 
     for name, fl_player in flabs_dict.items():
-        team = fl_player.get("Team", "").upper()
-        minutes = fl_player.get("Minutes", 0.0)
-        dk_points = fl_player.get("DK Points", 0.0)
-
-        etr_rec = data_dict.get(name, etr_all_dict.get(name, {}))
-        if not etr_rec:
-            if team and team in main_teams:
-                logger.warning(
-                    "Player '%s' from FLabs not found in ETR data; will be removed due to missing salary/position.",
-                    name,
-                )
-            else:
-                logger.debug(
-                    "Player '%s' from FLabs not in ETR data; skipping for optimizer.",
-                    name,
-                )
-        salary_str = normalize_salary_str(etr_rec.get("DK Salary", "0") or "0")
-        salary = parse_salary_int_optional(salary_str)
-        pos = etr_rec.get("DK Position", "")
-
-        pts_per_k = round(dk_points / (salary / 1000), 2) if salary else 0.0
-
-        flabs_dict[name].update(
-            {
-                "Team": team,
-                "Name": name,
-                "Position": pos,
-                "DK Position": pos,
-                "Minutes": minutes,
-                "DK Points": dk_points,
-                "DK Salary": salary_str,
-                "PTS/$1k": pts_per_k,
-            }
-        )
+        _enrich_flabs_player(name, fl_player, data_dict, etr_all_dict, main_teams, logger)
 
     before = len(flabs_dict)
     flabs_dict = {name: rec for name, rec in flabs_dict.items() if rec.get("DK Salary") not in ("0", 0, None, "")}

@@ -34,17 +34,14 @@ def _positions_compatible(fl_pos: str, etr_pos: str) -> bool:
     etr_set = _position_set(etr_pos)
     if not fl_set or not etr_set:
         return True
-    if fl_set & etr_set:
+    return bool(fl_set & etr_set) or _broad_position_match(fl_set, etr_set) or _broad_position_match(etr_set, fl_set)
+
+
+def _broad_position_match(broad: set[str], other: set[str]) -> bool:
+    """A G or F in `broad` matches the guard or forward positions in `other`."""
+    if "G" in broad and other & {"PG", "SG"}:
         return True
-    if "G" in fl_set and etr_set & {"PG", "SG"}:
-        return True
-    if "F" in fl_set and etr_set & {"SF", "PF"}:
-        return True
-    if "G" in etr_set and fl_set & {"PG", "SG"}:
-        return True
-    if "F" in etr_set and fl_set & {"SF", "PF"}:
-        return True
-    return False
+    return "F" in broad and bool(other & {"SF", "PF"})
 
 
 def _load_alias_map(path: str) -> dict[str, str]:
