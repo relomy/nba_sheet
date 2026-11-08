@@ -6,6 +6,17 @@ import pulp as pl
 from nba_sheet.services.projections.parsing import parse_metric, parse_salary_int_required
 
 
+def _objective_slot_allowed(dk_position: str, pos: str) -> bool:
+    """Whether a player with this DK position may fill slot `pos` in the objective."""
+    own = dk_position.split("/")
+    return (
+        pos in own  # Original position
+        or (pos == "G" and any(p in ["PG", "SG"] for p in own))
+        or (pos == "F" and any(p in ["SF", "PF"] for p in own))
+        or pos == "UTIL"  # Include UTIL as an additional option for any player
+    )
+
+
 class Optimizer:
     """Take a dictionary of players and solve for the optimal lineup."""
 
@@ -194,12 +205,7 @@ class Optimizer:
                 if self.players[player]["DK Salary"]  # Only include players with a salary
                 and parse_metric(self.players[player][self.scoring_metric]) > 0  # Only include if metric > 0
                 for pos in self.players[player]["DK Position"].split("/") + ["UTIL", "G", "F"]
-                if (
-                    (pos in self.players[player]["DK Position"].split("/"))  # Original position
-                    or (pos == "G" and any(p in ["PG", "SG"] for p in self.players[player]["DK Position"].split("/")))
-                    or (pos == "F" and any(p in ["SF", "PF"] for p in self.players[player]["DK Position"].split("/")))
-                    or pos == "UTIL"  # Include UTIL as an additional option for any player
-                )
+                if _objective_slot_allowed(self.players[player]["DK Position"], pos)
                 and (player, pos) in selected_players  # Ensure decision variable exists
             ),
             "Total Points",

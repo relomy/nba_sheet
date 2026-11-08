@@ -28,6 +28,28 @@ class _EtrTopNExposureStats(TypedDict):
     position: str
 
 
+def _annotate_lineup_player(
+    player: LineupEntry,
+    team_tipoffs: TeamTipoffs,
+    team_matchups: TeamMatchups,
+    player_source: ProjectionTable,
+    eligibility_fallback: ProjectionTable | None,
+) -> None:
+    eastern = ZoneInfo("America/New_York")
+    tm = (player.get("Team") or "").upper()
+    tip = team_tipoffs.get(tm)
+    player["Game"] = team_matchups.get(tm, "")
+    player["Tipoff (ET)"] = tip.astimezone(eastern).strftime("%Y-%m-%d %H:%M") if tip else ""
+    player["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
+    player["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
+
+    player_name = str(player.get("Name", ""))
+    base = player_source.get(player_name, {})
+    if eligibility_fallback:
+        base = eligibility_fallback.get(player_name, base)
+    player["Eligible"] = base.get("YPosition") or base.get("DK Position") or player.get("Position") or ""
+
+
 def _finalize_lineup_for_output(
     metric_key: str,
     lineup_result: LineupResult | None,
@@ -48,20 +70,8 @@ def _finalize_lineup_for_output(
         return None
     lineup_entries = cast(list[LineupEntry], raw_lineup)
 
-    eastern = ZoneInfo("America/New_York")
     for player in lineup_entries:
-        tm = (player.get("Team") or "").upper()
-        tip = team_tipoffs.get(tm)
-        player["Game"] = team_matchups.get(tm, "")
-        player["Tipoff (ET)"] = tip.astimezone(eastern).strftime("%Y-%m-%d %H:%M") if tip else ""
-        player["TipoffUtc"] = tip.isoformat().replace("+00:00", "Z") if tip else ""
-        player["TipoffSortKey"] = str(int(tip.timestamp())) if tip else ""
-
-        player_name = str(player.get("Name", ""))
-        base = player_source.get(player_name, {})
-        if eligibility_fallback:
-            base = eligibility_fallback.get(player_name, base)
-        player["Eligible"] = base.get("YPosition") or base.get("DK Position") or player.get("Position") or ""
+        _annotate_lineup_player(player, team_tipoffs, team_matchups, player_source, eligibility_fallback)
 
     for player in lineup_entries:
         if delta_metric in player:

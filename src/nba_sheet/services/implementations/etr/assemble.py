@@ -13,8 +13,23 @@ def list_to_dict(data: List[List[str]]) -> DictTable:
     if not data or not data[0]:
         return {}
 
-    header = [h if h else f"Col{i + 1}" for i, h in enumerate(data[0])]
-    rows = data[1:]
+    cleaned_header = _unique_header(data[0])
+    width = len(cleaned_header)
+
+    out: Dict[str, Dict[str, str]] = {}
+    for row in data[1:]:
+        row = _fit_row(row, width)
+        rec = dict(zip(cleaned_header, row))
+        name = rec.get("Name") or rec.get("Player") or next(iter(rec.values()), "")
+        if not name:
+            continue
+        out[name] = rec
+
+    return out
+
+
+def _unique_header(first_row: List[str]) -> List[str]:
+    header = [h if h else f"Col{i + 1}" for i, h in enumerate(first_row)]
 
     unnamed_counts: Dict[str, int] = {}
     cleaned_header: List[str] = []
@@ -26,18 +41,13 @@ def list_to_dict(data: List[List[str]]) -> DictTable:
         else:
             unnamed_counts[base] += 1
             cleaned_header.append(f"{base}_{unnamed_counts[base]}")
+    return cleaned_header
 
-    out: Dict[str, Dict[str, str]] = {}
-    for row in rows:
-        if len(row) < len(cleaned_header):
-            row += [""] * (len(cleaned_header) - len(row))
-        elif len(row) > len(cleaned_header):
-            row = row[: len(cleaned_header)]
 
-        rec = dict(zip(cleaned_header, row))
-        name = rec.get("Name") or rec.get("Player") or next(iter(rec.values()), "")
-        if not name:
-            continue
-        out[name] = rec
-
-    return out
+def _fit_row(row: List[str], width: int) -> List[str]:
+    """Pad short rows in place (as before) and return a row trimmed to width."""
+    if len(row) < width:
+        row += [""] * (width - len(row))
+    elif len(row) > width:
+        return row[:width]
+    return row
