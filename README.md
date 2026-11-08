@@ -83,11 +83,7 @@ Common lineup/notification controls:
 
 - Setup: `uv sync`
 - Tests: `uv run pytest`
-- Format check: `uv run --group quality ruff format --check .`
-- Lint: `uv run --group quality ruff check`
-- Types: `uv run --group quality ty check`
-- Complexity floor: `uv run --group quality xenon --max-absolute C src`
-- Complexity ratchet: `uv run --group quality complexity-ratchet --base origin/main --worktree`
+- Quality (format, lint, types, complexity): `scripts/check-quality.sh`; see `docs/TESTING.md`
 
 ## API Reference
 
@@ -104,15 +100,7 @@ Common lineup/notification controls:
 
 ## Contributing
 
-Before opening a PR, run:
-
-```bash
-uv run pytest
-uv run --group quality xenon --max-absolute C src
-uv run --group quality ruff format --check .
-uv run --group quality ruff check
-uv run --group quality ty check
-```
+Before opening a PR, run the completion checks in `docs/TESTING.md`.
 
 ## License
 
