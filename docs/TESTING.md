@@ -5,17 +5,16 @@ How to run this repo's checks and resolve the most common environment issues.
 ## Completion checks
 
 Run the relevant checks before reporting a change complete. For a broad change,
-run the full suite:
+run the full suite and the quality script:
 
 ```bash
 uv sync --all-groups
 uv run pytest
-uv run --group quality ruff format --check .
-uv run --group quality ruff check
-uv run --group quality ty check
-uv run --group quality xenon --max-absolute B src
-uv run --group quality complexity-ratchet --base origin/main --worktree
+scripts/check-quality.sh
 ```
+
+`scripts/check-quality.sh` is the single source for the format, lint, type,
+complexity-floor, and ratchet commands; the pre-commit hook runs it too.
 
 The `test` dependency group is installed by default. The `quality` group is
 not, so install all groups before running formatting, lint, type, or complexity
