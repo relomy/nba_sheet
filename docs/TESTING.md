@@ -13,7 +13,7 @@ uv run pytest
 uv run --group quality ruff format --check .
 uv run --group quality ruff check
 uv run --group quality ty check
-uv run --group quality xenon --max-absolute C src
+uv run --group quality xenon --max-absolute B src
 uv run --group quality complexity-ratchet --base origin/main --worktree
 ```
 
