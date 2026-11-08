@@ -93,6 +93,46 @@ class _DepsFactory:
         self.clock = FixedClock()
 
     def deps(self, send_notifications=True, allow_updates=True):
+        fns = {}
+        fns.update(self._fns_0(send_notifications, allow_updates))
+        fns.update(self._fns_1(send_notifications, allow_updates))
+        fns.update(self._fns_2(send_notifications, allow_updates))
+        setup = fns["setup"]
+        check = fns["check"]
+        fetch_etr = fns["fetch_etr"]
+        fetch_flabs = fns["fetch_flabs"]
+        schedule = fns["schedule"]
+        enrich = fns["enrich"]
+        write_etr = fns["write_etr"]
+        process = fns["process"]
+        write_flabs = fns["write_flabs"]
+        create_combined = fns["create_combined"]
+        write_combined = fns["write_combined"]
+        optimize = fns["optimize"]
+        notify = fns["notify"]
+        final_out = fns["final_out"]
+        write_last = fns["write_last"]
+        return PipelineDeps(
+            setup_services_and_config=setup,
+            check_update_conditions=check,
+            fetch_etr_data=fetch_etr,
+            fetch_flabs_data=fetch_flabs,
+            get_schedule_data=schedule,
+            enrich_with_schedule=enrich,
+            write_etr_sheet=write_etr,
+            process_flabs_projections=process,
+            write_flabs_sheet=write_flabs,
+            create_combined_projections=create_combined,
+            write_combined_sheet=write_combined,
+            optimize_lineups=optimize,
+            handle_notifications_and_changes=cast(HandleNotificationsAndChanges, notify),
+            write_final_outputs=cast(FinalOutputsWriter, final_out),
+            write_last_updated=write_last,
+            notification_state_store=self.state_store,
+            clock=self.clock,
+        )
+
+    def _fns_0(self, send_notifications, allow_updates):
         def setup(force_update):
             self.rec.record("setup", force_update)
             return {
@@ -141,6 +181,15 @@ class _DepsFactory:
             self.rec.record("schedule", data)
             return (self.tips, self.matchups)
 
+        return {
+            "setup": setup,
+            "check": check,
+            "fetch_etr": fetch_etr,
+            "fetch_flabs": fetch_flabs,
+            "schedule": schedule,
+        }
+
+    def _fns_1(self, send_notifications, allow_updates):
         def enrich(a, b, tips, mats):
             self.rec.record("enrich", a, b, tips, mats)
 
@@ -158,6 +207,15 @@ class _DepsFactory:
             self.rec.record("create_combined", a, b)
             return (self.combined_values, self.combined_dict, self.combined_all)
 
+        return {
+            "enrich": enrich,
+            "write_etr": write_etr,
+            "process": process,
+            "write_flabs": write_flabs,
+            "create_combined": create_combined,
+        }
+
+    def _fns_2(self, send_notifications, allow_updates):
         def write_combined(sheet, values):
             self.rec.record("write_combined", sheet, values)
 
@@ -264,25 +322,13 @@ class _DepsFactory:
                 ignored_players_signature,
             )
 
-        return PipelineDeps(
-            setup_services_and_config=setup,
-            check_update_conditions=check,
-            fetch_etr_data=fetch_etr,
-            fetch_flabs_data=fetch_flabs,
-            get_schedule_data=schedule,
-            enrich_with_schedule=enrich,
-            write_etr_sheet=write_etr,
-            process_flabs_projections=process,
-            write_flabs_sheet=write_flabs,
-            create_combined_projections=create_combined,
-            write_combined_sheet=write_combined,
-            optimize_lineups=optimize,
-            handle_notifications_and_changes=cast(HandleNotificationsAndChanges, notify),
-            write_final_outputs=cast(FinalOutputsWriter, final_out),
-            write_last_updated=write_last,
-            notification_state_store=self.state_store,
-            clock=self.clock,
-        )
+        return {
+            "write_combined": write_combined,
+            "optimize": optimize,
+            "notify": notify,
+            "final_out": final_out,
+            "write_last": write_last,
+        }
 
 
 def test_pipeline_contract_data_flow_and_order():
