@@ -263,6 +263,7 @@ def test_compact_change_notifications_output() -> None:
         "+ G   Porter        HOU 830   5.2 26.2\n"
         "+ F   Butler        MIA 830   5.6 24.0\n"
         "+ UT  Adebayo       MIA 830   4.9 22.0\n"
+        "\n"
         "- out Doncic·Booker·Tatum·Durant\n"
         "- out Jokic·Brunson·Leonard·Davis\n"
         "```\n"
@@ -431,8 +432,9 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
         "```diff\n"
         "  POS PLAYER    TM TIP SAL  PTS\n"
         "+ PG  N.Player     730 5.0 25.0\n"
-        "- PG  O.Player     ?   5.0 20.0\n"
         "  SG  LaVine       800 8.0 40.0 ↻G\n"
+        "\n"
+        "- PG  O.Player     ?   5.0 20.0\n"
         "```"
         "\n───\n```diff\n+ IN  N.Player\n- OUT O.Player\n\n↻ MOVE LaVine G → SG\n```"
     )

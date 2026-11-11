@@ -148,6 +148,7 @@ FL_SWAP_MESSAGE = (
     "  POS PLAYER  TM SAL  PTS\n"
     "  PG  A       T  5.0 50.0\n"
     "+ SG  E       T  5.1 52.0\n"
+    "\n"
     "- SG  B       T  5.1 50.0\n"
     "```"
     "\n───\n```diff\n+ IN  E\n- OUT B\n```"

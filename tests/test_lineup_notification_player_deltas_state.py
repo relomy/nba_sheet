@@ -60,8 +60,14 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
     assert sender.messages == [
         "**ETR Opto** · 1 swap ↘ 53.5 (−1.5)\n"
         "-# ETR n/a · FL n/a\n"
-        + diff_table([(" ", "PG", "Ace", "31.5"), ("+", "SG", "Eff", "22.0"), ("-", "SG", "Bee", "25.0")])
-        + "\n───\n```diff\n+ IN  Eff\n- OUT Bee\n```"
+        "```diff\n"
+        "  POS PLAYER  TM  SAL  PTS\n"
+        "  PG  Ace     MIN 5.0 31.5\n"
+        "+ SG  Eff     MIN 5.0 22.0\n"
+        "\n"
+        "- SG  Bee     MIN 5.0 25.0\n"
+        "```"
+        "\n───\n```diff\n+ IN  Eff\n- OUT Bee\n```"
     ]
     assert store.load() == {
         ETR: {
@@ -141,21 +147,21 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
     table_c = projection_table({"Ace": (31.5, 33.0), "Dee": (28.0, 30.0), "Eff": (24.0, 30.0)})
     notify_etr(sender, store, table_c, [("PG", "Ace"), ("SG", "Eff")])
 
-    # Player deltas, total change and added/removed are all measured against run 1, the last
+    # Total change and added/removed are all measured against run 1, the last
     # notification, not the unsent run 2 (Ace + Dee, Eff at 22.0 / 29 min).
     assert sender.messages[1:] == [
         "🚨 **ETR Opto** · 1 swap ↘ 55.5 (−40.5)\n"
         "-# ETR n/a · FL n/a\n"
-        + diff_table(
-            [
-                (" ", "PG", "Ace", "31.5"),
-                ("+", "SG", "Eff", "24.0"),
-                ("-", "SG", "Bee", "25.0"),
-                ("-", "SF", "Cee", "20.0"),
-                ("-", "PF", "Hal", "21.0"),
-            ]
-        )
-        + "\n───\n```diff\n+ IN  Eff\n+     Eff +6.0 (+4 min)\n- OUT Bee · Cee · Hal\n```"
+        "```diff\n"
+        "  POS PLAYER  TM  SAL  PTS\n"
+        "  PG  Ace     MIN 5.0 31.5\n"
+        "+ SG  Eff     MIN 5.0 24.0\n"
+        "\n"
+        "- SG  Bee     MIN 5.0 25.0\n"
+        "- SF  Cee     MIN 5.0 20.0\n"
+        "- PF  Hal     MIN 5.0 21.0\n"
+        "```"
+        "\n───\n```diff\n+ IN  Eff\n- OUT Bee · Cee · Hal\n```"
     ]
 
 
@@ -178,20 +184,20 @@ def test_bootstrap_compares_against_previous_run_opto_with_no_player_deltas() ->
     notify(sender, store, {ETR: new_opto}, etr_dict=TABLE_B)
 
     # The total change and the diff rows are against the previous run's Opto, not an empty baseline.
-    # There is no snapshot to measure Player deltas against, so the Why line has no deltas.
+    # The ledger has no Player delta lines; the swap is named and the total change is against the previous Opto.
     assert sender.messages == [
         "🚨 **ETR Opto** · 1 swap ↗ 103.5 (+7.5)\n"
         "-# ETR n/a · FL n/a\n"
-        + diff_table(
-            [
-                (" ", "PG", "Ace", "31.5"),
-                (" ", "SG", "Bee", "25.0"),
-                (" ", "SF", "Cee", "19.0"),
-                ("+", "PF", "Dee", "28.0"),
-                ("-", "PF", "Hal", "21.0"),
-            ]
-        )
-        + "\n───\n```diff\n+ IN  Dee\n- OUT Hal\n```"
+        "```diff\n"
+        "  POS PLAYER  TM  SAL  PTS\n"
+        "  PG  Ace     MIN 5.0 31.5\n"
+        "  SG  Bee     MIN 5.0 25.0\n"
+        "  SF  Cee     MIN 5.0 19.0\n"
+        "+ PF  Dee     MIN 5.0 28.0\n"
+        "\n"
+        "- PF  Hal     MIN 5.0 21.0\n"
+        "```"
+        "\n───\n```diff\n+ IN  Dee\n- OUT Hal\n```"
     ]
     saved = store.load()[ETR]
     assert saved["last_notified_lineup"] == new_opto

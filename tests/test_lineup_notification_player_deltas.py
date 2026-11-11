@@ -11,7 +11,6 @@ from tests.lineup_notification_player_deltas_helpers import (
     SLOTS_B,
     TABLE_A,
     TABLE_B,
-    diff_table,
     notify_etr,
 )
 
@@ -23,7 +22,7 @@ def test_second_notification_ledger_shows_player_deltas_since_first_notification
     notify_etr(sender, store, TABLE_A, SLOTS_A)
     notify_etr(sender, store, TABLE_B, SLOTS_B)
 
-    # Gee has no baseline; every available incoming/outgoing Player delta is attributed in the ledger.
+    # The ledger names the swaps only; per-player points/minutes deltas are no longer listed.
     assert len(sender.messages) == 2
     assert sender.messages[1] == (
         "**ETR Opto** · 3 swaps ↗ 96.5 (+0.5)\n"
@@ -32,13 +31,14 @@ def test_second_notification_ledger_shows_player_deltas_since_first_notification
         "  POS PLAYER  TM  SAL  PTS\n"
         "  PG  Ace     MIN 5.0 31.5\n"
         "+ SG  Dee     MIN 5.0 28.0\n"
-        "- SG  Bee     MIN 5.0 25.0\n"
         "+ SF  Eff     MIN 5.0 22.0\n"
-        "- SF  Cee     MIN 5.0 20.0\n"
         "+ PF  Gee     MIN 5.0 15.0\n"
+        "\n"
+        "- SG  Bee     MIN 5.0 25.0\n"
+        "- SF  Cee     MIN 5.0 20.0\n"
         "- PF  Hal     MIN 5.0 21.0\n"
         "```"
-        "\n───\n```diff\n+ IN  Dee · Eff · Gee\n+     Dee +28.0 (+30 min)\n+     Eff +4.0 (+3 min)\n- OUT Bee · Cee · Hal\n-     Cee −1.0 (−1 min)\n```"
+        "\n───\n```diff\n+ IN  Dee · Eff · Gee\n- OUT Bee · Cee · Hal\n```"
     )
     saved = store.load()[ETR]
     assert saved["last_notified_projections"] == {
@@ -69,10 +69,11 @@ def test_ledger_attributes_all_swap_deltas_without_repeating_retained_player_del
         "  POS PLAYER  TM  SAL  PTS\n"
         "  PG  Ace     MIN 5.0 31.2\n"
         "+ SG  Eff     MIN 5.0 22.1\n"
-        "- SG  Bee     MIN 5.0 25.0\n"
         "  SF  Cee     MIN 5.0 20.3\n"
+        "\n"
+        "- SG  Bee     MIN 5.0 25.0\n"
         "```"
-        "\n───\n```diff\n+ IN  Eff\n+     Eff +4.1 (+4 min)\n- OUT Bee\n-     Bee −2.4\n```"
+        "\n───\n```diff\n+ IN  Eff\n- OUT Bee\n```"
     )
 
 
@@ -93,9 +94,10 @@ def test_ledger_uses_the_message_display_names_for_incoming_and_outgoing_players
         "  POS PLAYER      TM  SAL  PTS\n"
         "  PG  Ace         MIN 5.0 30.0\n"
         "+ SG  K.Williams  MIN 5.0 20.0\n"
+        "\n"
         "- SG  J.Williams  MIN 5.0 25.0\n"
         "```"
-        "\n───\n```diff\n+ IN  K.Williams\n+     K.Williams +2.0\n- OUT J.Williams\n-     J.Williams −2.0\n```"
+        "\n───\n```diff\n+ IN  K.Williams\n- OUT J.Williams\n```"
     )
 
 
@@ -117,13 +119,13 @@ def test_unchanged_projection_shows_no_delta_and_drop_shows_negative_delta() -> 
     assert sender.messages[1] == (
         "🚨 **ETR Opto** · 2 swaps ↘ 40.0 (−15.0)\n"
         "-# ETR n/a · FL n/a\n"
-        + diff_table(
-            [
-                ("+", "PG", "Hal", "21.0"),
-                ("-", "PG", "Ace", "30.0"),
-                ("+", "SG", "Cee", "19.0"),
-                ("-", "SG", "Bee", "25.0"),
-            ]
-        )
-        + "\n───\n```diff\n+ IN  Hal · Cee\n+     Cee −1.0 (−1 min)\n- OUT Ace · Bee\n```"
+        "```diff\n"
+        "  POS PLAYER  TM  SAL  PTS\n"
+        "+ PG  Hal     MIN 5.0 21.0\n"
+        "+ SG  Cee     MIN 5.0 19.0\n"
+        "\n"
+        "- PG  Ace     MIN 5.0 30.0\n"
+        "- SG  Bee     MIN 5.0 25.0\n"
+        "```"
+        "\n───\n```diff\n+ IN  Hal · Cee\n- OUT Ace · Bee\n```"
     )

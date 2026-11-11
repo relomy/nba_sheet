@@ -43,16 +43,17 @@ def _table_rows(
     added_names: set[str],
     old_positions: dict[str, str],
 ) -> list[_Row]:
-    """New-lineup rows in slot order, each removed player directly under the slot they left."""
-    keyed: list[tuple[int, int, _Row]] = []
+    """New-lineup rows in slot order, then removed players ordered by the slot they left."""
+    keyed: list[tuple[int, _Row]] = []
     for entry in new_lineup:
         name = entry["Name"]
         old_slot = old_positions.get(name, entry["Position"])
         moved_from = short_position(old_slot) if old_slot != entry["Position"] else ""
         marker = "+" if name in added_names else " "
-        keyed.append((_slot_index(entry), 0, _Row(marker, entry, moved_from)))
-    keyed.extend((_slot_index(entry), 1, _Row("-", entry)) for entry in removed)
-    return [row for _, _, row in sorted(keyed, key=lambda item: (item[0], item[1]))]
+        keyed.append((_slot_index(entry), _Row(marker, entry, moved_from)))
+    return [row for _, row in sorted(keyed, key=lambda item: item[0])] + [
+        _Row("-", entry) for entry in sorted(removed, key=_slot_index)
+    ]
 
 
 def _salary_thousands(entry: LineupEntry) -> str:
@@ -121,6 +122,14 @@ def _out_lines(removed: list[LineupEntry], names: dict[str, str]) -> list[str]:
     return lines
 
 
+def _with_separator(lines: list[str], tail_rows: int, has_removed: bool) -> list[str]:
+    """Blank line before the removed rows that end ``lines`` (or after all of it when ``tail_rows`` is 0)."""
+    if not (has_removed and lines):
+        return lines
+    split = len(lines) - tail_rows
+    return [*lines[:split], "", *lines[split:]]
+
+
 def build_lineup_diff_table(
     metric: str,
     new_lineup: list[LineupEntry],
@@ -138,6 +147,5 @@ def build_lineup_diff_table(
     rebuild = len(added) >= REBUILD_MIN_SWAPS
     rows = _table_rows(new_lineup, [] if rebuild else removed, {entry["Name"] for entry in added}, old_positions)
     lines = _format_rows(rows, metric, names)
-    if rebuild:
-        lines.extend(_out_lines(removed, names))
-    return lines
+    lines = _with_separator(lines, 0 if rebuild else len(removed), bool(removed))
+    return [*lines, *_out_lines(removed, names)] if rebuild else lines

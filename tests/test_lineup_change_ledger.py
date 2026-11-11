@@ -110,6 +110,7 @@ def test_move_chain_out_list_contains_only_the_player_who_left_the_opto() -> Non
         "+ PG  Eff     MIN 5.0 42.0\n"
         "  SG  Ace     MIN 5.0 40.0 ↻PG\n"
         "  G   Bee     MIN 5.0 40.0 ↻SG\n"
+        "\n"
         "- G   Cee     MIN 5.0 40.0\n"
         "```"
     )
@@ -153,10 +154,10 @@ def test_multi_swap_lists_names_and_attaches_available_explanation() -> None:
         {"type": 10, "content": f"## 🚨 127.0 ▲ +7.0\n**ETR Opto** · 2 swaps\n-# data updated <t:{ETR_TS}:R>"},
         {
             "type": 10,
-            "content": "```diff\n  POS PLAYER   TM  SAL  PTS\n  PG  Ace      MIN 5.0 40.0\n+ SG  Barrett  TOR 5.0 46.0\n- SG  Ellis    MIN 5.0 40.0\n+ SF  Gray     BOS 5.0 41.0\n- SF  Fox      MIN 5.0 40.0\n```",
+            "content": "```diff\n  POS PLAYER   TM  SAL  PTS\n  PG  Ace      MIN 5.0 40.0\n+ SG  Barrett  TOR 5.0 46.0\n+ SF  Gray     BOS 5.0 41.0\n\n- SG  Ellis    MIN 5.0 40.0\n- SF  Fox      MIN 5.0 40.0\n```",
         },
         {"type": 14, "divider": True, "spacing": 1},
-        {"type": 10, "content": "```diff\n+ IN  Barrett · Gray\n+     Barrett +6.4 (+4 min)\n- OUT Ellis · Fox\n```"},
+        {"type": 10, "content": "```diff\n+ IN  Barrett · Gray\n- OUT Ellis · Fox\n```"},
         SHEET_BUTTON,
     ]
 
@@ -218,8 +219,8 @@ def test_ledger_uses_the_same_configured_shortcuts_as_the_table_and_details(tmp_
         assert sender.messages == [
             "**ETR Opto** · 1 swap ↗ 52.0 (+2.0)\n"
             "-# ETR 1m · FL n/a\n"
-            "```diff\n  POS PLAYER  TM  SAL  PTS\n+ C   Greek   MIL 5.0 52.0\n- C   Joker   MIN 5.0 50.0\n```\n"
-            "───\n```diff\n+ IN  Greek\n+     Greek +4.0\n- OUT Joker\n```"
+            "```diff\n  POS PLAYER  TM  SAL  PTS\n+ C   Greek   MIL 5.0 52.0\n\n- C   Joker   MIN 5.0 50.0\n```\n"
+            "───\n```diff\n+ IN  Greek\n- OUT Joker\n```"
         ]
     finally:
         rendering._load_name_shortcuts.cache_clear()

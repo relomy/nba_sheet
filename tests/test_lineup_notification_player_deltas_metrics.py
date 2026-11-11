@@ -14,7 +14,6 @@ from tests.lineup_notification_player_deltas_helpers import (
     GARLAND_BEFORE,
     SLOTS_A,
     TABLE_A,
-    diff_table,
     notify,
     notify_etr,
 )
@@ -31,8 +30,14 @@ def test_minutes_only_change_is_not_a_projection_move() -> None:
     assert sender.messages[1] == (
         "**ETR Opto** · 1 swap ↘ 51.0 (−4.0)\n"
         "-# ETR n/a · FL n/a\n"
-        + diff_table([(" ", "PG", "Ace", "30.0"), ("+", "SG", "Hal", "21.0"), ("-", "SG", "Bee", "25.0")])
-        + "\n───\n```diff\n+ IN  Hal\n+     Hal +4.5 min\n- OUT Bee\n```"
+        "```diff\n"
+        "  POS PLAYER  TM  SAL  PTS\n"
+        "  PG  Ace     MIN 5.0 30.0\n"
+        "+ SG  Hal     MIN 5.0 21.0\n"
+        "\n"
+        "- SG  Bee     MIN 5.0 25.0\n"
+        "```"
+        "\n───\n```diff\n+ IN  Hal\n- OUT Bee\n```"
     )
 
 
@@ -51,7 +56,7 @@ def test_each_metric_measures_player_deltas_on_its_own_projection_table(
     table_a = projection_table({"Ace": (30.0, 32.0), "Bee": (25.0, 30.0), "Eff": (18.0, 26.0)}, projection_field)
     table_b = projection_table({"Ace": (31.0, 32.0), "Bee": (25.0, 30.0), "Eff": (20.5, 26.0)}, projection_field)
     notify_lineups = {metric: True}
-    # The ETR table disagrees on purpose: only the Metric's own table may feed its Player deltas.
+    # The ETR table disagrees on purpose: only the Metric's own table may feed its diff rows.
     etr_noise = projection_table({"Eff": (99.0, 40.0)})
 
     notify(
@@ -76,12 +81,18 @@ def test_each_metric_measures_player_deltas_on_its_own_projection_table(
     assert sender.messages[1] == (
         f"**{display_name} Opto** · 1 swap ↘ 51.5 (−3.5)\n"
         "-# ETR n/a · FL n/a\n"
-        + diff_table([(" ", "PG", "Ace", "31.0"), ("+", "SG", "Eff", "20.5"), ("-", "SG", "Bee", "25.0")])
-        + "\n───\n```diff\n+ IN  Eff\n+     Eff +2.5\n- OUT Bee\n```"
+        "```diff\n"
+        "  POS PLAYER  TM  SAL  PTS\n"
+        "  PG  Ace     MIN 5.0 31.0\n"
+        "+ SG  Eff     MIN 5.0 20.5\n"
+        "\n"
+        "- SG  Bee     MIN 5.0 25.0\n"
+        "```"
+        "\n───\n```diff\n+ IN  Eff\n- OUT Bee\n```"
     )
 
 
-def test_ledger_includes_minutes_only_changes_without_unchanged_players() -> None:
+def test_ledger_names_swaps_without_player_deltas_or_unchanged_players() -> None:
     sender = RecordingSender()
     store = InMemoryNotificationStateStore()
     before = projection_table(GARLAND_BEFORE)
@@ -101,8 +112,8 @@ def test_ledger_includes_minutes_only_changes_without_unchanged_players() -> Non
         etr_dict=after,
     )
 
-    # Garland has points/minutes changes and Ellis has only minutes changes.
-    # Neither unchanged player gets an explanatory detail row.
+    # Garland has points/minutes changes and Ellis has only minutes changes. The ledger lists only the
+    # swapped-in players: no Player delta lines, and neither unchanged player gets a detail row.
     assert sender.messages[1] == (
         "🚨 **ETR Opto** · 2 swaps ↗ 165.2 (+70.2)\n"
         "-# ETR n/a · FL n/a\n"
@@ -113,7 +124,7 @@ def test_ledger_includes_minutes_only_changes_without_unchanged_players() -> Non
         "+ SF  Garland  MIN 5.0 40.2\n"
         "+ PF  Ellis    MIN 5.0 30.0\n"
         "```"
-        "\n───\n```diff\n+ IN  Garland · Ellis\n+     Garland +2.8 (+3 min)\n+     Ellis   −1.5 min\n```"
+        "\n───\n```diff\n+ IN  Garland · Ellis\n```"
     )
 
 
@@ -134,6 +145,7 @@ def test_diff_rows_stay_in_pre_delta_form_when_deltas_exist() -> None:
             "  POS PLAYER   TM  SAL  PTS\n"
             "  PG  Brunson  MIN 5.0 48.0\n"
             "+ SG  Garland  MIN 5.0 40.2\n"
+            "\n"
             "- SG  Ellis    MIN 5.0 30.0\n"
             "```"
         )
@@ -151,14 +163,14 @@ def test_why_line_says_re_optimized_when_no_player_projection_moved() -> None:
     assert sender.messages[1] == (
         "**ETR Opto** · 1 swap ↘ 94.0 (−2.0)\n"
         "-# Why: re-optimized (no projection moves among swaps) · ETR n/a · FL n/a\n"
-        + diff_table(
-            [
-                (" ", "PG", "Ace", "30.0"),
-                (" ", "SG", "Bee", "25.0"),
-                ("+", "SF", "Eff", "18.0"),
-                ("-", "SF", "Cee", "20.0"),
-                (" ", "PF", "Hal", "21.0"),
-            ]
-        )
-        + "\n───\n```diff\n+ IN  Eff\n- OUT Cee\n```"
+        "```diff\n"
+        "  POS PLAYER  TM  SAL  PTS\n"
+        "  PG  Ace     MIN 5.0 30.0\n"
+        "  SG  Bee     MIN 5.0 25.0\n"
+        "+ SF  Eff     MIN 5.0 18.0\n"
+        "  PF  Hal     MIN 5.0 21.0\n"
+        "\n"
+        "- SF  Cee     MIN 5.0 20.0\n"
+        "```"
+        "\n───\n```diff\n+ IN  Eff\n- OUT Cee\n```"
     )
