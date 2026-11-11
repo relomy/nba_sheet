@@ -95,5 +95,5 @@ def test_lock_line_uses_name_shortcuts(tmp_path, monkeypatch) -> None:
 
     assert sender.components[0][0]["components"][0] == _lock_card_header(f"-# Greek lock <t:{int(tip.timestamp())}:R>")
     assert sender.components[0][0]["components"][2] == text_block(
-        "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Greek   MIN 5.1 52.0\n- SG  Bee     MIN 5.1 50.0\n```"
+        "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Greek   MIN 5.1 52.0\n\n- SG  Bee     MIN 5.1 50.0\n```"
     )

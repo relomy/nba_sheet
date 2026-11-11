@@ -26,9 +26,9 @@ SHEET_BUTTON = {
         {"type": 2, "style": 5, "label": "Open Sheet", "url": "https://docs.google.com/spreadsheets/d/SHEET"}
     ],
 }
-SWAP_TABLE = "```diff\n  POS PLAYER  TM  SAL  PTS\n+ PG  Eff     MIN 5.0 42.0\n- PG  Ace     MIN 5.0 40.0\n```"
+SWAP_TABLE = "```diff\n  POS PLAYER  TM  SAL  PTS\n+ PG  Eff     MIN 5.0 42.0\n\n- PG  Ace     MIN 5.0 40.0\n```"
 
-INCOMING_LEDGER = "```diff\n+ IN  Eff\n+     Eff +2.5 (+2 min)\n- OUT Ace\n```"
+INCOMING_LEDGER = "```diff\n+ IN  Eff\n- OUT Ace\n```"
 INCOMING_CARD = [
     [
         {
@@ -111,11 +111,8 @@ def test_incoming_player_deltas_explain_the_swap_inside_the_shared_ledger() -> N
     assert text_sender.messages == [INCOMING_TEXT]
 
 
-@pytest.mark.parametrize(
-    ("points", "minutes", "detail"),
-    [(43.0, 32.0, "+3.0 (+2 min)"), (37.0, 28.0, "−3.0 (−2 min)")],
-)
-def test_outgoing_player_deltas_belong_below_out_in_cards_and_text(points, minutes, detail) -> None:
+@pytest.mark.parametrize(("points", "minutes"), [(43.0, 32.0), (37.0, 28.0)])
+def test_outgoing_player_deltas_are_absent_from_cards_and_text(points, minutes) -> None:
     sender, text_sender = RecordingSender(), RecordingSender()
     baseline: ProjectionSnapshot = {"Ace": {"points": 40.0, "minutes": 30.0}}
     current = projection_table({"Ace": (points, minutes)})
@@ -123,7 +120,8 @@ def test_outgoing_player_deltas_belong_below_out_in_cards_and_text(points, minut
     _notify(sender, baseline, current)
     _notify(text_sender, baseline, current, cards=False)
 
-    ledger = f"```diff\n+ IN  Eff\n- OUT Ace\n-     Ace {detail}\n```"
+    # The ledger names the departing player only; its points/minutes delta is not listed.
+    ledger = "```diff\n+ IN  Eff\n- OUT Ace\n```"
     assert sender.components == [
         [
             {
@@ -145,17 +143,17 @@ def test_outgoing_player_deltas_belong_below_out_in_cards_and_text(points, minut
 
 
 @pytest.mark.parametrize(
-    ("name", "points", "minutes", "ledger"),
+    ("name", "points", "minutes"),
     [
-        ("Eff", 40.0, 32.5, "+ IN  Eff\n+     Eff +2.5 min\n- OUT Ace"),
-        ("Eff", 40.0, 27.5, "+ IN  Eff\n+     Eff −2.5 min\n- OUT Ace"),
-        ("Ace", 40.0, 32.5, "+ IN  Eff\n- OUT Ace\n-     Ace +2.5 min"),
-        ("Ace", 40.0, 27.5, "+ IN  Eff\n- OUT Ace\n-     Ace −2.5 min"),
-        ("Eff", 37.5, 30.0, "+ IN  Eff\n+     Eff −2.5\n- OUT Ace"),
-        ("Ace", 42.5, 30.0, "+ IN  Eff\n- OUT Ace\n-     Ace +2.5"),
+        ("Eff", 40.0, 32.5),
+        ("Eff", 40.0, 27.5),
+        ("Ace", 40.0, 32.5),
+        ("Ace", 40.0, 27.5),
+        ("Eff", 37.5, 30.0),
+        ("Ace", 42.5, 30.0),
     ],
 )
-def test_independently_available_points_and_minutes_omit_unchanged_values(name, points, minutes, ledger) -> None:
+def test_player_deltas_never_appear_in_ledger(name, points, minutes) -> None:
     sender = RecordingSender()
     _notify(
         sender,
@@ -164,9 +162,9 @@ def test_independently_available_points_and_minutes_omit_unchanged_values(name, 
         cards=False,
     )
 
-    assert sender.messages == [
-        f"**ETR Opto** · 1 swap ↗ 42.0 (+2.0)\n-# ETR n/a · FL n/a\n{SWAP_TABLE}\n───\n```diff\n{ledger}\n```"
-    ]
+    # Whichever side has a points/minutes change, the ledger lists only the swap.
+    ledger = "```diff\n+ IN  Eff\n- OUT Ace\n```"
+    assert sender.messages == [f"**ETR Opto** · 1 swap ↗ 42.0 (+2.0)\n-# ETR n/a · FL n/a\n{SWAP_TABLE}\n───\n{ledger}"]
 
 
 def test_move_chain_attributes_only_actual_departing_players_below_out() -> None:
@@ -188,12 +186,9 @@ def test_move_chain_attributes_only_actual_departing_players_below_out() -> None
 
     table = (
         "```diff\n  POS PLAYER  TM  SAL  PTS\n+ PG  Eff     MIN 5.0 42.0\n"
-        "  SG  Ace     MIN 5.0 40.0 ↻PG\n  G   Bee     MIN 5.0 40.0 ↻SG\n- G   Cee     MIN 5.0 40.0\n```"
+        "  SG  Ace     MIN 5.0 40.0 ↻PG\n  G   Bee     MIN 5.0 40.0 ↻SG\n\n- G   Cee     MIN 5.0 40.0\n```"
     )
-    ledger = (
-        "```diff\n+ IN  Eff\n+     Eff +2.0 (+1 min)\n- OUT Cee\n-     Cee −3.0 (−2 min)\n"
-        "\n↻ MOVE Ace PG → SG\n       Bee SG → G\n```"
-    )
+    ledger = "```diff\n+ IN  Eff\n- OUT Cee\n\n↻ MOVE Ace PG → SG\n       Bee SG → G\n```"
     assert sender.components == [
         [
             {
@@ -214,7 +209,7 @@ def test_move_chain_attributes_only_actual_departing_players_below_out() -> None
     ]
 
 
-def test_multiple_swaps_attribute_each_available_delta_without_hiding_missing_players() -> None:
+def test_multiple_swaps_list_every_swap_without_player_deltas() -> None:
     old = opto(ETR, [lineup_entry(ETR, name, pos, 40.0) for name, pos in [("Ace", "PG"), ("Bee", "SG"), ("Cee", "SF")]])
     new = opto(
         ETR,
@@ -241,13 +236,11 @@ def test_multiple_swaps_attribute_each_available_delta_without_hiding_missing_pl
     _notify(text_sender, baseline, current, old=old, new=new, cards=False)
 
     table = (
-        "```diff\n  POS PLAYER  TM  SAL  PTS\n+ PG  Eff     MIN 5.0 42.0\n- PG  Ace     MIN 5.0 40.0\n"
-        "+ SG  Gee     MIN 5.0 41.0\n- SG  Bee     MIN 5.0 40.0\n+ SF  Hal     MIN 5.0 39.0\n- SF  Cee     MIN 5.0 40.0\n```"
+        "```diff\n  POS PLAYER  TM  SAL  PTS\n+ PG  Eff     MIN 5.0 42.0\n+ SG  Gee     MIN 5.0 41.0\n"
+        "+ SF  Hal     MIN 5.0 39.0\n\n- PG  Ace     MIN 5.0 40.0\n- SG  Bee     MIN 5.0 40.0\n"
+        "- SF  Cee     MIN 5.0 40.0\n```"
     )
-    ledger = (
-        "```diff\n+ IN  Eff · Gee · Hal\n+     Eff +2.0 (+1 min)\n+     Gee −2.0\n"
-        "- OUT Ace · Bee · Cee\n-     Ace −3.0\n-     Bee +2 min\n```"
-    )
+    ledger = "```diff\n+ IN  Eff · Gee · Hal\n- OUT Ace · Bee · Cee\n```"
     assert sender.components == [
         [
             {

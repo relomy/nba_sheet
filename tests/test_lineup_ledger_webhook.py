@@ -41,10 +41,10 @@ def test_long_fallback_reaches_the_webhook_as_complete_bounded_code_blocks(
     assert_delivered(store, new)
 
 
-def test_failed_later_chunk_keeps_baseline_and_retries_the_complete_primary_only(
+def test_failed_primary_text_keeps_baseline_and_retries_the_complete_primary(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    sender, payloads = captured_webhook(monkeypatch, statuses=(400, 204, 400))
+    sender, payloads = captured_webhook(monkeypatch, statuses=(400, 400))
     new, analysis, store = attributed_stress_run(sender)
     expected = fallback_chunks()
     assert payloads[1:] == [{"content": text} for text in expected]
@@ -70,7 +70,7 @@ def test_failed_later_chunk_keeps_baseline_and_retries_the_complete_primary_only
         ignored=old_names[-2:],
     )
 
-    assert retry_payloads == [{"content": text} for text in expected[:2]]
+    assert retry_payloads == [{"content": expected[0]}]
     assert_delivered(store, new)
     assert store.load()[ETR]["last_notified_projections"] == dict.fromkeys(
         old_names, {"points": -959.9, "minutes": 129.5}
@@ -83,7 +83,7 @@ def test_rate_limited_chunk_uses_the_existing_adapter_retry(monkeypatch: pytest.
     new, _, store = attributed_stress_run(sender, cards=False)
 
     expected = fallback_chunks()
-    assert payloads == [{"content": text} for text in [expected[0], expected[1], expected[1], expected[2]]]
+    assert payloads == [{"content": text} for text in [expected[0], expected[1], expected[1]]]
     assert_delivered(store, new)
 
 

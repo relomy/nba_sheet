@@ -57,8 +57,8 @@ def test_maximum_attributed_rebuild_retries_without_advancing_its_projection_bas
     ledger = card_texts(primary)[-2]
     assert_stress_attribution(ledger, 8)
     expected = fallback_chunks()
-    # A failure in the first text chunk stops that primary; Top-N still attempts its own delivery.
-    assert sender.failed_messages == [expected[0], expected[2]]
+    # A failure in the primary text stops that primary; Top-N still attempts its own delivery.
+    assert sender.failed_messages == [expected[0], expected[1]]
     assert_delivered(store, new)
 
 
@@ -76,8 +76,7 @@ def _assert_stress_moves(ledger: str, swaps: int) -> None:
 def test_maximum_numeric_attribution_keeps_primary_and_topn_text_on_delivery(delivery: str) -> None:
     sender = RecordingSender(fail_on_calls=(1,) if delivery == "fallback" else ())
     new, analysis, store = attributed_stress_run(sender, cards=delivery != "text")
-    primary_head, primary_tail, topn = sender.messages
-    primary = primary_head + "\n" + primary_tail
+    primary, topn = sender.messages
     ledger = primary.split("───\n", 1)[1].split("Required players:", 1)[0].rstrip()
     assert_stress_attribution(ledger, 8)
     assert_delivered(store, new)
@@ -103,10 +102,5 @@ def test_oversized_unicode_names_keep_attributed_deltas_with_maximum_topn(delive
     assert [line for line in lines if line.startswith("- OUT Old")][2:] == [
         f"- OUT Old{index}界界界界界界界界界界界界界…" for index in range(2, 8)
     ]
-    assert [line for line in lines if line.startswith("+     New")][2:] == [
-        f"+     New{index}界界界界… +999.9 (+99.5 min)" for index in range(2, 8)
-    ]
-    assert [line for line in lines if line.startswith("-     Old")][2:] == [
-        f"-     Old{index}界界界界… −999.9 (+99.5 min)" for index in range(2, 8)
-    ]
+    assert not [line for line in lines if line.startswith(("+     ", "-     "))]
     assert_delivered(store, new)

@@ -110,7 +110,7 @@ def test_compact_notifications_moves_and_swaps() -> None:
 
     message = generate_compact_change_notifications([lineup_change(change)])[0]
     assert message.split("\n", 2)[2].split("\n───", 1)[0] == (
-        "```diff\n  POS PLAYER    TM SAL  PTS\n+ PG  N.Player     5.0 25.0\n- PG  O.Player     5.0 20.0\n  SG  LaVine       8.0 40.0 ↻G\n```"
+        "```diff\n  POS PLAYER    TM SAL  PTS\n+ PG  N.Player     5.0 25.0\n  SG  LaVine       8.0 40.0 ↻G\n\n- PG  O.Player     5.0 20.0\n```"
     )
 
 
@@ -263,7 +263,7 @@ def test_compact_notifications_different_from_etr() -> None:
     message = generate_compact_change_notifications([lineup_change(change)])[0]
     assert "Note: ETR/FL averaged lineup is the same as ETR (players + salary)." not in message
     assert message.split("\n", 2)[2].split("\n───", 1)[0] == (
-        "```diff\n  POS PLAYER  TM SAL  PTS\n  PG  A          5.1 31.0\n+ SG  C          6.0 27.0\n- SG  B          6.0 28.0\n```"
+        "```diff\n  POS PLAYER  TM SAL  PTS\n  PG  A          5.1 31.0\n+ SG  C          6.0 27.0\n\n- SG  B          6.0 28.0\n```"
     )
 
 
@@ -356,7 +356,7 @@ def test_averaged_notification_differs_from_etr_message() -> None:
     message = generate_compact_change_notifications([lineup_change(change)])[0]
     assert "ETR/FL averaged lineup is the same as ETR" not in message
     assert message.split("\n", 2)[2].split("\n───", 1)[0] == (
-        "```diff\n  POS PLAYER  TM SAL  PTS\n  PG  A          5.0 31.0\n+ SG  C          6.0 27.0\n- SG  B          6.0 28.0\n```"
+        "```diff\n  POS PLAYER  TM SAL  PTS\n  PG  A          5.0 31.0\n+ SG  C          6.0 27.0\n\n- SG  B          6.0 28.0\n```"
     )
 
 

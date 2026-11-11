@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import pytest
+
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
 from nba_sheet.services.lineup_diff_table import build_lineup_diff_table
 from nba_sheet.services.types import LineupEntry
@@ -79,13 +81,14 @@ def test_one_player_swap_shows_the_removed_player_under_the_slot_they_left() -> 
         "  POS PLAYER   TM   SAL  PTS\n"
         "  PG  Garland  LAC  7.0 40.2\n"
         "+ SG  Barrett  TOR  6.1 33.5\n"
-        "- SG  Ellis    BKN  3.2 18.1\n"
         "  SF  Leonard  TOR  7.4 42.4\n"
         "  PF  Adebayo  MIA 10.0 54.6\n"
         "  C   Wagner   BKN  3.3 18.9\n"
         "  G   Dunn     LAC  3.7 22.7\n"
         "  F   Davis    WAS  7.6 43.4\n"
         "  UT  Young    WAS  7.8 41.7\n"
+        "\n"
+        "- SG  Ellis    BKN  3.2 18.1\n"
         "```"
         "\n───\n```diff\n+ IN  Barrett\n- OUT Ellis\n```"
     )
@@ -109,14 +112,15 @@ def test_multiple_swaps_with_moves_mark_moved_players_with_their_old_slot() -> N
         "  POS PLAYER    TM   SAL  PTS\n"
         "+ PG  Schroder  CHA  3.7 22.2\n"
         "+ SG  Barrett   TOR  6.1 33.5\n"
-        "- SG  Ellis     BKN  3.2 18.1\n"
         "  SF  Leonard   TOR  7.4 42.4\n"
         "  PF  Adebayo   MIA 10.0 54.6\n"
         "+ C   Green     GSW  4.5 24.0\n"
-        "- C   Wagner    BKN  3.3 18.9\n"
         "  G   Garland   LAC  7.0 40.2 ↻PG\n"
         "  F   Davis     WAS  7.6 43.4\n"
         "  UT  Dunn      LAC  3.7 22.7 ↻G\n"
+        "\n"
+        "- SG  Ellis     BKN  3.2 18.1\n"
+        "- C   Wagner    BKN  3.3 18.9\n"
         "- UT  Young     WAS  7.8 41.7\n"
         "```"
     )
@@ -146,6 +150,7 @@ def test_rebuild_collapses_removed_players_into_out_lines() -> None:
         "  G   Dunn      LAC  3.7 22.7\n"
         "+ F   Jerome    MEM  5.2 30.1\n"
         "  UT  Young     WAS  7.8 41.7\n"
+        "\n"
         "- out Garland·Ellis·Wagner·Davis\n"
         "```"
     )
@@ -175,6 +180,7 @@ def test_full_rebuild_wraps_out_lines_at_36_characters() -> None:
         "+ G   Jerome    MEM 5.2 30.1\n"
         "+ F   Oubre     IND 4.8 26.3\n"
         "+ UT  Diabate   CHA 3.5 21.0\n"
+        "\n"
         "- out Garland·Ellis·Leonard·Adebayo\n"
         "- out Wagner·Dunn·Davis·Young\n"
         "```"
@@ -189,7 +195,7 @@ def test_tip_column_shows_when_tip_data_is_present() -> None:
 
     assert message.split("```diff\n", 1)[1].split("\n───", 1)[0] == (
         "  POS PLAYER   TM  TIP  SAL  PTS\n"
-        "  PG  Garland  LAC 730  7.0 40.2\n+ SG  Barrett  TOR ?    6.1 33.5\n- SG  Ellis    BKN 1030 3.2 18.1\n```"
+        "  PG  Garland  LAC 730  7.0 40.2\n+ SG  Barrett  TOR ?    6.1 33.5\n\n- SG  Ellis    BKN 1030 3.2 18.1\n```"
     )
 
 
@@ -212,8 +218,9 @@ def test_long_names_are_cut_to_keep_rows_within_the_line_width_budget() -> None:
     assert message.split("```diff\n", 1)[1].split("\n───", 1)[0] == (
         "  POS PLAYER   TM  TIP   SAL   PTS\n"
         "+ SG  Alexan…  ATL ?     5.0  25.0\n"
-        "- SG  Ellis    BKN ?     3.2  18.1\n"
         "  SF  Anteto…  MIL 1030 10.0 104.6 ↻PG\n"
+        "\n"
+        "- SG  Ellis    BKN ?     3.2  18.1\n"
         "```"
     )
 
@@ -237,13 +244,14 @@ def test_players_sharing_a_last_name_get_first_initials() -> None:
         "  POS PLAYER      TM   SAL  PTS\n"
         "  PG  Garland     LAC  7.0 40.2\n"
         "+ SG  K.Williams  OKC  3.0 20.0\n"
-        "- SG  P.Williams  CHI  3.1 19.0\n"
         "  SF  Leonard     TOR  7.4 42.4\n"
         "  PF  Adebayo     MIA 10.0 54.6\n"
         "  C   Wagner      BKN  3.3 18.9\n"
         "  G   Dunn        LAC  3.7 22.7\n"
         "  F   Davis       WAS  7.6 43.4\n"
         "  UT  Young       WAS  7.8 41.7\n"
+        "\n"
+        "- SG  P.Williams  CHI  3.1 19.0\n"
         "```"
     )
 
@@ -255,13 +263,14 @@ def test_players_sharing_a_last_name_and_initial_get_full_first_names() -> None:
         "  POS PLAYER           TM   SAL  PTS\n"
         "  PG  Garland          LAC  7.0 40.2\n"
         "+ SG  Jalen Williams   OKC  6.0 33.0\n"
-        "- SG  Jaylin Williams  OKC  3.0 17.0\n"
         "  SF  Leonard          TOR  7.4 42.4\n"
         "  PF  Adebayo          MIA 10.0 54.6\n"
         "  C   Wagner           BKN  3.3 18.9\n"
         "  G   Dunn             LAC  3.7 22.7\n"
         "  F   Davis            WAS  7.6 43.4\n"
         "  UT  Young            WAS  7.8 41.7\n"
+        "\n"
+        "- SG  Jaylin Williams  OKC  3.0 17.0\n"
         "```"
     )
 
@@ -290,7 +299,46 @@ def test_rebuild_out_lines_use_the_table_wide_disambiguated_names() -> None:
         "  G   Dunn        LAC 3.7 22.7\n"
         "  F   Davis       WAS 7.6 43.4\n"
         "  UT  Young       WAS 7.8 41.7\n"
+        "\n"
         "- out Garland·P.Williams·Leonard\n"
         "- out Adebayo·Wagner\n"
         "```"
     )
+
+
+def _swap_slots(count: int) -> list[tuple[str, tuple[str, str, int, float]]]:
+    incoming = [("SG", BARRETT), ("C", GREEN), ("UTIL", SCHRODER), ("F", JEROME)]
+    new_slots = list(OLD_SLOTS)
+    for position, player in incoming[:count]:
+        new_slots[[slot for slot, _ in OLD_SLOTS].index(position)] = (position, player)
+    return new_slots
+
+
+def test_removed_rows_are_ordered_by_old_slot_whatever_order_they_arrive_in() -> None:
+    new = _lineup(_swap_slots(2))
+    old = _lineup(OLD_SLOTS)
+    removed = [entry for entry in old if entry["Name"] in {"Moritz Wagner", "Keon Ellis"}]
+    names = {entry["Name"]: entry["Name"].split()[-1] for entry in [*new, *removed]}
+    added = [entry for entry in new if entry["Name"] in {"RJ Barrett", "Draymond Green"}]
+
+    lines = build_lineup_diff_table(ETR, new, added, removed, {}, names)
+
+    assert lines[-3] == "" and lines[-2].startswith("- SG") and lines[-1].startswith("- C")
+
+
+def _swap_table(count: int) -> list[str]:
+    old = _lineup(OLD_SLOTS)
+    new = _lineup(_swap_slots(count))
+    added = [entry for entry in new if entry["Name"] not in {e["Name"] for e in old}]
+    removed = [entry for entry in old if entry["Name"] not in {e["Name"] for e in new}]
+    names = {entry["Name"]: entry["Name"].split()[-1] for entry in [*new, *removed]}
+    return build_lineup_diff_table(ETR, new, added, removed, {}, names)
+
+
+@pytest.mark.parametrize(("count", "compact"), [(3, False), (4, True)])
+def test_rebuild_threshold_switches_outgoing_rows_to_out_names(count: int, compact: bool) -> None:
+    lines = _swap_table(count)
+
+    after_blank = lines[lines.index("") + 1 :]
+    assert all(line.startswith("- ") for line in after_blank)
+    assert any(line.startswith("- out") for line in after_blank) is compact

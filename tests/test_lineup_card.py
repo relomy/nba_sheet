@@ -48,7 +48,7 @@ def test_one_player_swap_is_sent_as_a_green_card() -> None:
                     },
                     {"type": 10, "content": PAIR_TABLE},
                     {"type": 14, "divider": True, "spacing": 1},
-                    {"type": 10, "content": "```diff\n+ IN  Cee\n+     Cee +4.0 (+4 min)\n- OUT Bee\n```"},
+                    {"type": 10, "content": "```diff\n+ IN  Cee\n- OUT Bee\n```"},
                     SHEET_BUTTON,
                 ],
             }
@@ -116,11 +116,12 @@ def test_multi_swap_drop_with_moves_is_a_red_card() -> None:
             "```diff\n"
             "  POS PLAYER  TM  SAL  PTS\n"
             "  PG  Bee     MIN 5.0 40.0 ↻SG\n"
-            "- PG  Ace     MIN 5.0 40.0\n"
             "+ SG  Eff     MIN 5.0 38.0\n"
             "+ SF  Gee     MIN 5.0 38.3\n"
-            "- SF  Cee     MIN 5.0 40.0\n"
             "  C   Dee     MIN 5.0 40.0 ↻PF\n"
+            "\n"
+            "- PG  Ace     MIN 5.0 40.0\n"
+            "- SF  Cee     MIN 5.0 40.0\n"
             "```"
         ),
         {"type": 14, "divider": True, "spacing": 1},
@@ -150,6 +151,7 @@ def test_rebuild_card_has_the_alert() -> None:
             "+ SG  F       MIN 5.0 30.5\n"
             "+ SF  G       MIN 5.0 30.5\n"
             "+ PF  H       MIN 5.0 30.5\n"
+            "\n"
             "- out A·B·C·D\n"
             "```"
         ),
@@ -158,7 +160,7 @@ def test_rebuild_card_has_the_alert() -> None:
     )
 
 
-def test_rebuild_with_moved_projections_keeps_all_details_inside_the_ledger() -> None:
+def test_rebuild_with_moved_projections_has_no_player_delta_lines() -> None:
     sender = RecordingSender()
     store = InMemoryNotificationStateStore(
         {ETR: stored_state(REBUILD_OLD, projections={name: {"points": 27.0, "minutes": 28} for name in "EFGH"})}
@@ -176,13 +178,12 @@ def test_rebuild_with_moved_projections_keeps_all_details_inside_the_ledger() ->
             "+ SG  F       MIN 5.0 30.5\n"
             "+ SF  G       MIN 5.0 30.5\n"
             "+ PF  H       MIN 5.0 30.5\n"
+            "\n"
             "- out A·B·C·D\n"
             "```"
         ),
         {"type": 14, "divider": True, "spacing": 1},
-        text_block(
-            "```diff\n+ IN  E · F · G · H\n+     E +3.5 (+2 min)\n+     F +3.5 (+2 min)\n+     G +3.5 (+2 min)\n+     H +3.5 (+2 min)\n- OUT A · B · C · D\n```"
-        ),
+        text_block("```diff\n+ IN  E · F · G · H\n- OUT A · B · C · D\n```"),
     )
 
 
@@ -199,7 +200,7 @@ def test_zero_change_total_is_a_grey_card() -> None:
         text_block(f"## 100.0 +0.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"),
         text_block("-# Why: re-optimized (no projection moves among swaps)"),
         text_block(
-            "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.0\n- SG  Bee     MIN 5.1 50.0\n```"
+            "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.0\n\n- SG  Bee     MIN 5.1 50.0\n```"
         ),
         {"type": 14, "divider": True, "spacing": 1},
         text_block("```diff\n+ IN  Cee\n- OUT Bee\n```"),
@@ -256,7 +257,7 @@ def test_debug_send_has_the_debug_note_at_the_top() -> None:
         ),
         text_block("-# Why: re-optimized (no projection moves among swaps)"),
         text_block(
-            "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.4\n- SG  Bee     MIN 5.1 50.0\n```"
+            "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.4\n\n- SG  Bee     MIN 5.1 50.0\n```"
         ),
         {"type": 14, "divider": True, "spacing": 1},
         text_block("```diff\n+ IN  Cee\n- OUT Bee\n```"),
@@ -277,10 +278,10 @@ def test_failed_debug_send_is_re_sent_next_run_as_the_same_debug_card() -> None:
             f"## 100.4 ▲ +0.4\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"
         ),
         text_block(
-            "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.4\n- SG  Bee     MIN 5.1 50.0\n```"
+            "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 50.0\n+ SG  Cee     MIN 5.1 50.4\n\n- SG  Bee     MIN 5.1 50.0\n```"
         ),
         {"type": 14, "divider": True, "spacing": 1},
-        text_block("```diff\n+ IN  Cee\n+     Cee +4.0 (+4 min)\n- OUT Bee\n```"),
+        text_block("```diff\n+ IN  Cee\n- OUT Bee\n```"),
     )
     failing = RecordingSender(fail_on_calls=(1, 2))
     notify(failing, store, {ETR: new}, etr_points=points, threshold=0.5)
