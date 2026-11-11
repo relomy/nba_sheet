@@ -342,3 +342,23 @@ def test_rebuild_threshold_switches_outgoing_rows_to_out_names(count: int, compa
     after_blank = lines[lines.index("") + 1 :]
     assert all(line.startswith("- ") for line in after_blank)
     assert any(line.startswith("- out") for line in after_blank) is compact
+
+
+def test_a_lineup_with_no_swaps_has_no_blank_line_or_outgoing_rows() -> None:
+    lineup = _lineup(OLD_SLOTS)
+    names = {entry["Name"]: entry["Name"].split()[-1] for entry in lineup}
+
+    lines = build_lineup_diff_table(ETR, lineup, [], [], {}, names)
+
+    assert "" not in lines
+    assert not any(line.startswith("- ") for line in lines)
+
+
+def test_a_first_lineup_with_everything_incoming_has_only_the_new_rows() -> None:
+    lineup = _lineup(OLD_SLOTS)
+    names = {entry["Name"]: entry["Name"].split()[-1] for entry in lineup}
+
+    lines = build_lineup_diff_table(ETR, lineup, lineup, [], {}, names)
+
+    assert "" not in lines
+    assert [line[:1] for line in lines[1:]] == ["+"] * len(lineup)

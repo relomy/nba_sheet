@@ -106,3 +106,23 @@ def test_oversized_required_players_block_is_reopened_without_losing_rows(monkey
     assert required_rows == required
     assert sum(text.count("Required players:") for text in contents) == 1
     assert_delivered(store, new)
+
+
+def test_failed_later_chunk_of_a_multi_chunk_primary_is_retried_complete(monkeypatch: pytest.MonkeyPatch) -> None:
+    old = opto(ETR, [lineup_entry(ETR, "Old", "PG", 40.0)])
+    new = opto(ETR, [lineup_entry(ETR, "New", "PG", 42.0)])
+    required = [f"Required{index:03d}abcdefghijklmnopqrs" for index in range(80)]
+    sender, payloads = captured_webhook(monkeypatch, statuses=(204, 400))
+
+    store = notify(sender, old, new, cards=False, required=required)
+
+    first_run = [payload["content"] for payload in payloads]
+    assert len(first_run) >= 2
+    assert store.load()[ETR]["undelivered"] is True
+    assert store.load()[ETR]["last_notified_lineup"] != new
+
+    retry_sender, retry_payloads = captured_webhook(monkeypatch)
+    notify(retry_sender, new, new, cards=False, store=store, required=required)
+
+    assert [payload["content"] for payload in retry_payloads][: len(first_run)] == first_run
+    assert_delivered(store, new)
