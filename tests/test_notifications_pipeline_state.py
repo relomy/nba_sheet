@@ -131,6 +131,7 @@ def test_changed_players_over_threshold_notifies_and_advances_baseline() -> None
             "  POS PLAYER  TM SAL  PTS\n"
             "  PG  A       T  5.0 50.0\n"
             "+ SG  C       T  5.1 50.7\n"
+            "\n"
             "- SG  B       T  5.1 50.0\n"
             "```"
             "\n───\n```diff\n+ IN  C\n- OUT B\n```"
