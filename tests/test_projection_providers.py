@@ -11,6 +11,8 @@ class _Response:
 
 
 class _EtrServiceFake:
+    is_logged_in: bool = True
+
     def __init__(self, text: str = "<html></html>") -> None:
         self._resp = _Response(text=text)
 
@@ -122,3 +124,38 @@ def test_flabs_provider_fetch_parses_csv_bytes(monkeypatch) -> None:
 
     assert fetched.available is True
     assert set(fetched.records.keys()) == {"A"}
+
+
+def test_etr_provider_check_update_skips_when_not_logged_in() -> None:
+    previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
+    service = _EtrServiceFake()
+    service.is_logged_in = False
+
+    provider = EtrProvider(etr_service=cast(Any, service))
+    update = provider.check_update(previous_updated_at=previous)
+
+    assert update.changed is False
+    assert update.updated_at == previous
+    assert update.metadata.get("response") is None
+
+
+def test_etr_provider_check_update_handles_error_response_without_proceeding() -> None:
+    class _ErrorResponse:
+        status_code = 403
+        text = "<html>Forbidden</html>"
+
+        def __bool__(self) -> bool:
+            return False
+
+    class _ErrorEtrServiceFake:
+        is_logged_in = True
+
+        def get(self, _url: str) -> _ErrorResponse:
+            return _ErrorResponse()
+
+    previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
+    provider = EtrProvider(etr_service=cast(Any, _ErrorEtrServiceFake()))
+    update = provider.check_update(previous_updated_at=previous)
+
+    assert update.changed is False
+    assert update.updated_at == previous

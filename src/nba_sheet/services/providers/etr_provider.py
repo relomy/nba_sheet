@@ -20,7 +20,24 @@ class EtrProvider:
         self._parser = EtrParser()
 
     def check_update(self, previous_updated_at: datetime | None) -> ProviderUpdate:
+        if not getattr(self._etr_service, "is_logged_in", True):
+            self._logger.warning("ETR service is not logged in; skipping update check.")
+            return ProviderUpdate(
+                changed=False,
+                updated_at=previous_updated_at,
+                metadata={"response": None},
+            )
+
         response = self._etr_service.get(ETR_PROJECTIONS_URL)
+        if not response:
+            status = getattr(response, "status_code", "unknown")
+            self._logger.warning("Failed to retrieve ETR projections (status %s).", status)
+            return ProviderUpdate(
+                changed=False,
+                updated_at=previous_updated_at,
+                metadata={"response": response},
+            )
+
         last_updated_on_etr = self._parser.parse_projections_last_updated(response.text)
         if not last_updated_on_etr:
             self._logger.warning("Could not determine ETR update time. Proceeding with update.")

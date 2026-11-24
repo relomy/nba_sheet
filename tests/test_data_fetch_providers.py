@@ -143,3 +143,23 @@ def test_fetch_flabs_data_returns_empty_and_none_timestamp_when_disabled(monkeyp
 
     assert flabs_dict == {}
     assert returned_dt is None
+
+
+def test_fetch_etr_data_handles_missing_or_failed_response() -> None:
+    setup_data = cast(
+        SetupData,
+        {
+            "etr_changed": False,
+            "force_update": False,
+            "constraints_changed": False,
+            "last_updated_on_etr": datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc),
+            "etr_response": None,
+            "etr_service": _EtrServiceFake(),
+        },
+    )
+
+    data_dict, data_all, available, _updated = data_fetch.fetch_etr_data(setup_data)
+
+    assert available is False
+    assert data_dict == {}
+    assert data_all == {}
