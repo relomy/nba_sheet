@@ -43,10 +43,19 @@ def log_in(page, username: str, password: str) -> None:
         )
     page.fill("#user_login", username)
     page.fill("#user_pass", password)
-    page.click("#wp-submit")
-    page.wait_for_load_state("domcontentloaded")
+    # Wait for the submit-triggered navigation itself; checking the URL right after
+    # click() can read the login page before the redirect has started.
+    with page.expect_navigation(wait_until="domcontentloaded"):
+        page.click("#wp-submit")
     if "wp-login.php" in page.url:
-        raise RuntimeError("Login failed: still on the login page. Check ETR_USERNAME and ETR_PASSWORD.")
+        # WordPress shows its own reason (e.g. wrong password) in #login_error. It may
+        # echo the username back, but it never echoes the password.
+        error_box = page.locator("#login_error")
+        detail = error_box.inner_text().strip() if error_box.count() else "no #login_error message on page"
+        raise RuntimeError(
+            f"Login failed: still on the login page ({page.url}; title {page.title()!r}). "
+            f"WordPress says: {detail!r}. Check ETR_USERNAME and ETR_PASSWORD."
+        )
 
 
 def download_csv(page, output_dir: Path) -> Path:
