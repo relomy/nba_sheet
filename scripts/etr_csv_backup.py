@@ -21,8 +21,8 @@ import sys
 from datetime import datetime
 from pathlib import Path
 
-from playwright.sync_api import TimeoutError as PlaywrightTimeoutError  # ty: ignore[unresolved-import]
-from playwright.sync_api import sync_playwright  # ty: ignore[unresolved-import]
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
+from playwright.sync_api import sync_playwright
 
 LOGIN_URL = "https://establishtherun.com/wp-login.php"
 PROJECTIONS_URL = "https://establishtherun.com/draftkings-nba-projections/?site=DK"
