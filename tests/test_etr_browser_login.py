@@ -35,6 +35,12 @@ class _FakePage:
     def goto(self, url: str, wait_until: str | None = None) -> None:
         self.url = url
 
+    def title(self) -> str:
+        return "Test page"
+
+    def screenshot(self, path: str) -> None:
+        self.screenshot_path = path
+
     def locator(self, selector: str) -> _FakeLocator:
         return _FakeLocator(1 if self._has_login_form else 0)
 

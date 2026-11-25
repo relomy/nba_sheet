@@ -1,13 +1,18 @@
-"""Playwright fallback for ETR: log in with a headless browser and return the projections HTML.
+"""Playwright fallback for ETR: log in with a browser and return the projections HTML.
 
 Used by EtrProvider only when the cookie login fails. The returned HTML goes through the
 same EtrParser as the requests-based response.
+
+The browser runs headed by default, because ETR blocked headless Chromium on the Pi.
+Set ETR_HEADLESS=1 to run headless.
 """
 
 from __future__ import annotations
 
 import contextlib
 import fcntl
+import logging
+import os
 from dataclasses import dataclass
 from typing import IO, Any
 
@@ -18,6 +23,9 @@ from nba_sheet.paths import repo_file
 LOGIN_URL = "https://establishtherun.com/wp-login.php"
 TIMEOUT_MS = 30_000
 LOCK_PATH = str(repo_file("etr_browser_login.lock"))
+DEBUG_SCREENSHOT_PATH = str(repo_file("etr_login_debug.png"))
+
+logger = logging.getLogger(__name__)
 
 
 class BrowserLoginError(RuntimeError):
@@ -45,10 +53,23 @@ def acquire_lock(path: str) -> IO[Any] | None:
     return handle
 
 
+def _save_debug_screenshot(page: Any) -> str:
+    try:
+        page.screenshot(path=DEBUG_SCREENSHOT_PATH)
+        return DEBUG_SCREENSHOT_PATH
+    except Exception as exc:  # the screenshot is diagnostics only
+        return f"(screenshot failed: {exc})"
+
+
 def log_in(page: Any, username: str, password: str) -> None:
     page.goto(LOGIN_URL, wait_until="domcontentloaded")
+    logger.info("Browser login page loaded: url=%s title=%r", page.url, page.title())
     if page.locator("#user_login").count() == 0:
-        raise BrowserLoginError(f"Login form not found at {page.url!r}; the site may be blocking the browser.")
+        screenshot = _save_debug_screenshot(page)
+        raise BrowserLoginError(
+            f"Login form not found: url={page.url!r} title={page.title()!r} screenshot={screenshot}. "
+            "The site may be blocking the browser."
+        )
     page.fill("#user_login", username)
     page.fill("#user_pass", password)
     # Wait for the submit-triggered navigation itself; checking the URL right after click()
@@ -56,11 +77,22 @@ def log_in(page: Any, username: str, password: str) -> None:
     with page.expect_navigation(wait_until="domcontentloaded"):
         page.click("#wp-submit")
     if "wp-login.php" in page.url:
-        raise BrowserLoginError("Login failed: still on the login page. Check ETR credentials.")
+        screenshot = _save_debug_screenshot(page)
+        raise BrowserLoginError(
+            f"Login failed: still on the login page: url={page.url!r} title={page.title()!r} "
+            f"screenshot={screenshot}. Check ETR credentials."
+        )
+    logger.info("Browser login succeeded: url=%s", page.url)
 
 
-def fetch_projections_html(username: str, password: str, projections_url: str, headless: bool = True) -> str:
-    """Log in with Chromium and return the rendered projections page HTML."""
+def fetch_projections_html(username: str, password: str, projections_url: str, headless: bool | None = None) -> str:
+    """Log in with Chromium and return the rendered projections page HTML.
+
+    headless=None reads ETR_HEADLESS: "1" means headless, anything else means headed.
+    """
+    if headless is None:
+        headless = os.environ.get("ETR_HEADLESS") == "1"
+    logger.info("Starting browser login (%s).", "headless" if headless else "headed")
     with sync_playwright() as p:
         browser = p.chromium.launch(headless=headless)
         try:

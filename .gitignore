@@ -45,3 +45,4 @@ config.json
 
 # ETR browser login lock
 etr_browser_login.lock
+etr_login_debug.png
