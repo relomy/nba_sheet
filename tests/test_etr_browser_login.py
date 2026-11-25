@@ -170,6 +170,7 @@ PROJECTIONS = "https://establishtherun.com/draftkings-nba-projections/"
 
 def test_load_projections_reuses_saved_session_without_login(monkeypatch) -> None:
     page = _FakePage(has_login_form=False)
+    page.body = " You are logged in to the account. PROJECTION_DATASET_1"
     monkeypatch.setattr(
         "nba_sheet.services.implementations.etr.browser_login.log_in",
         lambda *_args: (_ for _ in ()).throw(AssertionError("login should be skipped")),
@@ -177,12 +178,12 @@ def test_load_projections_reuses_saved_session_without_login(monkeypatch) -> Non
 
     html = _load_projections(cast(Any, page), "user", "secret", PROJECTIONS)
 
-    assert html == f"<html>{PROJECTIONS} PROJECTION_DATASET_1</html>"
+    assert "PROJECTION_DATASET_1" in html
 
 
 def test_load_projections_flags_saved_session_without_data(monkeypatch) -> None:
     page = _FakePage(has_login_form=False)
-    page.body = ""
+    page.body = " You are logged in to the account."
     monkeypatch.setattr(
         "nba_sheet.services.implementations.etr.browser_login.log_in",
         lambda *_args: (_ for _ in ()).throw(AssertionError("login should be skipped")),

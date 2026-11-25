@@ -103,29 +103,27 @@ def log_in(page: Any, username: str, password: str) -> None:
     logger.info("Browser login succeeded: url=%s", page.url)
 
 
-def _needs_login(page: Any) -> bool:
-    return "wp-login.php" in page.url or page.locator("#user_login").count() > 0
-
-
 def _has_projection_data(html: str) -> bool:
     return "PROJECTION_DATASET_" in html or "nba-dfs-projections" in html
 
 
+def _account_logged_in(page: Any) -> bool:
+    """Check login state on the account page; the projections page loads for logged-out visitors too."""
+    page.goto(ACCOUNT_URL, wait_until="domcontentloaded")
+    return "You are logged in to" in page.content()
+
+
 def _load_projections(page: Any, username: str, password: str, projections_url: str) -> str:
-    """Return the projections HTML, logging in first only if the saved session is missing or expired."""
-    page.goto(projections_url, wait_until="domcontentloaded")
-    if _needs_login(page):
-        log_in(page, username, password)
-        page.goto(projections_url, wait_until="domcontentloaded")
-        html = page.content()
-    else:
+    """Return the projections HTML, logging in first only if the browser is not logged in."""
+    reused = _account_logged_in(page)
+    if reused:
         logger.info("Reusing saved browser session.")
-        # The login that worked from scratch went through the account page first.
-        page.goto(ACCOUNT_URL, wait_until="domcontentloaded")
-        page.goto(projections_url, wait_until="domcontentloaded")
-        html = page.content()
-        if not _has_projection_data(html):
-            raise SavedSessionError("Saved session loaded the projections page without data.")
+    else:
+        log_in(page, username, password)
+    page.goto(projections_url, wait_until="domcontentloaded")
+    html = page.content()
+    if reused and not _has_projection_data(html):
+        raise SavedSessionError("Saved session loaded the projections page without data.")
     _save_projections_debug_html(html)
     return html
 
