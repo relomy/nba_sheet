@@ -24,6 +24,7 @@ LOGIN_URL = "https://establishtherun.com/wp-login.php"
 TIMEOUT_MS = 30_000
 LOCK_PATH = str(repo_file("etr_browser_login.lock"))
 DEBUG_SCREENSHOT_PATH = str(repo_file("etr_login_debug.png"))
+DEBUG_HTML_PATH = str(repo_file("etr_projections_debug.html"))
 
 logger = logging.getLogger(__name__)
 
@@ -59,6 +60,16 @@ def _save_debug_screenshot(page: Any) -> str:
         return DEBUG_SCREENSHOT_PATH
     except Exception as exc:  # the screenshot is diagnostics only
         return f"(screenshot failed: {exc})"
+
+
+def _save_projections_debug_html(html: str) -> None:
+    """Keep the last browser-rendered projections page for inspection (overwritten each run)."""
+    try:
+        with open(DEBUG_HTML_PATH, "w", encoding="utf-8") as fp:
+            fp.write(html)
+        logger.info("Saved browser projections HTML (%d chars) to %s", len(html), DEBUG_HTML_PATH)
+    except OSError as exc:
+        logger.warning("Could not save browser projections HTML: %s", exc)
 
 
 def log_in(page: Any, username: str, password: str) -> None:
@@ -101,7 +112,9 @@ def fetch_projections_html(username: str, password: str, projections_url: str, h
             page.set_default_timeout(TIMEOUT_MS)
             log_in(page, username, password)
             page.goto(projections_url, wait_until="domcontentloaded")
-            return page.content()
+            html = page.content()
+            _save_projections_debug_html(html)
+            return html
         finally:
             with contextlib.suppress(Exception):
                 browser.close()
