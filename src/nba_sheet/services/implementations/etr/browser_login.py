@@ -13,6 +13,7 @@ import contextlib
 import fcntl
 import logging
 import os
+import shutil
 from dataclasses import dataclass
 from typing import IO, Any
 
@@ -21,6 +22,7 @@ from playwright.sync_api import sync_playwright
 from nba_sheet.paths import repo_file
 
 LOGIN_URL = "https://establishtherun.com/wp-login.php"
+ACCOUNT_URL = "https://establishtherun.com/my-account/"
 TIMEOUT_MS = 30_000
 LOCK_PATH = str(repo_file("etr_browser_login.lock"))
 DEBUG_SCREENSHOT_PATH = str(repo_file("etr_login_debug.png"))
@@ -32,6 +34,10 @@ logger = logging.getLogger(__name__)
 
 class BrowserLoginError(RuntimeError):
     """Raised when the browser cannot reach the login form or login is rejected."""
+
+
+class SavedSessionError(BrowserLoginError):
+    """A reused browser session loaded the page without projection data."""
 
 
 @dataclass(frozen=True)
@@ -101,15 +107,25 @@ def _needs_login(page: Any) -> bool:
     return "wp-login.php" in page.url or page.locator("#user_login").count() > 0
 
 
+def _has_projection_data(html: str) -> bool:
+    return "PROJECTION_DATASET_" in html or "nba-dfs-projections" in html
+
+
 def _load_projections(page: Any, username: str, password: str, projections_url: str) -> str:
     """Return the projections HTML, logging in first only if the saved session is missing or expired."""
     page.goto(projections_url, wait_until="domcontentloaded")
     if _needs_login(page):
         log_in(page, username, password)
         page.goto(projections_url, wait_until="domcontentloaded")
+        html = page.content()
     else:
         logger.info("Reusing saved browser session.")
-    html = page.content()
+        # The login that worked from scratch went through the account page first.
+        page.goto(ACCOUNT_URL, wait_until="domcontentloaded")
+        page.goto(projections_url, wait_until="domcontentloaded")
+        html = page.content()
+        if not _has_projection_data(html):
+            raise SavedSessionError("Saved session loaded the projections page without data.")
     _save_projections_debug_html(html)
     return html
 
@@ -123,12 +139,18 @@ def fetch_projections_html(username: str, password: str, projections_url: str, h
     if headless is None:
         headless = os.environ.get("ETR_HEADLESS") == "1"
     logger.info("Starting browser (%s), profile %s.", "headless" if headless else "headed", PROFILE_DIR)
+    stale = False
     with sync_playwright() as p:
         context = p.chromium.launch_persistent_context(PROFILE_DIR, headless=headless)
         try:
             page = context.pages[0] if context.pages else context.new_page()
             page.set_default_timeout(TIMEOUT_MS)
             return _load_projections(page, username, password, projections_url)
+        except SavedSessionError as exc:
+            stale = True
+            raise BrowserLoginError(f"{exc} Cleared the saved profile; the next run will log in again.") from exc
         finally:
             with contextlib.suppress(Exception):
                 context.close()
+            if stale:
+                shutil.rmtree(PROFILE_DIR, ignore_errors=True)

@@ -8,6 +8,7 @@ import pytest
 from nba_sheet.services.implementations.etr.browser_login import (
     LOGIN_URL,
     BrowserLoginError,
+    SavedSessionError,
     _load_projections,
     acquire_lock,
     log_in,
@@ -32,6 +33,7 @@ class _FakePage:
         self.filled: dict[str, str] = {}
         self._has_login_form = has_login_form
         self._landing_url = landing_url
+        self.body = " PROJECTION_DATASET_1"
 
     def goto(self, url: str, wait_until: str | None = None) -> None:
         self.url = url
@@ -40,7 +42,7 @@ class _FakePage:
         return "Test page"
 
     def content(self) -> str:
-        return f"<html>{self.url}</html>"
+        return f"<html>{self.url}{self.body}</html>"
 
     def screenshot(self, path: str) -> None:
         self.screenshot_path = path
@@ -175,7 +177,19 @@ def test_load_projections_reuses_saved_session_without_login(monkeypatch) -> Non
 
     html = _load_projections(cast(Any, page), "user", "secret", PROJECTIONS)
 
-    assert html == f"<html>{PROJECTIONS}</html>"
+    assert html == f"<html>{PROJECTIONS} PROJECTION_DATASET_1</html>"
+
+
+def test_load_projections_flags_saved_session_without_data(monkeypatch) -> None:
+    page = _FakePage(has_login_form=False)
+    page.body = ""
+    monkeypatch.setattr(
+        "nba_sheet.services.implementations.etr.browser_login.log_in",
+        lambda *_args: (_ for _ in ()).throw(AssertionError("login should be skipped")),
+    )
+
+    with pytest.raises(SavedSessionError):
+        _load_projections(cast(Any, page), "user", "secret", PROJECTIONS)
 
 
 def test_load_projections_logs_in_when_session_expired(monkeypatch) -> None:
