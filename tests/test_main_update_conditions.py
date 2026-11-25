@@ -126,3 +126,37 @@ def test_compute_constraint_state_normalizes_and_tracks_change() -> None:
     assert state["required_players_signature"] == "A"
     assert state["ignored_players_signature"] == "B|C|X"
     assert state["constraints_changed"] is True
+
+
+def test_check_update_conditions_handles_etr_failure_gracefully_when_no_other_updates(monkeypatch) -> None:
+    monkeypatch.setattr(
+        setup_mod.EtrProvider,
+        "check_update",
+        lambda _self, previous_updated_at: ProviderUpdate(
+            changed=False,
+            updated_at=previous_updated_at,
+            metadata={"response": None},
+        ),
+    )
+
+    setup_data = _base_setup_data(constraints_changed=False)
+    setup_data["flabs_disabled"] = True
+    should_run = setup_mod.check_update_conditions(setup_data)
+    assert should_run is False
+
+
+def test_check_update_conditions_allows_forced_or_constraint_runs_when_etr_fails(monkeypatch) -> None:
+    monkeypatch.setattr(
+        setup_mod.EtrProvider,
+        "check_update",
+        lambda _self, previous_updated_at: ProviderUpdate(
+            changed=False,
+            updated_at=previous_updated_at,
+            metadata={"response": None},
+        ),
+    )
+
+    setup_data = _base_setup_data(constraints_changed=True)
+    setup_data["flabs_disabled"] = True
+    should_run = setup_mod.check_update_conditions(setup_data)
+    assert should_run is True
