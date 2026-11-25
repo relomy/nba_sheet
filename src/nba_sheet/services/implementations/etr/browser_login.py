@@ -25,6 +25,7 @@ TIMEOUT_MS = 30_000
 LOCK_PATH = str(repo_file("etr_browser_login.lock"))
 DEBUG_SCREENSHOT_PATH = str(repo_file("etr_login_debug.png"))
 DEBUG_HTML_PATH = str(repo_file("etr_projections_debug.html"))
+PROFILE_DIR = str(repo_file("etr_browser_profile"))
 
 logger = logging.getLogger(__name__)
 
@@ -96,25 +97,38 @@ def log_in(page: Any, username: str, password: str) -> None:
     logger.info("Browser login succeeded: url=%s", page.url)
 
 
-def fetch_projections_html(username: str, password: str, projections_url: str, headless: bool | None = None) -> str:
-    """Log in with Chromium and return the rendered projections page HTML.
+def _needs_login(page: Any) -> bool:
+    return "wp-login.php" in page.url or page.locator("#user_login").count() > 0
 
-    headless=None reads ETR_HEADLESS: "1" means headless, anything else means headed.
+
+def _load_projections(page: Any, username: str, password: str, projections_url: str) -> str:
+    """Return the projections HTML, logging in first only if the saved session is missing or expired."""
+    page.goto(projections_url, wait_until="domcontentloaded")
+    if _needs_login(page):
+        log_in(page, username, password)
+        page.goto(projections_url, wait_until="domcontentloaded")
+    else:
+        logger.info("Reusing saved browser session.")
+    html = page.content()
+    _save_projections_debug_html(html)
+    return html
+
+
+def fetch_projections_html(username: str, password: str, projections_url: str, headless: bool | None = None) -> str:
+    """Return the rendered projections page HTML using a persistent browser profile.
+
+    The profile keeps WordPress cookies between runs, so login is only needed when the
+    saved session has expired. headless=None reads ETR_HEADLESS: "1" means headless.
     """
     if headless is None:
         headless = os.environ.get("ETR_HEADLESS") == "1"
-    logger.info("Starting browser login (%s).", "headless" if headless else "headed")
+    logger.info("Starting browser (%s), profile %s.", "headless" if headless else "headed", PROFILE_DIR)
     with sync_playwright() as p:
-        browser = p.chromium.launch(headless=headless)
+        context = p.chromium.launch_persistent_context(PROFILE_DIR, headless=headless)
         try:
-            context = browser.new_context()
-            page = context.new_page()
+            page = context.pages[0] if context.pages else context.new_page()
             page.set_default_timeout(TIMEOUT_MS)
-            log_in(page, username, password)
-            page.goto(projections_url, wait_until="domcontentloaded")
-            html = page.content()
-            _save_projections_debug_html(html)
-            return html
+            return _load_projections(page, username, password, projections_url)
         finally:
             with contextlib.suppress(Exception):
-                browser.close()
+                context.close()

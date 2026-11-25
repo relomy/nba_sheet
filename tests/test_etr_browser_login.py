@@ -8,6 +8,7 @@ import pytest
 from nba_sheet.services.implementations.etr.browser_login import (
     LOGIN_URL,
     BrowserLoginError,
+    _load_projections,
     acquire_lock,
     log_in,
 )
@@ -37,6 +38,9 @@ class _FakePage:
 
     def title(self) -> str:
         return "Test page"
+
+    def content(self) -> str:
+        return f"<html>{self.url}</html>"
 
     def screenshot(self, path: str) -> None:
         self.screenshot_path = path
@@ -157,3 +161,34 @@ def test_provider_skips_browser_when_another_run_holds_lock(monkeypatch, tmp_pat
         held.close()
 
     assert update.metadata["response"] is None
+
+
+PROJECTIONS = "https://establishtherun.com/draftkings-nba-projections/"
+
+
+def test_load_projections_reuses_saved_session_without_login(monkeypatch) -> None:
+    page = _FakePage(has_login_form=False)
+    monkeypatch.setattr(
+        "nba_sheet.services.implementations.etr.browser_login.log_in",
+        lambda *_args: (_ for _ in ()).throw(AssertionError("login should be skipped")),
+    )
+
+    html = _load_projections(cast(Any, page), "user", "secret", PROJECTIONS)
+
+    assert html == f"<html>{PROJECTIONS}</html>"
+
+
+def test_load_projections_logs_in_when_session_expired(monkeypatch) -> None:
+    page = _FakePage(has_login_form=True)
+    calls: list[str] = []
+
+    def fake_log_in(page_arg: Any, username: str, password: str) -> None:
+        calls.append(username)
+        page_arg.url = WP_ADMIN_URL
+
+    monkeypatch.setattr("nba_sheet.services.implementations.etr.browser_login.log_in", fake_log_in)
+
+    _load_projections(cast(Any, page), "user", "secret", PROJECTIONS)
+
+    assert calls == ["user"]
+    assert page.url == PROJECTIONS
