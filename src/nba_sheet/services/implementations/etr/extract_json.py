@@ -4,7 +4,7 @@ import json
 import re as _re
 from typing import Dict, List, Optional, Set
 
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, Comment
 
 from nba_sheet.services.implementations.etr.constants import (
     PROJECTION_DATASET_RE,
@@ -221,11 +221,20 @@ def _extract_via_generic_scan(scripts, logger) -> Optional[List[List[str]]]:
     return None
 
 
+def _commented_dataset_scripts(soup: BeautifulSoup) -> List:
+    """Script tags that sit inside HTML comments and mention PROJECTION_DATASET_."""
+    found: List = []
+    for comment in soup.find_all(string=lambda t: isinstance(t, Comment)):
+        if "PROJECTION_DATASET_" in comment:
+            found.extend(BeautifulSoup(str(comment), "html.parser").find_all("script"))
+    return found
+
+
 def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[str]]]:
     """
     JSON-first path:
     1) Parse window.PROJECTION_DATASET_<id> = JSON.parse(...) string literals
-    2) Fallback: generic scan for dicts with 'players' | 'rows' | 'data': [ {...} ]
+    2) Scan live scripts for generic JSON, then look for commented datasets
     Returns [header, *rows] with canonicalized columns or None.
     """
     scripts = soup.find_all("script")
@@ -234,4 +243,9 @@ def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[st
     if rows is not None:
         return rows
 
-    return _extract_via_generic_scan(scripts, logger)
+    generic_rows = _extract_via_generic_scan(scripts, logger)
+    if generic_rows and {"Name", "DK Points"}.issubset(generic_rows[0]):
+        return generic_rows
+
+    # The browser-rendered page can keep the dataset script inside an HTML comment.
+    return _extract_via_dataset(_commented_dataset_scripts(soup), logger) or generic_rows

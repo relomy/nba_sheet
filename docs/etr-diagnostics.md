@@ -32,6 +32,27 @@ Compare effective configuration settings when another host works, including
 environment overrides and the selected configuration file. Do not publish
 credentials or password hashes in logs.
 
+To check an existing Chromium sign-in on the Pi under the cron account, run:
+
+```bash
+uv run --locked --with yt-dlp python -m nba_sheet.cli.check_etr --chromium
+```
+
+Pass `--profile` with the Chromium profile used by DK Results when it uses a
+profile override. This check sends only the WordPress login cookies scoped to
+ETR. It reports the projection HTTP status and usable row count and stops if
+the server returns a challenge. It leaves the updater session cache untouched.
+
+To inspect the page rendered by the updater's Playwright Chromium fallback, request
+an HTML capture explicitly:
+
+```bash
+uv run --locked python -m nba_sheet.cli.check_etr --rendered-html /path/to/etr-debug.html
+```
+
+This uses the updater's persistent browser profile and lock. The output file may
+contain authenticated page data. The updater itself does not write this HTML.
+
 The authenticated page also changed its embedded projection data from a
 backtick-delimited `JSON.parse` argument to an escaped, double-quoted JSON string.
 The parser supports both forms by decoding the outer JSON string when present,

@@ -99,3 +99,47 @@ def test_parse_projections_last_updated() -> None:
     parser = EtrParser()
     updated = parser.parse_projections_last_updated(html)
     assert updated is not None
+
+
+def test_parse_etr_data_reads_dataset_inside_html_comment() -> None:
+    payload = {
+        "rows": [
+            {
+                "player": "Commented Player",
+                "team": "BOS",
+                "position": "PG",
+                "salary": 5400,
+                "fpts": 30.1,
+                "ceiling": 37.8,
+                "ownership": 57.8,
+                "site": "DK",
+                "slate": "MAIN",
+                "scenario": "Default",
+                "isDefault": True,
+            }
+        ]
+    }
+    html = (
+        '<html><body><!--<script type="text/javascript">'
+        f"window.PROJECTION_DATASET_1 = JSON.parse({json.dumps(json.dumps(payload))});"
+        "</script>--></body></html>"
+    )
+
+    rows = EtrParser().parse_etr_data(html)
+    assert len(rows) == 2
+    assert dict(zip(rows[0], rows[1]))["Name"] == "Commented Player"
+
+
+def test_live_generic_projection_outweighs_commented_message() -> None:
+    live = {"players": [{"name": "Live Player", "fpts": 32.5, "isDefault": True}]}
+    message = {"rows": [{"message": "not ready"}]}
+    html = (
+        f"<script>{json.dumps(live)}</script>"
+        f"<!--<script>window.PROJECTION_DATASET_1 = JSON.parse(`{json.dumps(message)}`)</script>-->"
+    )
+
+    rows = EtrParser().parse_etr_data(html)
+
+    assert len(rows) == 2
+    record = dict(zip(rows[0], rows[1]))
+    assert (record["Name"], record["DK Points"]) == ("Live Player", "32.5")

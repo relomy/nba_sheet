@@ -28,22 +28,33 @@ class EtrParser:
         JSON-first parser: try embedded PROJECTION_DATASET JSON, then generic JSON,
         then fall back to legacy HTML table. Returns [header, *rows].
         """
+        rows, from_json = self._extract_rows(html_content)
+        return self._filter_rows(rows, filter_slates) if from_json else rows
+
+    def parse_etr_tables(self, html_content: str) -> tuple[List[List[str]], List[List[str]]]:
+        """Return MAIN and all-slate tables from the same extraction."""
+        rows, from_json = self._extract_rows(html_content)
+        if from_json:
+            return self._filter_rows(rows, True), self._filter_rows(rows, False)
+        return rows, rows
+
+    def _filter_rows(self, rows: List[List[str]], filter_slates: bool) -> List[List[str]]:
+        dbg(self.logger, "Parsed embedded JSON (pre-filter rows: %d).", len(rows) - 1)
+        filtered = filter_and_collapse(rows[0], rows[1:], filter_slates=filter_slates)
+        dbg(self.logger, "After DK/MAIN/default filter: %d rows.", len(filtered) - 1)
+        return filtered
+
+    def _extract_rows(self, html_content: str) -> tuple[List[List[str]], bool]:
         soup = parse_html(html_content)
 
         # JSON first
         try:
             rows = extract_json_rows(soup, logger=self.logger)
             if rows:
-                pre = max(0, len(rows) - 1)
-                dbg(self.logger, "Parsed embedded JSON (pre-filter rows: %d).", pre)
-                header, body = rows[0], rows[1:]
-                rows = filter_and_collapse(header, body, filter_slates=filter_slates)  # [header, *filtered]
-                post = max(0, len(rows) - 1)
-                dbg(self.logger, "After DK/MAIN/default filter: %d rows.", post)
-                return rows
+                return rows, True
         except ProjectionsNotAvailable as ex:
             self.logger.info(f"ETR message-only payload: {ex}")
-            return []  # graceful early return
+            return [], False
         except Exception as ex:
             err(self.logger, f"JSON parse failure: {ex}")
 
@@ -52,10 +63,10 @@ class EtrParser:
         rows = extract_html_rows(container)
         if rows:
             dbg(self.logger, "Parsed projections from HTML table path.")
-            return rows
+            return rows, False
 
         err(self.logger, "Failed to parse projections: no table or JSON found.")
-        return []
+        return [], False
 
     def parse_injury_table(self, html_content: str) -> Dict[str, Dict[str, str]]:
         """Parse the NBA Injuries table and return {player_name: {col: val}}."""

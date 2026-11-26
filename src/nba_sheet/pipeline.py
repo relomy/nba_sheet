@@ -108,6 +108,14 @@ class PipelineDeps(NamedTuple):
     clock: Callable[[], datetime]
 
 
+def _etr_timestamp_to_save(etr_data_available: bool, fetched: datetime | None, previous: datetime | None):
+    """Advance the ETR timestamp only when ETR rows were loaded.
+
+    Otherwise the next run would see "no change" and skip ETR until the site publishes a newer timestamp.
+    """
+    return fetched if etr_data_available else previous
+
+
 def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str) -> None:
     """Run the lineup pipeline once using the provided dependency callables."""
     logger = logging.getLogger(__name__)
@@ -227,7 +235,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
 
     deps.write_last_updated(
         last_updated_file,
-        last_updated_on_etr,
+        _etr_timestamp_to_save(etr_data_available, last_updated_on_etr, setup_data.get("last_updated_etr")),
         flabs_created_dt,
         setup_data["required_players_signature"],
         setup_data["ignored_players_signature"],
