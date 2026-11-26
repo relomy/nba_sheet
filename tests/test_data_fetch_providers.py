@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from typing import cast
 
+import pytest
+
 from nba_sheet.services import data_fetch
 from nba_sheet.services.pipeline_types import SetupData
 from nba_sheet.services.providers.models import ProviderFetchResult
@@ -20,7 +22,8 @@ class _FlabsServiceFake:
         self.session = object()
 
 
-def test_fetch_etr_data_normalizes_provider_output(monkeypatch) -> None:
+@pytest.mark.parametrize("preparsed", [False, True])
+def test_fetch_etr_data_normalizes_provider_output(monkeypatch, preparsed) -> None:
     base_table = {
         "Player A": {
             "Name": "Player A",
@@ -38,7 +41,8 @@ def test_fetch_etr_data_normalizes_provider_output(monkeypatch) -> None:
             self.logger = logger
 
         def fetch(self, html_content: str, include_all: bool = True) -> ProviderFetchResult:
-            _ = html_content
+            assert not preparsed, "already validated projections should be reused"
+            assert html_content == "<html></html>"
             return ProviderFetchResult(
                 records=base_table,
                 records_all=base_table if include_all else {},
@@ -60,6 +64,7 @@ def test_fetch_etr_data_normalizes_provider_output(monkeypatch) -> None:
             "etr_service": _EtrServiceFake(),
         },
     )
+    setup_data["etr_projections"] = (None, ProviderFetchResult(records=base_table, records_all=base_table))[preparsed]
 
     data_dict, data_all, available, _updated = data_fetch.fetch_etr_data(setup_data)
 
@@ -145,7 +150,8 @@ def test_fetch_flabs_data_returns_empty_and_none_timestamp_when_disabled(monkeyp
     assert returned_dt is None
 
 
-def test_fetch_etr_data_handles_missing_or_failed_response() -> None:
+def test_fetch_etr_data_handles_missing_or_failed_response(monkeypatch) -> None:
+    monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path: None)
     setup_data = cast(
         SetupData,
         {
@@ -163,3 +169,25 @@ def test_fetch_etr_data_handles_missing_or_failed_response() -> None:
     assert available is False
     assert data_dict == {}
     assert data_all == {}
+
+
+def test_fetch_etr_data_uses_fresh_cache_when_transports_fail(monkeypatch) -> None:
+    previous = datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path: 30)
+    monkeypatch.setattr(data_fetch, "load_etr_player_data", lambda: {"Player A": {"DK Points": "32"}})
+    setup_data = cast(
+        SetupData,
+        {
+            "etr_changed": False,
+            "force_update": False,
+            "constraints_changed": False,
+            "last_updated_on_etr": previous,
+            "etr_response": None,
+            "etr_service": _EtrServiceFake(),
+        },
+    )
+
+    main, all_slates, available, updated_at = data_fetch.fetch_etr_data(setup_data)
+
+    assert main["Player A"]["DK Points"] == 32.0
+    assert (all_slates, available, updated_at) == ({}, True, previous)

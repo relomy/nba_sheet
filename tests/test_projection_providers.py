@@ -3,6 +3,7 @@ from typing import Any, cast
 
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from nba_sheet.services.providers.flabs_provider import FlabsProvider
+from tests.etr_helpers import PROJECTION_HTML
 
 
 class _Response:
@@ -13,7 +14,7 @@ class _Response:
 class _EtrServiceFake:
     is_logged_in: bool = True
 
-    def __init__(self, text: str = "<html></html>") -> None:
+    def __init__(self, text: str = PROJECTION_HTML) -> None:
         self._resp = _Response(text=text)
 
     def get(self, _url: str) -> _Response:
@@ -34,23 +35,26 @@ def test_etr_provider_check_update_exposes_response_metadata(monkeypatch) -> Non
     )
 
     provider = EtrProvider(etr_service=cast(Any, _EtrServiceFake()))
+
+    def unexpected_browser():
+        raise AssertionError("usable requests projections should skip Chromium")
+
+    monkeypatch.setattr(provider, "_fetch_html_with_browser", unexpected_browser)
     update = provider.check_update(previous_updated_at=previous)
 
     assert update.changed is True
     assert update.updated_at == current
     assert "response" in update.metadata
+    assert list(update.metadata["projections"].records) == ["Player A"]
 
 
 def test_etr_provider_fetch_returns_main_and_all_tables(monkeypatch) -> None:
     rows_all = [["Name", "DK Points"], ["Player A", "30.0"], ["Player B", "29.0"]]
     rows_main = [["Name", "DK Points"], ["Player A", "30.0"]]
 
-    def _parse(self, _html, filter_slates=True):
-        return rows_main if filter_slates else rows_all
-
     monkeypatch.setattr(
-        "nba_sheet.services.providers.etr_provider.EtrParser.parse_etr_data",
-        _parse,
+        "nba_sheet.services.providers.etr_provider.EtrParser.parse_etr_tables",
+        lambda _self, _html: (rows_main, rows_all),
     )
     monkeypatch.setattr(
         "nba_sheet.services.providers.etr_provider.EtrParser.list_to_dict",
@@ -126,12 +130,13 @@ def test_flabs_provider_fetch_parses_csv_bytes(monkeypatch) -> None:
     assert set(fetched.records.keys()) == {"A"}
 
 
-def test_etr_provider_check_update_skips_when_not_logged_in() -> None:
+def test_etr_provider_check_update_skips_when_not_logged_in(monkeypatch) -> None:
     previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
     service = _EtrServiceFake()
     service.is_logged_in = False
 
     provider = EtrProvider(etr_service=cast(Any, service))
+    monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
     update = provider.check_update(previous_updated_at=previous)
 
     assert update.changed is False
@@ -139,7 +144,7 @@ def test_etr_provider_check_update_skips_when_not_logged_in() -> None:
     assert update.metadata.get("response") is None
 
 
-def test_etr_provider_check_update_handles_error_response_without_proceeding() -> None:
+def test_etr_provider_check_update_handles_error_response_without_proceeding(monkeypatch) -> None:
     class _ErrorResponse:
         status_code = 403
         text = "<html>Forbidden</html>"
@@ -155,6 +160,7 @@ def test_etr_provider_check_update_handles_error_response_without_proceeding() -
 
     previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
     provider = EtrProvider(etr_service=cast(Any, _ErrorEtrServiceFake()))
+    monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
     update = provider.check_update(previous_updated_at=previous)
 
     assert update.changed is False
