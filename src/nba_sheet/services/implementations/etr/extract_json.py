@@ -234,7 +234,7 @@ def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[st
     """
     JSON-first path:
     1) Parse window.PROJECTION_DATASET_<id> = JSON.parse(...) string literals
-    2) Fallback: generic scan for dicts with 'players' | 'rows' | 'data': [ {...} ]
+    2) Scan live scripts for generic JSON, then look for commented datasets
     Returns [header, *rows] with canonicalized columns or None.
     """
     scripts = soup.find_all("script")
@@ -243,9 +243,9 @@ def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[st
     if rows is not None:
         return rows
 
-    # The browser-rendered page can keep the dataset script inside an HTML comment.
-    rows = _extract_via_dataset(_commented_dataset_scripts(soup), logger)
-    if rows is not None:
-        return rows
+    generic_rows = _extract_via_generic_scan(scripts, logger)
+    if generic_rows and {"Name", "DK Points"}.issubset(generic_rows[0]):
+        return generic_rows
 
-    return _extract_via_generic_scan(scripts, logger)
+    # The browser-rendered page can keep the dataset script inside an HTML comment.
+    return _extract_via_dataset(_commented_dataset_scripts(soup), logger) or generic_rows

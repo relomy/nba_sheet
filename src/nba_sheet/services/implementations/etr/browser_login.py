@@ -1,6 +1,6 @@
 """Playwright fallback for ETR: log in with a browser and return the projections HTML.
 
-Used by EtrProvider only when the cookie login fails. The returned HTML goes through the
+Used by EtrProvider when requests cannot supply projections. The HTML goes through the
 same EtrParser as the requests-based response.
 
 The browser runs headed by default, because ETR blocked headless Chromium on the Pi.
@@ -13,8 +13,8 @@ import contextlib
 import fcntl
 import logging
 import os
-import shutil
 from dataclasses import dataclass
+from pathlib import Path
 from typing import IO, Any
 
 from playwright.sync_api import sync_playwright
@@ -26,7 +26,6 @@ ACCOUNT_URL = "https://establishtherun.com/my-account/"
 TIMEOUT_MS = 30_000
 LOCK_PATH = str(repo_file("etr_browser_login.lock"))
 DEBUG_SCREENSHOT_PATH = str(repo_file("etr_login_debug.png"))
-DEBUG_HTML_PATH = str(repo_file("etr_projections_debug.html"))
 PROFILE_DIR = str(repo_file("etr_browser_profile"))
 
 logger = logging.getLogger(__name__)
@@ -34,10 +33,6 @@ logger = logging.getLogger(__name__)
 
 class BrowserLoginError(RuntimeError):
     """Raised when the browser cannot reach the login form or login is rejected."""
-
-
-class SavedSessionError(BrowserLoginError):
-    """A reused browser session loaded the page without projection data."""
 
 
 @dataclass(frozen=True)
@@ -58,6 +53,9 @@ def acquire_lock(path: str) -> IO[Any] | None:
     except BlockingIOError:
         handle.close()
         return None
+    except OSError:
+        handle.close()
+        raise
     return handle
 
 
@@ -67,16 +65,6 @@ def _save_debug_screenshot(page: Any) -> str:
         return DEBUG_SCREENSHOT_PATH
     except Exception as exc:  # the screenshot is diagnostics only
         return f"(screenshot failed: {exc})"
-
-
-def _save_projections_debug_html(html: str) -> None:
-    """Keep the last browser-rendered projections page for inspection (overwritten each run)."""
-    try:
-        with open(DEBUG_HTML_PATH, "w", encoding="utf-8") as fp:
-            fp.write(html)
-        logger.info("Saved browser projections HTML (%d chars) to %s", len(html), DEBUG_HTML_PATH)
-    except OSError as exc:
-        logger.warning("Could not save browser projections HTML: %s", exc)
 
 
 def log_in(page: Any, username: str, password: str) -> None:
@@ -103,32 +91,35 @@ def log_in(page: Any, username: str, password: str) -> None:
     logger.info("Browser login succeeded: url=%s", page.url)
 
 
-def _has_projection_data(html: str) -> bool:
-    return "PROJECTION_DATASET_" in html or "nba-dfs-projections" in html
-
-
 def _account_logged_in(page: Any) -> bool:
     """Check login state on the account page; the projections page loads for logged-out visitors too."""
     page.goto(ACCOUNT_URL, wait_until="domcontentloaded")
     return "You are logged in to" in page.content()
 
 
-def _load_projections(page: Any, username: str, password: str, projections_url: str) -> str:
+def _load_projections(
+    page: Any, username: str, password: str, projections_url: str, *, debug_html_path: Path | None = None
+) -> str:
     """Return the projections HTML, logging in first only if the browser is not logged in."""
-    reused = _account_logged_in(page)
-    if reused:
+    if _account_logged_in(page):
         logger.info("Reusing saved browser session.")
     else:
         log_in(page, username, password)
     page.goto(projections_url, wait_until="domcontentloaded")
     html = page.content()
-    if reused and not _has_projection_data(html):
-        raise SavedSessionError("Saved session loaded the projections page without data.")
-    _save_projections_debug_html(html)
+    if debug_html_path is not None:
+        debug_html_path.write_text(html, encoding="utf-8")
     return html
 
 
-def fetch_projections_html(username: str, password: str, projections_url: str, headless: bool | None = None) -> str:
+def fetch_projections_html(
+    username: str,
+    password: str,
+    projections_url: str,
+    headless: bool | None = None,
+    *,
+    debug_html_path: Path | None = None,
+) -> str:
     """Return the rendered projections page HTML using a persistent browser profile.
 
     The profile keeps WordPress cookies between runs, so login is only needed when the
@@ -137,18 +128,12 @@ def fetch_projections_html(username: str, password: str, projections_url: str, h
     if headless is None:
         headless = os.environ.get("ETR_HEADLESS") == "1"
     logger.info("Starting browser (%s), profile %s.", "headless" if headless else "headed", PROFILE_DIR)
-    stale = False
     with sync_playwright() as p:
         context = p.chromium.launch_persistent_context(PROFILE_DIR, headless=headless)
         try:
             page = context.pages[0] if context.pages else context.new_page()
             page.set_default_timeout(TIMEOUT_MS)
-            return _load_projections(page, username, password, projections_url)
-        except SavedSessionError as exc:
-            stale = True
-            raise BrowserLoginError(f"{exc} Cleared the saved profile; the next run will log in again.") from exc
+            return _load_projections(page, username, password, projections_url, debug_html_path=debug_html_path)
         finally:
             with contextlib.suppress(Exception):
                 context.close()
-            if stale:
-                shutil.rmtree(PROFILE_DIR, ignore_errors=True)

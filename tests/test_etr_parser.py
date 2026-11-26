@@ -128,3 +128,18 @@ def test_parse_etr_data_reads_dataset_inside_html_comment() -> None:
     rows = EtrParser().parse_etr_data(html)
     assert len(rows) == 2
     assert dict(zip(rows[0], rows[1]))["Name"] == "Commented Player"
+
+
+def test_live_generic_projection_outweighs_commented_message() -> None:
+    live = {"players": [{"name": "Live Player", "fpts": 32.5, "isDefault": True}]}
+    message = {"rows": [{"message": "not ready"}]}
+    html = (
+        f"<script>{json.dumps(live)}</script>"
+        f"<!--<script>window.PROJECTION_DATASET_1 = JSON.parse(`{json.dumps(message)}`)</script>-->"
+    )
+
+    rows = EtrParser().parse_etr_data(html)
+
+    assert len(rows) == 2
+    record = dict(zip(rows[0], rows[1]))
+    assert (record["Name"], record["DK Points"]) == ("Live Player", "32.5")

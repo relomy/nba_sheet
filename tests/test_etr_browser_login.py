@@ -1,20 +1,23 @@
 import contextlib
 import logging
 from datetime import datetime, timezone
+from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
+import requests
 
+from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.browser_login import (
     LOGIN_URL,
     BrowserLoginError,
-    SavedSessionError,
     _load_projections,
     acquire_lock,
     log_in,
 )
 from nba_sheet.services.providers import etr_provider
 from nba_sheet.services.providers.etr_provider import ETR_PROJECTIONS_URL, EtrProvider
+from tests.etr_helpers import PROJECTION_HTML
 
 WP_ADMIN_URL = "https://establishtherun.com/wp-admin/"
 
@@ -37,6 +40,9 @@ class _FakePage:
 
     def goto(self, url: str, wait_until: str | None = None) -> None:
         self.url = url
+
+    def set_default_timeout(self, timeout: int) -> None:
+        assert timeout == browser_login.TIMEOUT_MS
 
     def title(self) -> str:
         return "Test page"
@@ -113,13 +119,13 @@ def test_provider_uses_browser_html_when_cookie_login_failed(monkeypatch, tmp_pa
 
     def fake_fetch(username: str, password: str, url: str, headless: bool = True) -> str:
         calls.append((username, password, url))
-        return "<html>projections</html>"
+        return PROJECTION_HTML
 
     monkeypatch.setattr(etr_provider, "fetch_projections_html", fake_fetch)
     monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
     monkeypatch.setattr(
         "nba_sheet.services.providers.etr_provider.EtrParser.parse_projections_last_updated",
-        lambda _self, html: current if html == "<html>projections</html>" else None,
+        lambda _self, html: current if html == PROJECTION_HTML else None,
     )
 
     provider = EtrProvider(etr_service=cast(Any, _CookieFailedEtrService()), logger=logging.getLogger("test"))
@@ -128,7 +134,7 @@ def test_provider_uses_browser_html_when_cookie_login_failed(monkeypatch, tmp_pa
     assert calls == [("user", "secret", ETR_PROJECTIONS_URL)]
     assert update.changed is True
     assert update.updated_at == current
-    assert update.metadata["response"].text == "<html>projections</html>"
+    assert update.metadata["response"].text == PROJECTION_HTML
 
 
 def test_provider_returns_no_response_when_browser_fails(monkeypatch, tmp_path) -> None:
@@ -181,18 +187,6 @@ def test_load_projections_reuses_saved_session_without_login(monkeypatch) -> Non
     assert "PROJECTION_DATASET_1" in html
 
 
-def test_load_projections_flags_saved_session_without_data(monkeypatch) -> None:
-    page = _FakePage(has_login_form=False)
-    page.body = " You are logged in to the account."
-    monkeypatch.setattr(
-        "nba_sheet.services.implementations.etr.browser_login.log_in",
-        lambda *_args: (_ for _ in ()).throw(AssertionError("login should be skipped")),
-    )
-
-    with pytest.raises(SavedSessionError):
-        _load_projections(cast(Any, page), "user", "secret", PROJECTIONS)
-
-
 def test_load_projections_logs_in_when_session_expired(monkeypatch) -> None:
     page = _FakePage(has_login_form=True)
     calls: list[str] = []
@@ -207,3 +201,67 @@ def test_load_projections_logs_in_when_session_expired(monkeypatch) -> None:
 
     assert calls == ["user"]
     assert page.url == PROJECTIONS
+
+
+@pytest.mark.parametrize(
+    "status, body",
+    [(403, ""), (200, "<html>Log In</html>"), (200, PROJECTION_HTML.replace("5400", "0")), (None, "")],
+    ids=["forbidden", "login-page", "unusable-projection", "request-error"],
+)
+def test_signed_in_requests_failure_uses_browser_projections(monkeypatch, tmp_path, status, body) -> None:
+    def get(url):
+        assert url == ETR_PROJECTIONS_URL
+        if status is None:
+            raise requests.ConnectionError("offline")
+        return SimpleNamespace(status_code=status, text=body)
+
+    service = SimpleNamespace(is_logged_in=True, username="user", password="secret", get=get)
+    monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
+    monkeypatch.setattr(etr_provider, "fetch_projections_html", lambda *_args: PROJECTION_HTML)
+
+    update = EtrProvider(cast(Any, service)).check_update(previous_updated_at=None)
+
+    assert update.changed is True
+    assert update.metadata["response"].text == PROJECTION_HTML
+    assert list(update.metadata["projections"].records) == ["Player A"]
+
+
+def test_provider_treats_lock_io_error_as_unavailable(monkeypatch, tmp_path) -> None:
+    previous = datetime(2026, 2, 8, 17, 30, tzinfo=timezone.utc)
+    monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "missing" / "etr.lock"))
+    provider = EtrProvider(cast(Any, _CookieFailedEtrService()))
+
+    update = provider.check_update(previous_updated_at=previous)
+
+    assert (update.changed, update.updated_at, update.metadata["response"]) == (False, previous, None)
+
+
+@pytest.mark.parametrize("dump_html", [False, True])
+def test_missing_rendered_data_preserves_signed_in_profile(monkeypatch, tmp_path, dump_html) -> None:
+    monkeypatch.chdir(tmp_path)
+    profile = tmp_path / "profile"
+    profile.mkdir()
+    state = profile / "saved-session"
+    state.write_text("session")
+    output = tmp_path / "diagnostic.html"
+    page = _FakePage(has_login_form=False)
+    page.body = " You are logged in to the account."
+    closed = []
+    context = SimpleNamespace(pages=[page], close=lambda: closed.append(True))
+    chromium = SimpleNamespace(launch_persistent_context=lambda *_args, **_kwargs: context)
+    monkeypatch.setattr(browser_login, "PROFILE_DIR", str(profile))
+    monkeypatch.setattr(
+        browser_login, "sync_playwright", lambda: contextlib.nullcontext(SimpleNamespace(chromium=chromium))
+    )
+
+    html = browser_login.fetch_projections_html(
+        "user", "secret", PROJECTIONS, debug_html_path=output if dump_html else None
+    )
+
+    assert html == page.content()
+    assert EtrProvider(cast(Any, _CookieFailedEtrService())).fetch(html).records == {}
+    assert closed == [True]
+    assert state.read_text() == "session"
+    assert sorted(p.name for p in tmp_path.iterdir()) == (["diagnostic.html", "profile"] if dump_html else ["profile"])
+    if dump_html:
+        assert output.read_text() == page.content()

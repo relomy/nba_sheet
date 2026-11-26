@@ -2,38 +2,94 @@
 
 from __future__ import annotations
 
+import argparse
 import json
 import logging
-import math
+from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
+import requests
 from dotenv import load_dotenv
 
 from nba_sheet.config import load_config
+from nba_sheet.services.implementations.etr.browser_login import LOCK_PATH, acquire_lock, fetch_projections_html
 from nba_sheet.services.implementations.etr.parser import EtrParser
 from nba_sheet.services.implementations.etr_service import EtrService
-from nba_sheet.services.projections.normalize import get_metric_float, get_position, get_salary_int, get_team
-from nba_sheet.services.providers.etr_provider import ETR_PROJECTIONS_URL, EtrProvider
-from nba_sheet.services.types import ProjectionRecord
+from nba_sheet.services.providers.etr_provider import ETR_PROJECTIONS_URL, EtrProvider, usable_projection
 
 
-def _usable_projection(record: ProjectionRecord) -> bool:
-    points = get_metric_float(record, "DK Points")
-    positions = set(get_position(record).split("/"))
-    return (
-        bool(get_team(record))
-        and positions <= {"PG", "SG", "SF", "PF", "C"}
-        and get_salary_int(record) > 0
-        and math.isfinite(points)
-        and points > 0
-    )
+def _record_chromium_response(response: requests.Response, result: dict[str, object]) -> None:
+    challenged = response.headers.get("cf-mitigated") == "challenge"
+    result["status"] = response.status_code
+    result["cloudflare_challenge"] = challenged
+    if response.status_code == 200 and not challenged:
+        projections = EtrProvider(EtrService("", "")).fetch(response.text, include_all=False)
+        result["usable_rows"] = sum(usable_projection(record) for record in projections.records.values())
+
+
+def _chromium_login_cookies(profile: str | None):
+    YoutubeDL = import_module("yt_dlp").YoutubeDL
+    with YoutubeDL({"quiet": True, "no_warnings": True, "cookiesfrombrowser": ("chromium", profile)}) as browser:
+        return [
+            cookie
+            for cookie in browser.cookiejar
+            if cookie.domain.lstrip(".").lower() == "establishtherun.com"
+            and cookie.name.startswith("wordpress_logged_in_")
+        ]
+
+
+def _check_chromium(profile: str | None) -> int:
+    """Probe the existing ETR login without touching the updater cache."""
+    result: dict[str, object] = {"url": ETR_PROJECTIONS_URL, "usable_rows": 0}
+    try:
+        cookies = _chromium_login_cookies(profile)
+        if not cookies:
+            result["error"] = "no_etr_session_cookies"
+        else:
+            with requests.Session() as session:
+                for cookie in cookies:
+                    session.cookies.set_cookie(cookie)
+                response = session.get(ETR_PROJECTIONS_URL, timeout=20, allow_redirects=False)
+            _record_chromium_response(response, result)
+    except ImportError:
+        result["error"] = "yt_dlp_not_installed"
+    except requests.RequestException:
+        result["error"] = "projection_request_failed"
+    except Exception:
+        result["error"] = "chromium_session_check_failed"
+    print(json.dumps(result, sort_keys=True))
+    return 0 if result["usable_rows"] else 1
+
+
+def _check_rendered_html(path: Path) -> int:
+    service = _configured_service()
+    result: dict[str, object] = {"url": ETR_PROJECTIONS_URL, "usable_rows": 0}
+    try:
+        lock = acquire_lock(LOCK_PATH)
+        if lock is None:
+            result["error"] = "browser_profile_locked"
+        else:
+            with lock:
+                html = fetch_projections_html(
+                    service.username, service.password, ETR_PROJECTIONS_URL, debug_html_path=path
+                )
+            projections = EtrProvider(service).fetch(html, include_all=False)
+            result["usable_rows"] = sum(usable_projection(record) for record in projections.records.values())
+    except Exception:
+        result["error"] = "rendered_projection_check_failed"
+    print(json.dumps(result, sort_keys=True))
+    return 0 if result["usable_rows"] else 1
+
+
+def _configured_service() -> EtrService:
+    load_dotenv()
+    config = load_config()
+    return EtrService(config["etr_username"], config["etr_password"])
 
 
 def main() -> int:
-    load_dotenv()
-    config = load_config()
-    service = EtrService(config["etr_username"], config["etr_password"])
+    service = _configured_service()
     url = ETR_PROJECTIONS_URL
     result: dict[str, object] = {"url": url, "authenticated": False}
     with TemporaryDirectory(prefix="nba-sheet-etr-check-") as directory:
@@ -47,7 +103,7 @@ def main() -> int:
             parser = EtrParser()
             projections = EtrProvider(service).fetch(response.text, include_all=False)
             result["projection_rows"] = len(projections.records)
-            result["usable_rows"] = sum(_usable_projection(record) for record in projections.records.values())
+            result["usable_rows"] = sum(usable_projection(record) for record in projections.records.values())
             updated = parser.parse_projections_last_updated(response.text)
             result["updated_at"] = updated.isoformat() if updated else None
     print(json.dumps(result, sort_keys=True))
@@ -56,4 +112,14 @@ def main() -> int:
 
 if __name__ == "__main__":
     logging.basicConfig(level=logging.WARNING)
+    arguments = argparse.ArgumentParser(description=__doc__)
+    mode = arguments.add_mutually_exclusive_group()
+    mode.add_argument("--chromium", action="store_true", help="Check an existing Chromium ETR session")
+    mode.add_argument("--rendered-html", type=Path, metavar="PATH", help="Save the Playwright-rendered page to PATH")
+    arguments.add_argument("--profile", help="Chromium profile name or path")
+    options = arguments.parse_args()
+    if options.chromium:
+        raise SystemExit(_check_chromium(options.profile))
+    if options.rendered_html is not None:
+        raise SystemExit(_check_rendered_html(options.rendered_html))
     raise SystemExit(main())
