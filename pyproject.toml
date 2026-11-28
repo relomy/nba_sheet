@@ -22,6 +22,7 @@ dependencies = [
   "python-dotenv>=1.2.2",
   "dfs-common",
   "cryptography>=50.0.0",
+  "playwright",
 ]
 
 [dependency-groups]

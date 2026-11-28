@@ -199,12 +199,8 @@ def assert_stress_attribution(ledger: str, swaps: int) -> None:
     assert [line for line in lines if line.startswith("- OUT")] == [
         f"- OUT Old{index}abcdefghijklmnopqrstuvwxyzab" for index in range(8 - swaps, 8)
     ]
-    assert [line for line in lines if line.startswith("+     ")] == [
-        f"+     New{index}abcdefgh… +999.9 (+99.5 min)" for index in range(swaps)
-    ]
-    assert [line for line in lines if line.startswith("-     ")] == [
-        f"-     Old{index}abcdefgh… −999.9 (+99.5 min)" for index in range(8 - swaps, 8)
-    ]
+    # Player points/minutes deltas are not listed in the ledger.
+    assert not [line for line in lines if line.startswith(("+     ", "-     "))]
 
 
 def captured_webhook(

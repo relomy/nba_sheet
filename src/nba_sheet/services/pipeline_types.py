@@ -11,6 +11,7 @@ if TYPE_CHECKING:
     from nba_sheet.services.dfs_sheet_service import DfsSheetService
     from nba_sheet.services.implementations.etr_service import EtrService
     from nba_sheet.services.implementations.flabs_service import FlabsService
+    from nba_sheet.services.providers.models import ProviderFetchResult
 
 
 class SetupData(TypedDict):
@@ -49,6 +50,7 @@ class SetupData(TypedDict):
     last_updated_on_etr: NotRequired[datetime]
     etr_changed: NotRequired[bool]
     etr_response: NotRequired[Any]
+    etr_projections: NotRequired[ProviderFetchResult | None]
     metadata: NotRequired[dict[str, Any]]
 
 

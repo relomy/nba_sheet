@@ -11,7 +11,7 @@ class EtrService(CookieSessionService):
     """ETR login/session helper backed by cookie persistence."""
 
     COOKIE_FILE = str(app_config.etr_cookie_path())
-    COOKIE_EXPIRATION = 24 * 60 * 60  # 24 hours in seconds
+    COOKIE_EXPIRATION = 14 * 24 * 60 * 60  # 14 days in seconds (WordPress session lifetime)
 
     def __init__(self, username: str, password: str, logger: logging.Logger | None = None) -> None:
         service_logger = logger or logging.getLogger("services.etr.cookie_session")

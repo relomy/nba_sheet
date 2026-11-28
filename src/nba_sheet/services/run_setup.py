@@ -4,6 +4,7 @@ import logging
 from datetime import datetime, timezone
 from typing import Any, cast
 
+import requests
 from dfs_common.discord import WebhookSender
 
 from nba_sheet import config as app_config
@@ -14,6 +15,7 @@ from nba_sheet.services.metrics import default_notify_lineups
 from nba_sheet.services.pipeline_types import ConstraintState, SetupData
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from nba_sheet.services.providers.flabs_provider import FlabsProvider
+from nba_sheet.services.providers.models import ProviderUpdate
 from nba_sheet.services.sheets_service import build_dfs_sheet_service
 from nba_sheet.services.types import Config
 
@@ -126,8 +128,10 @@ def setup_services_and_config(force_update: bool) -> SetupData:
             logger.error("FantasyLabs Login failed; continuing without FLabs data.")
             flabs_service = None
 
-    etr_service: EtrService = EtrService(etr_username, etr_password)
-    etr_service.login()
+    etr_service = _login_etr(etr_username, etr_password, logger)
+
+    if not getattr(etr_service, "is_logged_in", True):
+        logger.warning("ETR login failed; continuing without fresh ETR session.")
 
     return {
         "config": config,
@@ -181,6 +185,29 @@ def _check_flabs_metadata(
     return metadata, cast(datetime, flabs_update.updated_at), flabs_update.changed
 
 
+def _login_etr(username: str, password: str, logger: logging.Logger) -> EtrService:
+    service = EtrService(username, password)
+    try:
+        service.login()
+    except (requests.RequestException, OSError) as exc:
+        logger.warning("ETR requests login failed: %s", exc)
+    return service
+
+
+def _check_etr_update(
+    setup_data: SetupData, last_updated_etr: datetime | None, logger: logging.Logger
+) -> tuple[ProviderUpdate, datetime]:
+    etr_service = setup_data["etr_service"]
+    etr_provider = EtrProvider(etr_service, logger)
+    etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr)
+    if not etr_update.metadata.get("response"):
+        logger.warning("Failed to retrieve ETR projections.")
+
+    last_updated_on_etr = etr_update.updated_at or last_updated_etr or datetime.now(timezone.utc)
+    logger.info("ETR projections last updated: %s", last_updated_on_etr.isoformat())
+    return etr_update, last_updated_on_etr
+
+
 def check_update_conditions(setup_data: SetupData) -> bool:
     """Check if updates are needed."""
     logger = logging.getLogger(__name__)
@@ -190,21 +217,7 @@ def check_update_conditions(setup_data: SetupData) -> bool:
     last_updated_flabs = setup_data["last_updated_flabs"]
 
     metadata, flabs_created_dt, flabs_changed = _check_flabs_metadata(setup_data, last_updated_flabs, logger)
-
-    etr_service = setup_data["etr_service"]
-    etr_provider = EtrProvider(etr_service, logger)
-    etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr)
-    response = cast(Any, etr_update.metadata.get("response"))
-    if not response:
-        raise RuntimeError("Failed to retrieve ETR projections.")
-
-    last_updated_on_etr = etr_update.updated_at
-    if not last_updated_on_etr:
-        logger.warning("Could not determine ETR update time. Proceeding with update.")
-        last_updated_on_etr = datetime.now(timezone.utc)
-    assert last_updated_on_etr is not None
-
-    logger.info("ETR projections last updated: %s", last_updated_on_etr.isoformat())
+    etr_update, last_updated_on_etr = _check_etr_update(setup_data, last_updated_etr, logger)
     etr_changed = etr_update.changed
 
     setup_data.update(
@@ -213,7 +226,8 @@ def check_update_conditions(setup_data: SetupData) -> bool:
             "flabs_changed": flabs_changed,
             "last_updated_on_etr": last_updated_on_etr,
             "etr_changed": etr_changed,
-            "etr_response": response,
+            "etr_response": etr_update.metadata.get("response"),
+            "etr_projections": etr_update.metadata.get("projections"),
             "metadata": metadata,
         }
     )

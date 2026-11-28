@@ -146,10 +146,10 @@ def test_maximum_combined_rejection_keeps_primary_ledger_and_topn_fallback(maxim
     fallback = RecordingSender(fail_on_calls=(1,))
     _maximum_run(fallback)
     assert fallback.failed_components == combined.components
-    assert fallback.messages[0].endswith("\n```\n───")
-    assert fallback.messages[1].startswith(ledger + "\nRequired players:")
-    assert len(fallback.messages) == 3
+    # The whole primary fits one text message; its ledger follows the divider.
+    assert fallback.messages[0].split("───\n", 1)[1].startswith(ledger + "\nRequired players:")
+    assert len(fallback.messages) == 2
     seed_topn()
     text_only = RecordingSender()
     notify(text_only, new, new, analysis=analysis, cards=False)
-    assert fallback.messages[2:] == text_only.messages
+    assert fallback.messages[1:] == text_only.messages

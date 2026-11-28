@@ -245,17 +245,6 @@ def _player_delta_text(delta: PlayerDeltas) -> str:
     return f"{points} ({minutes})" if points and minutes else points or minutes
 
 
-def _ledger_player_deltas(
-    prefix: str, entries: list[LineupEntry], names: dict[str, str], player_deltas: dict[str, PlayerDeltas]
-) -> list[str]:
-    rows: list[tuple[str, str, str]] = []
-    for entry in entries:
-        detail = _player_delta_text(player_deltas.get(entry["Name"], PlayerDeltas()))
-        if detail:
-            rows.append((prefix, names[entry["Name"]], f" {detail}"))
-    return fit_name_column(rows)
-
-
 def _change_ledger(change: LineupChange, swaps: _Swaps) -> str | None:
     """One shared roster ledger; only an old Opto provides a comparison, regardless of Player deltas."""
     if not change.get("old_lineup") or change.get("same_as_etr"):
@@ -263,9 +252,7 @@ def _change_ledger(change: LineupChange, swaps: _Swaps) -> str | None:
     added, removed, old_positions, names = swaps
     lines = [
         *_ledger_names("+ IN  ", added, names),
-        *_ledger_player_deltas("+     ", added, names, change.get("player_deltas", {})),
         *_ledger_names("- OUT ", removed, names),
-        *_ledger_player_deltas("-     ", removed, names, change.get("player_deltas", {})),
     ]
     new_positions = build_position_maps([], change.get("new_lineup", []))[1]
     moves = moved_names(old_positions, new_positions)

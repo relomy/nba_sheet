@@ -38,6 +38,18 @@ def _cache_age_seconds(path: str) -> float | None:
     return (datetime.now(timezone.utc) - cache_dt).total_seconds()
 
 
+def _etr_tables(setup_data: SetupData, logger: logging.Logger) -> tuple[ProjectionTable, ProjectionTable]:
+    fetched = setup_data.get("etr_projections")
+    if fetched is None:
+        response = setup_data.get("etr_response")
+        if not response or not getattr(response, "text", None):
+            logger.warning("No valid ETR response available; skipping ETR parse.")
+            return {}, {}
+        provider = EtrProvider(etr_service=setup_data["etr_service"], logger=logger)
+        fetched = provider.fetch(html_content=response.text)
+    return normalize_projection_table(fetched.records), normalize_projection_table(fetched.records_all)
+
+
 def fetch_etr_data(setup_data: SetupData) -> EtrFetchResult:
     """Fetch or load cached ETR data."""
     logger = logging.getLogger(__name__)
@@ -45,13 +57,7 @@ def fetch_etr_data(setup_data: SetupData) -> EtrFetchResult:
     force_update = setup_data["force_update"]
     constraints_changed = setup_data["constraints_changed"]
     last_updated_on_etr = setup_data["last_updated_on_etr"]
-    response = setup_data["etr_response"]
-    etr_service = setup_data["etr_service"]
-
-    provider = EtrProvider(etr_service=etr_service, logger=logger)
-    fetched = provider.fetch(html_content=response.text, include_all=True)
-    data_dict: ProjectionTable = normalize_projection_table(fetched.records)
-    data_dict_all: ProjectionTable = normalize_projection_table(fetched.records_all)
+    data_dict, data_dict_all = _etr_tables(setup_data, logger)
     etr_data_available = False
 
     if etr_changed or force_update or constraints_changed:

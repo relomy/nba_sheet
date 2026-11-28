@@ -109,6 +109,7 @@ def swap_message(new_points: float, *, data_age: str = "ETR n/a · FL n/a") -> s
         "  POS PLAYER  TM SAL  PTS\n"
         "  PG  A       T  5.0 50.0\n"
         f"+ SG  C       T  5.1 {new_points:4.1f}\n"
+        "\n"
         "- SG  B       T  5.1 50.0\n"
         "```\n───\n```diff\n+ IN  C\n- OUT B\n```"
     )
@@ -125,6 +126,7 @@ AVERAGED_SWAP_MESSAGE = (
     "  POS PLAYER  TM SAL  PTS\n"
     "  PG  A       T  5.0 50.0\n"
     "+ SG  D       T  5.1 55.0\n"
+    "\n"
     "- SG  B       T  5.1 50.0\n"
     "```"
     "\n───\n```diff\n+ IN  D\n- OUT B\n```"

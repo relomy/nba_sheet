@@ -33,3 +33,6 @@ A player in both the old and new Opto whose roster slot changed. Not a Swap.
 
 **Lock**:
 The tip-off of a player's game, after which they can't be swapped.
+
+**ETR session refresh**:
+A renewal of NBA Sheet's access to ETR, confirmed when the cron job's environment can retrieve usable DraftKings projections.

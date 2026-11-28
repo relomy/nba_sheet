@@ -41,10 +41,10 @@ def test_long_fallback_reaches_the_webhook_as_complete_bounded_code_blocks(
     assert_delivered(store, new)
 
 
-def test_failed_later_chunk_keeps_baseline_and_retries_the_complete_primary_only(
+def test_failed_primary_text_keeps_baseline_and_retries_the_complete_primary(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
-    sender, payloads = captured_webhook(monkeypatch, statuses=(400, 204, 400))
+    sender, payloads = captured_webhook(monkeypatch, statuses=(400, 400))
     new, analysis, store = attributed_stress_run(sender)
     expected = fallback_chunks()
     assert payloads[1:] == [{"content": text} for text in expected]
@@ -70,7 +70,7 @@ def test_failed_later_chunk_keeps_baseline_and_retries_the_complete_primary_only
         ignored=old_names[-2:],
     )
 
-    assert retry_payloads == [{"content": text} for text in expected[:2]]
+    assert retry_payloads == [{"content": expected[0]}]
     assert_delivered(store, new)
     assert store.load()[ETR]["last_notified_projections"] == dict.fromkeys(
         old_names, {"points": -959.9, "minutes": 129.5}
@@ -83,7 +83,7 @@ def test_rate_limited_chunk_uses_the_existing_adapter_retry(monkeypatch: pytest.
     new, _, store = attributed_stress_run(sender, cards=False)
 
     expected = fallback_chunks()
-    assert payloads == [{"content": text} for text in [expected[0], expected[1], expected[1], expected[2]]]
+    assert payloads == [{"content": text} for text in [expected[0], expected[1], expected[1]]]
     assert_delivered(store, new)
 
 
@@ -105,4 +105,24 @@ def test_oversized_required_players_block_is_reopened_without_losing_rows(monkey
     ]
     assert required_rows == required
     assert sum(text.count("Required players:") for text in contents) == 1
+    assert_delivered(store, new)
+
+
+def test_failed_later_chunk_of_a_multi_chunk_primary_is_retried_complete(monkeypatch: pytest.MonkeyPatch) -> None:
+    old = opto(ETR, [lineup_entry(ETR, "Old", "PG", 40.0)])
+    new = opto(ETR, [lineup_entry(ETR, "New", "PG", 42.0)])
+    required = [f"Required{index:03d}abcdefghijklmnopqrs" for index in range(80)]
+    sender, payloads = captured_webhook(monkeypatch, statuses=(204, 400))
+
+    store = notify(sender, old, new, cards=False, required=required)
+
+    first_run = [payload["content"] for payload in payloads]
+    assert len(first_run) >= 2
+    assert store.load()[ETR]["undelivered"] is True
+    assert store.load()[ETR]["last_notified_lineup"] != new
+
+    retry_sender, retry_payloads = captured_webhook(monkeypatch)
+    notify(retry_sender, new, new, cards=False, store=store, required=required)
+
+    assert [payload["content"] for payload in retry_payloads][: len(first_run)] == first_run
     assert_delivered(store, new)
