@@ -38,6 +38,7 @@ tsconfig.tsbuildinfo
 !index.html
 !web/fixtures/synthetic-slate.json
 !web/fixtures/synthetic-example-snapshot.json
+!optimizer_drift/pool.json
 
 # sensitive
 client_secret.json

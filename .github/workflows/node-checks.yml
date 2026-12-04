@@ -1,0 +1,95 @@
+name: Node checks
+
+# Path-filtered and not a required check: a skipped required workflow stays pending
+# and would block merges. Keep `on.pull_request.paths` the union of the job filters
+# in the `changes` step below.
+on:
+  pull_request:
+    paths:
+      - "web/**"
+      - "src/nba_sheet/services/implementations/optimizer.py"
+      - "optimizer_drift/**"
+      - ".github/workflows/node-checks.yml"
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    outputs:
+      drift: ${{ steps.filter.outputs.drift }}
+      web: ${{ steps.filter.outputs.web }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Match changed paths
+        id: filter
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+        run: |
+          changed="$(git diff --name-only "$BASE_SHA...HEAD")"
+          matches() { if grep -Eq "$1" <<< "$changed"; then echo true; else echo false; fi; }
+          echo "drift=$(matches '^(web/src/(solver|model)\.ts|src/nba_sheet/services/implementations/optimizer\.py|optimizer_drift/.+|\.github/workflows/node-checks\.yml)$')" >> "$GITHUB_OUTPUT"
+          echo "web=$(matches '^web/')" >> "$GITHUB_OUTPUT"
+
+  optimizer-drift:
+    needs: changes
+    if: needs.changes.outputs.drift == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.5"
+
+      # The optimizer never imports dfs-common, so skip the private git dependency
+      # and its checkout token; --no-sync keeps `uv run` from installing it later.
+      - name: Install Python dependencies
+        run: uv sync --locked --no-install-package dfs-common
+
+      - name: Optimizer drift test
+        run: uv run --no-sync pytest optimizer_drift
+
+  web-tests:
+    needs: changes
+    if: needs.changes.outputs.web == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install Node dependencies
+        run: npm ci
+
+      - name: Web tests
+        run: npm test
