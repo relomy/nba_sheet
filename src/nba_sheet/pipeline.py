@@ -6,9 +6,11 @@ from typing import Callable, NamedTuple, Protocol
 
 from dfs_common.discord import WebhookSender
 
+from nba_sheet.services.browser_snapshot_writer import BrowserSnapshotWriter
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.lineup_handler import NotificationStateStore
+from nba_sheet.services.metrics import ETR
 from nba_sheet.services.pipeline_types import SetupData
 from nba_sheet.services.types import (
     EtrFetchResult,
@@ -104,6 +106,7 @@ class PipelineDeps(NamedTuple):
     handle_notifications_and_changes: HandleNotificationsAndChanges
     write_final_outputs: FinalOutputsWriter
     write_last_updated: Callable[[str, datetime | None, datetime | None, str | None, str | None], None]
+    write_browser_snapshot: BrowserSnapshotWriter
     notification_state_store: NotificationStateStore
     clock: Callable[[], datetime]
 
@@ -240,3 +243,19 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         setup_data["required_players_signature"],
         setup_data["ignored_players_signature"],
     )
+
+    _write_browser_snapshot(deps, data_dict, optimal_lineups, last_updated_on_etr, team_tipoffs)
+
+
+def _write_browser_snapshot(
+    deps: PipelineDeps,
+    etr_table: ProjectionTable,
+    optimal_lineups: OptimalLineups,
+    etr_updated_at: datetime | None,
+    team_tipoffs: TeamTipoffs,
+) -> None:
+    """Best-effort: the snapshot is an experimental local output that nothing downstream relies on."""
+    try:
+        deps.write_browser_snapshot(etr_table, optimal_lineups.get(ETR.key), etr_updated_at, team_tipoffs, deps.clock)
+    except Exception:
+        logging.getLogger(__name__).exception("BROWSER_SNAPSHOT_FAILED")

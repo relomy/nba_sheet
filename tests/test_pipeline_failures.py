@@ -83,6 +83,7 @@ class _DepsFactory:
             handle_notifications_and_changes=cast(HandleNotificationsAndChanges, notify),
             write_final_outputs=cast(FinalOutputsWriter, final_out),
             write_last_updated=write_last,
+            write_browser_snapshot=lambda *_args: None,
             notification_state_store=InMemoryNotificationStateStore(),
             clock=FixedClock(),
         )
