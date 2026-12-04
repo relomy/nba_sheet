@@ -1,0 +1,119 @@
+"""The pipeline writes the browser snapshot best-effort after the last-updated write."""
+
+from datetime import datetime, timezone
+from typing import Any, cast
+
+from nba_sheet.pipeline import PipelineDeps, run_pipeline
+from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
+from nba_sheet.services.final_outputs import FinalOutputsWriter
+from tests.lineup_notification_helpers import FixedClock, InMemoryNotificationStateStore
+
+ETR_UPDATED = datetime(2026, 12, 4, 21, 30, tzinfo=timezone.utc)
+ETR_TABLE = {"Alpha": {"Name": "Alpha"}}
+ETR_OPTO = {"Lineup": [{"Name": "Alpha", "Position": "PG"}], "Total ETR DK Points": 50.0, "Total Salary": 9000}
+TIPOFFS = {"BOS": datetime(2026, 12, 5, 0, 0, tzinfo=timezone.utc)}
+
+
+class _SheetFake:
+    def get_ignored_players(self) -> list[str]:
+        return []
+
+
+SETUP = {
+    "sheet": _SheetFake(),
+    "bot": object(),
+    "required_players": [],
+    "ignored_players": [],
+    "constraint_conflicts": [],
+    "required_players_signature": "",
+    "ignored_players_signature": "",
+    "etr_changed": True,
+    "constraints_changed": False,
+    "notify_lineups": {},
+    "send_notifications": False,
+    "lineup_notification_delta_threshold": 0.0,
+    "flabs_service": object(),
+    "topn_structure_notification_enabled": False,
+    "topn_structure_notification_cooldown_minutes": 15,
+    "topn_structure_exposure_move_threshold": 20.0,
+    "topn_structure_stabilization_runs": 2,
+    "topn_structure_movers_count": 5,
+    "topn_structure_movers_hard_cap": 7,
+    "topn_structure_tier_max_names": 8,
+    "discord_components_v2": False,
+    "spreadsheet_id": "sheet-id",
+}
+
+
+class _Run:
+    def __init__(self) -> None:
+        self.calls: list[tuple[str, tuple[Any, ...]]] = []
+        self.clock = FixedClock(datetime(2026, 12, 4, 22, 0, tzinfo=timezone.utc))
+
+    def recorder(self, name: str, result: Any = None):
+        def record(*args: Any, **_kwargs: Any) -> Any:
+            self.calls.append((name, args))
+            return result
+
+        return record
+
+    def names(self) -> list[str]:
+        return [name for name, _ in self.calls]
+
+    def deps(self, **overrides: Any) -> PipelineDeps:
+        base: dict[str, Any] = dict(
+            setup_services_and_config=lambda _force: cast(Any, SETUP),
+            check_update_conditions=lambda _data: True,
+            fetch_etr_data=lambda _data: (ETR_TABLE, ETR_TABLE, True, ETR_UPDATED),
+            fetch_flabs_data=lambda _data: ({}, None),
+            get_schedule_data=lambda _data: (TIPOFFS, {}),
+            enrich_with_schedule=lambda *_args: None,
+            write_etr_sheet=self.recorder("write_etr"),
+            process_flabs_projections=lambda *_args: ({}, {}),
+            write_flabs_sheet=self.recorder("write_flabs"),
+            create_combined_projections=lambda *_args: ([], {}, {}),
+            write_combined_sheet=self.recorder("write_combined"),
+            optimize_lineups=lambda *_args: ({"ETR DK Points": ETR_OPTO}, None),
+            handle_notifications_and_changes=self.recorder("notify"),
+            write_final_outputs=cast(FinalOutputsWriter, self.recorder("final_out")),
+            write_last_updated=self.recorder("write_last"),
+            write_browser_snapshot=self.recorder("write_snapshot"),
+            notification_state_store=InMemoryNotificationStateStore(),
+            clock=self.clock,
+        )
+        base.update(overrides)
+        return PipelineDeps(**base)
+
+
+def test_snapshot_written_after_last_updated_with_the_runs_etr_data():
+    run = _Run()
+
+    run_pipeline(run.deps(), force_update=False, last_updated_file="last.json")
+
+    assert run.names() == ["write_etr", "notify", "final_out", "write_last", "write_snapshot"]
+    snapshot_args = run.calls[-1][1]
+    assert snapshot_args == (BrowserSnapshotInputs(ETR_TABLE, ETR_OPTO, ETR_UPDATED, TIPOFFS, run.clock),)
+
+
+def test_raising_snapshot_writer_is_logged_and_swallowed(caplog):
+    run = _Run()
+
+    def explode(*_args: Any) -> None:
+        run.calls.append(("write_snapshot", ()))
+        raise ValueError("Snapshot timestamps must be timezone-aware")
+
+    run_pipeline(run.deps(write_browser_snapshot=explode), force_update=False, last_updated_file="last.json")
+
+    assert run.names() == ["write_etr", "notify", "final_out", "write_last", "write_snapshot"]
+    assert "BROWSER_SNAPSHOT_FAILED" in caplog.text
+    assert "timezone-aware" in caplog.text
+
+
+def test_no_snapshot_on_early_return_runs():
+    run = _Run()
+
+    run_pipeline(
+        run.deps(check_update_conditions=lambda _data: False), force_update=False, last_updated_file="last.json"
+    )
+
+    assert run.names() == []

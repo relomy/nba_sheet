@@ -7,19 +7,6 @@ import type { Player } from "./model";
 const players = seed as Player[];
 
 describe("DraftKings model", () => {
-  it("matches the Python optimizer objective on the shared synthetic slate", async () => {
-    const highs = await loadHighs();
-    const { lp, variables } = buildLp(players);
-    const output = highs.solve(lp, { output_flag: false, presolve: "on" });
-    const result = classifySolveResult(output.Status, output.Columns as Record<string, { Primal?: number }>, variables);
-
-    expect(result.kind).toBe("success");
-    if (result.kind !== "success") return;
-    expect(result.result.objective).toBeCloseTo(254.3, 6);
-    expect(result.result.salary).toBe(50000);
-    expect(result.result.picks.map(({ slot }) => slot).sort()).toEqual(["C", "F", "G", "PF", "PG", "SF", "SG", "UTIL"].sort());
-  });
-
   it("forces a locked player, omits exclusions, and honors projection overrides", () => {
     const changed = players.map((player) => ({ ...player }));
     const locked = changed.find((player) => player.name === "Jalen Brunson")!;

@@ -38,6 +38,8 @@ tsconfig.tsbuildinfo
 !index.html
 !web/fixtures/synthetic-slate.json
 !web/fixtures/synthetic-example-snapshot.json
+!tests/optimizer_drift/pool.json
+!web/fixtures/etr-golden-snapshot.json
 
 # sensitive
 client_secret.json

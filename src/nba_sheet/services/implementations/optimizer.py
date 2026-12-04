@@ -5,6 +5,11 @@ import pulp as pl
 
 from nba_sheet.services.projections.parsing import parse_metric, parse_salary_int_required
 
+# DraftKings Classic salary cap, shared by the optimizer and the browser snapshot builder.
+SALARY_CAP = 50000
+# DraftKings Classic roster slots, shared by the browser snapshot checks and the optimizer drift test.
+CLASSIC_SLOTS = ("PG", "SG", "SF", "PF", "C", "G", "F", "UTIL")
+
 
 def _objective_slot_allowed(dk_position: str, pos: str) -> bool:
     """Whether a player with this DK position may fill slot `pos` in the objective."""
@@ -170,7 +175,7 @@ class Optimizer:
         )
 
     def define_budget_constraint(self, selected_players):
-        budget = 50000
+        budget = SALARY_CAP
         total_salary = sum(
             parse_salary_int_required(self.players[player]["DK Salary"]) * selected_players[(player, pos)]
             for player in self.players

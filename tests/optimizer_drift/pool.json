@@ -1,0 +1,15 @@
+[
+  {"id": "d1", "name": "Pat Point", "team": "NOR", "positions": ["PG"], "salary": 7500, "projection": 44.0, "minutes": 34, "locked": false, "excluded": false},
+  {"id": "d2", "name": "Sam Shot", "team": "SOU", "positions": ["SG"], "salary": 6500, "projection": 40.0, "minutes": 33, "locked": false, "excluded": false},
+  {"id": "d3", "name": "Gil Guard", "team": "EAS", "positions": ["SG"], "salary": 4500, "projection": 28.0, "minutes": 29, "locked": false, "excluded": false},
+  {"id": "d4", "name": "Sid Wing", "team": "WES", "positions": ["SF"], "salary": 6500, "projection": 38.0, "minutes": 32, "locked": false, "excluded": false},
+  {"id": "d5", "name": "Pete Post", "team": "NOR", "positions": ["PF"], "salary": 6000, "projection": 36.0, "minutes": 31, "locked": false, "excluded": false},
+  {"id": "d6", "name": "Finn Forward", "team": "SOU", "positions": ["PF"], "salary": 4500, "projection": 27.0, "minutes": 28, "locked": false, "excluded": false},
+  {"id": "d7", "name": "Cole Center", "team": "EAS", "positions": ["C"], "salary": 7000, "projection": 42.0, "minutes": 33, "locked": false, "excluded": false},
+  {"id": "d8", "name": "Uma Util", "team": "WES", "positions": ["C"], "salary": 5500, "projection": 34.0, "minutes": 30, "locked": false, "excluded": false},
+  {"id": "d9", "name": "Paz Backup", "team": "NOR", "positions": ["PG"], "salary": 4000, "projection": 24.0, "minutes": 24, "locked": false, "excluded": false},
+  {"id": "d10", "name": "Sol Backup", "team": "SOU", "positions": ["SF"], "salary": 4000, "projection": 23.0, "minutes": 23, "locked": false, "excluded": false},
+  {"id": "d11", "name": "Max Swing", "team": "EAS", "positions": ["SG", "SF"], "salary": 4000, "projection": 25.0, "minutes": 25, "locked": false, "excluded": false},
+  {"id": "d12", "name": "Dee Decoy", "team": "WES", "positions": ["C"], "salary": 3000, "projection": 31.0, "minutes": 26, "locked": false, "excluded": false},
+  {"id": "d13", "name": "Star Splurge", "team": "NOR", "positions": ["PG"], "salary": 18000, "projection": 70.0, "minutes": 36, "locked": false, "excluded": false}
+]

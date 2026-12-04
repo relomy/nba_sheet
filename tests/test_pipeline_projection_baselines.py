@@ -87,6 +87,7 @@ def _run(
         handle_notifications_and_changes=handle_notifications_and_changes,
         write_final_outputs=cast(FinalOutputsWriter, lambda *_args, **_kwargs: None),
         write_last_updated=lambda *_args: None,
+        write_browser_snapshot=lambda *_args: None,
         notification_state_store=store,
         clock=FixedClock(datetime(2026, 3, 22, 18, 0, tzinfo=timezone.utc)),
     )
