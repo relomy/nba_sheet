@@ -16,6 +16,12 @@ Connect the repository in Cloudflare Workers & Pages and configure:
 - **Production branch:** the branch intended to publish the dashboard (usually
   `main`)
 
+Set the build variable and build command on **both** the **Production** and
+**Previews Base** tabs under **Settings > Builds**; preview (PR branch) builds
+use only Previews Base, so a missing variable there makes them run `uv sync` and
+fail on the pinned uv version. **Retry build** reuses the original build's
+settings, so push a new commit to pick up changed settings.
+
 Set `SKIP_DEPENDENCY_INSTALL` to `true` in **Settings > Build > Build Variables
 and Secrets**. The repository also contains a Python project, so automatic
 dependency detection may run `uv sync` even though this dashboard only needs

@@ -62,13 +62,38 @@ its ID is synthetic, the UI brands it as example data, and its timestamp is a
 sentinel that the UI never presents as freshness. It is not a saved pipeline
 result. The default practice player pool has no recommendation or timestamps.
 
-## Pipeline mapping still required
+## Pipeline mapping
 
-`lineup_pipeline.py` produces ETR, Averaged, and FL recommendations from their
-projection tables and adds late-swap slot assignments. `final_outputs.py` writes
-those lineups to the AdamOpto sheet. `optimized_lineups.json` is notification
-state, not a browser API. A future read-only exporter must source a canonical
-recommendation and matching underlying projection pool, preserve player IDs,
-eligibility, salary, selected metric, source timestamp, and capture time, then
-validate one exported artifact with this parser. No live Sheet read or
-publishing path is part of this milestone.
+Each pipeline run that proceeds past the update check writes one snapshot to
+`browser_snapshot.json` (see `docs/outputs.md`), after the last-updated write.
+It is built from the run's in-memory ETR table and ETR Opto, never read back
+from the Sheet, by `services/browser_snapshot.py:build_browser_snapshot`. The
+file is local only; nothing publishes or uploads it.
+
+| Field | Source |
+| --- | --- |
+| `players[].name`, `team`, `salary`, `projection`, `minutes` | The ETR table as written to the ETR Projections tab. Rows with salary 0 are left out, as the Sheet does. Minutes are emitted as ETR sends them (0 in the 2026-12-04 probe). |
+| `players[].positions` | ETR's eligibility position, else the DK position, split on `/`: the lineup code's rule. |
+| `players[].id` | The source's player ID when it supplies one; otherwise a key derived from the normalized name plus team. ETR supplies none today, so IDs are derived. |
+| `idScheme` | Optional, ignored by the browser: `"source"` or `"derived"` (today always `"derived"`). |
+| `recommendation` | The ETR Opto lineup after late swap: picks with their filled slot (PG, SG, SF, PF, C, G, F, UTIL), total points and salary. |
+| `source` | `"ETR"` and ETR's update time in UTC. |
+| `capturedAt` | The pipeline's injected clock in UTC when the snapshot was built. |
+| `metric` | `"ETR DK Points"`. |
+| `slate` | `"NBA Main"`, `"DraftKings"`, `"Classic"`, the shared salary cap, and the earliest tipoff among the pool's teams as the date. |
+| `snapshotId` | `draftkings-classic-nba-main-<Eastern slate date>`, stable per slate family. |
+
+The recommendation reflects the Sheet's required and ignored players while the
+pool lists everyone, so a browser re-solve can differ from it.
+
+**Skips.** No file is written, and any previous file stays in place, when there
+is no ETR Opto, no ETR update time, fewer than eight pool players, no tipoffs,
+a duplicate derived ID, or a failed self-check of the parser's invariants. Each
+run logs one outcome: `BROWSER_SNAPSHOT_WRITTEN`,
+`BROWSER_SNAPSHOT_SKIPPED reason=<reason>`, or `BROWSER_SNAPSHOT_FAILED` with
+the traceback. A failure never stops Sheet writes, the last-updated write or
+notifications.
+
+**Known limitation.** When ETR's update timestamp is missing, the ETR provider
+substitutes the current time, and the pipeline cannot yet tell. Such a snapshot
+shows a `source.updatedAt` that is fresher than the data.

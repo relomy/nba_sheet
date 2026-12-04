@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import seed from "../fixtures/synthetic-slate.json";
 import syntheticSnapshot from "../fixtures/synthetic-example-snapshot.json";
+import etrGoldenSnapshot from "../fixtures/etr-golden-snapshot.json";
 import { parseSnapshot } from "./snapshot";
 
 function exampleSnapshot() {
@@ -34,6 +35,19 @@ describe("saved snapshot contract", () => {
     const result = parseSnapshot(syntheticSnapshot);
     expect(result.snapshotId).toBe("synthetic-practice-example");
     expect(result.recommendation.points).toBeCloseTo(254.3, 6);
+  });
+
+  it("accepts the pipeline builder's golden ETR snapshot (tests/test_browser_snapshot_golden.py)", () => {
+    const result = parseSnapshot(etrGoldenSnapshot);
+    expect(result.snapshotId).toBe("draftkings-classic-nba-main-2026-12-04");
+    expect(result.source).toEqual({ name: "ETR", updatedAt: "2026-12-04T19:05:00Z" });
+    expect(result.players.some((player) => player.name === "Zero Salary Reserve")).toBe(false);
+    expect(result.recommendation.picks.map((pick) => [pick.player.name, pick.slot])).toEqual([
+      ["OG Anunoby", "SF"], ["Jabari Smith Jr.", "F"], ["Naz Reid", "PF"], ["Daniel Gafford", "C"],
+      ["Austin Reaves", "PG"], ["Walker Kessler", "UTIL"], ["Coby White", "G"], ["Cam Thomas", "SG"],
+    ]);
+    expect(result.recommendation.points).toBeCloseTo(254.3, 6);
+    expect(result.recommendation.salary).toBe(50000);
   });
 
   it.each([

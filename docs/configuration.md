@@ -58,6 +58,12 @@ FLabs credentials are not required while `fetch_flabs_data` is `false`.
 
 `config.json.sample` and `.env.example` are provided at repo root.
 
+The DFS Sheet holds only the current slate: each run overwrites it in place, and it keeps no history.
+
+`NBA_SHEET_BROWSER_SNAPSHOT_FILE` overrides where the browser snapshot is written (absolute, or
+relative to the repo root). It defaults to `browser_snapshot.json` in the repo root, which
+`.gitignore` leaves untracked. (`config.py:browser_snapshot_path`)
+
 **Supporting Files**
 - `player_aliases.json` maps FantasyLabs names to ETR names when resolving projection mismatches. (`main.py:ALIAS_FILE`, `services/player_name_resolver.py:_load_alias_map`)
 - `name_shortcuts.json` provides display-name overrides for compact change notifications. (`services/lineup_notification_rendering.py:_load_name_shortcuts`)
