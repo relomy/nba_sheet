@@ -6,6 +6,7 @@ from typing import Callable, NamedTuple, Protocol
 
 from dfs_common.discord import WebhookSender
 
+from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
 from nba_sheet.services.browser_snapshot_writer import BrowserSnapshotWriter
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 from nba_sheet.services.final_outputs import FinalOutputsWriter
@@ -256,6 +257,8 @@ def _write_browser_snapshot(
 ) -> None:
     """Best-effort: the snapshot is an experimental local output that nothing downstream relies on."""
     try:
-        deps.write_browser_snapshot(etr_table, optimal_lineups.get(ETR.key), etr_updated_at, team_tipoffs, deps.clock)
+        deps.write_browser_snapshot(
+            BrowserSnapshotInputs(etr_table, optimal_lineups.get(ETR.key), etr_updated_at, team_tipoffs, deps.clock)
+        )
     except Exception:
         logging.getLogger(__name__).exception("BROWSER_SNAPSHOT_FAILED")

@@ -7,6 +7,8 @@ from nba_sheet.services.projections.parsing import parse_metric, parse_salary_in
 
 # DraftKings Classic salary cap, shared by the optimizer and the browser snapshot builder.
 SALARY_CAP = 50000
+# DraftKings Classic roster slots, shared by the browser snapshot checks and the optimizer drift test.
+CLASSIC_SLOTS = ("PG", "SG", "SF", "PF", "C", "G", "F", "UTIL")
 
 
 def _objective_slot_allowed(dk_position: str, pos: str) -> bool:

@@ -5,8 +5,9 @@ from __future__ import annotations
 import math
 from typing import Any
 
-SLOTS = ("PG", "SG", "SF", "PF", "C", "G", "F", "UTIL")
-ROSTER_SIZE = len(SLOTS)
+from nba_sheet.services.implementations.optimizer import CLASSIC_SLOTS
+
+ROSTER_SIZE = len(CLASSIC_SLOTS)
 POSITIONS = frozenset({"PG", "SG", "SF", "PF", "C"})
 # The browser parser's tolerances for recommendation totals.
 SALARY_TOLERANCE = 0.01
@@ -38,7 +39,7 @@ def _eligible(positions: list[str], slot: str) -> bool:
 
 def _pick_failure(pick: dict[str, Any], player: dict[str, Any] | None, used_slots: set[str]) -> str | None:
     slot = pick["slot"]
-    if slot not in SLOTS:
+    if slot not in CLASSIC_SLOTS:
         return "unknown_slot"
     if player is None:
         return "unknown_player"

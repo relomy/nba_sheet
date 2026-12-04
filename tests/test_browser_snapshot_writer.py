@@ -7,6 +7,7 @@ from pathlib import Path
 
 from nba_sheet import config
 from nba_sheet.paths import repo_file
+from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
 from nba_sheet.services.browser_snapshot_writer import write_browser_snapshot
 from tests.browser_snapshot_helpers import (
     ETR_UPDATED_AT,
@@ -25,7 +26,9 @@ def test_writes_the_snapshot_file_and_logs_the_outcome(tmp_path: Path, caplog) -
     rows = golden_rows()
     caplog.set_level(logging.INFO)
 
-    write_browser_snapshot(path, etr_table(rows), etr_opto(rows), ETR_UPDATED_AT, golden_tipoffs(), fixed_clock)
+    write_browser_snapshot(
+        path, BrowserSnapshotInputs(etr_table(rows), etr_opto(rows), ETR_UPDATED_AT, golden_tipoffs(), fixed_clock)
+    )
 
     assert path.read_text() == GOLDEN_SNAPSHOT_PATH.read_text()
     assert f"BROWSER_SNAPSHOT_WRITTEN path={path}" in caplog.text
@@ -36,7 +39,9 @@ def test_skipped_build_leaves_the_previous_file(tmp_path: Path, caplog) -> None:
     path.write_text("previous")
     rows = golden_rows()
 
-    write_browser_snapshot(path, etr_table(rows), None, ETR_UPDATED_AT, golden_tipoffs(), fixed_clock)
+    write_browser_snapshot(
+        path, BrowserSnapshotInputs(etr_table(rows), None, ETR_UPDATED_AT, golden_tipoffs(), fixed_clock)
+    )
 
     assert path.read_text() == "previous"
     assert "BROWSER_SNAPSHOT_SKIPPED reason=no_etr_opto" in caplog.text
@@ -46,7 +51,9 @@ def test_missing_etr_update_time_skips(tmp_path: Path, caplog) -> None:
     path = tmp_path / "browser_snapshot.json"
     rows = golden_rows()
 
-    write_browser_snapshot(path, etr_table(rows), etr_opto(rows), None, golden_tipoffs(), fixed_clock)
+    write_browser_snapshot(
+        path, BrowserSnapshotInputs(etr_table(rows), etr_opto(rows), None, golden_tipoffs(), fixed_clock)
+    )
 
     assert not path.exists()
     assert "BROWSER_SNAPSHOT_SKIPPED reason=no_etr_update_time" in caplog.text

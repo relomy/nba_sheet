@@ -38,7 +38,7 @@ tsconfig.tsbuildinfo
 !index.html
 !web/fixtures/synthetic-slate.json
 !web/fixtures/synthetic-example-snapshot.json
-!optimizer_drift/pool.json
+!tests/optimizer_drift/pool.json
 !web/fixtures/etr-golden-snapshot.json
 
 # sensitive

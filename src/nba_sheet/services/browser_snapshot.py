@@ -1,4 +1,8 @@
-"""Build the browser snapshot (docs/browser-snapshot.md) from a run's ETR data. Pure: no I/O."""
+"""Build the browser snapshot (docs/browser-snapshot.md) from a run's ETR data. Pure: no I/O.
+
+The inputs are a frozen dataclass; the output stays a JSON-shaped dict because it is the wire
+document the browser parses (web/src/snapshot.ts), serialized as-is by ``snapshot_json``.
+"""
 
 from __future__ import annotations
 
@@ -6,6 +10,7 @@ import json
 import logging
 import re
 import unicodedata
+from dataclasses import dataclass
 from datetime import datetime, timezone
 from typing import Any, Callable
 from zoneinfo import ZoneInfo
@@ -23,6 +28,17 @@ EASTERN = ZoneInfo("America/New_York")
 logger = logging.getLogger(__name__)
 
 BrowserSnapshot = dict[str, Any]
+
+
+@dataclass(frozen=True)
+class BrowserSnapshotInputs:
+    """The run's data a browser snapshot is built from."""
+
+    etr_table: ProjectionTable
+    etr_opto: LineupResult | None
+    etr_updated_at: datetime | None
+    team_tipoffs: TeamTipoffs
+    clock: Callable[[], datetime]
 
 
 def _utc_iso(value: datetime) -> str:
@@ -93,21 +109,13 @@ def snapshot_json(snapshot: BrowserSnapshot) -> str:
     return json.dumps(snapshot, indent=2, ensure_ascii=False) + "\n"
 
 
-def build_browser_snapshot(
-    etr_table: ProjectionTable,
-    etr_opto: LineupResult | None,
-    etr_updated_at: datetime,
-    team_tipoffs: TeamTipoffs,
-    clock: Callable[[], datetime],
-    *,
-    salary_cap: int = SALARY_CAP,
-) -> BrowserSnapshot | None:
+def build_browser_snapshot(inputs: BrowserSnapshotInputs, *, salary_cap: int = SALARY_CAP) -> BrowserSnapshot | None:
     """Map the run's ETR table and ETR Opto to a browser snapshot.
 
     Returns None, logging ``BROWSER_SNAPSHOT_SKIPPED reason=<reason>``, when no truthful snapshot can be built.
     """
     try:
-        return _build(etr_table, etr_opto, etr_updated_at, team_tipoffs, clock, salary_cap)
+        return _build(inputs, salary_cap)
     except _Skip as skip:
         logger.warning("BROWSER_SNAPSHOT_SKIPPED reason=%s", skip)
         return None
@@ -117,20 +125,16 @@ class _Skip(Exception):
     """A snapshot skip reason."""
 
 
-def _build(
-    etr_table: ProjectionTable,
-    etr_opto: LineupResult | None,
-    etr_updated_at: datetime,
-    team_tipoffs: TeamTipoffs,
-    clock: Callable[[], datetime],
-    salary_cap: int,
-) -> BrowserSnapshot:
+def _build(inputs: BrowserSnapshotInputs, salary_cap: int) -> BrowserSnapshot:
+    etr_updated_at, etr_opto = inputs.etr_updated_at, inputs.etr_opto
+    if etr_updated_at is None:
+        raise _Skip("no_etr_update_time")
     if not etr_opto or not etr_opto.get("Lineup"):
         raise _Skip("no_etr_opto")
-    players = _pool(etr_table)
+    players = _pool(inputs.etr_table)
     if len(players) < ROSTER_SIZE:
         raise _Skip(f"pool_too_small players={len(players)}")
-    slate_start = _slate_start(players, team_tipoffs)
+    slate_start = _slate_start(players, inputs.team_tipoffs)
     if slate_start is None:
         raise _Skip("no_tipoffs")
     slate_day = slate_start.astimezone(EASTERN).date().isoformat()
@@ -151,7 +155,7 @@ def _build(
             "salaryCap": salary_cap,
         },
         "source": {"name": SOURCE_NAME, "updatedAt": _utc_iso(etr_updated_at)},
-        "capturedAt": _utc_iso(clock()),
+        "capturedAt": _utc_iso(inputs.clock()),
         "metric": ETR.key,
         "players": players,
         "recommendation": recommendation,

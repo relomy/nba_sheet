@@ -20,6 +20,42 @@ The `test` dependency group is installed by default. The `quality` group is
 not, so install all groups before running formatting, lint, type, or complexity
 checks.
 
+## Optimizer drift test and Node checks
+
+`tests/optimizer_drift/` checks that the browser solver (`web/src/solver.ts`)
+and the Python optimizer pick the same lineup on a fixed synthetic pool. It
+needs Node, so it carries the `optimizer_drift` pytest marker, which `addopts`
+in `pyproject.toml` deselects: plain `uv run pytest` and the CI `verify` job
+never run it. Run it explicitly after `npm ci`:
+
+```bash
+npm ci
+uv run pytest -m optimizer_drift tests/optimizer_drift
+```
+
+`.github/workflows/node-checks.yml` (ubuntu only, not a required check) runs
+two path-filtered jobs on pull requests:
+
+- `optimizer-drift` runs the drift test when `web/src/solver.ts`,
+  `web/src/model.ts`, `src/nba_sheet/services/implementations/optimizer.py`,
+  `tests/optimizer_drift/**` or the workflow file changes. It skips
+  `dfs-common` and passes `--noconftest`, because `tests/conftest.py` imports
+  it.
+- `web-tests` runs `npm test` when anything under `web/` changes.
+
+Keep the workflow's `on.pull_request.paths` the union of the job filters.
+
+## Golden browser snapshot
+
+`tests/test_browser_snapshot_golden.py` compares the snapshot builder's output
+with `web/fixtures/etr-golden-snapshot.json`, which `web/src/snapshot.test.ts`
+also parses. After an intended change, regenerate it and review the diff:
+
+```bash
+UPDATE_BROWSER_SNAPSHOT_GOLDEN=1 uv run pytest tests/test_browser_snapshot_golden.py
+npm test
+```
+
 ## Token budget
 
 Policy:

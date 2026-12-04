@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import os
 
-from nba_sheet.services.browser_snapshot import build_browser_snapshot, snapshot_json
+from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs, build_browser_snapshot, snapshot_json
 from tests.browser_snapshot_helpers import (
     ETR_UPDATED_AT,
     GOLDEN_SNAPSHOT_PATH,
@@ -22,7 +22,9 @@ from tests.browser_snapshot_helpers import (
 
 def test_builder_output_matches_committed_golden_snapshot() -> None:
     rows = golden_rows()
-    snapshot = build_browser_snapshot(etr_table(rows), etr_opto(rows), ETR_UPDATED_AT, golden_tipoffs(), fixed_clock)
+    snapshot = build_browser_snapshot(
+        BrowserSnapshotInputs(etr_table(rows), etr_opto(rows), ETR_UPDATED_AT, golden_tipoffs(), fixed_clock)
+    )
     assert snapshot is not None
 
     if os.environ.get("UPDATE_BROWSER_SNAPSHOT_GOLDEN"):

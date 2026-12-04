@@ -8,7 +8,7 @@ on:
     paths:
       - "web/**"
       - "src/nba_sheet/services/implementations/optimizer.py"
-      - "optimizer_drift/**"
+      - "tests/optimizer_drift/**"
       - ".github/workflows/node-checks.yml"
 
 jobs:
@@ -32,7 +32,7 @@ jobs:
         run: |
           changed="$(git diff --name-only "$BASE_SHA...HEAD")"
           matches() { if grep -Eq "$1" <<< "$changed"; then echo true; else echo false; fi; }
-          echo "drift=$(matches '^(web/src/(solver|model)\.ts|src/nba_sheet/services/implementations/optimizer\.py|optimizer_drift/.+|\.github/workflows/node-checks\.yml)$')" >> "$GITHUB_OUTPUT"
+          echo "drift=$(matches '^(web/src/(solver|model)\.ts|src/nba_sheet/services/implementations/optimizer\.py|tests/optimizer_drift/.+|\.github/workflows/node-checks\.yml)$')" >> "$GITHUB_OUTPUT"
           echo "web=$(matches '^web/')" >> "$GITHUB_OUTPUT"
 
   optimizer-drift:
@@ -69,8 +69,9 @@ jobs:
       - name: Install Python dependencies
         run: uv sync --locked --no-install-package dfs-common
 
+      # --noconftest: tests/conftest.py imports dfs-common, which this job skips.
       - name: Optimizer drift test
-        run: uv run --no-sync pytest optimizer_drift
+        run: uv run --no-sync pytest --noconftest -m optimizer_drift tests/optimizer_drift
 
   web-tests:
     needs: changes

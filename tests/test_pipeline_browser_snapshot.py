@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import Any, cast
 
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
+from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
 from nba_sheet.services.final_outputs import FinalOutputsWriter
 from tests.lineup_notification_helpers import FixedClock, InMemoryNotificationStateStore
 
@@ -91,7 +92,7 @@ def test_snapshot_written_after_last_updated_with_the_runs_etr_data():
 
     assert run.names() == ["write_etr", "notify", "final_out", "write_last", "write_snapshot"]
     snapshot_args = run.calls[-1][1]
-    assert snapshot_args == (ETR_TABLE, ETR_OPTO, ETR_UPDATED, TIPOFFS, run.clock)
+    assert snapshot_args == (BrowserSnapshotInputs(ETR_TABLE, ETR_OPTO, ETR_UPDATED, TIPOFFS, run.clock),)
 
 
 def test_raising_snapshot_writer_is_logged_and_swallowed(caplog):
