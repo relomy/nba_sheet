@@ -5,16 +5,15 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import cast
 
-import pytest
 from dfs_common.discord import WebhookSender
 
-from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import LineupEntry, LineupResult, MetricNotificationState, OptimalLineups
 from tests.lineup_notification_helpers import (
     FIXED_NOW,
     FixedClock,
     InMemoryNotificationStateStore,
+    InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
     opto,
@@ -39,11 +38,6 @@ SHEET_BUTTON = {
         {"type": 2, "style": 5, "label": "Open Sheet", "url": "https://docs.google.com/spreadsheets/d/SHEET"}
     ],
 }
-
-
-@pytest.fixture(autouse=True)
-def _temp_topn_state_file(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", tmp_path / "topn_notification_state.json")
 
 
 def card_entry(metric: str, name: str, position: str, points: float, salary: int = 5000) -> LineupEntry:
@@ -92,6 +86,7 @@ def notify(
         flabs_dict={},
         combined_all_dict={},
         state_store=store,
+        topn_state_store=InMemoryTopNNotificationStateStore(),
         clock=FixedClock(),
         discord_components_v2=discord_components_v2,
         spreadsheet_id=spreadsheet_id,

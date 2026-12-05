@@ -13,6 +13,7 @@ from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.metrics import ETR
 from nba_sheet.services.pipeline_types import SetupData
+from nba_sheet.services.topn_structure_notification_state import TopNNotificationStateStore
 from nba_sheet.services.types import (
     EtrFetchResult,
     EtrTopNAnalysis,
@@ -49,6 +50,7 @@ class HandleNotificationsAndChanges(Protocol):
         lineup_notification_delta_threshold: float = 0.0,
         *,
         state_store: NotificationStateStore,
+        topn_state_store: TopNNotificationStateStore,
         clock: Callable[[], datetime],
         etr_dict: ProjectionTable,
         flabs_dict: ProjectionTable,
@@ -109,6 +111,7 @@ class PipelineDeps(NamedTuple):
     write_last_updated: Callable[[str, datetime | None, datetime | None, str | None, str | None], None]
     write_browser_snapshot: BrowserSnapshotWriter
     notification_state_store: NotificationStateStore
+    topn_notification_state_store: TopNNotificationStateStore
     clock: Callable[[], datetime]
 
 
@@ -204,6 +207,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             flabs_status,
             lineup_notification_delta_threshold,
             state_store=deps.notification_state_store,
+            topn_state_store=deps.topn_notification_state_store,
             clock=deps.clock,
             etr_dict=data_dict,
             flabs_dict=flabs_all_dict,

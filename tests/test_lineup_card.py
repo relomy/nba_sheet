@@ -18,7 +18,6 @@ from tests.lineup_card_helpers import (
     PAIR_TABLE,
     RED,
     SHEET_BUTTON,
-    _temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
     card_entry,
     notify,
     stored_state,

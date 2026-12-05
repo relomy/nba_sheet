@@ -19,6 +19,7 @@ from tests.lineup_notification_helpers import (
     FIXED_NOW,
     FixedClock,
     InMemoryNotificationStateStore,
+    InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
     opto,
@@ -29,11 +30,6 @@ ETR = "ETR DK Points"
 
 
 SLOTS = ["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]
-
-
-@pytest.fixture(autouse=True)
-def _temp_topn_state_file(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", tmp_path / "topn.json")
 
 
 def ledger_lineup(names: list[str], points: float) -> LineupResult:
@@ -68,6 +64,7 @@ def notify(
     store: InMemoryNotificationStateStore | None = None,
     undelivered: bool = False,
     analysis: EtrTopNAnalysis | None = None,
+    topn_store: InMemoryTopNNotificationStateStore | None = None,
     projections: dict[str, tuple[float, float]] | None = None,
     required: list[str] | None = None,
     ignored: list[str] | None = None,
@@ -101,6 +98,7 @@ def notify(
         flabs_dict={},
         combined_all_dict={},
         state_store=store,
+        topn_state_store=_topn_store_or_empty(topn_store),
         clock=FixedClock(),
         discord_components_v2=cards,
         spreadsheet_id="SHEET",
@@ -139,11 +137,18 @@ def topn_analysis(counts: list[int]) -> EtrTopNAnalysis:
     )
 
 
-def seed_topn() -> None:
+def _topn_store_or_empty(store: InMemoryTopNNotificationStateStore | None) -> InMemoryTopNNotificationStateStore:
+    return InMemoryTopNNotificationStateStore() if store is None else store
+
+
+def seed_topn(store: InMemoryTopNNotificationStateStore | None = None) -> InMemoryTopNNotificationStateStore:
+    """Save the baseline Top-N state into ``store`` (a new store when ``None``) and return it."""
+    store = _topn_store_or_empty(store)
     state = topn_state.default_notification_state()
     state["last_sent_topn_snapshot"] = topn_state.normalize_topn_snapshot(topn_analysis([6] * 8 + [20] * 8 + [15] * 8))
     state["last_topn_alert_sent_at"] = FIXED_NOW - timedelta(hours=1)
-    topn_state.save_notification_state(state)
+    store.save(state)
+    return store
 
 
 def block_starting(contents: list[str], prefix: str) -> str:
@@ -164,6 +169,7 @@ def attributed_stress_run(
     cards: bool = True,
     store: InMemoryNotificationStateStore | None = None,
     wide: bool = False,
+    topn_store: InMemoryTopNNotificationStateStore | None = None,
 ) -> tuple[LineupResult, EtrTopNAnalysis, InMemoryNotificationStateStore]:
     # 32-column names fill roster rows; synthetic numbers stress all numeric columns.
     old_names = stress_names("Old", 8, wide)
@@ -175,7 +181,6 @@ def attributed_stress_run(
         entry.update({"Salary": 15000, "Tipoff (ET)": "2026-03-22 19:00", "TipoffSortKey": str(int(tip.timestamp()))})
     projections = {name: (1039.9 if name in new_names else -959.9, 129.5) for name in old_names + incoming}
     analysis = topn_analysis([20] * 8 + [15] * 8 + [6] * 8)
-    seed_topn()
     store = notify(
         sender,
         old,
@@ -184,6 +189,7 @@ def attributed_stress_run(
         store=store,
         undelivered=True,
         analysis=analysis,
+        topn_store=seed_topn(topn_store),
         projections=projections,
         required=new_names[:2],
         ignored=old_names[:2] if wide else old_names[-2:],

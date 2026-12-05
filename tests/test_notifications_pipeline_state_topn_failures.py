@@ -13,6 +13,7 @@ from nba_sheet.services.topn_structure_notifications import build_topn_structure
 from nba_sheet.services.types import EtrTopNAnalysis, OptimalLineups
 from tests.lineup_notification_helpers import (
     InMemoryNotificationStateStore,
+    InMemoryTopNNotificationStateStore,
     RecordingSender,
 )
 from tests.notifications_pipeline_state_helpers import (
@@ -26,7 +27,6 @@ from tests.notifications_pipeline_state_helpers import (
     metric_state,
     run_pipeline,
     swap_message,
-    temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
 )
 
 
@@ -64,18 +64,18 @@ def _topn_analysis(
     )
 
 
-def _seed_topn_state(snapshot: EtrTopNAnalysis, *, alert_sent_at: datetime) -> None:
+def _seed_topn_state(snapshot: EtrTopNAnalysis, *, alert_sent_at: datetime) -> InMemoryTopNNotificationStateStore:
     state = topn_state.default_notification_state()
     state["last_sent_topn_snapshot"] = snapshot
     state["last_topn_alert_sent_at"] = alert_sent_at
-    topn_state.save_notification_state(state)
+    return InMemoryTopNNotificationStateStore(state)
 
 
 def test_topn_state_is_persisted_even_when_bot_send_is_suppressed() -> None:
     store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
 
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
-    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
 
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
@@ -86,11 +86,12 @@ def test_topn_state_is_persisted_even_when_bot_send_is_suppressed() -> None:
         bot=bot,
         send_notifications=False,
         notify_lineups={METRIC: False},
+        topn_store=topn_store,
         etr_topn_analysis=current_topn,
         topn_structure_exposure_move_threshold=5.0,
     )
 
-    saved_topn_state = topn_state.load_notification_state()
+    saved_topn_state = topn_store.load()
     assert bot.messages == []
     assert saved_topn_state["last_sent_topn_snapshot"] == build_topn_structure_snapshot(baseline_topn)
     assert saved_topn_state["last_topn_alert_sent_at"] == datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
@@ -102,7 +103,7 @@ def test_topn_send_failure_keeps_its_saved_state_so_the_next_run_decides_again(c
     store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
 
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
-    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
     def run(bot: RecordingSender) -> None:
@@ -112,6 +113,7 @@ def test_topn_send_failure_keeps_its_saved_state_so_the_next_run_decides_again(c
             bot=bot,
             send_notifications=True,
             notify_lineups={METRIC: False},
+            topn_store=topn_store,
             etr_topn_analysis=current_topn,
             topn_structure_exposure_move_threshold=5.0,
         )
@@ -121,7 +123,7 @@ def test_topn_send_failure_keeps_its_saved_state_so_the_next_run_decides_again(c
         run(failing_bot)
 
     assert _failure_lines(caplog) == ["NOTIFICATION_FAILURE notification=Top-N error=send 1 failed"]
-    saved_topn_state = topn_state.load_notification_state()
+    saved_topn_state = topn_store.load()
     assert saved_topn_state["last_sent_topn_snapshot"] == build_topn_structure_snapshot(baseline_topn)
     assert saved_topn_state["last_topn_alert_sent_at"] == datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
 
@@ -129,9 +131,7 @@ def test_topn_send_failure_keeps_its_saved_state_so_the_next_run_decides_again(c
     run(next_run_bot)
 
     assert next_run_bot.messages == failing_bot.failed_messages
-    assert topn_state.load_notification_state()["last_sent_topn_snapshot"] == build_topn_structure_snapshot(
-        current_topn
-    )
+    assert topn_store.load()["last_sent_topn_snapshot"] == build_topn_structure_snapshot(current_topn)
 
 
 def _failure_lines(caplog) -> list[str]:
@@ -169,7 +169,7 @@ def test_failed_metric_send_keeps_its_baseline_and_the_next_run_resends_it(caplo
     new: OptimalLineups = {METRIC: new_etr, AVERAGED_METRIC: new_averaged, FL_METRIC: new_fl}
     notify_lineups = {METRIC: True, AVERAGED_METRIC: True, FL_METRIC: True}
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
-    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
     def run(bot: RecordingSender) -> None:
@@ -179,6 +179,7 @@ def test_failed_metric_send_keeps_its_baseline_and_the_next_run_resends_it(caplo
             bot=bot,
             send_notifications=True,
             notify_lineups=notify_lineups,
+            topn_store=topn_store,
             etr_topn_analysis=current_topn,
             topn_structure_exposure_move_threshold=5.0,
         )
@@ -199,9 +200,7 @@ def test_failed_metric_send_keeps_its_baseline_and_the_next_run_resends_it(caplo
         AVERAGED_METRIC: metric_state(new_averaged, AVERAGED_OLD, undelivered=True),
         FL_METRIC: metric_state(new_fl, new_fl, projections={}),
     }
-    assert topn_state.load_notification_state()["last_sent_topn_snapshot"] == build_topn_structure_snapshot(
-        current_topn
-    )
+    assert topn_store.load()["last_sent_topn_snapshot"] == build_topn_structure_snapshot(current_topn)
 
     second_run_bot = RecordingSender()
     run(second_run_bot)

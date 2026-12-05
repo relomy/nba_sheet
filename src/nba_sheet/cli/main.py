@@ -29,6 +29,7 @@ from nba_sheet.services.projections_pipeline import (
     write_flabs_sheet,
 )
 from nba_sheet.services.run_setup import check_update_conditions, setup_services_and_config
+from nba_sheet.services.topn_structure_notification_state import JsonFileTopNNotificationStateStore
 
 __all__ = ["WebhookSender", "main", "parse_arguments", "run_cli"]
 
@@ -74,6 +75,7 @@ def main(force_update: bool = False) -> None:
         write_last_updated=write_last_updated,
         write_browser_snapshot=partial(write_browser_snapshot, app_config.browser_snapshot_path()),
         notification_state_store=JsonFileNotificationStateStore(app_config.optimized_lineups_path()),
+        topn_notification_state_store=JsonFileTopNNotificationStateStore(app_config.topn_notification_state_path()),
         clock=utc_now,
     )
 

@@ -5,13 +5,12 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, cast
 
-import pytest
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import EtrTopNAnalysis, LineupEntry, OptimalLineups
-from tests.lineup_notification_helpers import FixedClock, lineup_entry, opto
+from tests.lineup_notification_helpers import FixedClock, InMemoryTopNNotificationStateStore, lineup_entry, opto
 
 
 def _player(name: str, position: str, points: float, salary: int = 5000) -> LineupEntry:
@@ -22,11 +21,6 @@ def _player(name: str, position: str, points: float, salary: int = 5000) -> Line
 
 def _etr_optimal(lineup: list[LineupEntry]) -> OptimalLineups:
     return {"ETR DK Points": opto("ETR DK Points", lineup, total_salary=49800, total_points=266.9)}
-
-
-@pytest.fixture(autouse=True)
-def _temp_topn_state_file(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", tmp_path / "topn_notification_state.json")
 
 
 def _topn_analysis(
@@ -67,7 +61,7 @@ def _topn_analysis(
 
 def _seed_topn_state(
     snapshot: EtrTopNAnalysis, *, alert_sent_at: datetime, cooldown_until: datetime | None = None
-) -> None:
+) -> InMemoryTopNNotificationStateStore:
     state = topn_state.default_notification_state()
     state["last_sent_topn_snapshot"] = snapshot
     state["last_topn_alert_sent_at"] = alert_sent_at
@@ -76,11 +70,11 @@ def _seed_topn_state(
             "snapshot": snapshot,
             "until": cooldown_until,
         }
-    topn_state.save_notification_state(state)
+    return InMemoryTopNNotificationStateStore(state)
 
 
 def run_pipeline(optimal: OptimalLineups, bot: object, **overrides: Any) -> None:
-    """Run the pipeline with empty projections and sends enabled; keyword arguments override."""
+    """Run the pipeline with empty projections, empty Top-N state and sends enabled; keyword arguments override."""
     kwargs: dict[str, Any] = {
         "required_players": [],
         "ignored_players": [],
@@ -91,6 +85,7 @@ def run_pipeline(optimal: OptimalLineups, bot: object, **overrides: Any) -> None
         "flabs_dict": {},
         "combined_all_dict": {},
         "send_notifications": True,
+        "topn_state_store": InMemoryTopNNotificationStateStore(),
         "clock": FixedClock(),
     }
     kwargs.update(overrides)

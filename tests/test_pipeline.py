@@ -6,8 +6,13 @@ from dfs_common.discord import WebhookSender
 from nba_sheet.pipeline import HandleNotificationsAndChanges, PipelineDeps, run_pipeline
 from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.lineup_handler import NotificationStateStore
+from nba_sheet.services.topn_structure_notification_state import TopNNotificationStateStore
 from nba_sheet.services.types import EtrTopNAnalysis, NotifyLineups, OptimalLineups, ProjectionTable
-from tests.lineup_notification_helpers import FixedClock, InMemoryNotificationStateStore
+from tests.lineup_notification_helpers import (
+    FixedClock,
+    InMemoryNotificationStateStore,
+    InMemoryTopNNotificationStateStore,
+)
 
 ETR_ANALYSIS = {
     "requested_count": 5,
@@ -90,6 +95,7 @@ class _DepsFactory:
         self.combined_all = {"combined_all": True}
         self.etr_topn_analysis = ETR_ANALYSIS
         self.state_store = InMemoryNotificationStateStore()
+        self.topn_state_store = InMemoryTopNNotificationStateStore()
         self.clock = FixedClock()
 
     def deps(self, send_notifications=True, allow_updates=True):
@@ -97,39 +103,25 @@ class _DepsFactory:
         fns.update(self._fns_0(send_notifications, allow_updates))
         fns.update(self._fns_1(send_notifications, allow_updates))
         fns.update(self._fns_2(send_notifications, allow_updates))
-        setup = fns["setup"]
-        check = fns["check"]
-        fetch_etr = fns["fetch_etr"]
-        fetch_flabs = fns["fetch_flabs"]
-        schedule = fns["schedule"]
-        enrich = fns["enrich"]
-        write_etr = fns["write_etr"]
-        process = fns["process"]
-        write_flabs = fns["write_flabs"]
-        create_combined = fns["create_combined"]
-        write_combined = fns["write_combined"]
-        optimize = fns["optimize"]
-        notify = fns["notify"]
-        final_out = fns["final_out"]
-        write_last = fns["write_last"]
         return PipelineDeps(
-            setup_services_and_config=setup,
-            check_update_conditions=check,
-            fetch_etr_data=fetch_etr,
-            fetch_flabs_data=fetch_flabs,
-            get_schedule_data=schedule,
-            enrich_with_schedule=enrich,
-            write_etr_sheet=write_etr,
-            process_flabs_projections=process,
-            write_flabs_sheet=write_flabs,
-            create_combined_projections=create_combined,
-            write_combined_sheet=write_combined,
-            optimize_lineups=optimize,
-            handle_notifications_and_changes=cast(HandleNotificationsAndChanges, notify),
-            write_final_outputs=cast(FinalOutputsWriter, final_out),
-            write_last_updated=write_last,
+            setup_services_and_config=fns["setup"],
+            check_update_conditions=fns["check"],
+            fetch_etr_data=fns["fetch_etr"],
+            fetch_flabs_data=fns["fetch_flabs"],
+            get_schedule_data=fns["schedule"],
+            enrich_with_schedule=fns["enrich"],
+            write_etr_sheet=fns["write_etr"],
+            process_flabs_projections=fns["process"],
+            write_flabs_sheet=fns["write_flabs"],
+            create_combined_projections=fns["create_combined"],
+            write_combined_sheet=fns["write_combined"],
+            optimize_lineups=fns["optimize"],
+            handle_notifications_and_changes=cast(HandleNotificationsAndChanges, fns["notify"]),
+            write_final_outputs=cast(FinalOutputsWriter, fns["final_out"]),
+            write_last_updated=fns["write_last"],
             write_browser_snapshot=lambda *_args: None,
             notification_state_store=self.state_store,
+            topn_notification_state_store=self.topn_state_store,
             clock=self.clock,
         )
 
@@ -243,6 +235,7 @@ class _DepsFactory:
             lineup_notification_delta_threshold: float = 0.0,
             *,
             state_store: NotificationStateStore,
+            topn_state_store: TopNNotificationStateStore,
             clock: Callable[[], datetime],
             etr_dict: ProjectionTable | None = None,
             flabs_dict: ProjectionTable | None = None,
@@ -274,6 +267,7 @@ class _DepsFactory:
                 flabs_status,
                 lineup_notification_delta_threshold,
                 state_store=state_store,
+                topn_state_store=topn_state_store,
                 clock=clock,
                 etr_dict=etr_dict,
                 flabs_dict=flabs_dict,
@@ -533,6 +527,9 @@ def test_pipeline_passes_notification_state_store_and_clock_to_notifications():
 
     run_pipeline(factory.deps(), force_update=False, last_updated_file="last.json")
 
-    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
-    assert notify_call[2]["state_store"] is factory.state_store
-    assert notify_call[2]["clock"] is factory.clock
+    passed = [c for c in factory.rec.calls if c[0] == "notify"][0][2]
+    assert (passed["state_store"], passed["topn_state_store"], passed["clock"]) == (
+        factory.state_store,
+        factory.topn_state_store,
+        factory.clock,
+    )

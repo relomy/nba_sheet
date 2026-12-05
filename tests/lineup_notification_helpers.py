@@ -10,7 +10,17 @@ from dfs_common.discord import WebhookSendError
 
 from nba_sheet.services.discord_notification_builder import MOBILE_LINE_WIDTH
 from nba_sheet.services.lineup_notification_rendering import display_width
-from nba_sheet.services.types import LineupEntry, LineupResult, NotificationStateByMetric, ProjectionTable
+from nba_sheet.services.topn_structure_notification_state import (
+    default_notification_state,
+    normalize_notification_state,
+)
+from nba_sheet.services.types import (
+    LineupEntry,
+    LineupResult,
+    NotificationStateByMetric,
+    ProjectionTable,
+    TopNStructureNotificationState,
+)
 
 FIXED_NOW = datetime(2026, 3, 22, 18, 0, tzinfo=timezone.utc)
 
@@ -26,6 +36,19 @@ class InMemoryNotificationStateStore:
 
     def save(self, state: NotificationStateByMetric) -> None:
         self._state = copy.deepcopy(state)
+
+
+class InMemoryTopNNotificationStateStore:
+    """Holds Top-N notification state in memory. Normalizes on construct and save, and copies, as a file would."""
+
+    def __init__(self, state: TopNStructureNotificationState | None = None) -> None:
+        self._state = normalize_notification_state(copy.deepcopy(state)) if state else default_notification_state()
+
+    def load(self) -> TopNStructureNotificationState:
+        return copy.deepcopy(self._state)
+
+    def save(self, state: TopNStructureNotificationState) -> None:
+        self._state = normalize_notification_state(copy.deepcopy(state))
 
 
 DISCORD_MAX_COMPONENTS = 40

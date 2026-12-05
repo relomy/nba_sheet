@@ -7,7 +7,6 @@ import pytest
 from nba_sheet.services import topn_structure_notification_state as topn_state
 from tests.lineup_ledger_helpers import (
     ETR,
-    _temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
     assert_delivered,
     attributed_stress_run,
     captured_webhook,
@@ -16,6 +15,7 @@ from tests.lineup_ledger_helpers import (
     stress_names,
 )
 from tests.lineup_notification_helpers import (
+    InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
     opto,
@@ -45,7 +45,8 @@ def test_failed_primary_text_keeps_baseline_and_retries_the_complete_primary(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     sender, payloads = captured_webhook(monkeypatch, statuses=(400, 400))
-    new, analysis, store = attributed_stress_run(sender)
+    topn_store = InMemoryTopNNotificationStateStore()
+    new, analysis, store = attributed_stress_run(sender, topn_store=topn_store)
     expected = fallback_chunks()
     assert payloads[1:] == [{"content": text} for text in expected]
     saved = store.load()[ETR]
@@ -53,9 +54,7 @@ def test_failed_primary_text_keeps_baseline_and_retries_the_complete_primary(
     assert saved["last_notified_lineup"] != new
     old_names, new_names = stress_names("Old", 8, False), stress_names("New", 8, False)
     assert saved["last_notified_projections"] == dict.fromkeys(old_names + new_names, {"points": 40.0, "minutes": 30.0})
-    assert topn_state.load_notification_state()["last_sent_topn_snapshot"] == topn_state.normalize_topn_snapshot(
-        analysis
-    )
+    assert topn_store.load()["last_sent_topn_snapshot"] == topn_state.normalize_topn_snapshot(analysis)
 
     retry_sender, retry_payloads = captured_webhook(monkeypatch)
     notify(
@@ -65,6 +64,7 @@ def test_failed_primary_text_keeps_baseline_and_retries_the_complete_primary(
         cards=False,
         store=store,
         analysis=analysis,
+        topn_store=topn_store,
         projections=dict.fromkeys(old_names, (-959.9, 129.5)) | dict.fromkeys(new_names, (1039.9, 129.5)),
         required=new_names[:2],
         ignored=old_names[-2:],

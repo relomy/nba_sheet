@@ -8,23 +8,32 @@ from typing import cast
 
 import pytest
 
-from nba_sheet.services import notifications_pipeline
-from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore
+from nba_sheet.services.topn_structure_notification_state import JsonFileTopNNotificationStateStore
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
 from nba_sheet.services.types import EtrTopNAnalysis
 from tests.lineup_notification_helpers import (
     InMemoryNotificationStateStore,
+    InMemoryTopNNotificationStateStore,
     RecordingSender,
 )
 from tests.notifications_pipeline_helpers import (
     _etr_optimal,
     _player,
     _seed_topn_state,
-    _temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
     _topn_analysis,
     run_pipeline,
 )
+
+
+class _UntouchableTopNStore(InMemoryTopNNotificationStateStore):
+    """Fails the test if the run reads or writes Top-N state."""
+
+    def load(self):
+        raise AssertionError("Top-N state should not be read")
+
+    def save(self, state) -> None:
+        raise AssertionError("Top-N state should not be saved")
 
 
 def test_topn_notifications_missing_analysis_suppresses_without_crashing(caplog) -> None:
@@ -85,24 +94,19 @@ def test_topn_notifications_missing_analysis_suppresses_without_crashing(caplog)
     ],
 )
 def test_topn_notifications_malformed_dict_suppresses_without_invoking_decision_engine(
-    monkeypatch, caplog, payload, expected_fragment
+    caplog, payload, expected_fragment
 ) -> None:
     bot = RecordingSender()
     store = InMemoryNotificationStateStore()
-    baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
-    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
-
-    def _boom(*args: object, **kwargs: object) -> None:
-        raise AssertionError("decision engine should not be called for malformed payloads")
-
-    monkeypatch.setattr(notifications_pipeline, "decide_topn_structure_notification", _boom)
     caplog.set_level(logging.INFO)
 
+    # The decision engine needs the saved Top-N state, so an unread store shows it was not invoked.
     run_pipeline(
         _etr_optimal([_player("A", "PG", 10.0)]),
         bot,
         notify_lineups={"ETR DK Points": False},
         state_store=store,
+        topn_state_store=_UntouchableTopNStore(),
         etr_topn_analysis=cast(EtrTopNAnalysis, payload),
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -110,17 +114,16 @@ def test_topn_notifications_malformed_dict_suppresses_without_invoking_decision_
         topn_structure_stabilization_runs=2,
     )
 
-    saved = topn_state.load_notification_state()
     assert bot.messages == []
     assert expected_fragment in caplog.text
-    assert saved["last_sent_topn_snapshot"] == build_topn_structure_snapshot(baseline_topn)
+    assert "Top-N structure notification decision: action=suppress reasons=invalid_topn_analysis" in caplog.text
 
 
-def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision_engine(monkeypatch, caplog) -> None:
+def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision_engine(caplog) -> None:
     bot = RecordingSender()
     store = InMemoryNotificationStateStore()
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
-    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
     payload = cast(
         EtrTopNAnalysis,
         {
@@ -139,35 +142,6 @@ def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision
             "ranked_lineups": "bad",
         },
     )
-    calls: list[EtrTopNAnalysis] = []
-
-    def _fake_decide(
-        etr_topn_analysis: EtrTopNAnalysis,
-        state,
-        **kwargs: object,
-    ) -> dict[str, object]:
-        calls.append(etr_topn_analysis)
-        return {
-            "action": "suppress",
-            "reasons": ["no_significant_change"],
-            "message": None,
-            "next_state": state,
-            "snapshot": payload,
-            "diff": {
-                "core_added": [],
-                "core_removed": [],
-                "must_have_added": [],
-                "must_have_removed": [],
-                "strong_pool_added": [],
-                "strong_pool_removed": [],
-                "feasibility_toggled": False,
-                "feasibility_from": True,
-                "feasibility_to": True,
-                "exposure_movers": [],
-            },
-        }
-
-    monkeypatch.setattr(notifications_pipeline, "decide_topn_structure_notification", _fake_decide)
     caplog.set_level(logging.INFO)
 
     run_pipeline(
@@ -175,6 +149,7 @@ def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision
         bot,
         notify_lineups={"ETR DK Points": False},
         state_store=store,
+        topn_state_store=topn_store,
         etr_topn_analysis=payload,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -182,16 +157,17 @@ def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision
         topn_structure_stabilization_runs=2,
     )
 
-    assert calls == [payload]
     assert "invalid_topn_analysis" not in caplog.text
-    assert bot.messages == []
+    assert "Top-N structure notification decision: action=send reasons=core_changed" in caplog.text
+    assert len(bot.messages) == 1
+    assert topn_store.load()["last_sent_topn_snapshot"] == build_topn_structure_snapshot(payload)
 
 
 def test_metric_state_is_persisted_when_topn_send_fails() -> None:
     bot = RecordingSender(fail_on_calls=(2,))
     store = InMemoryNotificationStateStore()
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
-    _seed_topn_state(
+    topn_store = _seed_topn_state(
         baseline_topn,
         alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc),
     )
@@ -202,6 +178,7 @@ def test_metric_state_is_persisted_when_topn_send_fails() -> None:
         bot,
         notify_lineups={"ETR DK Points": True},
         state_store=store,
+        topn_state_store=topn_store,
         etr_topn_analysis=current_topn,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -224,8 +201,11 @@ def test_topn_save_failure_preserves_delivered_etr_without_resending(
     topn_path = tmp_path / "topn_notification_state.json"
     optimal = _etr_optimal([_player("A", "PG", 10.0)])
     baseline_topn = _topn_analysis(core_locks=["Alpha"])
-    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
-    previous_topn = topn_state.load_notification_state()
+    topn_store = JsonFileTopNNotificationStateStore(topn_path)
+    topn_store.save(
+        _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)).load()
+    )
+    previous_topn = topn_store.load()
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"])
 
     def run() -> None:
@@ -234,6 +214,7 @@ def test_topn_save_failure_preserves_delivered_etr_without_resending(
             bot,
             notify_lineups={"ETR DK Points": True},
             state_store=JsonFileNotificationStateStore(lineup_path),
+            topn_state_store=JsonFileTopNNotificationStateStore(topn_path),
             etr_topn_analysis=current_topn,
             discord_components_v2=discord_components_v2,
         )
@@ -260,16 +241,14 @@ def test_topn_save_failure_preserves_delivered_etr_without_resending(
         "undelivered": False,
         "undelivered_debug_note": None,
     }
-    assert topn_state.load_notification_state() == previous_topn
+    assert topn_store.load() == previous_topn
     assert ([len(cards) for cards in bot.components], len(bot.messages)) == (card_sizes, text_count)
     expected_retry_cards = [cards[-1:] for cards in bot.components]
     expected_retry_text = bot.messages[-1:]
     card_count = len(bot.components)
 
-    # A new store instance in run() reloads the delivered ETR baseline from disk.
+    # New store instances in run() reload the delivered ETR baseline and the unchanged Top-N state from disk.
     run()
 
     assert (bot.components[card_count:], bot.messages[text_count:]) == (expected_retry_cards, expected_retry_text)
-    assert topn_state.load_notification_state()["last_sent_topn_snapshot"] == build_topn_structure_snapshot(
-        current_topn
-    )
+    assert topn_store.load()["last_sent_topn_snapshot"] == build_topn_structure_snapshot(current_topn)

@@ -24,6 +24,7 @@ from nba_sheet.services.notification_metric_decisions import (
     _TopNUpdate,
 )
 from nba_sheet.services.player_deltas_service import build_projection_snapshot
+from nba_sheet.services.topn_structure_notification_state import TopNNotificationStateStore
 from nba_sheet.services.topn_structure_notifications import decide_topn_structure_notification
 from nba_sheet.services.types import (
     EtrTopNAnalysis,
@@ -104,6 +105,8 @@ def _process_metric(
 def _decide_topn_structure_notification(
     *,
     etr_topn_analysis: EtrTopNAnalysis | None,
+    topn_state_store: TopNNotificationStateStore,
+    now: datetime,
     logger: logging.Logger,
     topn_structure_notification_enabled: bool,
     topn_structure_notification_cooldown_minutes: int,
@@ -118,11 +121,10 @@ def _decide_topn_structure_notification(
         logger.warning("Top-N structure notification decision: action=suppress reasons=invalid_topn_analysis")
         return None
 
-    topn_state = topn_notification_state.load_notification_state()
     topn_decision = decide_topn_structure_notification(
         etr_topn_analysis,
-        topn_state,
-        now=datetime.now(timezone.utc),
+        topn_state_store.load(),
+        now=now,
         topn_structure_notification_enabled=topn_structure_notification_enabled,
         topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
         topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
@@ -156,6 +158,7 @@ def _topn_update(
 def _handle_topn_structure_notification(
     topn_decision: TopNStructureNotificationDecision | None,
     *,
+    topn_state_store: TopNNotificationStateStore,
     logger: logging.Logger,
     send_notifications: bool,
     bot: WebhookSender,
@@ -167,11 +170,13 @@ def _handle_topn_structure_notification(
     if topn_decision["action"] == "send" and topn_decision["message"] is not None:
         if send_notifications:
             components = _topn_components(topn_decision["container"], discord_components_v2)
-            _send_topn_and_save_state(bot, topn_decision["message"], components, topn_decision["next_state"], logger)
+            _send_topn_and_save_state(
+                bot, topn_decision["message"], components, topn_decision["next_state"], topn_state_store, logger
+            )
         else:
             logger.info("Notifications disabled; would send Top-N structure update.")
     else:
-        topn_notification_state.save_notification_state(topn_decision["next_state"])
+        topn_state_store.save(topn_decision["next_state"])
 
 
 def _topn_components(container: dict | None, discord_components_v2: bool) -> list[dict] | None:
@@ -183,11 +188,12 @@ def _send_topn_and_save_state(
     message: str,
     components: list[dict] | None,
     next_state: TopNStructureNotificationState,
+    topn_state_store: TopNNotificationStateStore,
     logger: logging.Logger,
 ) -> None:
     """A failed send leaves the saved Top-N state as it was, so the next run decides again."""
     if _deliver(bot, [message], components=components, notification_name="Top-N", logger=logger):
-        topn_notification_state.save_notification_state(next_state)
+        topn_state_store.save(next_state)
 
 
 def utc_now() -> datetime:
@@ -211,6 +217,7 @@ def handle_notifications_and_changes(
     lineup_notification_delta_threshold: float = 0.0,
     *,
     state_store: NotificationStateStore,
+    topn_state_store: TopNNotificationStateStore,
     clock: Callable[[], datetime],
     etr_dict: ProjectionTable,
     flabs_dict: ProjectionTable,
@@ -233,9 +240,11 @@ def handle_notifications_and_changes(
     its table with the baseline snapshot saved at that Metric's last notification. ``combined_dict``
     is the scored Averaged table.
 
-    ``state_store`` loads the notification state once and saves it after each Metric. ``bot`` sends
-    the messages. ``clock`` gives the time the data-age line in messages is measured from. Metrics
-    missing from ``optimal_lineups`` keep their stored state.
+    ``state_store`` loads the notification state once and saves it after each Metric. ``topn_state_store``
+    holds Top-N state, saved only once its update is delivered or when it doesn't send. ``bot`` sends
+    the messages. ``clock`` gives this run's time: the data-age line in messages is measured from it,
+    and Top-N cooldown and stabilization are judged by it. Metrics missing from ``optimal_lineups``
+    keep their stored state.
 
     With ``discord_components_v2`` each lineup notification is sent as a card whose button opens the
     Sheet ``spreadsheet_id`` (no button when it is empty), falling back to its stage 1 text; without it,
@@ -271,6 +280,8 @@ def handle_notifications_and_changes(
     # Top-N is decided first, so ETR's lineup notification can carry it in the same message.
     topn_decision = _decide_topn_structure_notification(
         etr_topn_analysis=etr_topn_analysis,
+        topn_state_store=topn_state_store,
+        now=run.now,
         logger=logger,
         topn_structure_notification_enabled=topn_structure_notification_enabled,
         topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
@@ -283,10 +294,11 @@ def handle_notifications_and_changes(
     topn = _topn_update(
         topn_decision, send_notifications=send_notifications, discord_components_v2=discord_components_v2
     )
-    topn_sent_with_etr = _process_metrics(run, state, state_store, snapshots, topn, topn_decision)
+    topn_sent_with_etr = _process_metrics(run, state, state_store, topn_state_store, snapshots, topn, topn_decision)
     if not topn_sent_with_etr:
         _handle_topn_structure_notification(
             topn_decision,
+            topn_state_store=topn_state_store,
             logger=logger,
             send_notifications=send_notifications,
             bot=bot,
@@ -298,6 +310,7 @@ def _process_metrics(
     run: _Run,
     state: NotificationStateByMetric,
     state_store: NotificationStateStore,
+    topn_state_store: TopNNotificationStateStore,
     snapshots: dict[str, ProjectionSnapshot],
     topn: _TopNUpdate | None,
     topn_decision: TopNStructureNotificationDecision | None,
@@ -308,15 +321,18 @@ def _process_metrics(
         metric_state = state[metric] = normalize_metric_state(state.get(metric))
         carried = topn if metric == ETR.key else None
         topn_delivered = _process_metric(run, metric, new_lineup, metric_state, snapshots.get(metric, {}), carried)
-        # Persist before Top-N, so its save failure cannot lose an already-delivered Metric's baseline.
         state_store.save(state)
         if topn_delivered is not None:
             topn_sent_with_etr = True
-            _save_delivered_topn_state(topn_decision, topn_delivered)
+            _save_delivered_topn_state(topn_state_store, topn_decision, topn_delivered)
     return topn_sent_with_etr
 
 
-def _save_delivered_topn_state(topn_decision: TopNStructureNotificationDecision | None, delivered: bool) -> None:
+def _save_delivered_topn_state(
+    topn_state_store: TopNNotificationStateStore,
+    topn_decision: TopNStructureNotificationDecision | None,
+    delivered: bool,
+) -> None:
     """Top-N's state moves on only once its update is delivered."""
     if delivered and topn_decision is not None:
-        topn_notification_state.save_notification_state(topn_decision["next_state"])
+        topn_state_store.save(topn_decision["next_state"])
