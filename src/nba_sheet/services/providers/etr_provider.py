@@ -97,11 +97,11 @@ class EtrProvider:
 
         response, fetched = projections
         last_updated_on_etr = self._parser.parse_projections_last_updated(response.text)
-        updated_at_is_fallback = last_updated_on_etr is None
-        if updated_at_is_fallback:
+        updated_at_is_fallback = False
+        if last_updated_on_etr is None:
             self._logger.warning("Could not determine ETR update time. Proceeding with update.")
             last_updated_on_etr = datetime.now(timezone.utc)
-        assert last_updated_on_etr is not None
+            updated_at_is_fallback = True
         changed = previous_updated_at is None or last_updated_on_etr > previous_updated_at
         return ProviderUpdate(
             changed=changed,

@@ -165,16 +165,22 @@ def _login_etr(username: str, password: str, logger: logging.Logger) -> EtrServi
 
 def _check_etr_update(
     setup_data: SetupData, last_updated_etr: datetime | None, logger: logging.Logger
-) -> tuple[ProviderUpdate, datetime]:
+) -> tuple[ProviderUpdate, datetime, bool]:
+    """Return the provider's update, the ETR update time to use, and whether that time is made up."""
     etr_service = setup_data["etr_service"]
     etr_provider = EtrProvider(etr_service, logger)
     etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr)
     if not etr_update.metadata.get("response"):
         logger.warning("Failed to retrieve ETR projections.")
 
-    last_updated_on_etr = etr_update.updated_at or last_updated_etr or datetime.now(timezone.utc)
+    if etr_update.updated_at is not None:
+        last_updated_on_etr, is_fallback = etr_update.updated_at, etr_update.updated_at_is_fallback
+    elif last_updated_etr is not None:
+        last_updated_on_etr, is_fallback = last_updated_etr, False
+    else:
+        last_updated_on_etr, is_fallback = datetime.now(timezone.utc), True
     logger.info("ETR projections last updated: %s", last_updated_on_etr.isoformat())
-    return etr_update, last_updated_on_etr
+    return etr_update, last_updated_on_etr, is_fallback
 
 
 def check_update_conditions(setup_data: SetupData) -> bool:
@@ -186,7 +192,9 @@ def check_update_conditions(setup_data: SetupData) -> bool:
     last_updated_flabs = setup_data["last_updated_flabs"]
 
     metadata, flabs_created_dt, flabs_changed = _check_flabs_metadata(setup_data, last_updated_flabs, logger)
-    etr_update, last_updated_on_etr = _check_etr_update(setup_data, last_updated_etr, logger)
+    etr_update, last_updated_on_etr, etr_updated_at_is_fallback = _check_etr_update(
+        setup_data, last_updated_etr, logger
+    )
     etr_changed = etr_update.changed
 
     setup_data.update(
@@ -194,9 +202,7 @@ def check_update_conditions(setup_data: SetupData) -> bool:
             "flabs_created_dt": flabs_created_dt,
             "flabs_changed": flabs_changed,
             "last_updated_on_etr": last_updated_on_etr,
-            "etr_updated_at_is_fallback": any(
-                (etr_update.updated_at_is_fallback, not any((etr_update.updated_at, last_updated_etr)))
-            ),
+            "etr_updated_at_is_fallback": etr_updated_at_is_fallback,
             "etr_changed": etr_changed,
             "etr_response": etr_update.metadata.get("response"),
             "etr_projections": etr_update.metadata.get("projections"),
