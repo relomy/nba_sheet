@@ -86,9 +86,11 @@ Local invocation (paths are read from the index, so stage changes first):
 ```bash
 sh scripts/check-token-budget.sh                      # staged files, as the hook does
 sh scripts/check-token-budget.sh --paths <path>...   # these repo-root-relative paths
-git diff -z --name-only --diff-filter=ACMR <base>...HEAD |
-  xargs -0 sh scripts/check-token-budget.sh --paths  # what CI runs
+sh scripts/check-token-budget.sh --base <base>       # files changed in <base>...HEAD, as CI runs
 ```
+
+`--base` exits 2 when `<base>` shares no history with HEAD, rather than
+passing with nothing checked.
 
 ## Splitting an over-budget Python file
 

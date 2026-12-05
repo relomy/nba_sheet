@@ -95,6 +95,39 @@ def test_path_arguments_replace_the_staged_set(repo: Repo, marker: tuple[str, ..
     assert "staged_big.py" not in result.stderr
 
 
+def test_base_checks_only_the_files_changed_since_the_base(repo: Repo) -> None:
+    repo.stage("old_big.py", "x" * 30_000)
+    repo.commit()
+    repo.git("tag", "base")
+    repo.stage("new big.py", "x" * 30_000)
+    repo.stage("small.py", "x" * 100)
+    repo.commit()
+
+    result = repo.check("--base", "base")
+
+    assert result.returncode == 1
+    assert "new big.py: 7500 tokens, budget 5000, over by 2500\n" in result.stderr
+    assert "old_big.py" not in result.stderr
+
+
+def test_base_with_no_changes_passes(repo: Repo) -> None:
+    repo.stage("old_big.py", "x" * 30_000)
+    repo.commit()
+
+    assert repo.check("--base", "HEAD").returncode == 0
+
+
+@pytest.mark.parametrize("args", [("--base",), ("--base", "no-such-ref"), ("--base", "HEAD", "extra")])
+def test_base_that_cannot_be_diffed_fails_instead_of_checking_nothing(repo: Repo, args: tuple[str, ...]) -> None:
+    repo.stage("small.py", "x" * 100)
+    repo.commit()
+
+    result = repo.check(*args)
+
+    assert result.returncode == 2
+    assert "--base needs one ref that shares history with HEAD" in result.stderr
+
+
 def test_nothing_staged_passes(repo: Repo) -> None:
     result = repo.check()
 
