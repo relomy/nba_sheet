@@ -21,7 +21,7 @@ The change in a player's projected points or minutes for a Metric since that Met
 _Avoid_: delta, player change
 
 **Swap**:
-A player who entered an Opto in place of one who left it since the Metric's last lineup notification. A player who only changed roster slot is not a Swap.
+A player who entered an Opto in place of one who left it since the baseline Opto. A player who only changed roster slot is not a Swap.
 _Avoid_: change, replacement
 
 **Rebuild**:
@@ -30,6 +30,10 @@ _Avoid_: full change, overhaul
 
 **Move**:
 A player in both the old and new Opto whose roster slot changed. Not a Swap.
+
+**Opto comparison**:
+A Metric's new Opto compared with an earlier baseline Opto for the same Metric: the Swaps, the Moves, whether it is a Rebuild, and each Opto's total points.
+_Avoid_: lineup diff
 
 **Lock**:
 The tip-off of a player's game, after which they can't be swapped.

@@ -5,12 +5,9 @@ from typing import Any, Protocol
 
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.types import (
-    LineupChange,
     MetricNotificationState,
     NotificationStateByMetric,
-    OptimalLineups,
     ProjectionSnapshot,
-    StoredLineups,
 )
 from nba_sheet.utils import to_float
 
@@ -98,47 +95,3 @@ class JsonFileNotificationStateStore:
             logger.error("Failed to save lineups: %s", e)
             raise
         logger.info("Lineups successfully saved to %s.", self.path)
-
-
-def compare_lineups(old_lineups: StoredLineups, new_lineups: OptimalLineups) -> list[LineupChange]:
-    """
-    Compare old and new lineups and detect changes.
-
-    Args:
-        old_lineups (Dict[str, dict]): Previously stored lineups.
-        new_lineups (Dict[str, dict]): Newly generated lineups.
-
-    Returns:
-        List[Dict]: A list of changes for each metric.
-    """
-    changes: list[LineupChange] = []
-    for metric, new_lineup in new_lineups.items():
-        old_lineup = old_lineups.get(metric, {})
-
-        # Extract lineup lists
-        old_lineup_players = old_lineup.get("Lineup", [])
-        new_lineup_players = new_lineup.get("Lineup", [])
-
-        # Convert to dictionaries for easy lookup
-        old_players_dict = {p["Name"]: p for p in old_lineup_players}
-        new_players_dict = {p["Name"]: p for p in new_lineup_players}
-
-        # Determine added and removed players
-        added = [new_players_dict[name] for name in new_players_dict if name not in old_players_dict]
-        removed = [old_players_dict[name] for name in old_players_dict if name not in new_players_dict]
-
-        if added or removed:
-            changes.append(
-                {
-                    "metric": metric,
-                    "added": added,
-                    "removed": removed,
-                    "new_lineup": new_lineup_players,
-                    "old_lineup": old_lineup_players,
-                }
-            )
-            logger.info("Lineup changed for '%s'.", metric)
-            logger.debug("Added: %s", added)
-            logger.debug("Removed: %s", removed)
-
-    return changes

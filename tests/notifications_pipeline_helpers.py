@@ -27,7 +27,7 @@ def _player(name: str, position: str, points: float, salary: int = 5000) -> Line
 
 
 def _etr_optimal(lineup: list[LineupEntry]) -> OptimalLineups:
-    return {"ETR DK Points": opto("ETR DK Points", lineup, total_salary=49800, total_points=266.9)}
+    return {"ETR DK Points": opto("ETR DK Points", lineup, total_salary=49800)}
 
 
 def _topn_analysis(

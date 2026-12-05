@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from nba_sheet.services.lineup_diff_table import REBUILD_MIN_SWAPS
 from nba_sheet.services.lineup_notification_rendering import signed
+from nba_sheet.services.opto_comparison import OptoComparison
 
 ALERT_MIN_DELTA = 5.0
 """A total change of at least this many points raises 🚨, as does a Rebuild."""
@@ -19,24 +19,19 @@ def opto_label(display_name: str, delta_points: float | None, swap_count: int, m
     return " · ".join(parts)
 
 
-def is_alert(delta_points: float | None, swap_count: int) -> bool:
+def is_alert(comparison: OptoComparison) -> bool:
     """A Rebuild, or a total change of at least ``ALERT_MIN_DELTA``, raises 🚨; a first message never does."""
-    if delta_points is None:
+    if comparison.total_change is None:
         return False
-    return swap_count >= REBUILD_MIN_SWAPS or abs(round(delta_points, 1)) >= ALERT_MIN_DELTA
+    return comparison.is_rebuild or abs(round(comparison.total_change, 1)) >= ALERT_MIN_DELTA
 
 
-def build_headline(
-    display_name: str,
-    total_points: float,
-    delta_points: float | None,
-    swap_count: int,
-    move_count: int,
-) -> str:
+def build_headline(display_name: str, comparison: OptoComparison) -> str:
     """The shared Opto label and counts, total change and existing alert in the push preview."""
-    label = opto_label(display_name, delta_points, swap_count, move_count)
+    total_points, delta_points = comparison.total, comparison.total_change
+    label = opto_label(display_name, delta_points, len(comparison.swaps_in), len(comparison.moves))
     if delta_points is None:
         return f"{label} {total_points:.1f}"
     delta = round(delta_points, 1)
     head = f"{label} {'↗' if delta >= 0 else '↘'} {total_points:.1f} ({signed(delta, '.1f')})"
-    return f"🚨 {head}" if is_alert(delta_points, swap_count) else head
+    return f"🚨 {head}" if is_alert(comparison) else head

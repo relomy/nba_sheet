@@ -6,8 +6,9 @@ import pytest
 
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
 from nba_sheet.services.lineup_diff_table import build_lineup_diff_table
+from nba_sheet.services.opto_comparison import OptoComparison, compare_optos
 from nba_sheet.services.types import LineupEntry
-from tests.lineup_notification_helpers import assert_code_block_lines_fit_budget, lineup_entry
+from tests.lineup_notification_helpers import assert_code_block_lines_fit_budget, lineup_entry, opto
 from tests.typed_fixtures import lineup_change
 
 ETR = "ETR DK Points"
@@ -199,8 +200,13 @@ def test_tip_column_shows_when_tip_data_is_present() -> None:
     )
 
 
+def _comparison(old: list[LineupEntry], new: list[LineupEntry]) -> OptoComparison:
+    """The new Opto against the old one; an empty ``old`` is no baseline Opto."""
+    return compare_optos(ETR, opto(ETR, old) if old else None, opto(ETR, new))
+
+
 def test_empty_table_has_no_header() -> None:
-    assert build_lineup_diff_table(ETR, [], [], [], {}, {}) == []
+    assert build_lineup_diff_table(ETR, _comparison([], []), {}) == []
 
 
 def test_long_names_are_cut_to_keep_rows_within_the_line_width_budget() -> None:
@@ -316,12 +322,10 @@ def _swap_slots(count: int) -> list[tuple[str, tuple[str, str, int, float]]]:
 
 def test_removed_rows_are_ordered_by_old_slot_whatever_order_they_arrive_in() -> None:
     new = _lineup(_swap_slots(2))
-    old = _lineup(OLD_SLOTS)
-    removed = [entry for entry in old if entry["Name"] in {"Moritz Wagner", "Keon Ellis"}]
-    names = {entry["Name"]: entry["Name"].split()[-1] for entry in [*new, *removed]}
-    added = [entry for entry in new if entry["Name"] in {"RJ Barrett", "Draymond Green"}]
+    old = _lineup(OLD_SLOTS[::-1])  # Wagner (C) leaves before Ellis (SG) in the old Opto's order
+    names = {entry["Name"]: entry["Name"].split()[-1] for entry in [*new, *old]}
 
-    lines = build_lineup_diff_table(ETR, new, added, removed, {}, names)
+    lines = build_lineup_diff_table(ETR, _comparison(old, new), names)
 
     assert lines[-3] == "" and lines[-2].startswith("- SG") and lines[-1].startswith("- C")
 
@@ -329,10 +333,8 @@ def test_removed_rows_are_ordered_by_old_slot_whatever_order_they_arrive_in() ->
 def _swap_table(count: int) -> list[str]:
     old = _lineup(OLD_SLOTS)
     new = _lineup(_swap_slots(count))
-    added = [entry for entry in new if entry["Name"] not in {e["Name"] for e in old}]
-    removed = [entry for entry in old if entry["Name"] not in {e["Name"] for e in new}]
-    names = {entry["Name"]: entry["Name"].split()[-1] for entry in [*new, *removed]}
-    return build_lineup_diff_table(ETR, new, added, removed, {}, names)
+    names = {entry["Name"]: entry["Name"].split()[-1] for entry in [*new, *old]}
+    return build_lineup_diff_table(ETR, _comparison(old, new), names)
 
 
 @pytest.mark.parametrize(("count", "compact"), [(3, False), (4, True)])
@@ -348,7 +350,7 @@ def test_a_lineup_with_no_swaps_has_no_blank_line_or_outgoing_rows() -> None:
     lineup = _lineup(OLD_SLOTS)
     names = {entry["Name"]: entry["Name"].split()[-1] for entry in lineup}
 
-    lines = build_lineup_diff_table(ETR, lineup, [], [], {}, names)
+    lines = build_lineup_diff_table(ETR, _comparison(lineup, lineup), names)
 
     assert "" not in lines
     assert not any(line.startswith("- ") for line in lines)
@@ -358,7 +360,7 @@ def test_a_first_lineup_with_everything_incoming_has_only_the_new_rows() -> None
     lineup = _lineup(OLD_SLOTS)
     names = {entry["Name"]: entry["Name"].split()[-1] for entry in lineup}
 
-    lines = build_lineup_diff_table(ETR, lineup, lineup, [], {}, names)
+    lines = build_lineup_diff_table(ETR, _comparison([], lineup), names)
 
     assert "" not in lines
     assert [line[:1] for line in lines[1:]] == ["+"] * len(lineup)
