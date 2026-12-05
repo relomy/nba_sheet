@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from nba_sheet.services.notification_settings import DEFAULT_NOTIFICATION_SETTINGS, TopNNotificationSettings
 from nba_sheet.services.topn_structure_notifications import (
     build_topn_structure_snapshot,
     diff_topn_structure_snapshots,
@@ -45,17 +46,10 @@ def _render(
     previous: TopNStructureSnapshot,
     current: TopNStructureSnapshot,
     *,
-    movers_count: int = 5,
-    hard_cap: int = 7,
+    settings: TopNNotificationSettings = DEFAULT_NOTIFICATION_SETTINGS.topn,
 ) -> list[str]:
     diff = diff_topn_structure_snapshots(previous, current, exposure_move_threshold=10.0)
-    message = render_topn_structure_message(
-        current,
-        diff,
-        previous_snapshot=previous,
-        topn_structure_movers_count=movers_count,
-        topn_structure_movers_hard_cap=hard_cap,
-    )
+    message = render_topn_structure_message(current, diff, previous_snapshot=previous, settings=settings)
     assert_code_block_lines_fit_budget(message)
     lines = message.splitlines()
     assert lines[0] == "```diff"
@@ -92,7 +86,7 @@ def test_tied_movers_left_out_get_a_tied_note() -> None:
     previous = _snapshot([(f"First {name}", "AAA", "PG", 0) for name in "ABCDEFG"])
     current = _snapshot([(f"First {name}", "AAA", "PG", 2) for name in "ABCDEFG"])
 
-    lines = _render(previous, current, movers_count=5, hard_cap=5)
+    lines = _render(previous, current, settings=TopNNotificationSettings(movers_count=5, movers_hard_cap=5))
 
     assert lines[-6:] == [
         "+ A AAA PG ■■□□□ 0→2",
@@ -157,7 +151,7 @@ def test_squares_round_half_up_so_they_grow_with_the_count() -> None:
     previous = _snapshot([(name, team, pos, 0) for name, team, pos, _ in players], requested_count=20)
     current = _snapshot(players, requested_count=20)
 
-    assert _render(previous, current, movers_count=4)[-4:] == [
+    assert _render(previous, current, settings=TopNNotificationSettings(movers_count=4))[-4:] == [
         "+ D AAA PG ■■■■□ 0→14/20",
         "+ C AAA PG ■■■□□ 0→10/20",
         "+ B AAA PG ■■□□□ 0→6/20",

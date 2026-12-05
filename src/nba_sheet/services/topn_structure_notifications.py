@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
-from nba_sheet.services.notification_settings import TopNNotificationSettings
+from nba_sheet.services.notification_settings import DEFAULT_NOTIFICATION_SETTINGS, TopNNotificationSettings
 from nba_sheet.services.topn_structure_diff import (
     build_topn_structure_snapshot,
     build_topn_structure_stabilization_fingerprint,
@@ -44,8 +44,6 @@ TopNStructureReason = Literal[
     "exposure_threshold",
     "reverted_to_baseline",
 ]
-
-_DEFAULT_SETTINGS = TopNNotificationSettings()
 
 
 def _is_unseeded_state(state: TopNStructureNotificationState | None) -> bool:
@@ -160,7 +158,7 @@ def decide_topn_structure_notification(
     state: TopNStructureNotificationState | None,
     *,
     now: datetime | None = None,
-    settings: TopNNotificationSettings = _DEFAULT_SETTINGS,
+    settings: TopNNotificationSettings = DEFAULT_NOTIFICATION_SETTINGS.topn,
 ) -> TopNStructureNotificationDecision:
     current_snapshot = build_topn_structure_snapshot(etr_topn_analysis)
     current_state = _clone_state(state)
@@ -289,9 +287,7 @@ def _send_decision(
         current_snapshot,
         diff,
         previous_snapshot=baseline_snapshot,
-        topn_structure_movers_count=settings.movers_count,
-        topn_structure_movers_hard_cap=settings.movers_hard_cap,
-        topn_structure_tier_max_names=settings.tier_max_names,
+        settings=settings,
     )
     return {
         "action": "send",
