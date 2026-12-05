@@ -29,19 +29,7 @@ from nba_sheet.services.lineup_notification_rendering import (
 )
 from nba_sheet.services.lineup_why_line import build_why_line, why_parts
 from nba_sheet.services.metrics import AVERAGED, ETR, FL, display_name_for_key
-from nba_sheet.services.player_constraints import resolve_player_constraint_conflicts
 from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
-
-
-def _resolve_conflicts(
-    required_players: list[str], ignored_players: list[str], constraint_conflicts: list[str] | None
-) -> tuple[list[str], list[str]]:
-    """Apply setup's rule again, so a caller may pass unresolved lists; conflicts merge without repeats."""
-    filtered_required_players, _, computed_conflicts = resolve_player_constraint_conflicts(
-        required_players, ignored_players
-    )
-    final_conflicts = list(dict.fromkeys((constraint_conflicts or []) + computed_conflicts))
-    return filtered_required_players, final_conflicts
 
 
 def _compute_data_age(
@@ -356,17 +344,13 @@ def _context(
     flabs_status: str,
     now: datetime | None,
 ) -> _Context:
-    ignored = list(ignored_players or [])
-    filtered_required_players, final_conflicts = _resolve_conflicts(
-        list(required_players or []), ignored, constraint_conflicts
-    )
     return _Context(
         data_age=_compute_data_age(etr_last_updated, flabs_last_updated, flabs_status, now),
         now=now,
         data_updated=_data_updated(etr_last_updated, flabs_last_updated),
-        final_conflicts=final_conflicts,
-        filtered_required_players=filtered_required_players,
-        ignored_players=ignored,
+        final_conflicts=list(constraint_conflicts or []),
+        filtered_required_players=list(required_players or []),
+        ignored_players=list(ignored_players or []),
     )
 
 
@@ -383,7 +367,10 @@ def render_lineup_notification(
     sheet_url: str,
     debug_note: str | None = None,
 ) -> LineupNotification:
-    """Render ``change`` once into its card and its stage 1 text; ``debug_note`` heads both."""
+    """Render ``change`` once into its card and its stage 1 text; ``debug_note`` heads both.
+
+    The player lists are shown as given: setup has already applied ``resolve_player_constraint_conflicts``.
+    """
     context = _context(
         required_players, ignored_players, constraint_conflicts, etr_last_updated, flabs_last_updated, flabs_status, now
     )

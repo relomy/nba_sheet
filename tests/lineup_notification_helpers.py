@@ -4,13 +4,14 @@ from __future__ import annotations
 
 import copy
 from datetime import datetime, timezone
-from typing import cast
+from typing import TypedDict, cast
 
 from dfs_common.discord import WebhookSendError
 
 from nba_sheet.services.discord_notification_builder import MOBILE_LINE_WIDTH
 from nba_sheet.services.lineup_notification_rendering import display_width
 from nba_sheet.services.notification_settings import NotificationSettings, TopNNotificationSettings
+from nba_sheet.services.player_constraints import resolve_player_constraint_conflicts
 from nba_sheet.services.topn_structure_notification_state import (
     default_notification_state,
     normalize_notification_state,
@@ -142,6 +143,22 @@ def notification_settings(
         spreadsheet_id=spreadsheet_id,
         topn=topn or TopNNotificationSettings(),
     )
+
+
+class PlayerConstraints(TypedDict):
+    required_players: list[str]
+    ignored_players: list[str]
+    constraint_conflicts: list[str]
+
+
+def player_constraints(required: list[str], ignored: list[str]) -> PlayerConstraints:
+    """The Sheet's required and ignored players as setup hands them on: ignored overrides required."""
+    required_players, ignored_players, constraint_conflicts = resolve_player_constraint_conflicts(required, ignored)
+    return {
+        "required_players": required_players,
+        "ignored_players": ignored_players,
+        "constraint_conflicts": constraint_conflicts,
+    }
 
 
 class FixedClock:

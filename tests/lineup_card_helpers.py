@@ -18,6 +18,7 @@ from tests.lineup_notification_helpers import (
     lineup_entry,
     notification_settings,
     opto,
+    player_constraints,
     projection_table,
 )
 
@@ -73,9 +74,7 @@ def notify(
     handle_notifications_and_changes(
         optimal_lineups,
         cast(WebhookSender, sender),
-        required_players=required_players or [],
-        ignored_players=ignored_players or [],
-        constraint_conflicts=[],
+        **player_constraints(required_players or [], ignored_players or []),
         etr_data_available=True,
         combined_dict={},
         settings=notification_settings(
