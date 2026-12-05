@@ -91,3 +91,23 @@ def test_check_update_conditions_skips_flabs_provider_when_disabled(monkeypatch)
     assert run_setup.check_update_conditions(setup_data) is True
     assert setup_data["flabs_created_dt"] is None
     assert setup_data["flabs_changed"] is False
+
+
+def test_failed_etr_fetch_keeps_previous_timestamp_without_fallback(monkeypatch):
+    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    monkeypatch.setattr(run_setup.EtrProvider, "_fetch_usable_projections", lambda _self: None)
+    setup_data = cast(
+        SetupData,
+        {
+            "force_update": True,
+            "constraints_changed": False,
+            "last_updated_etr": stamp,
+            "last_updated_flabs": None,
+            "flabs_disabled": True,
+            "etr_service": object(),
+        },
+    )
+
+    assert run_setup.check_update_conditions(setup_data) is True
+    assert setup_data["last_updated_on_etr"] == stamp
+    assert setup_data["etr_updated_at_is_fallback"] is False
