@@ -6,7 +6,6 @@ import pytest
 
 from tests.lineup_ledger_helpers import (
     ETR,
-    _temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
     assert_delivered,
     assert_stress_attribution,
     attributed_stress_run,
@@ -34,8 +33,7 @@ def test_attributed_numeric_extremes_and_every_swap_move_mix_fit_with_unchanged_
     assert_delivered(store, new)
     # Identical public standalone Top-N output proves primary packing cannot trim it.
     standalone = RecordingSender()
-    seed_topn()
-    notify(standalone, new, new, analysis=analysis)
+    notify(standalone, new, new, analysis=analysis, topn_store=seed_topn())
     assert standalone.components == [[topn]]
 
 
@@ -81,8 +79,7 @@ def test_maximum_numeric_attribution_keeps_primary_and_topn_text_on_delivery(del
     assert_stress_attribution(ledger, 8)
     assert_delivered(store, new)
     standalone = RecordingSender()
-    seed_topn()
-    notify(standalone, new, new, analysis=analysis, cards=False)
+    notify(standalone, new, new, analysis=analysis, topn_store=seed_topn(), cards=False)
     assert standalone.messages == [topn]
 
 

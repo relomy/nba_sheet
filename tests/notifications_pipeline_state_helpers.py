@@ -5,15 +5,14 @@ from __future__ import annotations
 from datetime import datetime
 from typing import Any, cast
 
-import pytest
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import notifications_pipeline
-from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.types import EtrTopNAnalysis, LineupResult, MetricNotificationState, OptimalLineups
 from tests.lineup_notification_helpers import (
     FixedClock,
     InMemoryNotificationStateStore,
+    InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
     opto,
@@ -62,6 +61,7 @@ def run_pipeline(
     bot: RecordingSender,
     send_notifications: bool,
     notify_lineups: dict[str, bool],
+    topn_store: InMemoryTopNNotificationStateStore | None = None,
     threshold: float = 0.5,
     etr_last_updated: datetime | None = None,
     flabs_last_updated: datetime | None = None,
@@ -89,6 +89,7 @@ def run_pipeline(
         flabs_status="available",
         lineup_notification_delta_threshold=threshold,
         state_store=store,
+        topn_state_store=InMemoryTopNNotificationStateStore() if topn_store is None else topn_store,
         clock=FixedClock(),
         etr_topn_analysis=cast(Any, etr_topn_analysis),
         topn_structure_notification_enabled=topn_structure_notification_enabled,
@@ -131,8 +132,3 @@ AVERAGED_SWAP_MESSAGE = (
     "```"
     "\n───\n```diff\n+ IN  D\n- OUT B\n```"
 )
-
-
-@pytest.fixture(autouse=True)
-def temp_topn_state_file(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", tmp_path / "topn_notification_state.json")

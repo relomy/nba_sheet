@@ -6,7 +6,11 @@ from typing import Any, cast
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
 from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
 from nba_sheet.services.final_outputs import FinalOutputsWriter
-from tests.lineup_notification_helpers import FixedClock, InMemoryNotificationStateStore
+from tests.lineup_notification_helpers import (
+    FixedClock,
+    InMemoryNotificationStateStore,
+    InMemoryTopNNotificationStateStore,
+)
 
 ETR_UPDATED = datetime(2026, 12, 4, 21, 30, tzinfo=timezone.utc)
 ETR_TABLE = {"Alpha": {"Name": "Alpha"}}
@@ -79,6 +83,7 @@ class _Run:
             write_last_updated=self.recorder("write_last"),
             write_browser_snapshot=self.recorder("write_snapshot"),
             notification_state_store=InMemoryNotificationStateStore(),
+            topn_notification_state_store=InMemoryTopNNotificationStateStore(),
             clock=self.clock,
         )
         base.update(overrides)

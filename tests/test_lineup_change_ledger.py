@@ -7,17 +7,16 @@ from datetime import timedelta
 from pathlib import Path
 from typing import cast
 
-import pytest
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import lineup_notification_rendering as rendering
-from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import LineupEntry, LineupResult, OptimalLineups
 from tests.lineup_notification_helpers import (
     FIXED_NOW,
     FixedClock,
     InMemoryNotificationStateStore,
+    InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
     opto,
@@ -26,11 +25,6 @@ from tests.lineup_notification_helpers import (
 
 ETR = "ETR DK Points"
 ETR_TS = int((FIXED_NOW - timedelta(minutes=1)).timestamp())
-
-
-@pytest.fixture(autouse=True)
-def _temp_topn_state_file(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", tmp_path / "topn_notification_state.json")
 
 
 def _entry(name: str, position: str, points: float, team: str = "MIN") -> LineupEntry:
@@ -77,6 +71,7 @@ def _notify(
         flabs_dict={},
         combined_all_dict={},
         state_store=store,
+        topn_state_store=InMemoryTopNNotificationStateStore(),
         clock=FixedClock(),
         discord_components_v2=discord_components_v2,
         spreadsheet_id="SHEET",

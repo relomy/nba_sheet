@@ -11,6 +11,7 @@ from nba_sheet.services.notifications_pipeline import handle_notifications_and_c
 from nba_sheet.services.types import OptimalLineups, ProjectionTable
 from tests.lineup_notification_helpers import (
     FixedClock,
+    InMemoryTopNNotificationStateStore,
     RecordingSender,
     opto_from_table,
     projection_table,
@@ -45,6 +46,7 @@ def notify(
         flabs_dict=flabs_dict or {},
         combined_all_dict=combined_dict or {},
         state_store=store,
+        topn_state_store=InMemoryTopNNotificationStateStore(),
         clock=FixedClock(),
     )
 

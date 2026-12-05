@@ -9,7 +9,6 @@ import pytest
 from nba_sheet.services import lineup_notification_rendering as rendering
 from tests.lineup_ledger_helpers import (
     ETR,
-    _temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
     assert_delivered,
     card_texts,
     ledger_lineup,

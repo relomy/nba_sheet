@@ -16,6 +16,7 @@ from nba_sheet.services.types import OptimalLineups
 from tests.lineup_notification_helpers import (
     FixedClock,
     InMemoryNotificationStateStore,
+    InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
     opto,
@@ -89,6 +90,7 @@ def _run(
         write_last_updated=lambda *_args: None,
         write_browser_snapshot=lambda *_args: None,
         notification_state_store=store,
+        topn_notification_state_store=InMemoryTopNNotificationStateStore(),
         clock=FixedClock(datetime(2026, 3, 22, 18, 0, tzinfo=timezone.utc)),
     )
     run_pipeline(deps, force_update=False, last_updated_file="last.json")

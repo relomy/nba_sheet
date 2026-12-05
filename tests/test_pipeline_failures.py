@@ -10,10 +10,12 @@ from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.projections_pipeline import write_etr_sheet
+from nba_sheet.services.topn_structure_notification_state import TopNNotificationStateStore
 from nba_sheet.services.types import EtrTopNAnalysis, NotifyLineups, OptimalLineups, ProjectionTable
 from tests.lineup_notification_helpers import (
     FixedClock,
     InMemoryNotificationStateStore,
+    InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
     opto,
@@ -85,6 +87,7 @@ class _DepsFactory:
             write_last_updated=write_last,
             write_browser_snapshot=lambda *_args: None,
             notification_state_store=InMemoryNotificationStateStore(),
+            topn_notification_state_store=InMemoryTopNNotificationStateStore(),
             clock=FixedClock(),
         )
         base.update(overrides)
@@ -200,6 +203,7 @@ class _DepsFactory:
             lineup_notification_delta_threshold: float = 0.0,
             *,
             state_store: NotificationStateStore,
+            topn_state_store: TopNNotificationStateStore,
             clock: Callable[[], datetime],
             etr_dict: ProjectionTable | None = None,
             flabs_dict: ProjectionTable | None = None,

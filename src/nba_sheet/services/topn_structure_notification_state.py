@@ -4,9 +4,8 @@ import json
 import logging
 from datetime import datetime
 from pathlib import Path
-from typing import Any, cast
+from typing import Any, Protocol, cast
 
-from nba_sheet import config as app_config
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.types import (
     EtrExposureRow,
@@ -17,14 +16,6 @@ from nba_sheet.services.types import (
 )
 
 logger = logging.getLogger(__name__)
-
-TOPN_NOTIFICATION_STATE_FILE_OVERRIDE: Path | None = None
-
-
-def _topn_notification_state_file_path() -> Path:
-    if TOPN_NOTIFICATION_STATE_FILE_OVERRIDE is not None:
-        return TOPN_NOTIFICATION_STATE_FILE_OVERRIDE
-    return app_config.topn_notification_state_path()
 
 
 def _to_int(value: object, default: int = 0) -> int:
@@ -223,24 +214,38 @@ def _to_jsonable(value: Any) -> Any:
     return value
 
 
-def load_notification_state() -> TopNStructureNotificationState:
-    try:
-        with open(_topn_notification_state_file_path(), "r", encoding="utf-8") as file:
-            raw_state = json.load(file)
-    except (FileNotFoundError, json.JSONDecodeError, TypeError, ValueError):
-        logger.warning("No valid Top-N notification state found. Treating as first run.")
-        return default_notification_state()
+class TopNNotificationStateStore(Protocol):
+    """Where Top-N notification state lives between runs."""
 
-    return normalize_notification_state(raw_state)
+    def load(self) -> TopNStructureNotificationState: ...
+
+    def save(self, state: TopNStructureNotificationState) -> None: ...
 
 
-def save_notification_state(state: TopNStructureNotificationState) -> None:
-    try:
-        payload = json.dumps(_to_jsonable(normalize_notification_state(state)), indent=4)
-        state_path = _topn_notification_state_file_path()
-        state_path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(state_path, payload)
-        logger.info("Top-N notification state successfully saved to %s.", state_path)
-    except Exception as exc:  # pragma: no cover - defensive logging path
-        logger.error("Failed to save Top-N notification state: %s", exc)
-        raise
+class JsonFileTopNNotificationStateStore:
+    """Top-N notification state in a JSON file (production: ``topn_notification_state.json``)."""
+
+    def __init__(self, path: str | Path) -> None:
+        self.path = Path(path)
+
+    def load(self) -> TopNStructureNotificationState:
+        """Load and normalize persisted Top-N state, or the default state when there is none."""
+        try:
+            with open(self.path, "r", encoding="utf-8") as file:
+                raw_state = json.load(file)
+        except (FileNotFoundError, json.JSONDecodeError, TypeError, ValueError):
+            logger.warning("No valid Top-N notification state found. Treating as first run.")
+            return default_notification_state()
+
+        return normalize_notification_state(raw_state)
+
+    def save(self, state: TopNStructureNotificationState) -> None:
+        """Save canonical Top-N state. A failed write is logged, then raised."""
+        try:
+            payload = json.dumps(_to_jsonable(normalize_notification_state(state)), indent=4)
+            self.path.parent.mkdir(parents=True, exist_ok=True)
+            atomic_write_text(self.path, payload)
+            logger.info("Top-N notification state successfully saved to %s.", self.path)
+        except Exception as exc:  # pragma: no cover - defensive logging path
+            logger.error("Failed to save Top-N notification state: %s", exc)
+            raise

@@ -8,7 +8,6 @@ import pytest
 
 from nba_sheet.services.types import EtrTopNAnalysis, LineupResult
 from tests.lineup_ledger_helpers import (
-    _temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
     assert_delivered,
     block_starting,
     card_texts,
@@ -89,9 +88,15 @@ def _maximum_run(sender: RecordingSender) -> tuple[LineupResult, EtrTopNAnalysis
         entry.update({"Tipoff (ET)": "2026-03-22 19:00", "TipoffSortKey": str(int(tip.timestamp()))})
     projections = {name: (42.0 if name in new_names else 38.0, 34.0) for name in old_names + new_names}
     analysis = topn_analysis([20] * 8 + [15] * 8 + [6] * 8)
-    seed_topn()
     store = notify(
-        sender, old, new, analysis=analysis, projections=projections, required=new_names[:2], ignored=old_names[:2]
+        sender,
+        old,
+        new,
+        analysis=analysis,
+        topn_store=seed_topn(),
+        projections=projections,
+        required=new_names[:2],
+        ignored=old_names[:2],
     )
     return new, analysis, store
 
@@ -133,9 +138,8 @@ def test_maximum_combined_topn_keeps_three_full_tiers_and_seven_movers_unchanged
     assert topn["components"][1]["content"].count("\n+") == 7
     assert "(+1 tied)" in topn["components"][1]["content"]
     # Public standalone delivery is the reference: combining primary must preserve Top-N byte for byte.
-    seed_topn()
     standalone = RecordingSender()
-    notify(standalone, new, new, analysis=analysis)
+    notify(standalone, new, new, analysis=analysis, topn_store=seed_topn())
     assert standalone.components == [[topn]]
 
 
@@ -149,7 +153,6 @@ def test_maximum_combined_rejection_keeps_primary_ledger_and_topn_fallback(maxim
     # The whole primary fits one text message; its ledger follows the divider.
     assert fallback.messages[0].split("───\n", 1)[1].startswith(ledger + "\nRequired players:")
     assert len(fallback.messages) == 2
-    seed_topn()
     text_only = RecordingSender()
-    notify(text_only, new, new, analysis=analysis, cards=False)
+    notify(text_only, new, new, analysis=analysis, topn_store=seed_topn(), cards=False)
     assert fallback.messages[1:] == text_only.messages

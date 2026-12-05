@@ -16,6 +16,7 @@ from tests.lineup_notification_helpers import (
     FIXED_NOW,
     FixedClock,
     InMemoryNotificationStateStore,
+    InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
     opto,
@@ -84,11 +85,6 @@ TOPN_TEXT = (
 )
 
 
-@pytest.fixture(autouse=True)
-def _temp_topn_state_file(tmp_path, monkeypatch) -> None:
-    monkeypatch.setattr(topn_state, "TOPN_NOTIFICATION_STATE_FILE_OVERRIDE", tmp_path / "topn_notification_state.json")
-
-
 def _analysis(players: list[Player]) -> EtrTopNAnalysis:
     """A Top-5 analysis whose tiers follow from appearances (Must from 3 lineups)."""
     return cast(
@@ -118,16 +114,16 @@ def _analysis(players: list[Player]) -> EtrTopNAnalysis:
     )
 
 
-def _seed_topn(previous: list[Player] = TOPN_BASELINE) -> None:
+def _seed_topn(previous: list[Player] = TOPN_BASELINE) -> InMemoryTopNNotificationStateStore:
     state = topn_state.default_notification_state()
     state["last_sent_topn_snapshot"] = topn_state.normalize_topn_snapshot(_analysis(previous))
     state["last_topn_alert_sent_at"] = datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
-    topn_state.save_notification_state(state)
+    return InMemoryTopNNotificationStateStore(state)
 
 
-def _topn_sent() -> bool:
+def _topn_sent(topn_store: InMemoryTopNNotificationStateStore) -> bool:
     """Whether the saved Top-N state moved on to the current analysis (Gamma at 4 appearances)."""
-    snapshot = topn_state.load_notification_state()["last_sent_topn_snapshot"]
+    snapshot = topn_store.load()["last_sent_topn_snapshot"]
     return any(row["name"] == "Gamma" and row["appearances"] == 4 for row in snapshot["exposures"])
 
 
@@ -147,6 +143,7 @@ def _state(lineup: LineupResult, projections: dict[str, tuple[float, float]] | N
 def _notify(
     sender: RecordingSender,
     store: InMemoryNotificationStateStore,
+    topn_store: InMemoryTopNNotificationStateStore,
     optimal_lineups: OptimalLineups,
     *,
     notify_etr: bool = True,
@@ -172,6 +169,7 @@ def _notify(
         flabs_dict={},
         combined_all_dict={},
         state_store=store,
+        topn_state_store=topn_store,
         clock=FixedClock(),
         etr_topn_analysis=_analysis(topn_current),
         topn_structure_exposure_move_threshold=5.0,
@@ -182,61 +180,61 @@ def _notify(
 
 
 def test_etr_and_top_n_sending_in_one_run_go_as_one_message() -> None:
-    _seed_topn()
+    topn_store = _seed_topn()
     sender = RecordingSender()
     store = InMemoryNotificationStateStore({ETR: _state(OLD_PAIR)})
 
-    _notify(sender, store, {ETR: NEW_PAIR})
+    _notify(sender, store, topn_store, {ETR: NEW_PAIR})
 
     assert sender.components == [[ETR_CONTAINER, TOPN_CONTAINER]]
     assert sender.messages == []
     assert store.load()[ETR]["last_notified_lineup"] == NEW_PAIR
-    assert _topn_sent()
+    assert _topn_sent(topn_store)
 
 
 def test_top_n_goes_alone_when_etr_does_not_send() -> None:
-    _seed_topn()
+    topn_store = _seed_topn()
     sender = RecordingSender()
     store = InMemoryNotificationStateStore({ETR: _state(NEW_PAIR)})
 
-    _notify(sender, store, {ETR: NEW_PAIR})
+    _notify(sender, store, topn_store, {ETR: NEW_PAIR})
 
     assert sender.components == [[TOPN_CONTAINER]]
     assert sender.messages == []
-    assert _topn_sent()
+    assert _topn_sent(topn_store)
 
 
 def test_top_n_goes_alone_when_etr_notifications_are_disabled() -> None:
-    _seed_topn()
+    topn_store = _seed_topn()
     sender = RecordingSender()
     store = InMemoryNotificationStateStore({ETR: _state(OLD_PAIR)})
 
-    _notify(sender, store, {ETR: NEW_PAIR}, notify_etr=False)
+    _notify(sender, store, topn_store, {ETR: NEW_PAIR}, notify_etr=False)
 
     assert sender.components == [[TOPN_CONTAINER]]
-    assert _topn_sent()
+    assert _topn_sent(topn_store)
 
 
 def test_only_etr_carries_top_n() -> None:
-    _seed_topn()
+    topn_store = _seed_topn()
     sender = RecordingSender()
     fl_old = opto(FL, [lineup_entry(FL, "Ace", "PG", 50.0), lineup_entry(FL, "Bee", "SG", 50.0, salary=5100)])
     fl_new = opto(FL, [lineup_entry(FL, "Ace", "PG", 50.0), lineup_entry(FL, "Cee", "SG", 52.0, salary=5100)])
     store = InMemoryNotificationStateStore({ETR: _state(NEW_PAIR), FL: _state(fl_old)})
 
-    _notify(sender, store, {ETR: NEW_PAIR, FL: fl_new})
+    _notify(sender, store, topn_store, {ETR: NEW_PAIR, FL: fl_new})
 
     assert [len(payload) for payload in sender.components] == [1, 1]
     assert sender.components[1] == [TOPN_CONTAINER]
 
 
 def test_failed_combined_send_falls_back_to_both_texts(caplog: pytest.LogCaptureFixture) -> None:
-    _seed_topn()
+    topn_store = _seed_topn()
     sender = RecordingSender(fail_on_calls=(1,))
     store = InMemoryNotificationStateStore({ETR: _state(OLD_PAIR)})
 
     caplog.set_level(logging.WARNING)
-    _notify(sender, store, {ETR: NEW_PAIR})
+    _notify(sender, store, topn_store, {ETR: NEW_PAIR})
 
     assert sender.failed_components == [[ETR_CONTAINER, TOPN_CONTAINER]]
     assert sender.messages == [ETR_TEXT, TOPN_TEXT]
@@ -246,16 +244,16 @@ def test_failed_combined_send_falls_back_to_both_texts(caplog: pytest.LogCapture
     saved = store.load()[ETR]
     assert saved["last_notified_lineup"] == NEW_PAIR
     assert saved["undelivered"] is False
-    assert _topn_sent()
+    assert _topn_sent(topn_store)
 
 
 def test_failed_combined_send_and_etr_text_leave_only_etr_undelivered(caplog: pytest.LogCaptureFixture) -> None:
-    _seed_topn()
+    topn_store = _seed_topn()
     sender = RecordingSender(fail_on_calls=(1, 2))
     store = InMemoryNotificationStateStore({ETR: _state(OLD_PAIR)})
 
     caplog.set_level(logging.ERROR)
-    _notify(sender, store, {ETR: NEW_PAIR})
+    _notify(sender, store, topn_store, {ETR: NEW_PAIR})
 
     assert sender.failed_messages == [ETR_TEXT]
     assert sender.messages == [TOPN_TEXT]
@@ -266,16 +264,16 @@ def test_failed_combined_send_and_etr_text_leave_only_etr_undelivered(caplog: py
     assert saved["last_notified_lineup"] == OLD_PAIR
     assert saved["current_lineup"] == NEW_PAIR
     assert saved["undelivered"] is True
-    assert _topn_sent()
+    assert _topn_sent(topn_store)
 
 
 def test_failed_combined_send_and_top_n_text_leave_top_n_state_unsaved(caplog: pytest.LogCaptureFixture) -> None:
-    _seed_topn()
+    topn_store = _seed_topn()
     sender = RecordingSender(fail_on_calls=(1, 3))
     store = InMemoryNotificationStateStore({ETR: _state(OLD_PAIR)})
 
     caplog.set_level(logging.ERROR)
-    _notify(sender, store, {ETR: NEW_PAIR})
+    _notify(sender, store, topn_store, {ETR: NEW_PAIR})
 
     assert sender.messages == [ETR_TEXT]
     assert sender.failed_messages == [TOPN_TEXT]
@@ -285,20 +283,20 @@ def test_failed_combined_send_and_top_n_text_leave_top_n_state_unsaved(caplog: p
     saved = store.load()[ETR]
     assert saved["last_notified_lineup"] == NEW_PAIR
     assert saved["undelivered"] is False
-    assert not _topn_sent()
+    assert not _topn_sent(topn_store)
 
 
 def test_switch_off_sends_etr_and_top_n_as_separate_texts() -> None:
-    _seed_topn()
+    topn_store = _seed_topn()
     sender = RecordingSender()
     store = InMemoryNotificationStateStore({ETR: _state(OLD_PAIR)})
 
-    _notify(sender, store, {ETR: NEW_PAIR}, discord_components_v2=False)
+    _notify(sender, store, topn_store, {ETR: NEW_PAIR}, discord_components_v2=False)
 
     assert sender.components == []
     assert sender.failed_components == []
     assert sender.messages == [ETR_TEXT, TOPN_TEXT]
-    assert _topn_sent()
+    assert _topn_sent(topn_store)
 
 
 def _walk(components: list[dict]) -> list[dict]:
@@ -338,7 +336,7 @@ def test_heaviest_combined_message_stays_within_discord_limits() -> None:
 
     The sender fails the test past 40 components or 4,000 Text Display characters.
     """
-    _seed_topn(_topn_players([5, 5, 5, 4, 4, 3, 3, 2, 2, 2, 0, 0]))
+    topn_store = _seed_topn(_topn_players([5, 5, 5, 4, 4, 3, 3, 2, 2, 2, 0, 0]))
     sender = RecordingSender()
     store = InMemoryNotificationStateStore(
         {ETR: _state(_heavy_lineup(HEAVY_OLD, 40.0), {name: (30.0, 28.0) for name in HEAVY_OLD + HEAVY_NEW})}
@@ -347,6 +345,7 @@ def test_heaviest_combined_message_stays_within_discord_limits() -> None:
     _notify(
         sender,
         store,
+        topn_store,
         {ETR: _heavy_lineup(HEAVY_NEW, 42.0)},
         etr_points={name: (40.0 + i, 34.0) for i, name in enumerate(HEAVY_NEW + HEAVY_OLD[:3])},
         topn_current=_topn_players([2, 3, 5, 5, 2, 5, 4, 4, 3, 5, 5, 4]),

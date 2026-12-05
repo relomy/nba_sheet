@@ -4,11 +4,10 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import cast
 
-from nba_sheet.services import notifications_pipeline
-from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
 from nba_sheet.services.types import LineupResult, OptimalLineups, ProjectionTable
 from tests.lineup_notification_helpers import (
+    FixedClock,
     InMemoryNotificationStateStore,
     RecordingSender,
 )
@@ -16,7 +15,6 @@ from tests.notifications_pipeline_helpers import (
     _etr_optimal,
     _player,
     _seed_topn_state,
-    _temp_topn_state_file,  # noqa: F401 - autouse fixture; removing this import drops state-file isolation
     _topn_analysis,
     run_pipeline,
 )
@@ -82,7 +80,7 @@ def test_topn_notifications_send_independently_of_canonical_notifications(caplog
     bot = RecordingSender()
     store = InMemoryNotificationStateStore()
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
-    _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
     caplog.set_level(logging.INFO)
@@ -91,6 +89,7 @@ def test_topn_notifications_send_independently_of_canonical_notifications(caplog
         bot,
         notify_lineups={"ETR DK Points": False},
         state_store=store,
+        topn_state_store=topn_store,
         etr_topn_analysis=current_topn,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -98,7 +97,7 @@ def test_topn_notifications_send_independently_of_canonical_notifications(caplog
         topn_structure_stabilization_runs=2,
     )
 
-    saved = topn_state.load_notification_state()
+    saved = topn_store.load()
     assert len(bot.messages) == 1
     assert bot.messages[0].startswith("```diff\nTop-5 ·")
     assert bot.messages[0].count("```") == 2
@@ -107,7 +106,7 @@ def test_topn_notifications_send_independently_of_canonical_notifications(caplog
     assert saved["last_sent_topn_snapshot"] == build_topn_structure_snapshot(current_topn)
 
 
-def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldown(monkeypatch, caplog) -> None:
+def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldown(caplog) -> None:
     bot = RecordingSender()
     store = InMemoryNotificationStateStore()
     start = datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc)
@@ -136,20 +135,12 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
         ],
     )
 
-    _seed_topn_state(
+    topn_store = _seed_topn_state(
         baseline_topn,
         alert_sent_at=start - timedelta(minutes=10),
         cooldown_until=start + timedelta(minutes=15),
     )
-
-    class _FrozenDateTime:
-        current = start
-
-        @classmethod
-        def now(cls, tz=None):
-            return cls.current
-
-    monkeypatch.setattr(notifications_pipeline, "datetime", _FrozenDateTime)
+    clock = FixedClock(start)
     caplog.set_level(logging.INFO)
 
     run_pipeline(
@@ -157,6 +148,8 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
         bot,
         notify_lineups={"ETR DK Points": False},
         state_store=store,
+        topn_state_store=topn_store,
+        clock=clock,
         etr_topn_analysis=current_topn,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
@@ -166,14 +159,16 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
 
     assert len(bot.messages) == 0
     assert "Top-N structure notification decision: action=defer" in caplog.text
-    assert topn_state.load_notification_state()["pending_stabilization"]["run_count"] == 1
+    assert topn_store.load()["pending_stabilization"]["run_count"] == 1
 
-    _FrozenDateTime.current = start + timedelta(minutes=16)
+    clock.now = start + timedelta(minutes=16)
     run_pipeline(
         _etr_optimal([_player("A", "PG", 10.0)]),
         bot,
         notify_lineups={"ETR DK Points": False},
         state_store=store,
+        topn_state_store=topn_store,
+        clock=clock,
         etr_topn_analysis=current_topn,
         topn_structure_notification_enabled=True,
         topn_structure_notification_cooldown_minutes=15,
