@@ -1,3 +1,5 @@
+"""A Metric's lineup notification message: the Opto change it reports, its send, and its baseline."""
+
 from __future__ import annotations
 
 import logging
@@ -6,20 +8,59 @@ from dfs_common.discord import WebhookSender, WebhookSendError
 
 from nba_sheet.services.discord_notification_builder import split_discord_notification
 from nba_sheet.services.lineup_change_notifications import LineupNotification
-from nba_sheet.services.metrics import AVERAGED
-from nba_sheet.services.notification_metric_decisions import _Run, _same_as_etr, _TopNUpdate
+from nba_sheet.services.lineup_comparison_identity import lineups_effectively_same
+from nba_sheet.services.lineup_handler import compare_lineups
+from nba_sheet.services.lineup_notification_run import LineupNotificationRun, TopNUpdate
+from nba_sheet.services.metrics import AVERAGED, ETR
 from nba_sheet.services.player_deltas_service import compute_player_deltas
-from nba_sheet.services.types import LineupChange, LineupResult, MetricNotificationState, ProjectionSnapshot
+from nba_sheet.services.types import (
+    LineupChange,
+    LineupResult,
+    MetricNotificationState,
+    OptimalLineups,
+    ProjectionSnapshot,
+)
 
 
-def _send_notification(
-    run: _Run,
+def rendered_baseline_lineup(metric_state: MetricNotificationState) -> LineupResult | None:
+    """A Metric's baseline Opto for the rendered total change and added/removed.
+
+    That is its last notified Opto. Before its first notification there is none, so a bootstrap
+    message compares against the previous run's Opto instead.
+    """
+    return metric_state["last_notified_lineup"] or metric_state["current_lineup"] or None
+
+
+def lineup_change(metric: str, baseline_lineup: LineupResult | None, new_lineup: LineupResult) -> LineupChange:
+    """The players added and removed since the Metric's rendered baseline Opto."""
+    detected = compare_lineups({metric: baseline_lineup} if baseline_lineup else {}, {metric: new_lineup})
+    if detected:
+        return detected[0]
+    return {
+        "metric": metric,
+        "added": [],
+        "removed": [],
+        "new_lineup": new_lineup.get("Lineup", []),
+        "old_lineup": (baseline_lineup or {}).get("Lineup", []),
+    }
+
+
+def _same_as_etr(optimal_lineups: OptimalLineups, new_lineup: LineupResult) -> bool:
+    etr_players = optimal_lineups.get(ETR.key, {}).get("Lineup", [])
+    new_players = new_lineup.get("Lineup", [])
+    if not etr_players or not new_players:
+        return False
+    return lineups_effectively_same(etr_players, new_players)
+
+
+def send_notification(
+    run: LineupNotificationRun,
     change: LineupChange,
     new_lineup: LineupResult,
     metric_state: MetricNotificationState,
     projection_snapshot: ProjectionSnapshot,
     notification_prefix: str | None,
-    topn: _TopNUpdate | None,
+    topn: TopNUpdate | None,
 ) -> bool | None:
     """Render and send the Metric's message, then move its notification baseline forward.
 
@@ -40,7 +81,7 @@ def _send_notification(
         delivered, topn_delivered = _deliver_with_topn(run, notification, topn, notification_name=change["metric"])
     else:
         components = [notification.container] if run.discord_components_v2 else None
-        delivered = _deliver(
+        delivered = deliver(
             run.bot,
             split_discord_notification(notification.text),
             components=components,
@@ -61,7 +102,7 @@ def _send_notification(
 
 
 def _deliver_with_topn(
-    run: _Run, notification: LineupNotification, topn: _TopNUpdate, *, notification_name: str
+    run: LineupNotificationRun, notification: LineupNotification, topn: TopNUpdate, *, notification_name: str
 ) -> tuple[bool, bool]:
     """Send the lineup card and the Top-N card as one message; returns (lineup delivered, Top-N delivered).
 
@@ -75,14 +116,14 @@ def _deliver_with_topn(
         )
     else:
         return True, True
-    lineup_delivered = _deliver(
+    lineup_delivered = deliver(
         run.bot, split_discord_notification(notification.text), notification_name=notification_name, logger=run.logger
     )
-    topn_delivered = _deliver(run.bot, [topn.message], notification_name="Top-N", logger=run.logger)
+    topn_delivered = deliver(run.bot, [topn.message], notification_name="Top-N", logger=run.logger)
     return lineup_delivered, topn_delivered
 
 
-def _deliver(
+def deliver(
     bot: WebhookSender,
     messages: list[str],
     *,

@@ -36,3 +36,7 @@ The tip-off of a player's game, after which they can't be swapped.
 
 **ETR session refresh**:
 A renewal of NBA Sheet's access to ETR, confirmed when the cron job's environment can retrieve usable DraftKings projections.
+
+**Lineup notification run**:
+One pass, within a pipeline run, over every Metric's new Opto: decide whether its lineup notification sends, send it (with any Top-N update), and record the Metric's notification state.
+_Avoid_: notification pipeline, run (unqualified)
