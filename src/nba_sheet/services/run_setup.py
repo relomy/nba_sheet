@@ -194,7 +194,9 @@ def check_update_conditions(setup_data: SetupData) -> bool:
             "flabs_created_dt": flabs_created_dt,
             "flabs_changed": flabs_changed,
             "last_updated_on_etr": last_updated_on_etr,
-            "etr_updated_at_is_fallback": etr_update.updated_at_is_fallback,
+            "etr_updated_at_is_fallback": any(
+                (etr_update.updated_at_is_fallback, not any((etr_update.updated_at, last_updated_etr)))
+            ),
             "etr_changed": etr_changed,
             "etr_response": etr_update.metadata.get("response"),
             "etr_projections": etr_update.metadata.get("projections"),
