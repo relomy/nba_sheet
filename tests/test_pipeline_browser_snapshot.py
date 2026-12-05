@@ -93,6 +93,22 @@ def test_snapshot_written_after_last_updated_with_the_runs_etr_data():
     assert snapshot_args == (BrowserSnapshotInputs(ETR_TABLE, ETR_OPTO, ETR_UPDATED, TIPOFFS, run.clock),)
 
 
+def test_fallback_etr_update_time_is_passed_to_snapshot_writer():
+    run = _Run()
+    setup = {**SETUP, "etr_updated_at_is_fallback": True}
+
+    run_pipeline(
+        run.deps(setup_services_and_config=lambda _force: cast(Any, setup)),
+        force_update=False,
+        last_updated_file="last.json",
+    )
+
+    snapshot_args = run.calls[-1][1]
+    assert snapshot_args == (
+        BrowserSnapshotInputs(ETR_TABLE, ETR_OPTO, ETR_UPDATED, TIPOFFS, run.clock, etr_updated_at_is_fallback=True),
+    )
+
+
 def test_raising_snapshot_writer_is_logged_and_swallowed(caplog):
     run = _Run()
 
