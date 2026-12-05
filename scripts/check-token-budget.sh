@@ -3,8 +3,9 @@
 #
 # Usage: check-token-budget.sh              check the staged files (pre-commit)
 #        check-token-budget.sh PATH...      check these repo-root-relative paths
-#        check-token-budget.sh --base REF   check the files changed in REF...HEAD
-#                                           (CI and the software factory)
+#        check-token-budget.sh --base REF   check the files changed in REF...HEAD,
+#                                           sized from the index (CI and the
+#                                           software factory, where it matches HEAD)
 #
 # Tokens = bytes / 4 (rounded up) of the staged blob; the budget is 5000 tokens
 # for every file. Skipped: deleted files, `linguist-generated` files and
@@ -53,9 +54,9 @@ if [ "$#" -eq 0 ]; then
   exit 0
 fi
 if [ "$1" = "--base" ]; then
-  # Fail on a bad base here: a failing `git diff` in the pipe below would hand
+  # Dry-run the diff first: a failing `git diff` in the pipe below would hand
   # xargs no paths, and the check would pass without checking anything.
-  if [ "$#" -ne 2 ] || ! git merge-base "$2" HEAD >/dev/null 2>&1; then
+  if [ "$#" -ne 2 ] || ! git diff --name-only "$2"...HEAD >/dev/null 2>&1; then
     echo "Token budget: --base needs one ref that shares history with HEAD (got: ${2-nothing})." >&2
     exit 2
   fi
