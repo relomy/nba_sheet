@@ -108,11 +108,11 @@ def _etr_timestamp_to_save(
     etr_data_available: bool,
     fetched: datetime | None,
     previous: datetime | None,
-    updated_at_is_fallback: bool = False,
+    updated_at_is_fallback: bool,
 ) -> datetime | None:
     """Advance the ETR timestamp only when ETR rows were loaded with a real update time.
 
-    Otherwise the next run could see "no change" and skip ETR until the site publishes a newer timestamp.
+    Otherwise the next run would see "no change" and skip ETR until the site publishes a newer timestamp.
     """
     return fetched if etr_data_available and not updated_at_is_fallback else previous
 

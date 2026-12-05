@@ -1,6 +1,8 @@
 from datetime import datetime, timezone
 from typing import Any, cast
 
+import pytest
+
 from nba_sheet.pipeline import _etr_timestamp_to_save, run_pipeline
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from tests.etr_helpers import PROJECTION_HTML
@@ -23,9 +25,9 @@ def test_etr_timestamp_saved_only_when_etr_rows_loaded() -> None:
     fetched = datetime(2026, 11, 25, 22, 3, tzinfo=timezone.utc)
     previous = datetime(2026, 11, 22, 20, 52, tzinfo=timezone.utc)
 
-    assert _etr_timestamp_to_save(True, fetched, previous) == fetched
-    assert _etr_timestamp_to_save(False, fetched, previous) == previous
-    assert _etr_timestamp_to_save(False, fetched, None) is None
+    assert _etr_timestamp_to_save(True, fetched, previous, False) == fetched
+    assert _etr_timestamp_to_save(False, fetched, previous, False) == previous
+    assert _etr_timestamp_to_save(False, fetched, None, False) is None
 
 
 def test_fallback_timestamp_is_not_saved_and_later_real_update_is_detected(monkeypatch) -> None:
@@ -59,10 +61,15 @@ def test_fallback_timestamp_is_not_saved_and_later_real_update_is_detected(monke
     assert fallback.updated_at == fallback_wall_clock
     assert saved_timestamp == previous
     assert real.changed is True
+    assert real.updated_at == real_update
 
 
-def test_pipeline_preserves_previous_timestamp_when_etr_time_is_fallback() -> None:
-    previous = datetime(2026, 11, 25, 9, 0, tzinfo=timezone.utc)
+@pytest.mark.parametrize(
+    "previous",
+    [datetime(2026, 11, 25, 9, 0, tzinfo=timezone.utc), None],
+    ids=["previous-timestamp", "no-previous-timestamp"],
+)
+def test_pipeline_saves_previous_timestamp_when_etr_time_is_fallback(previous: datetime | None) -> None:
     fallback_wall_clock = datetime(2026, 11, 25, 10, 0, tzinfo=timezone.utc)
     factory = DepsFactory()
     setup = factory.deps().setup_services_and_config(False)
@@ -77,24 +84,7 @@ def test_pipeline_preserves_previous_timestamp_when_etr_time_is_fallback() -> No
         last_updated_file="last.json",
     )
 
-    saved = next(call for call in factory.rec.calls if call[0] == "write_last")
-    assert saved[1][1] == previous
-
-
-def test_pipeline_does_not_save_fallback_timestamp_without_previous_timestamp() -> None:
-    fallback_wall_clock = datetime(2026, 11, 25, 10, 0, tzinfo=timezone.utc)
-    factory = DepsFactory()
-    setup = factory.deps().setup_services_and_config(False)
-    setup.update(last_updated_etr=None, etr_updated_at_is_fallback=True)
-
-    run_pipeline(
-        factory.deps(
-            setup_services_and_config=lambda _force: setup,
-            fetch_etr_data=lambda _setup: (factory.etr_data, factory.etr_all, True, fallback_wall_clock),
-        ),
-        force_update=False,
-        last_updated_file="last.json",
+    _name, (_file, saved_etr_timestamp, *_rest), _kwargs = next(
+        call for call in factory.rec.calls if call[0] == "write_last"
     )
-
-    saved = next(call for call in factory.rec.calls if call[0] == "write_last")
-    assert saved[1][1] is None
+    assert saved_etr_timestamp == previous
