@@ -17,5 +17,6 @@ def _isolate_name_shortcuts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     if rendering is not None:
         rendering._load_name_shortcuts.cache_clear()
     yield
+    rendering = sys.modules.get("nba_sheet.services.lineup_notification_rendering")
     if rendering is not None:
         rendering._load_name_shortcuts.cache_clear()
