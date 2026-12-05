@@ -71,7 +71,7 @@ def _seed_topn_state(snapshot: EtrTopNAnalysis, *, alert_sent_at: datetime) -> I
     return InMemoryTopNNotificationStateStore(state)
 
 
-def test_topn_state_is_persisted_even_when_bot_send_is_suppressed() -> None:
+def test_topn_send_decision_is_not_saved_when_notifications_are_off() -> None:
     store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
 
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])

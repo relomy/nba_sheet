@@ -246,6 +246,6 @@ class JsonFileTopNNotificationStateStore:
             self.path.parent.mkdir(parents=True, exist_ok=True)
             atomic_write_text(self.path, payload)
             logger.info("Top-N notification state successfully saved to %s.", self.path)
-        except Exception as exc:  # pragma: no cover - defensive logging path
+        except Exception as exc:
             logger.error("Failed to save Top-N notification state: %s", exc)
             raise
