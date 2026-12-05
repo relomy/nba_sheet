@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nba_sheet.services.lineup_notification_derivation import POSITION_ORDER
 from nba_sheet.services.lineup_notification_rendering import (
     compact_tipoff,
     display_width,
@@ -14,10 +13,10 @@ from nba_sheet.services.lineup_notification_rendering import (
     team_initials,
     truncate_display,
 )
+from nba_sheet.services.opto_comparison import OptoComparison
 from nba_sheet.services.types import LineupEntry
 
-REBUILD_MIN_SWAPS = 4
-"""An Opto change with at least this many Swaps (more than 3) is a Rebuild."""
+POSITION_ORDER = ["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]
 
 OUT_LINE_WIDTH = 36
 _OUT_PREFIX = "- out "
@@ -37,18 +36,13 @@ def _slot_index(entry: LineupEntry) -> int:
     return POSITION_ORDER.index(position) if position in POSITION_ORDER else len(POSITION_ORDER)
 
 
-def _table_rows(
-    new_lineup: list[LineupEntry],
-    removed: list[LineupEntry],
-    added_names: set[str],
-    old_positions: dict[str, str],
-) -> list[_Row]:
-    """New-lineup rows in slot order, then removed players ordered by the slot they left."""
+def _table_rows(comparison: OptoComparison, removed: list[LineupEntry], added_names: set[str]) -> list[_Row]:
+    """New-lineup rows in slot order, then ``removed`` players ordered by the slot they left."""
+    moves = set(comparison.moves)
     keyed: list[tuple[int, _Row]] = []
-    for entry in new_lineup:
+    for entry in comparison.new_players:
         name = entry["Name"]
-        old_slot = old_positions.get(name, entry["Position"])
-        moved_from = short_position(old_slot) if old_slot != entry["Position"] else ""
+        moved_from = short_position(comparison.old_slots[name]) if name in moves else ""
         marker = "+" if name in added_names else " "
         keyed.append((_slot_index(entry), _Row(marker, entry, moved_from)))
     return [row for _, row in sorted(keyed, key=lambda item: item[0])] + [
@@ -130,22 +124,15 @@ def _with_separator(lines: list[str], tail_rows: int, has_removed: bool) -> list
     return [*lines[:split], "", *lines[split:]]
 
 
-def build_lineup_diff_table(
-    metric: str,
-    new_lineup: list[LineupEntry],
-    added: list[LineupEntry],
-    removed: list[LineupEntry],
-    old_positions: dict[str, str],
-    names: dict[str, str],
-) -> list[str]:
+def build_lineup_diff_table(metric: str, comparison: OptoComparison, names: dict[str, str]) -> list[str]:
     """The diff-block lines for an Opto change.
 
-    ``added`` and ``removed`` are the Swaps (moved players excluded); ``names`` is the message's
-    one display-name mapping, covering every player in ``new_lineup`` and ``removed``. On a Rebuild the removed
-    players collapse into ``- out`` lines after the table instead of per-slot ``-`` rows.
+    ``names`` is the message's one display-name mapping, covering every player in the new Opto and every
+    Swap out. On a Rebuild the outgoing players collapse into ``- out`` lines after the table instead of
+    per-slot ``-`` rows.
     """
-    rebuild = len(added) >= REBUILD_MIN_SWAPS
-    rows = _table_rows(new_lineup, [] if rebuild else removed, {entry["Name"] for entry in added}, old_positions)
+    rebuild, removed = comparison.is_rebuild, comparison.swaps_out
+    rows = _table_rows(comparison, [] if rebuild else removed, {entry["Name"] for entry in comparison.swaps_in})
     lines = _format_rows(rows, metric, names)
     lines = _with_separator(lines, 0 if rebuild else len(removed), bool(removed))
     return [*lines, *_out_lines(removed, names)] if rebuild else lines

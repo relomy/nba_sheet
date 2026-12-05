@@ -8,19 +8,20 @@ from tests.typed_fixtures import lineup_change
 
 def test_compact_notifications_include_inline_data_age() -> None:
     now = NOW
+    new_lineup = [
+        {
+            "Name": "Player A",
+            "Position": "PG",
+            "Salary": 5000,
+            "ETR DK Points": 30.0,
+            "Minutes": 32.0,
+        }
+    ]
     change = {
         "metric": "ETR DK Points",
-        "added": [],
+        "added": new_lineup,
         "removed": [],
-        "new_lineup": [
-            {
-                "Name": "Player A",
-                "Position": "PG",
-                "Salary": 5000,
-                "ETR DK Points": 30.0,
-                "Minutes": 32.0,
-            }
-        ],
+        "new_lineup": new_lineup,
         "old_lineup": [],
         "same_as_etr": False,
     }
@@ -36,19 +37,20 @@ def test_compact_notifications_include_inline_data_age() -> None:
 
 def test_compact_notifications_data_age_uses_na_for_missing() -> None:
     now = NOW
+    new_lineup = [
+        {
+            "Name": "Player A",
+            "Position": "PG",
+            "Salary": 5000,
+            "Averaged DK Points": 30.0,
+            "Minutes": 32.0,
+        }
+    ]
     change = {
         "metric": "Averaged DK Points",
-        "added": [],
+        "added": new_lineup,
         "removed": [],
-        "new_lineup": [
-            {
-                "Name": "Player A",
-                "Position": "PG",
-                "Salary": 5000,
-                "Averaged DK Points": 30.0,
-                "Minutes": 32.0,
-            }
-        ],
+        "new_lineup": new_lineup,
         "old_lineup": [],
         "same_as_etr": True,
     }
@@ -64,19 +66,20 @@ def test_compact_notifications_data_age_uses_na_for_missing() -> None:
 
 def test_compact_notifications_data_age_renders_fl_disabled() -> None:
     now = NOW
+    new_lineup = [
+        {
+            "Name": "Player A",
+            "Position": "PG",
+            "Salary": 5000,
+            "ETR DK Points": 30.0,
+            "Minutes": 32.0,
+        }
+    ]
     change = {
         "metric": "ETR DK Points",
-        "added": [],
+        "added": new_lineup,
         "removed": [],
-        "new_lineup": [
-            {
-                "Name": "Player A",
-                "Position": "PG",
-                "Salary": 5000,
-                "ETR DK Points": 30.0,
-                "Minutes": 32.0,
-            }
-        ],
+        "new_lineup": new_lineup,
         "old_lineup": [],
         "same_as_etr": False,
     }
@@ -95,19 +98,20 @@ def test_compact_notifications_data_age_renders_fl_disabled() -> None:
 
 def test_compact_notifications_data_age_uses_na_for_non_disabled_missing_flabs() -> None:
     now = NOW
+    new_lineup = [
+        {
+            "Name": "Player A",
+            "Position": "PG",
+            "Salary": 5000,
+            "ETR DK Points": 30.0,
+            "Minutes": 32.0,
+        }
+    ]
     change = {
         "metric": "ETR DK Points",
-        "added": [],
+        "added": new_lineup,
         "removed": [],
-        "new_lineup": [
-            {
-                "Name": "Player A",
-                "Position": "PG",
-                "Salary": 5000,
-                "ETR DK Points": 30.0,
-                "Minutes": 32.0,
-            }
-        ],
+        "new_lineup": new_lineup,
         "old_lineup": [],
         "same_as_etr": False,
     }
@@ -123,19 +127,20 @@ def test_compact_notifications_data_age_uses_na_for_non_disabled_missing_flabs()
 
 
 def test_compact_notifications_conflict_note_lists_overlaps() -> None:
+    new_lineup = [
+        {
+            "Name": "Player A",
+            "Position": "PG",
+            "Salary": 5000,
+            "ETR DK Points": 30.0,
+            "Minutes": 32.0,
+        }
+    ]
     change = {
         "metric": "ETR DK Points",
-        "added": [],
+        "added": new_lineup,
         "removed": [],
-        "new_lineup": [
-            {
-                "Name": "Player A",
-                "Position": "PG",
-                "Salary": 5000,
-                "ETR DK Points": 30.0,
-                "Minutes": 32.0,
-            }
-        ],
+        "new_lineup": new_lineup,
         "old_lineup": [],
         "same_as_etr": False,
     }

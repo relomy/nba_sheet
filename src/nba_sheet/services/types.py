@@ -2,7 +2,10 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import Any, Literal, NotRequired, TypeAlias, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypeAlias, TypedDict
+
+if TYPE_CHECKING:
+    from nba_sheet.services.opto_comparison import OptoComparison
 
 ProjectionMetricValue: TypeAlias = str | int | float
 ProjectionRecord = TypedDict(
@@ -199,10 +202,8 @@ ScheduleEnrichableTable: TypeAlias = dict[str, ScheduleRecord]
 
 class LineupChange(TypedDict):
     metric: str
-    added: list[LineupEntry]
-    removed: list[LineupEntry]
-    new_lineup: list[LineupEntry]
-    old_lineup: list[LineupEntry]
+    # The new Opto against the rendered baseline Opto (``notification_delivery.rendered_baseline_lineup``).
+    comparison: OptoComparison
     # Set by the notifications pipeline, the one place that decides whether an Averaged Opto matches ETR.
     same_as_etr: NotRequired[bool]
     player_deltas: NotRequired[dict[str, PlayerDeltas]]
