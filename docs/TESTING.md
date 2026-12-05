@@ -164,8 +164,8 @@ The hook does not run the test suite; run `uv run pytest` for behavioral
 verification.
 
 Software factory runs have no `origin/main`, so the checks in `.factory.json`
-take their base from `scripts/factory-base.sh`. It prints the run's starting
-commit, which the factory marks with a `factory/<task>-baseline` branch.
+take their base from `FACTORY_DIFF_BASE`, the commit the factory measures the
+run's change from. They fail if it is unset.
 
 ## Locked verification
 
