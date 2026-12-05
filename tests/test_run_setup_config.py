@@ -440,6 +440,26 @@ def test_load_config_rejects_invalid_topn_structure_format_settings(
         setup_mod.load_config()
 
 
+@pytest.mark.parametrize(
+    "key",
+    [
+        "lineup_notification_delta_threshold",
+        "topn_structure_notification_cooldown_minutes",
+        "topn_structure_exposure_move_threshold",
+        "topn_structure_stabilization_runs",
+        "topn_structure_movers_count",
+        "topn_structure_movers_hard_cap",
+        "topn_structure_tier_max_names",
+    ],
+)
+def test_load_config_rejects_null_notification_numbers(monkeypatch, key):
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: {key: None})
+    monkeypatch.delenv(key.upper(), raising=False)
+
+    with pytest.raises(RuntimeError, match=f"{key} must not be null"):
+        setup_mod.load_config()
+
+
 def test_setup_services_and_config_includes_top_lineup_settings(monkeypatch):
     monkeypatch.setattr(
         setup_mod,

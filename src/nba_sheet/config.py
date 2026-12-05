@@ -58,8 +58,16 @@ def _bounded_int_parser(setting_name: str, minimum: int, maximum: int | None = N
     return parser
 
 
+def _resolve_number(**kwargs):
+    """``resolve_setting``, except a JSON ``null`` fails here rather than reaching the notification run."""
+    value = common_config.resolve_setting(**kwargs)
+    if value is None:
+        raise RuntimeError(f"{kwargs['name']} must not be null")
+    return value
+
+
 def _resolve_lineup_notification_delta_threshold(config_data: dict[str, object]) -> float:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="lineup_notification_delta_threshold",
         env_name="LINEUP_NOTIFICATION_DELTA_THRESHOLD",
         config=config_data,
@@ -119,7 +127,7 @@ def _resolve_discord_components_v2(config_data: dict[str, object]) -> bool:
 
 
 def _resolve_topn_structure_notification_cooldown_minutes(config_data: dict[str, object]) -> int:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="topn_structure_notification_cooldown_minutes",
         env_name="TOPN_STRUCTURE_NOTIFICATION_COOLDOWN_MINUTES",
         config=config_data,
@@ -129,7 +137,7 @@ def _resolve_topn_structure_notification_cooldown_minutes(config_data: dict[str,
 
 
 def _resolve_topn_structure_exposure_move_threshold(config_data: dict[str, object]) -> float:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="topn_structure_exposure_move_threshold",
         env_name="TOPN_STRUCTURE_EXPOSURE_MOVE_THRESHOLD",
         config=config_data,
@@ -139,7 +147,7 @@ def _resolve_topn_structure_exposure_move_threshold(config_data: dict[str, objec
 
 
 def _resolve_topn_structure_stabilization_runs(config_data: dict[str, object]) -> int:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="topn_structure_stabilization_runs",
         env_name="TOPN_STRUCTURE_STABILIZATION_RUNS",
         config=config_data,
@@ -149,7 +157,7 @@ def _resolve_topn_structure_stabilization_runs(config_data: dict[str, object]) -
 
 
 def _resolve_topn_structure_movers_count(config_data: dict[str, object]) -> int:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="topn_structure_movers_count",
         env_name="TOPN_STRUCTURE_MOVERS_COUNT",
         config=config_data,
@@ -159,7 +167,7 @@ def _resolve_topn_structure_movers_count(config_data: dict[str, object]) -> int:
 
 
 def _resolve_topn_structure_movers_hard_cap(config_data: dict[str, object], movers_count: int) -> int:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="topn_structure_movers_hard_cap",
         env_name="TOPN_STRUCTURE_MOVERS_HARD_CAP",
         config=config_data,
@@ -169,7 +177,7 @@ def _resolve_topn_structure_movers_hard_cap(config_data: dict[str, object], move
 
 
 def _resolve_topn_structure_tier_max_names(config_data: dict[str, object]) -> int:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="topn_structure_tier_max_names",
         env_name="TOPN_STRUCTURE_TIER_MAX_NAMES",
         config=config_data,
