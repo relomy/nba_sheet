@@ -1,8 +1,7 @@
 from datetime import datetime, timezone
 from typing import Any, cast
 
-from nba_sheet.pipeline import _etr_timestamp_to_save
-from nba_sheet.pipeline import run_pipeline
+from nba_sheet.pipeline import _etr_timestamp_to_save, run_pipeline
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from tests.etr_helpers import PROJECTION_HTML
 from tests.pipeline_helpers import DepsFactory
