@@ -13,6 +13,7 @@ from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
 from nba_sheet.services.metrics import default_notify_lineups
 from nba_sheet.services.pipeline_types import ConstraintState, SetupData
+from nba_sheet.services.player_constraints import resolve_player_constraint_conflicts
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from nba_sheet.services.providers.flabs_provider import FlabsProvider
 from nba_sheet.services.providers.models import ProviderUpdate
@@ -29,15 +30,6 @@ def load_config() -> Config:
 def _players_signature(players: list[str]) -> str:
     normalized = sorted({name.strip() for name in players if name and name.strip()})
     return "|".join(normalized)
-
-
-def resolve_player_constraint_conflicts(
-    required_players: list[str], ignored_players: list[str]
-) -> tuple[list[str], list[str], list[str]]:
-    ignored_set = {name for name in ignored_players if name}
-    conflicts = [name for name in required_players if name in ignored_set]
-    filtered_required = [name for name in required_players if name not in ignored_set]
-    return filtered_required, ignored_players, conflicts
 
 
 def _compute_constraint_state(

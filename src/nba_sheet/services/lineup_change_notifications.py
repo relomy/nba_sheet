@@ -29,15 +29,17 @@ from nba_sheet.services.lineup_notification_rendering import (
 )
 from nba_sheet.services.lineup_why_line import build_why_line, why_parts
 from nba_sheet.services.metrics import AVERAGED, ETR, FL, display_name_for_key
+from nba_sheet.services.player_constraints import resolve_player_constraint_conflicts
 from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
 
 
 def _resolve_conflicts(
     required_players: list[str], ignored_players: list[str], constraint_conflicts: list[str] | None
 ) -> tuple[list[str], list[str]]:
-    ignored_set = {name for name in ignored_players if name}
-    computed_conflicts = [name for name in required_players if name in ignored_set]
-    filtered_required_players = [name for name in required_players if name not in ignored_set]
+    """Apply setup's rule again, so a caller may pass unresolved lists; conflicts merge without repeats."""
+    filtered_required_players, _, computed_conflicts = resolve_player_constraint_conflicts(
+        required_players, ignored_players
+    )
     final_conflicts = list(dict.fromkeys((constraint_conflicts or []) + computed_conflicts))
     return filtered_required_players, final_conflicts
 
