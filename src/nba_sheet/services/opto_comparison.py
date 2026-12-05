@@ -63,8 +63,10 @@ class OptoComparison:
 
 
 def compare_optos(metric: str, baseline: LineupResult | None, new: LineupResult) -> OptoComparison:
-    """Compare the new Opto with the caller's baseline Opto; an empty or ``None`` baseline means there is none.
+    """Compare the new Opto with the caller's baseline Opto.
 
+    No baseline means ``None`` or an empty dict. A baseline with no players, such as ``{"Lineup": []}``
+    with a ``Total {metric}``, is still a baseline: it yields a ``baseline_total`` and a ``total_change``.
     Players are matched by name, so a player who only changed roster slot is a Move, not a Swap.
     """
     old_players = baseline.get("Lineup", []) if baseline else []
