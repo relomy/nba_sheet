@@ -97,6 +97,7 @@ class EtrProvider:
 
         response, fetched = projections
         last_updated_on_etr = self._parser.parse_projections_last_updated(response.text)
+        updated_at_is_fallback = last_updated_on_etr is None
         if not last_updated_on_etr:
             self._logger.warning("Could not determine ETR update time. Proceeding with update.")
             last_updated_on_etr = datetime.now(timezone.utc)
@@ -105,6 +106,7 @@ class EtrProvider:
             changed=changed,
             updated_at=last_updated_on_etr,
             metadata={"response": response, "projections": fetched},
+            updated_at_is_fallback=updated_at_is_fallback,
         )
 
     def fetch(self, html_content: str, include_all: bool = True) -> ProviderFetchResult:

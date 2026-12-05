@@ -93,7 +93,3 @@ run logs one outcome: `BROWSER_SNAPSHOT_WRITTEN`,
 `BROWSER_SNAPSHOT_SKIPPED reason=<reason>`, or `BROWSER_SNAPSHOT_FAILED` with
 the traceback. A failure never stops Sheet writes, the last-updated write or
 notifications.
-
-**Known limitation.** When ETR's update timestamp is missing, the ETR provider
-substitutes the current time, and the pipeline cannot yet tell. Such a snapshot
-shows a `source.updatedAt` that is fresher than the data.
