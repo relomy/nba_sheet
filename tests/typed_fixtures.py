@@ -1,16 +1,29 @@
 from __future__ import annotations
 
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, cast
 
 from nba_sheet.services.notification_settings import NotificationSettings
+from nba_sheet.services.opto_comparison import compare_optos
 from nba_sheet.services.pipeline_types import SetupData
-from nba_sheet.services.types import LineupChange
+from nba_sheet.services.types import LineupChange, LineupResult
 
 
 def lineup_change(change: dict[str, Any]) -> LineupChange:
-    """Cast helper for ad-hoc change payloads used in tests."""
-    return cast(LineupChange, change)
+    """A change from an ad-hoc renderer payload: the old and new Opto players, and the Swaps to show.
+
+    The Opto comparison supplies the Moves and totals, but the Swaps are the payload's ``added`` and
+    ``removed`` as given, so a test can render a change the comparison itself would not produce (such as a
+    first message without Swaps). An empty ``old_lineup`` means there is no baseline Opto.
+    """
+    payload = dict(change)
+    added, removed = payload.pop("added"), payload.pop("removed")
+    old_players, new_players = payload.pop("old_lineup"), payload.pop("new_lineup")
+    baseline = cast(LineupResult, {"Lineup": old_players}) if old_players else None
+    comparison = compare_optos(payload["metric"], baseline, cast(LineupResult, {"Lineup": new_players}))
+    comparison = replace(comparison, swaps_in=added, swaps_out=removed)
+    return cast(LineupChange, {**payload, "comparison": comparison})
 
 
 def minimal_setup_data(

@@ -10,7 +10,7 @@ from nba_sheet.services.discord_notification_builder import split_discord_notifi
 from nba_sheet.services.lineup_change_notifications import LineupNotification
 from nba_sheet.services.lineup_notification_run import LineupNotificationRun, TopNUpdate
 from nba_sheet.services.metrics import AVERAGED, ETR
-from nba_sheet.services.opto_comparison import compare_lineups, lineups_effectively_same
+from nba_sheet.services.opto_comparison import OptoComparison, same_players_and_salaries
 from nba_sheet.services.player_deltas_service import compute_player_deltas
 from nba_sheet.services.types import (
     LineupChange,
@@ -20,28 +20,26 @@ from nba_sheet.services.types import (
     ProjectionSnapshot,
 )
 
+logger = logging.getLogger(__name__)
+
 
 def rendered_baseline_lineup(metric_state: MetricNotificationState) -> LineupResult | None:
-    """A Metric's baseline Opto for the rendered total change and added/removed.
+    """A Metric's baseline Opto for the rendered message: its Swaps, Moves and total change.
 
     That is its last notified Opto. Before its first notification there is none, so a bootstrap
-    message compares against the previous run's Opto instead.
+    message compares against the previous run's Opto instead. An Opto with no players is no baseline.
     """
-    return metric_state["last_notified_lineup"] or metric_state["current_lineup"] or None
+    baseline = metric_state["last_notified_lineup"] or metric_state["current_lineup"]
+    return baseline if baseline and baseline.get("Lineup") else None
 
 
-def lineup_change(metric: str, baseline_lineup: LineupResult | None, new_lineup: LineupResult) -> LineupChange:
-    """The players added and removed since the Metric's rendered baseline Opto."""
-    detected = compare_lineups({metric: baseline_lineup} if baseline_lineup else {}, {metric: new_lineup})
-    if detected:
-        return detected[0]
-    return {
-        "metric": metric,
-        "added": [],
-        "removed": [],
-        "new_lineup": new_lineup.get("Lineup", []),
-        "old_lineup": (baseline_lineup or {}).get("Lineup", []),
-    }
+def lineup_change(metric: str, comparison: OptoComparison) -> LineupChange:
+    """The Metric's change to render, from its new Opto compared with ``rendered_baseline_lineup``."""
+    if comparison.has_swaps:
+        logger.info("Lineup changed for '%s'.", metric)
+        logger.debug("Added: %s", comparison.swaps_in)
+        logger.debug("Removed: %s", comparison.swaps_out)
+    return {"metric": metric, "comparison": comparison}
 
 
 def _same_as_etr(optimal_lineups: OptimalLineups, new_lineup: LineupResult) -> bool:
@@ -49,7 +47,7 @@ def _same_as_etr(optimal_lineups: OptimalLineups, new_lineup: LineupResult) -> b
     new_players = new_lineup.get("Lineup", [])
     if not etr_players or not new_players:
         return False
-    return lineups_effectively_same(etr_players, new_players)
+    return same_players_and_salaries(etr_players, new_players)
 
 
 def send_notification(

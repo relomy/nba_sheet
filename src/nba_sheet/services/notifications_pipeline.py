@@ -17,8 +17,14 @@ from nba_sheet.services.notification_delivery import (
     rendered_baseline_lineup,
     send_notification,
 )
-from nba_sheet.services.notification_metric_decisions import decide_metric, record_run, resolve_send
+from nba_sheet.services.notification_metric_decisions import (
+    decide_metric,
+    notified_baseline_lineup,
+    record_run,
+    resolve_send,
+)
 from nba_sheet.services.notification_settings import NotificationSettings, TopNNotificationSettings
+from nba_sheet.services.opto_comparison import compare_optos
 from nba_sheet.services.player_deltas_service import build_projection_snapshot
 from nba_sheet.services.topn_structure_notification_state import TopNNotificationStateStore
 from nba_sheet.services.topn_structure_notifications import decide_topn_structure_notification
@@ -84,8 +90,10 @@ def _process_metric(
     topn: TopNUpdate | None,
 ) -> bool | None:
     """Returns whether ``topn``, sent in the same message, was delivered; ``None`` if it wasn't sent."""
-    change = lineup_change(metric, rendered_baseline_lineup(metric_state), new_lineup)
-    decision, delta_total = decide_metric(run, metric, metric_state, new_lineup)
+    # The rendered message and the send decision each compare the new Opto with their own baseline Opto.
+    change = lineup_change(metric, compare_optos(metric, rendered_baseline_lineup(metric_state), new_lineup))
+    since_notified = compare_optos(metric, notified_baseline_lineup(metric_state), new_lineup)
+    decision, delta_total = decide_metric(run, metric, metric_state, since_notified)
     record_run(metric_state, new_lineup, decision)
 
     send, notification_prefix = resolve_send(run, metric, decision, delta_total)

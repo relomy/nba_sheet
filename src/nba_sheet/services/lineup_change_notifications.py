@@ -24,7 +24,7 @@ from nba_sheet.services.lineup_notification_rendering import (
 )
 from nba_sheet.services.lineup_why_line import build_why_line, why_parts
 from nba_sheet.services.metrics import AVERAGED, ETR, FL, display_name_for_key
-from nba_sheet.services.opto_comparison import build_position_maps, moved_names
+from nba_sheet.services.opto_comparison import OptoComparison
 from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
 
 
@@ -59,24 +59,14 @@ def _subtext(
     return build_why_line(data_age, player_deltas, names), why_parts(data_age, player_deltas, names)
 
 
-_Swaps = tuple[list[LineupEntry], list[LineupEntry], dict[str, str], dict[str, str]]
+def _message_names(comparison: OptoComparison, other_names: list[str]) -> dict[str, str]:
+    """The message's one display-name mapping.
 
-
-def _swaps_and_names(
-    added: list[LineupEntry],
-    removed: list[LineupEntry],
-    old_lineup: list[LineupEntry],
-    new_lineup: list[LineupEntry],
-    other_names: list[str],
-) -> _Swaps:
-    """The Swaps, the old slots, and the message's one display-name mapping.
-
-    The mapping covers the new lineup, the removed players and ``other_names`` (required, ignored and
-    conflicting players), so a player's name is the same everywhere in the message.
+    It covers the new Opto, the Swaps out and ``other_names`` (required, ignored and conflicting
+    players), so a player's name is the same everywhere in the message.
     """
-    old_positions = build_position_maps(old_lineup, new_lineup)[0]
-    names = display_names([*(entry["Name"] for entry in [*new_lineup, *removed]), *other_names])
-    return added, removed, old_positions, names
+    players = [*comparison.new_players, *comparison.swaps_out]
+    return display_names([*(entry["Name"] for entry in players), *other_names])
 
 
 def _player_team(name: str, new_lineup: list[LineupEntry]) -> str:
@@ -111,16 +101,6 @@ def _build_ignored_players_section(
     name_width = max(display_width(n) for n, _ in ignored_rows)
     ignored_lines = [f"{pad_display(name, name_width)}  {team}".rstrip() for name, team in ignored_rows]
     return NotificationSection(title="Ignored players:", lines=ignored_lines, fenced=True)
-
-
-def _compute_totals(
-    new_lineup: list[LineupEntry], old_lineup: list[LineupEntry], metric: str
-) -> tuple[float, float | None]:
-    """The new total and its change; the change is ``None`` when there is no old lineup (first message)."""
-    total_points = sum(player[metric] for player in new_lineup)
-    if not old_lineup:
-        return total_points, None
-    return total_points, total_points - sum(player[metric] for player in old_lineup)
 
 
 def _player_sections(
@@ -161,13 +141,8 @@ def _data_updated(
     return {ETR.key: [etr], FL.key: [fl], AVERAGED.key: [etr, fl]}
 
 
-def _rendered_diff_table(
-    metric: str,
-    new_lineup: list[LineupEntry],
-    swaps: _Swaps,
-) -> str:
-    added, removed, old_positions, names = swaps
-    table = build_lineup_diff_table(metric, new_lineup, added, removed, old_positions, names)
+def _rendered_diff_table(metric: str, comparison: OptoComparison, names: dict[str, str]) -> str:
+    table = build_lineup_diff_table(metric, comparison, names)
     return render_sectioned_discord_notification(
         [NotificationSection(title=None, lines=table, fenced=True, fence_language="diff")]
     )
@@ -230,17 +205,16 @@ def _player_delta_text(delta: PlayerDeltas) -> str:
     return f"{points} ({minutes})" if points and minutes else points or minutes
 
 
-def _change_ledger(change: LineupChange, swaps: _Swaps) -> str | None:
+def _change_ledger(change: LineupChange, names: dict[str, str]) -> str | None:
     """One shared roster ledger; only an old Opto provides a comparison, regardless of Player deltas."""
-    if not change.get("old_lineup") or change.get("same_as_etr"):
+    comparison = change["comparison"]
+    if not comparison.old_players or change.get("same_as_etr"):
         return None
-    added, removed, old_positions, names = swaps
     lines = [
-        *_ledger_names("+ IN  ", added, names),
-        *_ledger_names("- OUT ", removed, names),
+        *_ledger_names("+ IN  ", comparison.swaps_in, names),
+        *_ledger_names("- OUT ", comparison.swaps_out, names),
     ]
-    new_positions = build_position_maps([], change.get("new_lineup", []))[1]
-    moves = moved_names(old_positions, new_positions)
+    old_positions, new_positions, moves = comparison.old_slots, comparison.new_slots, comparison.moves
     if moves and lines:
         lines.append("")
     lines.extend(
@@ -263,42 +237,40 @@ def _change_ledger(change: LineupChange, swaps: _Swaps) -> str | None:
 
 
 def _build_pieces(change: LineupChange, context: _Context, debug_note: str | None) -> LineupPieces:
-    metric = change["metric"]
-    new_lineup = change.get("new_lineup", [])
-    old_lineup = change.get("old_lineup", [])
+    metric, comparison = change["metric"], change["comparison"]
+    new_lineup = comparison.new_players
     same_as_etr = bool(change.get("same_as_etr"))
     required, ignored, conflicts = _player_lists(change, context)
-    swaps = _swaps_and_names(
-        change["added"], change["removed"], old_lineup, new_lineup, [*required, *ignored, *conflicts]
-    )
-    added, names = swaps[0], swaps[3]
+    names = _message_names(comparison, [*required, *ignored, *conflicts])
     player_deltas = change.get("player_deltas", {})
     display_name = display_name_for_key(metric)
-    total_points, delta_points = _compute_totals(new_lineup, old_lineup, metric)
+    delta_points = comparison.total_change
     no_baseline = bool(change.get("no_baseline"))
-    move_count = len(moved_names(*build_position_maps(old_lineup, new_lineup)))
     swaps_explained = (
-        any(_player_delta_text(player_deltas.get(entry["Name"], PlayerDeltas())) for entry in [*added, *swaps[1]])
+        any(
+            _player_delta_text(player_deltas.get(entry["Name"], PlayerDeltas()))
+            for entry in [*comparison.swaps_in, *comparison.swaps_out]
+        )
         and not same_as_etr
     )
     subtext, shown_why = _subtext(context.data_age, delta_points, names, player_deltas, no_baseline, swaps_explained)
     return LineupPieces(
         display_name=display_name,
-        total_points=total_points,
+        total_points=comparison.total,
         delta_points=delta_points,
-        swap_count=len(added),
-        move_count=move_count,
-        alert=is_alert(delta_points, len(added)),
+        swap_count=len(comparison.swaps_in),
+        move_count=len(comparison.moves),
+        alert=is_alert(comparison),
         no_baseline=no_baseline,
-        headline=build_headline(display_name, total_points, delta_points, len(added), move_count),
+        headline=build_headline(display_name, comparison),
         subtext=subtext,
         why_parts=shown_why,
-        change_ledger=_change_ledger(change, swaps),
+        change_ledger=_change_ledger(change, names),
         data_updated=context.data_updated.get(metric, []),
         debug_note=debug_note,
         same_as_etr_note=_SAME_AS_ETR_NOTE if same_as_etr else None,
         conflict_note=_conflict_note(conflicts, names),
-        diff_table=None if same_as_etr else _rendered_diff_table(metric, new_lineup, swaps),
+        diff_table=None if same_as_etr else _rendered_diff_table(metric, comparison, names),
         player_sections=_player_sections(required, ignored, new_lineup, names),
         next_lock=_next_lock(new_lineup, names, context.now),
     )

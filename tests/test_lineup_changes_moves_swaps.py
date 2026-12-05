@@ -1,7 +1,7 @@
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
 from nba_sheet.services.opto_comparison import (
-    lineups_effectively_same,
-    lineups_have_same_players,
+    same_player_names,
+    same_players_and_salaries,
 )
 from tests.typed_fixtures import lineup_change
 
@@ -203,7 +203,7 @@ def test_compact_notifications_different_from_etr() -> None:
         {"Name": "Player C", "Position": "SG", "Salary": 6000},
     ]
 
-    assert not lineups_effectively_same(etr_lineup, averaged_lineup)
+    assert not same_players_and_salaries(etr_lineup, averaged_lineup)
 
     change = {
         "metric": "Averaged DK Points",
@@ -361,7 +361,7 @@ def test_averaged_notification_differs_from_etr_message() -> None:
 
 
 def test_same_players_empty_vs_empty_is_same() -> None:
-    assert lineups_have_same_players([], []) is True
+    assert same_player_names([], []) is True
 
 
 def test_compact_notifications_use_one_display_name_mapping_for_required_and_ignored_players() -> None:

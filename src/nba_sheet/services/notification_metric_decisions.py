@@ -5,7 +5,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from nba_sheet.services.lineup_notification_run import LineupNotificationRun
-from nba_sheet.services.opto_comparison import _metric_total, lineups_have_same_players
+from nba_sheet.services.opto_comparison import OptoComparison, same_player_names
 from nba_sheet.services.types import LineupResult, MetricNotificationState
 
 
@@ -70,16 +70,23 @@ def _resend_undelivered_or_decide(
     )
 
 
+def notified_baseline_lineup(metric_state: MetricNotificationState) -> LineupResult | None:
+    """A Metric's baseline Opto for the send decision's total change: its last notified Opto, if any."""
+    return metric_state["last_notified_lineup"] or None
+
+
 def decide_metric(
-    run: LineupNotificationRun, metric: str, metric_state: MetricNotificationState, new_lineup: LineupResult
+    run: LineupNotificationRun, metric: str, metric_state: MetricNotificationState, comparison: OptoComparison
 ) -> tuple[MetricDecision, float | None]:
-    """Decide whether the Metric notifies; also returns the total change since its last notification."""
+    """Decide whether the Metric notifies; also returns the total change since its last notification.
+
+    ``comparison`` is the new Opto against ``notified_baseline_lineup``. Whether the players changed is
+    judged against the previous run's Opto instead.
+    """
     old_players = metric_state["current_lineup"].get("Lineup", [])
-    players_changed = not lineups_have_same_players(old_players, new_lineup.get("Lineup", []))
-    baseline_lineup = metric_state["last_notified_lineup"]
-    baseline_total = _metric_total(baseline_lineup, metric) if baseline_lineup else None
-    new_total = _metric_total(new_lineup, metric)
-    delta_total = (new_total - baseline_total) if baseline_total is not None else None
+    players_changed = not same_player_names(old_players, comparison.new_players)
+    baseline_total, new_total = comparison.baseline_total, comparison.total
+    delta_total = comparison.total_change
     decision = _resend_undelivered_or_decide(
         undelivered=metric_state["undelivered"],
         players_changed=players_changed,
