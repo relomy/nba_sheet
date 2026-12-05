@@ -1,8 +1,10 @@
 #!/bin/sh
 # Token budget check: no committed file may exceed the token budget.
 #
-# Usage: check-token-budget.sh            check the staged files (pre-commit)
-#        check-token-budget.sh PATH...    check these repo-root-relative paths
+# Usage: check-token-budget.sh              check the staged files (pre-commit)
+#        check-token-budget.sh PATH...      check these repo-root-relative paths
+#        check-token-budget.sh --base REF   check the files changed in REF...HEAD
+#                                           (CI and the software factory)
 #
 # Tokens = bytes / 4 (rounded up) of the staged blob; the budget is 5000 tokens
 # for every file. Skipped: deleted files, `linguist-generated` files and
@@ -47,6 +49,17 @@ if [ "$#" -eq 0 ]; then
   # Re-run on the NUL-delimited staged set; the --paths marker stops recursion
   # when xargs runs us with no paths.
   git diff --cached --name-only -z --diff-filter=ACMR |
+    xargs -0 sh "$script" --paths || exit 1
+  exit 0
+fi
+if [ "$1" = "--base" ]; then
+  # Fail on a bad base here: a failing `git diff` in the pipe below would hand
+  # xargs no paths, and the check would pass without checking anything.
+  if [ "$#" -ne 2 ] || ! git merge-base "$2" HEAD >/dev/null 2>&1; then
+    echo "Token budget: --base needs one ref that shares history with HEAD (got: ${2-nothing})." >&2
+    exit 2
+  fi
+  git diff -z --name-only --diff-filter=ACMR "$2"...HEAD |
     xargs -0 sh "$script" --paths || exit 1
   exit 0
 fi

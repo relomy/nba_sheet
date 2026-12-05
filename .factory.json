@@ -3,6 +3,6 @@
   "checks": [
     "base=${FACTORY_DIFF_BASE:?} && QUALITY_BASE_REF=$base scripts/check-quality.sh",
     "uv run --locked pytest",
-    "base=${FACTORY_DIFF_BASE:?} && list=$(mktemp) && git diff -z --name-only --diff-filter=ACMR \"$base\"...HEAD > \"$list\" && xargs -0 sh scripts/check-token-budget.sh --paths < \"$list\"; rc=$?; rm -f \"${list:-}\"; exit $rc"
+    "sh scripts/check-token-budget.sh --base \"${FACTORY_DIFF_BASE:?}\""
   ]
 }
