@@ -80,7 +80,7 @@ class _BotFake:
         self.rec.record("send_message", message)
 
 
-class _DepsFactory:
+class DepsFactory:
     def __init__(self):
         self.rec = _Recorder()
         self.sheet = _SheetFake(self.rec)
