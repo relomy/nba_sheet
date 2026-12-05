@@ -225,7 +225,14 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         setup_data["ignored_players_signature"],
     )
 
-    _write_browser_snapshot(deps, data_dict, optimal_lineups, last_updated_on_etr, team_tipoffs)
+    _write_browser_snapshot(
+        deps,
+        data_dict,
+        optimal_lineups,
+        last_updated_on_etr,
+        team_tipoffs,
+        setup_data.get("etr_updated_at_is_fallback", False),
+    )
 
 
 def _write_browser_snapshot(
@@ -234,11 +241,19 @@ def _write_browser_snapshot(
     optimal_lineups: OptimalLineups,
     etr_updated_at: datetime | None,
     team_tipoffs: TeamTipoffs,
+    etr_updated_at_is_fallback: bool = False,
 ) -> None:
     """Best-effort: the snapshot is an experimental local output that nothing downstream relies on."""
     try:
         deps.write_browser_snapshot(
-            BrowserSnapshotInputs(etr_table, optimal_lineups.get(ETR.key), etr_updated_at, team_tipoffs, deps.clock)
+            BrowserSnapshotInputs(
+                etr_table,
+                optimal_lineups.get(ETR.key),
+                etr_updated_at,
+                team_tipoffs,
+                deps.clock,
+                etr_updated_at_is_fallback,
+            )
         )
     except Exception:
         logging.getLogger(__name__).exception("BROWSER_SNAPSHOT_FAILED")
