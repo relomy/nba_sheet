@@ -1,11 +1,11 @@
 import copy
 
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
-from nba_sheet.services.lineup_comparison_identity import (
+from nba_sheet.services.opto_comparison import (
     canonical_lineup_key,
+    compare_lineups,
     lineups_effectively_same,
 )
-from nba_sheet.services.lineup_handler import compare_lineups
 from nba_sheet.services.types import OptimalLineups
 from tests.lineup_changes_helpers import ETR_UPDATED, FLABS_UPDATED, NOW
 from tests.lineup_notification_helpers import player_constraints

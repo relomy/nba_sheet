@@ -1,5 +1,5 @@
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
-from nba_sheet.services.lineup_comparison_identity import (
+from nba_sheet.services.opto_comparison import (
     lineups_effectively_same,
     lineups_have_same_players,
 )

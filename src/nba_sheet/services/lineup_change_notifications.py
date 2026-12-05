@@ -11,10 +11,6 @@ from nba_sheet.services.discord_notification_builder import (
 from nba_sheet.services.lineup_card import LineupPieces, build_lineup_card
 from nba_sheet.services.lineup_diff_table import build_lineup_diff_table
 from nba_sheet.services.lineup_headline import build_headline, is_alert
-from nba_sheet.services.lineup_notification_derivation import (
-    build_position_maps,
-    moved_names,
-)
 from nba_sheet.services.lineup_notification_rendering import (
     display_names,
     display_width,
@@ -28,6 +24,7 @@ from nba_sheet.services.lineup_notification_rendering import (
 )
 from nba_sheet.services.lineup_why_line import build_why_line, why_parts
 from nba_sheet.services.metrics import AVERAGED, ETR, FL, display_name_for_key
+from nba_sheet.services.opto_comparison import build_position_maps, moved_names
 from nba_sheet.services.types import LineupChange, LineupEntry, PlayerDeltas
 
 

@@ -4,8 +4,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nba_sheet.services.lineup_comparison_identity import lineups_have_same_players
 from nba_sheet.services.lineup_notification_run import LineupNotificationRun
+from nba_sheet.services.opto_comparison import _metric_total, lineups_have_same_players
 from nba_sheet.services.types import LineupResult, MetricNotificationState
 
 
@@ -68,30 +68,6 @@ def _resend_undelivered_or_decide(
         notifications_enabled=notifications_enabled,
         pending_bootstrap_notification=pending_bootstrap_notification,
     )
-
-
-def _to_float(value: object, default: float = 0.0) -> float:
-    if isinstance(value, (int, float)):
-        return float(value)
-    if isinstance(value, str):
-        try:
-            return float(value.strip())
-        except ValueError:
-            return default
-    return default
-
-
-def _metric_total(lineup: LineupResult | None, metric: str) -> float:
-    if not lineup:
-        return 0.0
-    total_key = f"Total {metric}"
-    if total_key in lineup:
-        return _to_float(lineup.get(total_key))
-    players = lineup.get("Lineup", [])
-    total = 0.0
-    for player in players:
-        total += _to_float(player.get(metric))
-    return total
 
 
 def decide_metric(

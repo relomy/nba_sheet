@@ -8,10 +8,9 @@ from dfs_common.discord import WebhookSender, WebhookSendError
 
 from nba_sheet.services.discord_notification_builder import split_discord_notification
 from nba_sheet.services.lineup_change_notifications import LineupNotification
-from nba_sheet.services.lineup_comparison_identity import lineups_effectively_same
-from nba_sheet.services.lineup_handler import compare_lineups
 from nba_sheet.services.lineup_notification_run import LineupNotificationRun, TopNUpdate
 from nba_sheet.services.metrics import AVERAGED, ETR
+from nba_sheet.services.opto_comparison import compare_lineups, lineups_effectively_same
 from nba_sheet.services.player_deltas_service import compute_player_deltas
 from nba_sheet.services.types import (
     LineupChange,

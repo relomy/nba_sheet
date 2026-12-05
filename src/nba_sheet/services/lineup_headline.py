@@ -2,8 +2,8 @@
 
 from __future__ import annotations
 
-from nba_sheet.services.lineup_diff_table import REBUILD_MIN_SWAPS
 from nba_sheet.services.lineup_notification_rendering import signed
+from nba_sheet.services.opto_comparison import REBUILD_MIN_SWAPS
 
 ALERT_MIN_DELTA = 5.0
 """A total change of at least this many points raises 🚨, as does a Rebuild."""

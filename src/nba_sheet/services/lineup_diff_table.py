@@ -4,7 +4,6 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 
-from nba_sheet.services.lineup_notification_derivation import POSITION_ORDER
 from nba_sheet.services.lineup_notification_rendering import (
     compact_tipoff,
     display_width,
@@ -14,10 +13,10 @@ from nba_sheet.services.lineup_notification_rendering import (
     team_initials,
     truncate_display,
 )
+from nba_sheet.services.opto_comparison import REBUILD_MIN_SWAPS
 from nba_sheet.services.types import LineupEntry
 
-REBUILD_MIN_SWAPS = 4
-"""An Opto change with at least this many Swaps (more than 3) is a Rebuild."""
+POSITION_ORDER = ["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]
 
 OUT_LINE_WIDTH = 36
 _OUT_PREFIX = "- out "
