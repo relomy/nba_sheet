@@ -13,7 +13,6 @@ from nba_sheet.services.lineup_diff_table import build_lineup_diff_table
 from nba_sheet.services.lineup_headline import build_headline, is_alert
 from nba_sheet.services.lineup_notification_derivation import (
     build_position_maps,
-    filter_moved_players,
     moved_names,
 )
 from nba_sheet.services.lineup_notification_rendering import (
@@ -73,13 +72,12 @@ def _swaps_and_names(
     new_lineup: list[LineupEntry],
     other_names: list[str],
 ) -> _Swaps:
-    """The Swaps (moves excluded), the old slots, and the message's one display-name mapping.
+    """The Swaps, the old slots, and the message's one display-name mapping.
 
     The mapping covers the new lineup, the removed players and ``other_names`` (required, ignored and
     conflicting players), so a player's name is the same everywhere in the message.
     """
-    old_positions, new_positions = build_position_maps(old_lineup, new_lineup)
-    added, removed = filter_moved_players(added, removed, moved_names(old_positions, new_positions))
+    old_positions = build_position_maps(old_lineup, new_lineup)[0]
     names = display_names([*(entry["Name"] for entry in [*new_lineup, *removed]), *other_names])
     return added, removed, old_positions, names
 

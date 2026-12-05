@@ -27,14 +27,3 @@ def build_position_maps(
 
 def moved_names(old_positions: dict[str, str], new_positions: dict[str, str]) -> list[str]:
     return [name for name in new_positions if name in old_positions and new_positions[name] != old_positions[name]]
-
-
-def filter_moved_players(
-    added: list[LineupEntry], removed: list[LineupEntry], move_names: list[str]
-) -> tuple[list[LineupEntry], list[LineupEntry]]:
-    move_names_set = set(move_names)
-    if not move_names_set:
-        return added, removed
-    filtered_added = [p for p in added if p.get("Name") not in move_names_set]
-    filtered_removed = [p for p in removed if p.get("Name") not in move_names_set]
-    return filtered_added, filtered_removed
