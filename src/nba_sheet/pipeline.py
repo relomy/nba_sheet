@@ -104,12 +104,17 @@ class PipelineDeps(NamedTuple):
     clock: Callable[[], datetime]
 
 
-def _etr_timestamp_to_save(etr_data_available: bool, fetched: datetime | None, previous: datetime | None):
-    """Advance the ETR timestamp only when ETR rows were loaded.
+def _etr_timestamp_to_save(
+    etr_data_available: bool,
+    fetched: datetime | None,
+    previous: datetime | None,
+    updated_at_is_fallback: bool = False,
+) -> datetime | None:
+    """Advance the ETR timestamp only when ETR rows were loaded with a real update time.
 
-    Otherwise the next run would see "no change" and skip ETR until the site publishes a newer timestamp.
+    Otherwise the next run could see "no change" and skip ETR until the site publishes a newer timestamp.
     """
-    return fetched if etr_data_available else previous
+    return fetched if etr_data_available and not updated_at_is_fallback else previous
 
 
 def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str) -> None:
@@ -219,7 +224,12 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
 
     deps.write_last_updated(
         last_updated_file,
-        _etr_timestamp_to_save(etr_data_available, last_updated_on_etr, setup_data.get("last_updated_etr")),
+        _etr_timestamp_to_save(
+            etr_data_available,
+            last_updated_on_etr,
+            setup_data.get("last_updated_etr"),
+            setup_data.get("etr_updated_at_is_fallback", False),
+        ),
         flabs_created_dt,
         setup_data["required_players_signature"],
         setup_data["ignored_players_signature"],
