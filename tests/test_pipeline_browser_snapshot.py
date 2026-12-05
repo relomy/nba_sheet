@@ -1,5 +1,6 @@
 """The pipeline writes the browser snapshot best-effort after the last-updated write."""
 
+import logging
 from datetime import datetime, timezone
 from typing import Any, cast
 
@@ -137,8 +138,6 @@ def test_no_snapshot_on_early_return_runs():
 
 
 def test_failed_etr_fetch_without_previous_timestamp_skips_snapshot(monkeypatch, tmp_path, caplog):
-    import logging
-
     caplog.set_level(logging.INFO)
     monkeypatch.setattr(EtrProvider, "_fetch_usable_projections", lambda _self: None)
     setup = {

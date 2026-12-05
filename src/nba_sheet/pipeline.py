@@ -241,7 +241,7 @@ def _write_browser_snapshot(
     optimal_lineups: OptimalLineups,
     etr_updated_at: datetime | None,
     team_tipoffs: TeamTipoffs,
-    etr_updated_at_is_fallback: bool = False,
+    etr_updated_at_is_fallback: bool,
 ) -> None:
     """Best-effort: the snapshot is an experimental local output that nothing downstream relies on."""
     try:
