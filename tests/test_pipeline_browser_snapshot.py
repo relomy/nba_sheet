@@ -4,9 +4,12 @@ from datetime import datetime, timezone
 from typing import Any, cast
 
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
+from nba_sheet.services import run_setup
 from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
+from nba_sheet.services.browser_snapshot_writer import write_browser_snapshot
 from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.notification_settings import TopNNotificationSettings
+from nba_sheet.services.providers.etr_provider import EtrProvider
 from tests.lineup_notification_helpers import (
     FixedClock,
     InMemoryNotificationStateStore,
@@ -131,3 +134,34 @@ def test_no_snapshot_on_early_return_runs():
     )
 
     assert run.names() == []
+
+
+def test_failed_etr_fetch_without_previous_timestamp_skips_snapshot(monkeypatch, tmp_path, caplog):
+    import logging
+
+    caplog.set_level(logging.INFO)
+    monkeypatch.setattr(EtrProvider, "_fetch_usable_projections", lambda _self: None)
+    setup = {
+        **SETUP,
+        "force_update": True,
+        "last_updated_etr": None,
+        "last_updated_flabs": None,
+        "flabs_disabled": True,
+        "etr_service": object(),
+    }
+    path = tmp_path / "snapshot.json"
+    path.write_text("previous")
+    run = _Run()
+    run_pipeline(
+        run.deps(
+            setup_services_and_config=lambda _force: cast(Any, setup),
+            check_update_conditions=run_setup.check_update_conditions,
+            write_browser_snapshot=lambda inputs: write_browser_snapshot(path, inputs),
+        ),
+        force_update=True,
+        last_updated_file="last.json",
+    )
+
+    assert setup["etr_updated_at_is_fallback"] is True
+    assert path.read_text() == "previous"
+    assert "BROWSER_SNAPSHOT_SKIPPED reason=etr_update_time_fallback" in caplog.text
