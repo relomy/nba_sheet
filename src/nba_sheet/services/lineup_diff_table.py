@@ -36,18 +36,21 @@ def _slot_index(entry: LineupEntry) -> int:
     return POSITION_ORDER.index(position) if position in POSITION_ORDER else len(POSITION_ORDER)
 
 
-def _table_rows(comparison: OptoComparison, removed: list[LineupEntry], added_names: set[str]) -> list[_Row]:
-    """New-lineup rows in slot order, then ``removed`` players ordered by the slot they left."""
-    moved_from_by_name = {move.name: short_position(move.from_slot) for move in comparison.moves}
-    keyed: list[tuple[int, _Row]] = []
-    for entry in comparison.new_players:
-        name = entry["Name"]
-        moved_from = moved_from_by_name.get(name, "")
-        marker = "+" if name in added_names else " "
-        keyed.append((_slot_index(entry), _Row(marker, entry, moved_from)))
-    return [row for _, row in sorted(keyed, key=lambda item: item[0])] + [
-        _Row("-", entry) for entry in sorted(removed, key=_slot_index)
+def _new_opto_rows(comparison: OptoComparison) -> list[_Row]:
+    """The new Opto's rows in slot order: ``+`` for a Swap in, the slot it left for a Move."""
+    moved_from = {move.name: short_position(move.from_slot) for move in comparison.moves}
+    added_names = {entry["Name"] for entry in comparison.swaps_in}
+    rows = [
+        _Row("+" if entry["Name"] in added_names else " ", entry, moved_from.get(entry["Name"], ""))
+        for entry in comparison.new_players
     ]
+    return sorted(rows, key=lambda row: _slot_index(row.entry))
+
+
+def _table_rows(comparison: OptoComparison) -> list[_Row]:
+    """New-Opto rows in slot order, then the Swaps out ordered by the slot they left (none on a Rebuild)."""
+    removed = [] if comparison.is_rebuild else comparison.swaps_out
+    return _new_opto_rows(comparison) + [_Row("-", entry) for entry in sorted(removed, key=_slot_index)]
 
 
 def _salary_thousands(entry: LineupEntry) -> str:
@@ -132,7 +135,6 @@ def build_lineup_diff_table(metric: str, comparison: OptoComparison, names: dict
     per-slot ``-`` rows.
     """
     rebuild, removed = comparison.is_rebuild, comparison.swaps_out
-    rows = _table_rows(comparison, [] if rebuild else removed, {entry["Name"] for entry in comparison.swaps_in})
-    lines = _format_rows(rows, metric, names)
+    lines = _format_rows(_table_rows(comparison), metric, names)
     lines = _with_separator(lines, 0 if rebuild else len(removed), bool(removed))
     return [*lines, *_out_lines(removed, names)] if rebuild else lines
