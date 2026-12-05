@@ -10,6 +10,7 @@ import pytest
 import nba_sheet.services.projections_pipeline as projections_module
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
 from nba_sheet.services.final_outputs import FinalOutputsWriter
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.projections_pipeline import create_combined_projections, process_flabs_projections
 from nba_sheet.services.types import OptimalLineups
@@ -20,6 +21,7 @@ from tests.lineup_notification_helpers import (
     RecordingSender,
     lineup_entry,
     opto,
+    quiet_notification_settings,
 )
 
 FL = "FL DK Points"
@@ -55,22 +57,16 @@ def _run(
         "constraint_conflicts": [],
         "required_players_signature": "",
         "ignored_players_signature": "",
-        "notify_lineups": {FL: True, AVERAGED: True},
-        "send_notifications": True,
-        "lineup_notification_delta_threshold": 0.0,
+        "notification_settings": quiet_notification_settings(
+            notify_lineups={FL: True, AVERAGED: True},
+            send_notifications=True,
+            spreadsheet_id="sheet-id",
+            topn=TopNNotificationSettings(enabled=False),
+        ),
         "etr_changed": True,
         "constraints_changed": False,
         "flabs_service": object(),
         "flabs_disabled": False,
-        "topn_structure_notification_enabled": False,
-        "topn_structure_notification_cooldown_minutes": 15,
-        "topn_structure_exposure_move_threshold": 20.0,
-        "topn_structure_stabilization_runs": 2,
-        "topn_structure_movers_count": 5,
-        "topn_structure_movers_hard_cap": 7,
-        "topn_structure_tier_max_names": 8,
-        "discord_components_v2": False,
-        "spreadsheet_id": "sheet-id",
     }
     deps = PipelineDeps(
         setup_services_and_config=lambda force_update: cast(Any, setup_data),

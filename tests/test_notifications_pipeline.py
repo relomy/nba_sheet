@@ -4,6 +4,7 @@ import logging
 from datetime import datetime, timedelta, timezone
 from typing import cast
 
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
 from nba_sheet.services.types import LineupResult, OptimalLineups, ProjectionTable
 from tests.lineup_notification_helpers import (
@@ -91,10 +92,9 @@ def test_topn_notifications_send_independently_of_canonical_notifications(caplog
         state_store=store,
         topn_state_store=topn_store,
         etr_topn_analysis=current_topn,
-        topn_structure_notification_enabled=True,
-        topn_structure_notification_cooldown_minutes=15,
-        topn_structure_exposure_move_threshold=5.0,
-        topn_structure_stabilization_runs=2,
+        topn=TopNNotificationSettings(
+            enabled=True, cooldown_minutes=15, exposure_move_threshold=5.0, stabilization_runs=2
+        ),
     )
 
     saved = topn_store.load()
@@ -151,10 +151,9 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
         topn_state_store=topn_store,
         clock=clock,
         etr_topn_analysis=current_topn,
-        topn_structure_notification_enabled=True,
-        topn_structure_notification_cooldown_minutes=15,
-        topn_structure_exposure_move_threshold=5.0,
-        topn_structure_stabilization_runs=2,
+        topn=TopNNotificationSettings(
+            enabled=True, cooldown_minutes=15, exposure_move_threshold=5.0, stabilization_runs=2
+        ),
     )
 
     assert len(bot.messages) == 0
@@ -170,10 +169,9 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
         topn_state_store=topn_store,
         clock=clock,
         etr_topn_analysis=current_topn,
-        topn_structure_notification_enabled=True,
-        topn_structure_notification_cooldown_minutes=15,
-        topn_structure_exposure_move_threshold=5.0,
-        topn_structure_stabilization_runs=2,
+        topn=TopNNotificationSettings(
+            enabled=True, cooldown_minutes=15, exposure_move_threshold=5.0, stabilization_runs=2
+        ),
     )
 
     assert len(bot.messages) == 1

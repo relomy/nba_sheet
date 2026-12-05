@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 from typing import Any, cast
 
+from nba_sheet.services.notification_settings import NotificationSettings
 from nba_sheet.services.pipeline_types import SetupData
 from nba_sheet.services.types import LineupChange
 
@@ -27,8 +28,7 @@ def minimal_setup_data(
             "required_players": required_players or [],
             "config": {},
             "bot": None,
-            "send_notifications": False,
-            "notify_lineups": {},
+            "notification_settings": NotificationSettings(send_notifications=False, notify_lineups={}),
             "last_updated_etr": datetime.now(timezone.utc),
             "last_updated_flabs": datetime.now(timezone.utc),
             "constraint_conflicts": [],

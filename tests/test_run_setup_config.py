@@ -1,6 +1,7 @@
 import pytest
 
 import nba_sheet.services.run_setup as setup_mod
+from nba_sheet.services.notification_settings import NotificationSettings, TopNNotificationSettings
 
 
 def test_load_config_uses_env_overrides(monkeypatch):
@@ -439,6 +440,26 @@ def test_load_config_rejects_invalid_topn_structure_format_settings(
         setup_mod.load_config()
 
 
+@pytest.mark.parametrize(
+    "key",
+    [
+        "lineup_notification_delta_threshold",
+        "topn_structure_notification_cooldown_minutes",
+        "topn_structure_exposure_move_threshold",
+        "topn_structure_stabilization_runs",
+        "topn_structure_movers_count",
+        "topn_structure_movers_hard_cap",
+        "topn_structure_tier_max_names",
+    ],
+)
+def test_load_config_rejects_null_notification_numbers(monkeypatch, key):
+    monkeypatch.setattr(setup_mod.app_config.common_config, "load_json_config", lambda _p: {key: None})
+    monkeypatch.delenv(key.upper(), raising=False)
+
+    with pytest.raises(RuntimeError, match=f"{key} must not be null"):
+        setup_mod.load_config()
+
+
 def test_setup_services_and_config_includes_top_lineup_settings(monkeypatch):
     monkeypatch.setattr(
         setup_mod,
@@ -489,10 +510,17 @@ def test_setup_services_and_config_includes_top_lineup_settings(monkeypatch):
     assert setup_data["top_lineups_count"] == 9
     assert setup_data["must_have_min_appearances"] == 6
     assert setup_data["min_lineup_diff"] == 3
-    assert setup_data["topn_structure_notification_enabled"] is False
-    assert setup_data["topn_structure_notification_cooldown_minutes"] == 42
-    assert setup_data["topn_structure_exposure_move_threshold"] == 7.5
-    assert setup_data["topn_structure_stabilization_runs"] == 5
-    assert setup_data["topn_structure_movers_count"] == 6
-    assert setup_data["topn_structure_movers_hard_cap"] == 9
-    assert setup_data["topn_structure_tier_max_names"] == 10
+    assert setup_data["notification_settings"] == NotificationSettings(
+        send_notifications=True,
+        notify_lineups={},
+        spreadsheet_id="sheet",
+        topn=TopNNotificationSettings(
+            enabled=False,
+            cooldown_minutes=42,
+            exposure_move_threshold=7.5,
+            stabilization_runs=5,
+            movers_count=6,
+            movers_hard_cap=9,
+            tier_max_names=10,
+        ),
+    )

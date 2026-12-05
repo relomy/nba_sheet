@@ -112,6 +112,15 @@ def test_resolve_player_constraint_conflicts_ignored_wins() -> None:
     assert conflicts == ["B", "C"]
 
 
+def test_resolve_player_constraint_conflicts_lists_a_repeated_required_player_once() -> None:
+    required, _, conflicts = setup_mod.resolve_player_constraint_conflicts(
+        required_players=["A", "B", "A"],
+        ignored_players=["A"],
+    )
+    assert required == ["B"]
+    assert conflicts == ["A"]
+
+
 def test_compute_constraint_state_normalizes_and_tracks_change() -> None:
     state = setup_mod._compute_constraint_state(
         required_players=["A", "B", "C"],

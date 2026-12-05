@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from nba_sheet.services.notification_settings import DEFAULT_NOTIFICATION_SETTINGS, TopNNotificationSettings
 from nba_sheet.services.topn_structure_notifications import (
     build_topn_structure_snapshot,
     diff_topn_structure_snapshots,
@@ -34,13 +35,11 @@ def _head(
     snapshot: TopNStructureSnapshot,
     previous: TopNStructureSnapshot | None = None,
     *,
-    tier_max_names: int = 8,
+    settings: TopNNotificationSettings = DEFAULT_NOTIFICATION_SETTINGS.topn,
 ) -> list[str]:
     """Header and tier lines: the whole diff block, since identical snapshots have no movers."""
     diff = diff_topn_structure_snapshots(snapshot, snapshot, exposure_move_threshold=20.0)
-    message = render_topn_structure_message(
-        snapshot, diff, previous_snapshot=previous, topn_structure_tier_max_names=tier_max_names
-    )
+    message = render_topn_structure_message(snapshot, diff, previous_snapshot=previous, settings=settings)
     lines = message.splitlines()
     assert lines[0] == "```diff"
     assert lines[-1] == "```"
@@ -106,7 +105,7 @@ def test_promotion_and_demotion_markers_follow_the_name() -> None:
 def test_name_cap_keeps_plus_more_note() -> None:
     snapshot = _snapshot([(f"First Name{i}", 2) for i in range(1, 6)])
 
-    assert _head(snapshot, tier_max_names=3) == [
+    assert _head(snapshot, settings=TopNNotificationSettings(tier_max_names=3)) == [
         "Top-5 · 5/5 · min diff 2",
         "POOL Name1·Name2·Name3·+2 more",
     ]
@@ -118,4 +117,4 @@ def test_a_player_hidden_by_the_name_cap_does_not_disambiguate_a_shown_one() -> 
         must_have_min_appearances=4,
     )
 
-    assert _head(snapshot, tier_max_names=2)[1] == "CORE Williams·Jerome·+1 more"
+    assert _head(snapshot, settings=TopNNotificationSettings(tier_max_names=2))[1] == "CORE Williams·Jerome·+1 more"

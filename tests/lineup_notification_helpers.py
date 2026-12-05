@@ -4,12 +4,14 @@ from __future__ import annotations
 
 import copy
 from datetime import datetime, timezone
-from typing import cast
+from typing import TypedDict, cast
 
 from dfs_common.discord import WebhookSendError
 
 from nba_sheet.services.discord_notification_builder import MOBILE_LINE_WIDTH
 from nba_sheet.services.lineup_notification_rendering import display_width
+from nba_sheet.services.notification_settings import NotificationSettings, TopNNotificationSettings
+from nba_sheet.services.player_constraints import resolve_player_constraint_conflicts
 from nba_sheet.services.topn_structure_notification_state import (
     default_notification_state,
     normalize_notification_state,
@@ -18,6 +20,7 @@ from nba_sheet.services.types import (
     LineupEntry,
     LineupResult,
     NotificationStateByMetric,
+    NotifyLineups,
     ProjectionTable,
     TopNStructureNotificationState,
 )
@@ -120,6 +123,42 @@ def assert_components_fit_discord_limits(components: list[dict]) -> None:
     assert count <= DISCORD_MAX_COMPONENTS, f"{count} components exceed {DISCORD_MAX_COMPONENTS}"
     chars = sum(len(content) for content in _text_display_contents(components))
     assert chars <= DISCORD_MAX_TEXT_DISPLAY_CHARS, f"{chars} Text Display characters exceed 4000"
+
+
+def quiet_notification_settings(
+    *,
+    notify_lineups: NotifyLineups,
+    send_notifications: bool = False,
+    lineup_notification_delta_threshold: float = 0.0,
+    discord_components_v2: bool = False,
+    spreadsheet_id: str = "",
+    topn: TopNNotificationSettings | None = None,
+) -> NotificationSettings:
+    """A test run's settings: sends off, text only and no Sheet button unless given; Top-N as configured."""
+    return NotificationSettings(
+        send_notifications=send_notifications,
+        notify_lineups=notify_lineups,
+        lineup_notification_delta_threshold=lineup_notification_delta_threshold,
+        discord_components_v2=discord_components_v2,
+        spreadsheet_id=spreadsheet_id,
+        topn=topn or TopNNotificationSettings(),
+    )
+
+
+class PlayerConstraints(TypedDict):
+    required_players: list[str]
+    ignored_players: list[str]
+    constraint_conflicts: list[str]
+
+
+def player_constraints(required: list[str], ignored: list[str]) -> PlayerConstraints:
+    """The Sheet's required and ignored players as setup hands them on: ignored overrides required."""
+    required_players, ignored_players, constraint_conflicts = resolve_player_constraint_conflicts(required, ignored)
+    return {
+        "required_players": required_players,
+        "ignored_players": ignored_players,
+        "constraint_conflicts": constraint_conflicts,
+    }
 
 
 class FixedClock:

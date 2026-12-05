@@ -11,8 +11,8 @@ from nba_sheet import config as app_config
 from nba_sheet.services.file_handler import read_last_updated
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
-from nba_sheet.services.metrics import default_notify_lineups
 from nba_sheet.services.pipeline_types import ConstraintState, SetupData
+from nba_sheet.services.player_constraints import resolve_player_constraint_conflicts
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from nba_sheet.services.providers.flabs_provider import FlabsProvider
 from nba_sheet.services.providers.models import ProviderUpdate
@@ -29,15 +29,6 @@ def load_config() -> Config:
 def _players_signature(players: list[str]) -> str:
     normalized = sorted({name.strip() for name in players if name and name.strip()})
     return "|".join(normalized)
-
-
-def resolve_player_constraint_conflicts(
-    required_players: list[str], ignored_players: list[str]
-) -> tuple[list[str], list[str], list[str]]:
-    ignored_set = {name for name in ignored_players if name}
-    conflicts = [name for name in required_players if name in ignored_set]
-    filtered_required = [name for name in required_players if name not in ignored_set]
-    return filtered_required, ignored_players, conflicts
 
 
 def _compute_constraint_state(
@@ -76,20 +67,9 @@ def setup_services_and_config(force_update: bool) -> SetupData:
 
     webhook = config["discord_webhook"]
     bot = WebhookSender(webhook, chunk_messages=True)
-    send_notifications = bool(config.get("send_notifications", True))
-    lineup_notification_delta_threshold = float(config.get("lineup_notification_delta_threshold", 0.0))
     top_lineups_count = int(config.get("top_lineups_count", 5))
     must_have_min_appearances = int(config.get("must_have_min_appearances", 4))
     min_lineup_diff = int(config.get("min_lineup_diff", 2))
-    topn_structure_notification_enabled = bool(config.get("topn_structure_notification_enabled", True))
-    topn_structure_notification_cooldown_minutes = int(config.get("topn_structure_notification_cooldown_minutes", 15))
-    topn_structure_exposure_move_threshold = float(config.get("topn_structure_exposure_move_threshold", 20.0))
-    topn_structure_stabilization_runs = int(config.get("topn_structure_stabilization_runs", 2))
-    topn_structure_movers_count = int(config.get("topn_structure_movers_count", 5))
-    topn_structure_movers_hard_cap = int(config.get("topn_structure_movers_hard_cap", 7))
-    topn_structure_tier_max_names = int(config.get("topn_structure_tier_max_names", 8))
-    discord_components_v2 = bool(config.get("discord_components_v2", True))
-    notify_lineups = config.get("notify_lineups", default_notify_lineups())
 
     last_updated = read_last_updated(LAST_UPDATED_FILE)
     last_updated_etr = cast(datetime | None, last_updated.get("etr_last_updated"))
@@ -137,21 +117,10 @@ def setup_services_and_config(force_update: bool) -> SetupData:
         "config": config,
         "sheet": sheet,
         "bot": bot,
-        "send_notifications": send_notifications,
-        "lineup_notification_delta_threshold": lineup_notification_delta_threshold,
+        "notification_settings": app_config.notification_settings(config),
         "top_lineups_count": top_lineups_count,
         "must_have_min_appearances": must_have_min_appearances,
         "min_lineup_diff": min_lineup_diff,
-        "topn_structure_notification_enabled": topn_structure_notification_enabled,
-        "topn_structure_notification_cooldown_minutes": topn_structure_notification_cooldown_minutes,
-        "topn_structure_exposure_move_threshold": topn_structure_exposure_move_threshold,
-        "topn_structure_stabilization_runs": topn_structure_stabilization_runs,
-        "topn_structure_movers_count": topn_structure_movers_count,
-        "topn_structure_movers_hard_cap": topn_structure_movers_hard_cap,
-        "topn_structure_tier_max_names": topn_structure_tier_max_names,
-        "discord_components_v2": discord_components_v2,
-        "spreadsheet_id": spreadsheet_id,
-        "notify_lineups": notify_lineups,
         "last_updated_etr": last_updated_etr,
         "last_updated_flabs": last_updated_flabs,
         "required_players": required_players,

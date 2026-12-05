@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.topn_structure_notifications import (
     build_topn_structure_snapshot,
     diff_topn_structure_snapshots,
@@ -113,8 +114,7 @@ def test_renderer_tie_cutoff_respects_hard_cap_and_omitted_suffix() -> None:
         snapshot,
         diff,
         previous_snapshot=previous,
-        topn_structure_movers_count=5,
-        topn_structure_movers_hard_cap=5,
+        settings=TopNNotificationSettings(movers_count=5, movers_hard_cap=5),
     )
 
     assert message.splitlines() == [
