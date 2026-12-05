@@ -6,6 +6,15 @@ files are loaded automatically when present.
 
 Resolution precedence is: `env var > config.json > default`.
 
+The optional notification settings (`send_notifications`, `notify_lineups`,
+`discord_components_v2`, `lineup_notification_delta_threshold` and the `topn_structure_*` keys)
+state their defaults once, as field defaults; `config.py` resolves each key and packs them, with
+`spreadsheet_id`, into one value that setup and the pipeline pass to the lineup notification run.
+(`services/notification_settings.py:NotificationSettings`, `config.py:notification_settings`)
+One exception: when `fetch_flabs_data` is `true` (the default), `send_notifications` takes its
+default from dfs-common's `resolve_nba_sheet_settings` instead; both defaults are `true`.
+(`config.py:load_config`)
+
 **Keep In `.env` (secrets)**
 - `ETR_USERNAME`
 - `ETR_PASSWORD`

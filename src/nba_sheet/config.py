@@ -8,7 +8,26 @@ from pathlib import Path
 from dfs_common import config as common_config
 
 from nba_sheet.paths import repo_file
+from nba_sheet.services.notification_settings import DEFAULT_NOTIFICATION_SETTINGS as _DEFAULTS
+from nba_sheet.services.notification_settings import NotificationSettings, TopNNotificationSettings
 from nba_sheet.services.types import Config
+
+_NOTIFICATION_SETTING_KEYS = (
+    "send_notifications",
+    "notify_lineups",
+    "lineup_notification_delta_threshold",
+    "discord_components_v2",
+    "spreadsheet_id",
+)
+_TOPN_SETTING_KEYS = {
+    "enabled": "topn_structure_notification_enabled",
+    "cooldown_minutes": "topn_structure_notification_cooldown_minutes",
+    "exposure_move_threshold": "topn_structure_exposure_move_threshold",
+    "stabilization_runs": "topn_structure_stabilization_runs",
+    "movers_count": "topn_structure_movers_count",
+    "movers_hard_cap": "topn_structure_movers_hard_cap",
+    "tier_max_names": "topn_structure_tier_max_names",
+}
 
 
 def _parse_non_negative_float(setting_name: str):
@@ -39,12 +58,20 @@ def _bounded_int_parser(setting_name: str, minimum: int, maximum: int | None = N
     return parser
 
 
+def _resolve_number(**kwargs):
+    """``resolve_setting``, except a JSON ``null`` fails here rather than reaching the notification run."""
+    value = common_config.resolve_setting(**kwargs)
+    if value is None:
+        raise RuntimeError(f"{kwargs['name']} must not be null")
+    return value
+
+
 def _resolve_lineup_notification_delta_threshold(config_data: dict[str, object]) -> float:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="lineup_notification_delta_threshold",
         env_name="LINEUP_NOTIFICATION_DELTA_THRESHOLD",
         config=config_data,
-        default=0.0,
+        default=_DEFAULTS.lineup_notification_delta_threshold,
         parser=_parse_non_negative_float("lineup_notification_delta_threshold"),
     )
 
@@ -84,7 +111,7 @@ def _resolve_topn_structure_notification_enabled(config_data: dict[str, object])
         name="topn_structure_notification_enabled",
         env_name="TOPN_STRUCTURE_NOTIFICATION_ENABLED",
         config=config_data,
-        default=True,
+        default=_DEFAULTS.topn.enabled,
         parser=common_config.parse_bool,
     )
 
@@ -94,69 +121,75 @@ def _resolve_discord_components_v2(config_data: dict[str, object]) -> bool:
         name="discord_components_v2",
         env_name="DISCORD_COMPONENTS_V2",
         config=config_data,
-        default=True,
+        default=_DEFAULTS.discord_components_v2,
         parser=common_config.parse_bool,
     )
 
 
 def _resolve_topn_structure_notification_cooldown_minutes(config_data: dict[str, object]) -> int:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="topn_structure_notification_cooldown_minutes",
         env_name="TOPN_STRUCTURE_NOTIFICATION_COOLDOWN_MINUTES",
         config=config_data,
-        default=15,
+        default=_DEFAULTS.topn.cooldown_minutes,
         parser=_bounded_int_parser("topn_structure_notification_cooldown_minutes", 0),
     )
 
 
 def _resolve_topn_structure_exposure_move_threshold(config_data: dict[str, object]) -> float:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="topn_structure_exposure_move_threshold",
         env_name="TOPN_STRUCTURE_EXPOSURE_MOVE_THRESHOLD",
         config=config_data,
-        default=20.0,
+        default=_DEFAULTS.topn.exposure_move_threshold,
         parser=_parse_non_negative_float("topn_structure_exposure_move_threshold"),
     )
 
 
 def _resolve_topn_structure_stabilization_runs(config_data: dict[str, object]) -> int:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="topn_structure_stabilization_runs",
         env_name="TOPN_STRUCTURE_STABILIZATION_RUNS",
         config=config_data,
-        default=2,
+        default=_DEFAULTS.topn.stabilization_runs,
         parser=_bounded_int_parser("topn_structure_stabilization_runs", 1),
     )
 
 
 def _resolve_topn_structure_movers_count(config_data: dict[str, object]) -> int:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="topn_structure_movers_count",
         env_name="TOPN_STRUCTURE_MOVERS_COUNT",
         config=config_data,
-        default=5,
+        default=_DEFAULTS.topn.movers_count,
         parser=_bounded_int_parser("topn_structure_movers_count", 1),
     )
 
 
 def _resolve_topn_structure_movers_hard_cap(config_data: dict[str, object], movers_count: int) -> int:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="topn_structure_movers_hard_cap",
         env_name="TOPN_STRUCTURE_MOVERS_HARD_CAP",
         config=config_data,
-        default=7,
+        default=_DEFAULTS.topn.movers_hard_cap,
         parser=_bounded_int_parser("topn_structure_movers_hard_cap", movers_count),
     )
 
 
 def _resolve_topn_structure_tier_max_names(config_data: dict[str, object]) -> int:
-    return common_config.resolve_setting(
+    return _resolve_number(
         name="topn_structure_tier_max_names",
         env_name="TOPN_STRUCTURE_TIER_MAX_NAMES",
         config=config_data,
-        default=8,
+        default=_DEFAULTS.topn.tier_max_names,
         parser=_bounded_int_parser("topn_structure_tier_max_names", 1),
     )
+
+
+def notification_settings(config: Config) -> NotificationSettings:
+    """The Lineup notification run's settings from a ``load_config`` result; a missing key keeps its default."""
+    topn = TopNNotificationSettings(**{name: config[key] for name, key in _TOPN_SETTING_KEYS.items() if key in config})
+    return NotificationSettings(**{key: config[key] for key in _NOTIFICATION_SETTING_KEYS if key in config}, topn=topn)
 
 
 def _path_from_env(var_name: str, default: Path) -> Path:
@@ -296,7 +329,7 @@ def load_config() -> Config:
         name="send_notifications",
         env_name="SEND_NOTIFICATIONS",
         config=config_data,
-        default=True,
+        default=_DEFAULTS.send_notifications,
         parser=common_config.parse_bool,
     )
     return merged

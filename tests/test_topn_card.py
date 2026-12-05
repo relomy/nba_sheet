@@ -9,6 +9,7 @@ from typing import cast
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import topn_structure_notification_state as topn_state
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import EtrTopNAnalysis
 from tests.lineup_notification_helpers import (
@@ -16,6 +17,7 @@ from tests.lineup_notification_helpers import (
     InMemoryNotificationStateStore,
     InMemoryTopNNotificationStateStore,
     RecordingSender,
+    quiet_notification_settings,
 )
 
 BLURPLE = 0x5865F2
@@ -79,8 +81,13 @@ def _notify(
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
-        notify_lineups={"ETR DK Points": False},
-        send_notifications=True,
+        settings=quiet_notification_settings(
+            notify_lineups={"ETR DK Points": False},
+            send_notifications=True,
+            discord_components_v2=discord_components_v2,
+            spreadsheet_id="SHEET",
+            topn=TopNNotificationSettings(exposure_move_threshold=5.0, stabilization_runs=2),
+        ),
         etr_dict={},
         flabs_dict={},
         combined_all_dict={},
@@ -88,10 +95,6 @@ def _notify(
         topn_state_store=topn_store,
         clock=FixedClock(),
         etr_topn_analysis=analysis,
-        topn_structure_exposure_move_threshold=5.0,
-        topn_structure_stabilization_runs=2,
-        discord_components_v2=discord_components_v2,
-        spreadsheet_id="SHEET",
     )
 
 

@@ -8,9 +8,16 @@ from typing import Any, cast
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import topn_structure_notification_state as topn_state
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
-from nba_sheet.services.types import EtrTopNAnalysis, LineupEntry, OptimalLineups
-from tests.lineup_notification_helpers import FixedClock, InMemoryTopNNotificationStateStore, lineup_entry, opto
+from nba_sheet.services.types import EtrTopNAnalysis, LineupEntry, NotifyLineups, OptimalLineups
+from tests.lineup_notification_helpers import (
+    FixedClock,
+    InMemoryTopNNotificationStateStore,
+    lineup_entry,
+    opto,
+    quiet_notification_settings,
+)
 
 
 def _player(name: str, position: str, points: float, salary: int = 5000) -> LineupEntry:
@@ -73,7 +80,16 @@ def _seed_topn_state(
     return InMemoryTopNNotificationStateStore(state)
 
 
-def run_pipeline(optimal: OptimalLineups, bot: object, **overrides: Any) -> None:
+def run_pipeline(
+    optimal: OptimalLineups,
+    bot: object,
+    *,
+    notify_lineups: NotifyLineups,
+    send_notifications: bool = True,
+    discord_components_v2: bool = False,
+    topn: TopNNotificationSettings | None = None,
+    **overrides: Any,
+) -> None:
     """Run the pipeline with empty projections, empty Top-N state and sends enabled; keyword arguments override."""
     kwargs: dict[str, Any] = {
         "required_players": [],
@@ -84,9 +100,14 @@ def run_pipeline(optimal: OptimalLineups, bot: object, **overrides: Any) -> None
         "etr_dict": {},
         "flabs_dict": {},
         "combined_all_dict": {},
-        "send_notifications": True,
         "topn_state_store": InMemoryTopNNotificationStateStore(),
         "clock": FixedClock(),
     }
     kwargs.update(overrides)
-    handle_notifications_and_changes(optimal, cast(WebhookSender, bot), **kwargs)
+    settings = quiet_notification_settings(
+        notify_lineups=notify_lineups,
+        send_notifications=send_notifications,
+        discord_components_v2=discord_components_v2,
+        topn=topn,
+    )
+    handle_notifications_and_changes(optimal, cast(WebhookSender, bot), settings=settings, **kwargs)

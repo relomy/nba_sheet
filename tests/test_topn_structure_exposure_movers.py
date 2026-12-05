@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 from typing import cast
 
 from nba_sheet.services import topn_structure_notification_state as topn_state
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.topn_structure_notifications import (
     build_topn_structure_snapshot,
     decide_topn_structure_notification,
@@ -93,7 +94,7 @@ def test_exposure_threshold_omits_below_threshold_movers_and_reason() -> None:
         cast(EtrTopNAnalysis, current),
         state,
         now=datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc),
-        topn_structure_exposure_move_threshold=5.0,
+        settings=TopNNotificationSettings(exposure_move_threshold=5.0),
     )
 
     assert diff["exposure_movers"] == []

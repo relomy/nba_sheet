@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import cast
 
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.topn_structure_notifications import (
     build_topn_structure_snapshot,
     build_topn_structure_stabilization_fingerprint,
@@ -35,8 +36,7 @@ def test_no_change_without_candidate_context_uses_no_change_reason() -> None:
         cast(EtrTopNAnalysis, current),
         state,
         now=datetime(2026, 3, 30, 9, 30, tzinfo=timezone.utc),
-        topn_structure_stabilization_runs=2,
-        topn_structure_exposure_move_threshold=5.0,
+        settings=TopNNotificationSettings(stabilization_runs=2, exposure_move_threshold=5.0),
     )
 
     assert decision["action"] == "suppress"
@@ -68,8 +68,7 @@ def test_stabilization_fingerprint_ignores_non_trigger_dimension_changes() -> No
         current,
         baseline,
         now=now,
-        topn_structure_stabilization_runs=2,
-        topn_structure_exposure_move_threshold=5.0,
+        settings=TopNNotificationSettings(stabilization_runs=2, exposure_move_threshold=5.0),
     )
     first_fingerprint = build_topn_structure_stabilization_fingerprint(first["reasons"], first["diff"])
 
@@ -88,8 +87,7 @@ def test_stabilization_fingerprint_ignores_non_trigger_dimension_changes() -> No
         second_current,
         first["next_state"],
         now=now + timedelta(minutes=5),
-        topn_structure_stabilization_runs=2,
-        topn_structure_exposure_move_threshold=5.0,
+        settings=TopNNotificationSettings(stabilization_runs=2, exposure_move_threshold=5.0),
     )
     second_fingerprint = build_topn_structure_stabilization_fingerprint(second["reasons"], second["diff"])
 
@@ -122,15 +120,13 @@ def test_stabilization_fingerprint_changes_when_trigger_payload_changes() -> Non
         current,
         baseline,
         now=now,
-        topn_structure_stabilization_runs=2,
-        topn_structure_exposure_move_threshold=5.0,
+        settings=TopNNotificationSettings(stabilization_runs=2, exposure_move_threshold=5.0),
     )
     second = decide_topn_structure_notification(
         changed,
         first["next_state"],
         now=now + timedelta(minutes=5),
-        topn_structure_stabilization_runs=2,
-        topn_structure_exposure_move_threshold=5.0,
+        settings=TopNNotificationSettings(stabilization_runs=2, exposure_move_threshold=5.0),
     )
 
     assert first["action"] == "defer"
@@ -176,9 +172,7 @@ def test_cooldown_defers_then_sends_when_still_significant_after_cooldown() -> N
         current,
         baseline,
         now=start,
-        topn_structure_notification_cooldown_minutes=15,
-        topn_structure_stabilization_runs=2,
-        topn_structure_exposure_move_threshold=5.0,
+        settings=TopNNotificationSettings(cooldown_minutes=15, stabilization_runs=2, exposure_move_threshold=5.0),
     )
 
     assert deferred["action"] == "defer"
@@ -187,9 +181,7 @@ def test_cooldown_defers_then_sends_when_still_significant_after_cooldown() -> N
         current,
         deferred["next_state"],
         now=start + timedelta(minutes=16),
-        topn_structure_notification_cooldown_minutes=15,
-        topn_structure_stabilization_runs=2,
-        topn_structure_exposure_move_threshold=5.0,
+        settings=TopNNotificationSettings(cooldown_minutes=15, stabilization_runs=2, exposure_move_threshold=5.0),
     )
 
     assert later["action"] == "send"
@@ -212,9 +204,7 @@ def test_cooldown_reversion_suppresses() -> None:
         cast(EtrTopNAnalysis, reverted),
         state,
         now=datetime(2026, 3, 30, 10, 16, tzinfo=timezone.utc),
-        topn_structure_notification_cooldown_minutes=15,
-        topn_structure_stabilization_runs=2,
-        topn_structure_exposure_move_threshold=5.0,
+        settings=TopNNotificationSettings(cooldown_minutes=15, stabilization_runs=2, exposure_move_threshold=5.0),
     )
 
     assert decision["action"] == "suppress"

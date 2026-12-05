@@ -17,6 +17,7 @@ from nba_sheet.services.lineup_notification_rendering import (
     short_position,
     team_initials,
 )
+from nba_sheet.services.notification_settings import DEFAULT_NOTIFICATION_SETTINGS, TopNNotificationSettings
 from nba_sheet.services.topn_structure_card import TierEntry, TierPiece, TopNPieces, build_topn_card
 from nba_sheet.services.types import EtrExposureRow, TopNExposureMove, TopNStructureDiff, TopNStructureSnapshot
 
@@ -310,13 +311,11 @@ def _build_pieces(
     snapshot: TopNStructureSnapshot,
     diff: TopNStructureDiff,
     previous_snapshot: TopNStructureSnapshot | None,
-    topn_structure_movers_count: int,
-    topn_structure_movers_hard_cap: int,
-    topn_structure_tier_max_names: int,
+    settings: TopNNotificationSettings,
 ) -> TopNPieces:
-    tier_max_names = max(1, int(topn_structure_tier_max_names))
-    movers_count = max(1, int(topn_structure_movers_count))
-    movers_hard_cap = max(movers_count, int(topn_structure_movers_hard_cap))
+    tier_max_names = max(1, int(settings.tier_max_names))
+    movers_count = max(1, int(settings.movers_count))
+    movers_hard_cap = max(movers_count, int(settings.movers_hard_cap))
 
     found = _as_int(snapshot.get("found_count", 0))
     requested = _as_int(snapshot.get("requested_count", 0))
@@ -346,19 +345,10 @@ def render_topn_structure_notification(
     diff: TopNStructureDiff,
     *,
     previous_snapshot: TopNStructureSnapshot | None = None,
-    topn_structure_movers_count: int = 5,
-    topn_structure_movers_hard_cap: int = 7,
-    topn_structure_tier_max_names: int = 8,
+    settings: TopNNotificationSettings = DEFAULT_NOTIFICATION_SETTINGS.topn,
 ) -> TopNNotification:
     """The Top-N notification as its stage 1 text and as a Components V2 container, from the same pieces."""
-    pieces = _build_pieces(
-        snapshot,
-        diff,
-        previous_snapshot,
-        topn_structure_movers_count,
-        topn_structure_movers_hard_cap,
-        topn_structure_tier_max_names,
-    )
+    pieces = _build_pieces(snapshot, diff, previous_snapshot, settings)
     lines = [pieces.header]
     for tier in pieces.tiers:
         lines.extend(_tier_text_lines(tier))
@@ -372,15 +362,8 @@ def render_topn_structure_message(
     diff: TopNStructureDiff,
     *,
     previous_snapshot: TopNStructureSnapshot | None = None,
-    topn_structure_movers_count: int = 5,
-    topn_structure_movers_hard_cap: int = 7,
-    topn_structure_tier_max_names: int = 8,
+    settings: TopNNotificationSettings = DEFAULT_NOTIFICATION_SETTINGS.topn,
 ) -> str:
     return render_topn_structure_notification(
-        snapshot,
-        diff,
-        previous_snapshot=previous_snapshot,
-        topn_structure_movers_count=topn_structure_movers_count,
-        topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
-        topn_structure_tier_max_names=topn_structure_tier_max_names,
+        snapshot, diff, previous_snapshot=previous_snapshot, settings=settings
     ).text

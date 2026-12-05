@@ -8,6 +8,7 @@ from nba_sheet.services.lineup_comparison_identity import (
 from nba_sheet.services.lineup_handler import compare_lineups
 from nba_sheet.services.types import OptimalLineups
 from tests.lineup_changes_helpers import ETR_UPDATED, FLABS_UPDATED, NOW
+from tests.lineup_notification_helpers import player_constraints
 from tests.typed_fixtures import lineup_change
 
 mock_old_lineups: OptimalLineups = {
@@ -246,8 +247,7 @@ def test_compact_change_notifications_output() -> None:
 
     notifications = generate_compact_change_notifications(
         etr_changes,
-        required_players=["Michael Jordan", "Bam Adebayo"],
-        ignored_players=["Bam Adebayo", "Unlisted Player"],
+        **player_constraints(["Michael Jordan", "Bam Adebayo"], ["Bam Adebayo", "Unlisted Player"]),
     )
     assert notifications == [
         "🚨 **ETR Opto** · 8 swaps ↗ 233.2 (+2.2)\n"
@@ -319,8 +319,7 @@ def test_compact_notifications_same_as_etr_note() -> None:
 
     message = generate_compact_change_notifications(
         [lineup_change(change)],
-        required_players=["Player A"],
-        ignored_players=["Player A", "Other Name"],
+        **player_constraints(["Player A"], ["Player A", "Other Name"]),
     )[0]
     assert "Note: ETR/FL averaged lineup is the same as ETR (players + salary)." in message
     assert "```diff" not in message
@@ -464,8 +463,7 @@ def test_compact_notifications_snapshot_conflict_note() -> None:
 
     message = generate_compact_change_notifications(
         [lineup_change(change)],
-        required_players=["Player A", "Player B"],
-        ignored_players=["Player A", "Player B", "Player C"],
+        **player_constraints(["Player A", "Player B"], ["Player A", "Player B", "Player C"]),
         etr_last_updated=ETR_UPDATED,
         flabs_last_updated=FLABS_UPDATED,
         now=now,

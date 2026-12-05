@@ -3,7 +3,8 @@ from __future__ import annotations
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, NotRequired, TypedDict
 
-from nba_sheet.services.types import Config, NotifyLineups
+from nba_sheet.services.notification_settings import NotificationSettings
+from nba_sheet.services.types import Config
 
 if TYPE_CHECKING:
     from dfs_common.discord import WebhookSender
@@ -18,21 +19,10 @@ class SetupData(TypedDict):
     config: Config
     sheet: DfsSheetService
     bot: WebhookSender
-    send_notifications: bool
-    lineup_notification_delta_threshold: float
+    notification_settings: NotificationSettings
     top_lineups_count: int
     must_have_min_appearances: int
     min_lineup_diff: int
-    topn_structure_notification_enabled: bool
-    topn_structure_notification_cooldown_minutes: int
-    topn_structure_exposure_move_threshold: float
-    topn_structure_stabilization_runs: int
-    topn_structure_movers_count: int
-    topn_structure_movers_hard_cap: int
-    topn_structure_tier_max_names: int
-    discord_components_v2: bool
-    spreadsheet_id: str
-    notify_lineups: NotifyLineups
     last_updated_etr: datetime | None
     last_updated_flabs: datetime | None
     required_players: list[str]
