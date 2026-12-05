@@ -20,8 +20,8 @@ from tests.lineup_notification_helpers import (
     InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
-    notification_settings,
     opto,
+    quiet_notification_settings,
 )
 
 FL = "FL DK Points"
@@ -57,7 +57,7 @@ def _run(
         "constraint_conflicts": [],
         "required_players_signature": "",
         "ignored_players_signature": "",
-        "notification_settings": notification_settings(
+        "notification_settings": quiet_notification_settings(
             notify_lineups={FL: True, AVERAGED: True},
             send_notifications=True,
             spreadsheet_id="sheet-id",

@@ -11,7 +11,7 @@ from tests.lineup_notification_helpers import (
     FixedClock,
     InMemoryNotificationStateStore,
     InMemoryTopNNotificationStateStore,
-    notification_settings,
+    quiet_notification_settings,
 )
 
 ETR_UPDATED = datetime(2026, 12, 4, 21, 30, tzinfo=timezone.utc)
@@ -35,7 +35,7 @@ SETUP = {
     "ignored_players_signature": "",
     "etr_changed": True,
     "constraints_changed": False,
-    "notification_settings": notification_settings(
+    "notification_settings": quiet_notification_settings(
         notify_lineups={}, spreadsheet_id="sheet-id", topn=TopNNotificationSettings(enabled=False)
     ),
     "flabs_service": object(),

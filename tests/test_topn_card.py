@@ -17,7 +17,7 @@ from tests.lineup_notification_helpers import (
     InMemoryNotificationStateStore,
     InMemoryTopNNotificationStateStore,
     RecordingSender,
-    notification_settings,
+    quiet_notification_settings,
 )
 
 BLURPLE = 0x5865F2
@@ -81,7 +81,7 @@ def _notify(
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
-        settings=notification_settings(
+        settings=quiet_notification_settings(
             notify_lineups={"ETR DK Points": False},
             send_notifications=True,
             discord_components_v2=discord_components_v2,

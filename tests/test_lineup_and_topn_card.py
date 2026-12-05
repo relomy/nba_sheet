@@ -20,9 +20,9 @@ from tests.lineup_notification_helpers import (
     InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
-    notification_settings,
     opto,
     projection_table,
+    quiet_notification_settings,
 )
 
 ETR = "ETR DK Points"
@@ -163,7 +163,7 @@ def _notify(
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
-        settings=notification_settings(
+        settings=quiet_notification_settings(
             notify_lineups={ETR: notify_etr, FL: True},
             send_notifications=True,
             discord_components_v2=discord_components_v2,

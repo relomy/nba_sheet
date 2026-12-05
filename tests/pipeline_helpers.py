@@ -1,7 +1,7 @@
 """Shared fakes for the run_pipeline tests: a recorded PipelineDeps bundle."""
 
 from datetime import datetime
-from typing import Callable, cast
+from typing import Any, Callable, cast
 
 from dfs_common.discord import WebhookSender
 
@@ -81,7 +81,9 @@ class _BotFake:
 
 
 class DepsFactory:
-    def __init__(self):
+    """Records every PipelineDeps call; a test may swap any attribute before ``deps()`` or override any dep."""
+
+    def __init__(self, *, send_notifications=True):
         self.rec = _Recorder()
         self.sheet = _SheetFake(self.rec)
         self.bot = _BotFake(self.rec)
@@ -96,23 +98,22 @@ class DepsFactory:
         self.combined_values = ["combined_values"]
         self.combined_dict = {"combined_dict": True}
         self.combined_all = {"combined_all": True}
+        self.etr_updated = "etr_dt"
+        self.flabs_updated = "flabs_dt"
         self.etr_topn_analysis = ETR_ANALYSIS
         self.state_store = InMemoryNotificationStateStore()
         self.topn_state_store = InMemoryTopNNotificationStateStore()
         self.clock = FixedClock()
-
-    def deps(self, send_notifications=True, allow_updates=True):
         self.settings = NotificationSettings(
             send_notifications=send_notifications,
             notify_lineups={"ETR DK Points": True},
             lineup_notification_delta_threshold=0.5,
             spreadsheet_id="sheet-id",
         )
-        fns = {}
-        fns.update(self._fns_0(send_notifications, allow_updates))
-        fns.update(self._fns_1(send_notifications, allow_updates))
-        fns.update(self._fns_2(send_notifications, allow_updates))
-        return PipelineDeps(
+
+    def deps(self, allow_updates=True, **overrides):
+        fns = {**self._fns_0(allow_updates), **self._fns_1(), **self._fns_2()}
+        base: dict[str, Any] = dict(
             setup_services_and_config=fns["setup"],
             check_update_conditions=fns["check"],
             fetch_etr_data=fns["fetch_etr"],
@@ -133,8 +134,10 @@ class DepsFactory:
             topn_notification_state_store=self.topn_state_store,
             clock=self.clock,
         )
+        base.update(overrides)
+        return PipelineDeps(**base)
 
-    def _fns_0(self, send_notifications, allow_updates):
+    def _fns_0(self, allow_updates):
         def setup(force_update):
             self.rec.record("setup", force_update)
             return {
@@ -162,11 +165,11 @@ class DepsFactory:
 
         def fetch_etr(data):
             self.rec.record("fetch_etr", data)
-            return (self.etr_data, self.etr_all, True, "etr_dt")
+            return (self.etr_data, self.etr_all, True, self.etr_updated)
 
         def fetch_flabs(data):
             self.rec.record("fetch_flabs", data)
-            return (self.flabs_raw, "flabs_dt")
+            return (self.flabs_raw, self.flabs_updated)
 
         def schedule(data):
             self.rec.record("schedule", data)
@@ -180,7 +183,7 @@ class DepsFactory:
             "schedule": schedule,
         }
 
-    def _fns_1(self, send_notifications, allow_updates):
+    def _fns_1(self):
         def enrich(a, b, tips, mats):
             self.rec.record("enrich", a, b, tips, mats)
 
@@ -206,7 +209,7 @@ class DepsFactory:
             "create_combined": create_combined,
         }
 
-    def _fns_2(self, send_notifications, allow_updates):
+    def _fns_2(self):
         def write_combined(sheet, values):
             self.rec.record("write_combined", sheet, values)
 

@@ -125,7 +125,7 @@ def assert_components_fit_discord_limits(components: list[dict]) -> None:
     assert chars <= DISCORD_MAX_TEXT_DISPLAY_CHARS, f"{chars} Text Display characters exceed 4000"
 
 
-def notification_settings(
+def quiet_notification_settings(
     *,
     notify_lineups: NotifyLineups,
     send_notifications: bool = False,

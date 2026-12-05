@@ -16,8 +16,8 @@ from tests.lineup_notification_helpers import (
     InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
-    notification_settings,
     opto,
+    quiet_notification_settings,
 )
 
 METRIC = "ETR DK Points"
@@ -84,7 +84,7 @@ def run_pipeline(
         etr_dict={},
         flabs_dict={},
         combined_all_dict={},
-        settings=notification_settings(
+        settings=quiet_notification_settings(
             notify_lineups=notify_lineups,
             send_notifications=send_notifications,
             lineup_notification_delta_threshold=threshold,

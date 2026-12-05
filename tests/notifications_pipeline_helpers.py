@@ -15,8 +15,8 @@ from tests.lineup_notification_helpers import (
     FixedClock,
     InMemoryTopNNotificationStateStore,
     lineup_entry,
-    notification_settings,
     opto,
+    quiet_notification_settings,
 )
 
 
@@ -104,7 +104,7 @@ def run_pipeline(
         "clock": FixedClock(),
     }
     kwargs.update(overrides)
-    settings = notification_settings(
+    settings = quiet_notification_settings(
         notify_lineups=notify_lineups,
         send_notifications=send_notifications,
         discord_components_v2=discord_components_v2,

@@ -52,8 +52,8 @@ def test_pipeline_passes_notification_state_store_and_clock_to_notifications():
 
 
 def test_pipeline_notifications_flag_passes_through():
-    factory = DepsFactory()
-    deps = factory.deps(send_notifications=False)
+    factory = DepsFactory(send_notifications=False)
+    deps = factory.deps()
 
     run_pipeline(deps, force_update=False, last_updated_file="last.json")
 

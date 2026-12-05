@@ -16,10 +16,10 @@ from tests.lineup_notification_helpers import (
     InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
-    notification_settings,
     opto,
     player_constraints,
     projection_table,
+    quiet_notification_settings,
 )
 
 ETR = "ETR DK Points"
@@ -77,7 +77,7 @@ def notify(
         **player_constraints(required_players or [], ignored_players or []),
         etr_data_available=True,
         combined_dict={},
-        settings=notification_settings(
+        settings=quiet_notification_settings(
             notify_lineups={ETR: True, AVERAGED: True},
             send_notifications=True,
             lineup_notification_delta_threshold=threshold,
