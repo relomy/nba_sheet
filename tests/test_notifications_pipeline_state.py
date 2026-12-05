@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import logging
 from datetime import timedelta
+from typing import cast
 
 import pytest
 
+from nba_sheet.services.types import LineupResult
 from tests.lineup_notification_helpers import (
     FIXED_NOW,
     InMemoryNotificationStateStore,
@@ -247,6 +249,24 @@ def test_delta_threshold_logs_sent_when_over_threshold(caplog) -> None:
 
     assert bot.messages == [swap_message(50.7)]
     assert "Sending lineup notification for ETR DK Points: |delta|=0.70 > threshold=0.50." in caplog.messages
+
+
+def test_send_decision_and_headline_use_the_same_opto_total(caplog) -> None:
+    """Both read the Opto's stored total, which wins over its players' sum (101.0 here)."""
+    new = cast(LineupResult, {**lineup(METRIC, [("A", 50.0), ("C", 51.0)]), f"Total {METRIC}": 107.0})
+    store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
+    caplog.set_level(logging.INFO, logger="nba_sheet.services.notifications_pipeline")
+
+    bot = RecordingSender()
+    run_pipeline(
+        store=store, optimal_lineups={METRIC: new}, bot=bot, send_notifications=True, notify_lineups={METRIC: True}
+    )
+
+    assert (
+        "Lineup notification delta decision for ETR DK Points: baseline=100.00, new=107.00, delta=+7.00, "
+        "threshold=0.50, notify=True, reason=threshold_exceeded."
+    ) in caplog.messages
+    assert bot.messages[0].splitlines()[0] == "🚨 **ETR Opto** · 1 swap ↗ 107.0 (+7.0)"
 
 
 @pytest.mark.parametrize(
