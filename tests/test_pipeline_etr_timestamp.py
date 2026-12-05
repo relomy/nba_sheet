@@ -2,8 +2,10 @@ from datetime import datetime, timezone
 from typing import Any, cast
 
 from nba_sheet.pipeline import _etr_timestamp_to_save
+from nba_sheet.pipeline import run_pipeline
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from tests.etr_helpers import PROJECTION_HTML
+from tests.pipeline_helpers import DepsFactory
 
 
 class _Response:
@@ -58,3 +60,42 @@ def test_fallback_timestamp_is_not_saved_and_later_real_update_is_detected(monke
     assert fallback.updated_at == fallback_wall_clock
     assert saved_timestamp == previous
     assert real.changed is True
+
+
+def test_pipeline_preserves_previous_timestamp_when_etr_time_is_fallback() -> None:
+    previous = datetime(2026, 11, 25, 9, 0, tzinfo=timezone.utc)
+    fallback_wall_clock = datetime(2026, 11, 25, 10, 0, tzinfo=timezone.utc)
+    factory = DepsFactory()
+    setup = factory.deps().setup_services_and_config(False)
+    setup.update(last_updated_etr=previous, etr_updated_at_is_fallback=True)
+
+    run_pipeline(
+        factory.deps(
+            setup_services_and_config=lambda _force: setup,
+            fetch_etr_data=lambda _setup: (factory.etr_data, factory.etr_all, True, fallback_wall_clock),
+        ),
+        force_update=False,
+        last_updated_file="last.json",
+    )
+
+    saved = next(call for call in factory.rec.calls if call[0] == "write_last")
+    assert saved[1][1] == previous
+
+
+def test_pipeline_does_not_save_fallback_timestamp_without_previous_timestamp() -> None:
+    fallback_wall_clock = datetime(2026, 11, 25, 10, 0, tzinfo=timezone.utc)
+    factory = DepsFactory()
+    setup = factory.deps().setup_services_and_config(False)
+    setup.update(last_updated_etr=None, etr_updated_at_is_fallback=True)
+
+    run_pipeline(
+        factory.deps(
+            setup_services_and_config=lambda _force: setup,
+            fetch_etr_data=lambda _setup: (factory.etr_data, factory.etr_all, True, fallback_wall_clock),
+        ),
+        force_update=False,
+        last_updated_file="last.json",
+    )
+
+    saved = next(call for call in factory.rec.calls if call[0] == "write_last")
+    assert saved[1][1] is None
