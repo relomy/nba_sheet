@@ -8,6 +8,7 @@ from typing import Any, cast
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import notifications_pipeline
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.types import EtrTopNAnalysis, LineupResult, MetricNotificationState, OptimalLineups
 from tests.lineup_notification_helpers import (
     FixedClock,
@@ -15,6 +16,7 @@ from tests.lineup_notification_helpers import (
     InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
+    notification_settings,
     opto,
 )
 
@@ -82,20 +84,24 @@ def run_pipeline(
         etr_dict={},
         flabs_dict={},
         combined_all_dict={},
-        notify_lineups=notify_lineups,
-        send_notifications=send_notifications,
+        settings=notification_settings(
+            notify_lineups=notify_lineups,
+            send_notifications=send_notifications,
+            lineup_notification_delta_threshold=threshold,
+            topn=TopNNotificationSettings(
+                enabled=topn_structure_notification_enabled,
+                cooldown_minutes=topn_structure_notification_cooldown_minutes,
+                exposure_move_threshold=topn_structure_exposure_move_threshold,
+                stabilization_runs=topn_structure_stabilization_runs,
+            ),
+        ),
         etr_last_updated=etr_last_updated,
         flabs_last_updated=flabs_last_updated,
         flabs_status="available",
-        lineup_notification_delta_threshold=threshold,
         state_store=store,
         topn_state_store=InMemoryTopNNotificationStateStore() if topn_store is None else topn_store,
         clock=FixedClock(),
         etr_topn_analysis=cast(Any, etr_topn_analysis),
-        topn_structure_notification_enabled=topn_structure_notification_enabled,
-        topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
-        topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
-        topn_structure_stabilization_runs=topn_structure_stabilization_runs,
     )
 
 

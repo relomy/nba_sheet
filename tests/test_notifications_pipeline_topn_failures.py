@@ -9,6 +9,7 @@ from typing import cast
 import pytest
 
 from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.topn_structure_notification_state import JsonFileTopNNotificationStateStore
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
 from nba_sheet.services.types import EtrTopNAnalysis, TopNStructureNotificationState
@@ -46,10 +47,9 @@ def test_topn_notifications_missing_analysis_suppresses_without_crashing(caplog)
         notify_lineups={"ETR DK Points": False},
         state_store=store,
         etr_topn_analysis=None,
-        topn_structure_notification_enabled=True,
-        topn_structure_notification_cooldown_minutes=15,
-        topn_structure_exposure_move_threshold=5.0,
-        topn_structure_stabilization_runs=2,
+        topn=TopNNotificationSettings(
+            enabled=True, cooldown_minutes=15, exposure_move_threshold=5.0, stabilization_runs=2
+        ),
     )
 
     assert bot.messages == []
@@ -107,10 +107,9 @@ def test_topn_notifications_malformed_dict_suppresses_without_invoking_decision_
         state_store=store,
         topn_state_store=_UntouchableTopNStore(),
         etr_topn_analysis=cast(EtrTopNAnalysis, payload),
-        topn_structure_notification_enabled=True,
-        topn_structure_notification_cooldown_minutes=15,
-        topn_structure_exposure_move_threshold=5.0,
-        topn_structure_stabilization_runs=2,
+        topn=TopNNotificationSettings(
+            enabled=True, cooldown_minutes=15, exposure_move_threshold=5.0, stabilization_runs=2
+        ),
     )
 
     assert bot.messages == []
@@ -150,10 +149,9 @@ def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision
         state_store=store,
         topn_state_store=topn_store,
         etr_topn_analysis=payload,
-        topn_structure_notification_enabled=True,
-        topn_structure_notification_cooldown_minutes=15,
-        topn_structure_exposure_move_threshold=5.0,
-        topn_structure_stabilization_runs=2,
+        topn=TopNNotificationSettings(
+            enabled=True, cooldown_minutes=15, exposure_move_threshold=5.0, stabilization_runs=2
+        ),
     )
 
     assert "invalid_topn_analysis" not in caplog.text
@@ -179,10 +177,9 @@ def test_metric_state_is_persisted_when_topn_send_fails() -> None:
         state_store=store,
         topn_state_store=topn_store,
         etr_topn_analysis=current_topn,
-        topn_structure_notification_enabled=True,
-        topn_structure_notification_cooldown_minutes=15,
-        topn_structure_exposure_move_threshold=5.0,
-        topn_structure_stabilization_runs=2,
+        topn=TopNNotificationSettings(
+            enabled=True, cooldown_minutes=15, exposure_move_threshold=5.0, stabilization_runs=2
+        ),
     )
 
     metric_state = store.load()["ETR DK Points"]

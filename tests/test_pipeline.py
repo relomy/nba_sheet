@@ -60,20 +60,11 @@ def test_pipeline_contract_data_flow_and_order():
     assert notify_call[1][3] == ["Skip"]
     assert notify_call[1][4] == []
     assert notify_call[1][6] is factory.combined_dict
-    assert notify_call[1][7] == {"ETR DK Points": True}
-    assert notify_call[1][8] is True
-    assert notify_call[1][9] == "etr_dt"
-    assert notify_call[1][10] == "flabs_dt"
-    assert notify_call[1][11] == "available"
-    assert notify_call[1][12] == 0.5
+    assert notify_call[1][7] == "etr_dt"
+    assert notify_call[1][8] == "flabs_dt"
+    assert notify_call[1][9] == "available"
+    assert notify_call[2]["settings"] is factory.settings
     assert notify_call[2]["etr_topn_analysis"] is factory.etr_topn_analysis
-    assert notify_call[2]["topn_structure_notification_enabled"] is True
-    assert notify_call[2]["topn_structure_notification_cooldown_minutes"] == 15
-    assert notify_call[2]["topn_structure_exposure_move_threshold"] == 20.0
-    assert notify_call[2]["topn_structure_stabilization_runs"] == 2
-    assert notify_call[2]["topn_structure_movers_count"] == 5
-    assert notify_call[2]["topn_structure_movers_hard_cap"] == 7
-    assert notify_call[2]["topn_structure_tier_max_names"] == 8
 
     final_out = call_named("final_out")
     assert final_out[1] == (
@@ -112,19 +103,11 @@ def test_pipeline_notifications_flag_passes_through():
     run_pipeline(deps, force_update=False, last_updated_file="last.json")
 
     notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
-    assert notify_call[1][8] is False
-    assert notify_call[1][9] == "etr_dt"
-    assert notify_call[1][10] == "flabs_dt"
-    assert notify_call[1][11] == "available"
-    assert notify_call[1][12] == 0.5
+    assert notify_call[2]["settings"].send_notifications is False
+    assert notify_call[1][7] == "etr_dt"
+    assert notify_call[1][8] == "flabs_dt"
+    assert notify_call[1][9] == "available"
     assert notify_call[2]["etr_topn_analysis"] is factory.etr_topn_analysis
-    assert notify_call[2]["topn_structure_notification_enabled"] is True
-    assert notify_call[2]["topn_structure_notification_cooldown_minutes"] == 15
-    assert notify_call[2]["topn_structure_exposure_move_threshold"] == 20.0
-    assert notify_call[2]["topn_structure_stabilization_runs"] == 2
-    assert notify_call[2]["topn_structure_movers_count"] == 5
-    assert notify_call[2]["topn_structure_movers_hard_cap"] == 7
-    assert notify_call[2]["topn_structure_tier_max_names"] == 8
 
 
 def test_pipeline_passes_disabled_flabs_state_to_notifications_and_persistence():
@@ -147,17 +130,9 @@ def test_pipeline_passes_disabled_flabs_state_to_notifications_and_persistence()
     run_pipeline(deps, force_update=False, last_updated_file="last.json")
 
     notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
-    assert notify_call[1][10] is None
-    assert notify_call[1][11] == "disabled"
-    assert notify_call[1][12] == 0.5
+    assert notify_call[1][8] is None
+    assert notify_call[1][9] == "disabled"
     assert notify_call[2]["etr_topn_analysis"] is factory.etr_topn_analysis
-    assert notify_call[2]["topn_structure_notification_enabled"] is True
-    assert notify_call[2]["topn_structure_notification_cooldown_minutes"] == 15
-    assert notify_call[2]["topn_structure_exposure_move_threshold"] == 20.0
-    assert notify_call[2]["topn_structure_stabilization_runs"] == 2
-    assert notify_call[2]["topn_structure_movers_count"] == 5
-    assert notify_call[2]["topn_structure_movers_hard_cap"] == 7
-    assert notify_call[2]["topn_structure_tier_max_names"] == 8
 
     last = [c for c in factory.rec.calls if c[0] == "write_last"][0]
     assert last[1][2] is None

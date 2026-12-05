@@ -9,9 +9,8 @@ def test_pipeline_passes_card_settings_to_notifications():
 
     run_pipeline(factory.deps(), force_update=False, last_updated_file="last.json")
 
-    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
-    assert notify_call[2]["discord_components_v2"] is True
-    assert notify_call[2]["spreadsheet_id"] == "sheet-id"
+    settings = [c for c in factory.rec.calls if c[0] == "notify"][0][2]["settings"]
+    assert (settings.discord_components_v2, settings.spreadsheet_id) == (True, "sheet-id")
 
 
 def test_pipeline_passes_etr_and_fl_projection_tables_to_notifications():

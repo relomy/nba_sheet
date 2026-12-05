@@ -18,6 +18,7 @@ from nba_sheet.services.notification_delivery import (
     send_notification,
 )
 from nba_sheet.services.notification_metric_decisions import decide_metric, record_run, resolve_send
+from nba_sheet.services.notification_settings import NotificationSettings, TopNNotificationSettings
 from nba_sheet.services.player_deltas_service import build_projection_snapshot
 from nba_sheet.services.topn_structure_notification_state import TopNNotificationStateStore
 from nba_sheet.services.topn_structure_notifications import decide_topn_structure_notification
@@ -26,7 +27,6 @@ from nba_sheet.services.types import (
     LineupResult,
     MetricNotificationState,
     NotificationStateByMetric,
-    NotifyLineups,
     OptimalLineups,
     ProjectionSnapshot,
     ProjectionTable,
@@ -103,13 +103,7 @@ def _decide_topn_structure_notification(
     topn_state_store: TopNNotificationStateStore,
     now: datetime,
     logger: logging.Logger,
-    topn_structure_notification_enabled: bool,
-    topn_structure_notification_cooldown_minutes: int,
-    topn_structure_exposure_move_threshold: float,
-    topn_structure_stabilization_runs: int,
-    topn_structure_movers_count: int,
-    topn_structure_movers_hard_cap: int,
-    topn_structure_tier_max_names: int,
+    settings: TopNNotificationSettings,
 ) -> TopNStructureNotificationDecision | None:
     """This run's Top-N decision, or ``None`` for a missing or invalid analysis."""
     if etr_topn_analysis is None or not _is_valid_topn_analysis_payload(etr_topn_analysis):
@@ -117,16 +111,7 @@ def _decide_topn_structure_notification(
         return None
 
     topn_decision = decide_topn_structure_notification(
-        etr_topn_analysis,
-        topn_state_store.load(),
-        now=now,
-        topn_structure_notification_enabled=topn_structure_notification_enabled,
-        topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
-        topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
-        topn_structure_stabilization_runs=topn_structure_stabilization_runs,
-        topn_structure_movers_count=topn_structure_movers_count,
-        topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
-        topn_structure_tier_max_names=topn_structure_tier_max_names,
+        etr_topn_analysis, topn_state_store.load(), now=now, settings=settings
     )
     _log_topn_structure_decision(
         logger,
@@ -204,13 +189,11 @@ def handle_notifications_and_changes(
     constraint_conflicts: list[str],
     etr_data_available: bool,
     combined_dict: ProjectionTable,
-    notify_lineups: NotifyLineups,
-    send_notifications: bool = False,
     etr_last_updated: datetime | None = None,
     flabs_last_updated: datetime | None = None,
     flabs_status: str = "available",
-    lineup_notification_delta_threshold: float = 0.0,
     *,
+    settings: NotificationSettings,
     state_store: NotificationStateStore,
     topn_state_store: TopNNotificationStateStore,
     clock: Callable[[], datetime],
@@ -218,15 +201,6 @@ def handle_notifications_and_changes(
     flabs_dict: ProjectionTable,
     combined_all_dict: ProjectionTable,
     etr_topn_analysis: EtrTopNAnalysis | None = None,
-    topn_structure_notification_enabled: bool = True,
-    topn_structure_notification_cooldown_minutes: int = 15,
-    topn_structure_exposure_move_threshold: float = 20.0,
-    topn_structure_stabilization_runs: int = 2,
-    topn_structure_movers_count: int = 5,
-    topn_structure_movers_hard_cap: int = 7,
-    topn_structure_tier_max_names: int = 8,
-    discord_components_v2: bool = False,
-    spreadsheet_id: str = "",
 ) -> None:
     """Decide, render, send and persist each Metric's lineup notification for this run.
 
@@ -235,15 +209,16 @@ def handle_notifications_and_changes(
     its table with the baseline snapshot saved at that Metric's last notification. ``combined_dict``
     is the scored Averaged table.
 
-    ``state_store`` loads the notification state once and saves it after each Metric. ``topn_state_store``
-    holds Top-N state, saved only once its update is delivered or when it doesn't send. ``bot`` sends
-    the messages. ``clock`` gives this run's time: the data-age line in messages is measured from it,
-    and Top-N cooldown and stabilization are judged by it. Metrics missing from ``optimal_lineups``
-    keep their stored state.
+    ``settings`` are the config settings, resolved once in ``config.py``. ``state_store`` loads the
+    notification state once and saves it after each Metric. ``topn_state_store`` holds Top-N state,
+    saved only once its update is delivered or when it doesn't send. ``bot`` sends the messages.
+    ``clock`` gives this run's time: the data-age line in messages is measured from it, and Top-N
+    cooldown and stabilization are judged by it. Metrics missing from ``optimal_lineups`` keep their
+    stored state.
 
-    With ``discord_components_v2`` each lineup notification is sent as a card whose button opens the
-    Sheet ``spreadsheet_id`` (no button when it is empty), falling back to its stage 1 text; without it,
-    only the text is sent.
+    With ``settings.discord_components_v2`` each lineup notification is sent as a card whose button
+    opens the Sheet ``settings.spreadsheet_id`` (no button when it is empty), falling back to its
+    stage 1 text; without it, only the text is sent.
     When ETR's notification and a Top-N card both send, they go as one message, ETR's card first.
     """
     logger = logging.getLogger(__name__)
@@ -253,11 +228,12 @@ def handle_notifications_and_changes(
 
     state = state_store.load()
     snapshots = _projection_snapshots(etr_dict, flabs_dict, combined_all_dict)
+    spreadsheet_id = settings.spreadsheet_id
     run = LineupNotificationRun(
         optimal_lineups=optimal_lineups,
-        notify_lineups={**default_notify_lineups(), **notify_lineups},
-        send_notifications=send_notifications,
-        threshold=lineup_notification_delta_threshold,
+        notify_lineups={**default_notify_lineups(), **settings.notify_lineups},
+        send_notifications=settings.send_notifications,
+        threshold=settings.lineup_notification_delta_threshold,
         no_change_messages=_build_no_change_messages(etr_data_available, combined_dict),
         required_players=required_players,
         ignored_players=ignored_players,
@@ -268,7 +244,7 @@ def handle_notifications_and_changes(
         now=clock(),
         bot=bot,
         logger=logger,
-        discord_components_v2=discord_components_v2,
+        discord_components_v2=settings.discord_components_v2,
         sheet_url=SHEET_URL.format(spreadsheet_id=spreadsheet_id) if spreadsheet_id else "",
     )
 
@@ -278,16 +254,10 @@ def handle_notifications_and_changes(
         topn_state_store=topn_state_store,
         now=run.now,
         logger=logger,
-        topn_structure_notification_enabled=topn_structure_notification_enabled,
-        topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
-        topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
-        topn_structure_stabilization_runs=topn_structure_stabilization_runs,
-        topn_structure_movers_count=topn_structure_movers_count,
-        topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
-        topn_structure_tier_max_names=topn_structure_tier_max_names,
+        settings=settings.topn,
     )
     topn = _topn_update(
-        topn_decision, send_notifications=send_notifications, discord_components_v2=discord_components_v2
+        topn_decision, send_notifications=run.send_notifications, discord_components_v2=run.discord_components_v2
     )
     topn_sent_with_etr = _process_metrics(run, state, state_store, topn_state_store, snapshots, topn, topn_decision)
     if not topn_sent_with_etr:
@@ -295,9 +265,9 @@ def handle_notifications_and_changes(
             topn_decision,
             topn_state_store=topn_state_store,
             logger=logger,
-            send_notifications=send_notifications,
+            send_notifications=run.send_notifications,
             bot=bot,
-            discord_components_v2=discord_components_v2,
+            discord_components_v2=run.discord_components_v2,
         )
 
 

@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Literal
 
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.topn_structure_diff import (
     build_topn_structure_snapshot,
     build_topn_structure_stabilization_fingerprint,
@@ -43,6 +44,8 @@ TopNStructureReason = Literal[
     "exposure_threshold",
     "reverted_to_baseline",
 ]
+
+_DEFAULT_SETTINGS = TopNNotificationSettings()
 
 
 def _is_unseeded_state(state: TopNStructureNotificationState | None) -> bool:
@@ -157,17 +160,12 @@ def decide_topn_structure_notification(
     state: TopNStructureNotificationState | None,
     *,
     now: datetime | None = None,
-    topn_structure_notification_enabled: bool = True,
-    topn_structure_notification_cooldown_minutes: int = 15,
-    topn_structure_exposure_move_threshold: float = 20.0,
-    topn_structure_stabilization_runs: int = 2,
-    topn_structure_movers_count: int = 5,
-    topn_structure_movers_hard_cap: int = 7,
-    topn_structure_tier_max_names: int = 8,
+    settings: TopNNotificationSettings = _DEFAULT_SETTINGS,
 ) -> TopNStructureNotificationDecision:
     current_snapshot = build_topn_structure_snapshot(etr_topn_analysis)
     current_state = _clone_state(state)
     now = now or datetime.now(timezone.utc)
+    exposure_move_threshold = settings.exposure_move_threshold
 
     if _is_unseeded_state(state):
         next_state = _seed_state(current_snapshot)
@@ -179,16 +177,16 @@ def decide_topn_structure_notification(
             "next_state": next_state,
             "snapshot": current_snapshot,
             "diff": diff_topn_structure_snapshots(
-                None, current_snapshot, exposure_move_threshold=topn_structure_exposure_move_threshold
+                None, current_snapshot, exposure_move_threshold=exposure_move_threshold
             ),
         }
 
-    if not topn_structure_notification_enabled:
+    if not settings.enabled:
         baseline_snapshot = current_state.get("last_sent_topn_snapshot")
         diff = diff_topn_structure_snapshots(
             baseline_snapshot,
             current_snapshot,
-            exposure_move_threshold=topn_structure_exposure_move_threshold,
+            exposure_move_threshold=exposure_move_threshold,
         )
         current_state["last_sent_topn_snapshot"] = current_snapshot
         _clear_ephemeral_state(current_state)
@@ -206,7 +204,7 @@ def decide_topn_structure_notification(
     diff = diff_topn_structure_snapshots(
         baseline_snapshot,
         current_snapshot,
-        exposure_move_threshold=topn_structure_exposure_move_threshold,
+        exposure_move_threshold=exposure_move_threshold,
     )
     reasons = _derive_reasons(diff)
     stabilization_fingerprint = build_topn_structure_stabilization_fingerprint(reasons, diff)
@@ -225,14 +223,8 @@ def decide_topn_structure_notification(
             _empty_diff_reasons(current_state, current_snapshot),
         )
 
-    send_kwargs = {
-        "cooldown_minutes": topn_structure_notification_cooldown_minutes,
-        "movers_count": topn_structure_movers_count,
-        "movers_hard_cap": topn_structure_movers_hard_cap,
-        "tier_max_names": topn_structure_tier_max_names,
-    }
     if _is_immediate_change(reasons):
-        return _send_decision(current_state, current_snapshot, baseline_snapshot, diff, reasons, now, **send_kwargs)
+        return _send_decision(current_state, current_snapshot, baseline_snapshot, diff, reasons, now, settings)
 
     if not _has_stabilized_change(reasons):
         return _cleared_suppress(current_state, current_snapshot, diff, ["no_significant_change"])
@@ -246,8 +238,7 @@ def decide_topn_structure_notification(
         now,
         next_stabilization_state,
         next_run_count,
-        runs=topn_structure_stabilization_runs,
-        **send_kwargs,
+        settings,
     )
 
 
@@ -284,11 +275,7 @@ def _send_decision(
     diff,
     reasons,
     now: datetime,
-    *,
-    cooldown_minutes: int,
-    movers_count: int,
-    movers_hard_cap: int,
-    tier_max_names: int,
+    settings: TopNNotificationSettings,
 ) -> TopNStructureNotificationDecision:
     next_state = _clone_state(current_state)
     next_state["last_sent_topn_snapshot"] = current_snapshot
@@ -296,15 +283,15 @@ def _send_decision(
     next_state["pending_stabilization"] = default_stabilization_state()
     next_state["deferred_cooldown"] = {
         "snapshot": current_snapshot,
-        "until": now + timedelta(minutes=cooldown_minutes),
+        "until": now + timedelta(minutes=settings.cooldown_minutes),
     }
     notification = render_topn_structure_notification(
         current_snapshot,
         diff,
         previous_snapshot=baseline_snapshot,
-        topn_structure_movers_count=movers_count,
-        topn_structure_movers_hard_cap=movers_hard_cap,
-        topn_structure_tier_max_names=tier_max_names,
+        topn_structure_movers_count=settings.movers_count,
+        topn_structure_movers_hard_cap=settings.movers_hard_cap,
+        topn_structure_tier_max_names=settings.tier_max_names,
     )
     return {
         "action": "send",
@@ -326,12 +313,7 @@ def _stabilized_decision(
     now: datetime,
     next_stabilization_state,
     next_run_count: int,
-    *,
-    runs: int,
-    cooldown_minutes: int,
-    movers_count: int,
-    movers_hard_cap: int,
-    tier_max_names: int,
+    settings: TopNNotificationSettings,
 ) -> TopNStructureNotificationDecision:
     cooldown_until = current_state.get("deferred_cooldown", {}).get("until")
     cooldown_active = isinstance(cooldown_until, datetime) and now < cooldown_until
@@ -349,19 +331,9 @@ def _stabilized_decision(
             "diff": diff,
         }
 
+    runs = settings.stabilization_runs
     if runs <= 1 or next_run_count >= runs:
-        return _send_decision(
-            current_state,
-            current_snapshot,
-            baseline_snapshot,
-            diff,
-            reasons,
-            now,
-            cooldown_minutes=cooldown_minutes,
-            movers_count=movers_count,
-            movers_hard_cap=movers_hard_cap,
-            tier_max_names=tier_max_names,
-        )
+        return _send_decision(current_state, current_snapshot, baseline_snapshot, diff, reasons, now, settings)
 
     next_state = _clone_state(current_state)
     next_state["pending_stabilization"] = next_stabilization_state

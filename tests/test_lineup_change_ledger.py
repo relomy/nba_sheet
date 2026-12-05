@@ -19,6 +19,7 @@ from tests.lineup_notification_helpers import (
     InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
+    notification_settings,
     opto,
     projection_table,
 )
@@ -62,19 +63,21 @@ def _notify(
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
-        notify_lineups={ETR: True},
-        send_notifications=True,
+        settings=notification_settings(
+            notify_lineups={ETR: True},
+            send_notifications=True,
+            lineup_notification_delta_threshold=0.0,
+            discord_components_v2=discord_components_v2,
+            spreadsheet_id="SHEET",
+        ),
         etr_last_updated=FIXED_NOW - timedelta(minutes=1),
         flabs_last_updated=None,
-        lineup_notification_delta_threshold=0.0,
         etr_dict=projection_table(etr_points),
         flabs_dict={},
         combined_all_dict={},
         state_store=store,
         topn_state_store=InMemoryTopNNotificationStateStore(),
         clock=FixedClock(),
-        discord_components_v2=discord_components_v2,
-        spreadsheet_id="SHEET",
     )
 
 

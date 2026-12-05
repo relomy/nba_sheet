@@ -8,8 +8,9 @@ from dfs_common.discord import WebhookSender
 from nba_sheet.pipeline import HandleNotificationsAndChanges, PipelineDeps
 from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.lineup_handler import NotificationStateStore
+from nba_sheet.services.notification_settings import NotificationSettings
 from nba_sheet.services.topn_structure_notification_state import TopNNotificationStateStore
-from nba_sheet.services.types import EtrTopNAnalysis, NotifyLineups, OptimalLineups, ProjectionTable
+from nba_sheet.services.types import EtrTopNAnalysis, OptimalLineups, ProjectionTable
 from tests.lineup_notification_helpers import (
     FixedClock,
     InMemoryNotificationStateStore,
@@ -101,6 +102,12 @@ class _DepsFactory:
         self.clock = FixedClock()
 
     def deps(self, send_notifications=True, allow_updates=True):
+        self.settings = NotificationSettings(
+            send_notifications=send_notifications,
+            notify_lineups={"ETR DK Points": True},
+            lineup_notification_delta_threshold=0.5,
+            spreadsheet_id="sheet-id",
+        )
         fns = {}
         fns.update(self._fns_0(send_notifications, allow_updates))
         fns.update(self._fns_1(send_notifications, allow_updates))
@@ -139,21 +146,10 @@ class _DepsFactory:
                 "required_players_signature": "Req",
                 "ignored_players_signature": "Skip",
                 "constraints_changed": True,
-                "notify_lineups": {"ETR DK Points": True},
-                "send_notifications": send_notifications,
-                "lineup_notification_delta_threshold": 0.5,
+                "notification_settings": self.settings,
                 "top_lineups_count": 5,
                 "must_have_min_appearances": 4,
                 "min_lineup_diff": 2,
-                "topn_structure_notification_enabled": True,
-                "topn_structure_notification_cooldown_minutes": 15,
-                "topn_structure_exposure_move_threshold": 20.0,
-                "topn_structure_stabilization_runs": 2,
-                "topn_structure_movers_count": 5,
-                "topn_structure_movers_hard_cap": 7,
-                "topn_structure_tier_max_names": 8,
-                "discord_components_v2": True,
-                "spreadsheet_id": "sheet-id",
                 "etr_changed": True,
                 "flabs_service": object(),
                 "flabs_disabled": False,
@@ -229,13 +225,11 @@ class _DepsFactory:
             conflicts: list[str],
             etr_available: bool,
             combined: ProjectionTable,
-            notify_lineups: NotifyLineups,
-            send_notifications: bool = False,
             etr_last_updated: datetime | None = None,
             flabs_last_updated: datetime | None = None,
             flabs_status: str = "available",
-            lineup_notification_delta_threshold: float = 0.0,
             *,
+            settings: NotificationSettings,
             state_store: NotificationStateStore,
             topn_state_store: TopNNotificationStateStore,
             clock: Callable[[], datetime],
@@ -243,15 +237,6 @@ class _DepsFactory:
             flabs_dict: ProjectionTable | None = None,
             combined_all_dict: ProjectionTable,
             etr_topn_analysis: EtrTopNAnalysis | None = None,
-            topn_structure_notification_enabled: bool = True,
-            topn_structure_notification_cooldown_minutes: int = 15,
-            topn_structure_exposure_move_threshold: float = 20.0,
-            topn_structure_stabilization_runs: int = 2,
-            topn_structure_movers_count: int = 5,
-            topn_structure_movers_hard_cap: int = 7,
-            topn_structure_tier_max_names: int = 8,
-            discord_components_v2: bool = False,
-            spreadsheet_id: str = "",
         ) -> None:
             self.rec.record(
                 "notify",
@@ -262,12 +247,10 @@ class _DepsFactory:
                 conflicts,
                 etr_available,
                 combined,
-                notify_lineups,
-                send_notifications,
                 etr_last_updated,
                 flabs_last_updated,
                 flabs_status,
-                lineup_notification_delta_threshold,
+                settings=settings,
                 state_store=state_store,
                 topn_state_store=topn_state_store,
                 clock=clock,
@@ -275,15 +258,6 @@ class _DepsFactory:
                 flabs_dict=flabs_dict,
                 combined_all_dict=combined_all_dict,
                 etr_topn_analysis=etr_topn_analysis,
-                topn_structure_notification_enabled=topn_structure_notification_enabled,
-                topn_structure_notification_cooldown_minutes=topn_structure_notification_cooldown_minutes,
-                topn_structure_exposure_move_threshold=topn_structure_exposure_move_threshold,
-                topn_structure_stabilization_runs=topn_structure_stabilization_runs,
-                topn_structure_movers_count=topn_structure_movers_count,
-                topn_structure_movers_hard_cap=topn_structure_movers_hard_cap,
-                topn_structure_tier_max_names=topn_structure_tier_max_names,
-                discord_components_v2=discord_components_v2,
-                spreadsheet_id=spreadsheet_id,
             )
 
         def final_out(

@@ -13,6 +13,7 @@ import requests
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import topn_structure_notification_state as topn_state
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import EtrTopNAnalysis, LineupResult
 from tests.lineup_notification_helpers import (
@@ -22,6 +23,7 @@ from tests.lineup_notification_helpers import (
     InMemoryTopNNotificationStateStore,
     RecordingSender,
     lineup_entry,
+    notification_settings,
     opto,
     projection_table,
 )
@@ -89,21 +91,23 @@ def notify(
         constraint_conflicts=[],
         etr_data_available=True,
         combined_dict={},
-        notify_lineups={ETR: True},
-        send_notifications=True,
+        settings=notification_settings(
+            notify_lineups={ETR: True},
+            send_notifications=True,
+            lineup_notification_delta_threshold=0.0,
+            discord_components_v2=cards,
+            spreadsheet_id="SHEET",
+            topn=TopNNotificationSettings(stabilization_runs=1),
+        ),
         etr_last_updated=FIXED_NOW - timedelta(minutes=1),
         flabs_last_updated=None,
-        lineup_notification_delta_threshold=0.0,
         etr_dict=projection_table(projections or {}),
         flabs_dict={},
         combined_all_dict={},
         state_store=store,
         topn_state_store=_topn_store_or_empty(topn_store),
         clock=FixedClock(),
-        discord_components_v2=cards,
-        spreadsheet_id="SHEET",
         etr_topn_analysis=analysis,
-        topn_structure_stabilization_runs=1,
     )
     return store
 

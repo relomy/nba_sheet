@@ -6,10 +6,12 @@ from typing import Any, cast
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
 from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
 from nba_sheet.services.final_outputs import FinalOutputsWriter
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from tests.lineup_notification_helpers import (
     FixedClock,
     InMemoryNotificationStateStore,
     InMemoryTopNNotificationStateStore,
+    notification_settings,
 )
 
 ETR_UPDATED = datetime(2026, 12, 4, 21, 30, tzinfo=timezone.utc)
@@ -33,19 +35,10 @@ SETUP = {
     "ignored_players_signature": "",
     "etr_changed": True,
     "constraints_changed": False,
-    "notify_lineups": {},
-    "send_notifications": False,
-    "lineup_notification_delta_threshold": 0.0,
+    "notification_settings": notification_settings(
+        notify_lineups={}, spreadsheet_id="sheet-id", topn=TopNNotificationSettings(enabled=False)
+    ),
     "flabs_service": object(),
-    "topn_structure_notification_enabled": False,
-    "topn_structure_notification_cooldown_minutes": 15,
-    "topn_structure_exposure_move_threshold": 20.0,
-    "topn_structure_stabilization_runs": 2,
-    "topn_structure_movers_count": 5,
-    "topn_structure_movers_hard_cap": 7,
-    "topn_structure_tier_max_names": 8,
-    "discord_components_v2": False,
-    "spreadsheet_id": "sheet-id",
 }
 
 

@@ -6,6 +6,7 @@ from datetime import timedelta
 
 import pytest
 
+from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.types import EtrTopNAnalysis, NotificationStateByMetric, TopNStructureNotificationState
 from tests.lineup_notification_helpers import (
     FIXED_NOW,
@@ -64,7 +65,7 @@ def _run(
     notify_etr: bool = True,
     analysis: EtrTopNAnalysis = CORE_CHANGED,
     fail_topn_save: bool = False,
-    **overrides: object,
+    **overrides: bool,
 ) -> _RecordingTopNStore:
     """Run ``analysis`` against a seeded Top-N baseline, recording each save into ``saves``."""
     seeded = _seed_topn_state(BASELINE, alert_sent_at=FIXED_NOW - timedelta(hours=1)).load()
@@ -76,7 +77,7 @@ def _run(
         state_store=_RecordingMetricStore(saves),
         topn_state_store=topn_store,
         etr_topn_analysis=analysis,
-        topn_structure_exposure_move_threshold=5.0,
+        topn=TopNNotificationSettings(exposure_move_threshold=5.0),
         **overrides,
     )
     return topn_store
@@ -110,7 +111,7 @@ def test_top_n_carried_by_etr_is_saved_after_etr_metric_state_and_before_the_oth
         state_store=_PerMetricRecordingStore(saves),
         topn_state_store=_RecordingTopNStore(saves, seeded),
         etr_topn_analysis=CORE_CHANGED,
-        topn_structure_exposure_move_threshold=5.0,
+        topn=TopNNotificationSettings(exposure_move_threshold=5.0),
         discord_components_v2=True,
     )
 
