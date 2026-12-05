@@ -1,8 +1,8 @@
 {
   "setup": ["uv sync --locked --all-groups"],
   "checks": [
-    "scripts/check-quality.sh",
+    "QUALITY_BASE_REF=$(git for-each-ref --count=1 --format='%(objectname)' 'refs/heads/factory/*-baseline') scripts/check-quality.sh",
     "uv run --locked pytest",
-    "git diff -z --name-only --diff-filter=ACMR origin/main...HEAD | xargs -0 sh scripts/check-token-budget.sh --paths"
+    "base=$(git for-each-ref --count=1 --format='%(objectname)' 'refs/heads/factory/*-baseline') && git rev-parse --verify --quiet \"$base^{commit}\" >/dev/null && git diff -z --name-only --diff-filter=ACMR \"$base\"...HEAD | xargs -0 sh scripts/check-token-budget.sh --paths"
   ]
 }
