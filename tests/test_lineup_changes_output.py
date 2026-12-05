@@ -294,26 +294,27 @@ def test_compact_notifications_same_as_etr_note() -> None:
     assert same_players_and_salaries(etr_lineup, averaged_lineup)
     assert canonical_lineup_key(etr_lineup) == canonical_lineup_key(averaged_lineup)
 
+    new_lineup = [
+        {
+            "Name": "Player A",
+            "Position": "PG",
+            "Salary": 5000,
+            "Averaged DK Points": 30.0,
+            "Minutes": 32.0,
+        },
+        {
+            "Name": "Player B",
+            "Position": "SG",
+            "Salary": 6000,
+            "Averaged DK Points": 28.0,
+            "Minutes": 30.0,
+        },
+    ]
     change = {
         "metric": "Averaged DK Points",
-        "added": [],
+        "added": new_lineup,
         "removed": [],
-        "new_lineup": [
-            {
-                "Name": "Player A",
-                "Position": "PG",
-                "Salary": 5000,
-                "Averaged DK Points": 30.0,
-                "Minutes": 32.0,
-            },
-            {
-                "Name": "Player B",
-                "Position": "SG",
-                "Salary": 6000,
-                "Averaged DK Points": 28.0,
-                "Minutes": 30.0,
-            },
-        ],
+        "new_lineup": new_lineup,
         "old_lineup": [],
         "same_as_etr": True,
     }
@@ -330,19 +331,20 @@ def test_compact_notifications_same_as_etr_note() -> None:
 
 def test_compact_notifications_snapshot_same_as_etr() -> None:
     now = NOW
+    new_lineup = [
+        {
+            "Name": "Player A",
+            "Position": "PG",
+            "Salary": 5000,
+            "Averaged DK Points": 30.0,
+            "Minutes": 32.0,
+        }
+    ]
     change = {
         "metric": "Averaged DK Points",
-        "added": [],
+        "added": new_lineup,
         "removed": [],
-        "new_lineup": [
-            {
-                "Name": "Player A",
-                "Position": "PG",
-                "Salary": 5000,
-                "Averaged DK Points": 30.0,
-                "Minutes": 32.0,
-            }
-        ],
+        "new_lineup": new_lineup,
         "old_lineup": [],
         "same_as_etr": True,
     }
@@ -372,6 +374,7 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
                 "Salary": 5000,
                 "ETR DK Points": 25.0,
                 "Minutes": 30.0,
+                "Tipoff (ET)": "2026-02-08 19:30",
             }
         ],
         "removed": [
@@ -443,21 +446,22 @@ def test_compact_notifications_snapshot_moves_and_changes() -> None:
 
 def test_compact_notifications_snapshot_conflict_note() -> None:
     now = NOW
+    new_lineup = [
+        {
+            "Name": "Player A",
+            "Position": "PG",
+            "Team": "LAL",
+            "Salary": 5000,
+            "ETR DK Points": 30.0,
+            "Minutes": 32.0,
+            "Tipoff (ET)": "2026-02-08 20:00",
+        }
+    ]
     change = {
         "metric": "ETR DK Points",
-        "added": [],
+        "added": new_lineup,
         "removed": [],
-        "new_lineup": [
-            {
-                "Name": "Player A",
-                "Position": "PG",
-                "Team": "LAL",
-                "Salary": 5000,
-                "ETR DK Points": 30.0,
-                "Minutes": 32.0,
-                "Tipoff (ET)": "2026-02-08 20:00",
-            }
-        ],
+        "new_lineup": new_lineup,
         "old_lineup": [],
         "same_as_etr": False,
     }
@@ -475,7 +479,7 @@ def test_compact_notifications_snapshot_conflict_note() -> None:
         "Note: ignored overrides required for A, B.\n"
         "```diff\n"
         "  POS PLAYER  TM  TIP SAL  PTS\n"
-        "  PG  A       LAL 800 5.0 30.0\n"
+        "+ PG  A       LAL 800 5.0 30.0\n"
         "```\n"
         "Ignored players:\n"
         "```text\n"

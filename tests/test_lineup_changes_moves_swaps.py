@@ -268,26 +268,27 @@ def test_compact_notifications_different_from_etr() -> None:
 
 
 def test_averaged_notification_same_as_etr_message() -> None:
+    new_lineup = [
+        {
+            "Name": "Player A",
+            "Position": "PG",
+            "Salary": 5000,
+            "Averaged DK Points": 30.0,
+            "Minutes": 32.0,
+        },
+        {
+            "Name": "Player B",
+            "Position": "SG",
+            "Salary": 6000,
+            "Averaged DK Points": 28.0,
+            "Minutes": 30.0,
+        },
+    ]
     change = {
         "metric": "Averaged DK Points",
-        "added": [],
+        "added": new_lineup,
         "removed": [],
-        "new_lineup": [
-            {
-                "Name": "Player A",
-                "Position": "PG",
-                "Salary": 5000,
-                "Averaged DK Points": 30.0,
-                "Minutes": 32.0,
-            },
-            {
-                "Name": "Player B",
-                "Position": "SG",
-                "Salary": 6000,
-                "Averaged DK Points": 28.0,
-                "Minutes": 30.0,
-            },
-        ],
+        "new_lineup": new_lineup,
         "old_lineup": [],
         "same_as_etr": True,
     }
@@ -365,13 +366,14 @@ def test_same_players_empty_vs_empty_is_same() -> None:
 
 
 def test_compact_notifications_use_one_display_name_mapping_for_required_and_ignored_players() -> None:
+    new_lineup = [
+        {"Name": "Kenrich Williams", "Position": "PG", "Salary": 5000, "ETR DK Points": 30.0, "Minutes": 32.0},
+    ]
     change = {
         "metric": "ETR DK Points",
-        "added": [],
+        "added": new_lineup,
         "removed": [],
-        "new_lineup": [
-            {"Name": "Kenrich Williams", "Position": "PG", "Salary": 5000, "ETR DK Points": 30.0, "Minutes": 32.0},
-        ],
+        "new_lineup": new_lineup,
         "old_lineup": [],
         "same_as_etr": False,
     }
