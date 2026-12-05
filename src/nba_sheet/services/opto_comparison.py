@@ -20,6 +20,17 @@ REBUILD_MORE_THAN_SWAPS = 3
 
 
 @dataclass(frozen=True)
+class Move:
+    """A player in both Optos whose roster slot changed. Not a Swap."""
+
+    name: str
+    from_slot: str
+    """The player's roster slot in the baseline Opto."""
+    to_slot: str
+    """The player's roster slot in the new Opto."""
+
+
+@dataclass(frozen=True)
 class OptoComparison:
     """A new Opto against a baseline Opto; build it with ``compare_optos``."""
 
@@ -30,21 +41,12 @@ class OptoComparison:
     """Players in the new Opto but not the baseline Opto, in new Opto order."""
     swaps_out: list[LineupEntry]
     """Players in the baseline Opto but not the new Opto, in baseline Opto order."""
-    old_slots: dict[str, str]
-    """Each baseline player's roster slot, by name."""
-    new_slots: dict[str, str]
-    """Each new player's roster slot, by name."""
+    moves: list[Move]
+    """The Moves, in new Opto order."""
     total: float
     """The new Opto's total (``opto_total``)."""
     baseline_total: float | None
     """The baseline Opto's total; ``None`` when there is no baseline Opto."""
-
-    @property
-    def moves(self) -> list[str]:
-        """The Moves' names, in new Opto order: players in both Optos whose roster slot changed."""
-        return [
-            name for name, slot in self.new_slots.items() if name in self.old_slots and slot != self.old_slots[name]
-        ]
 
     @property
     def total_change(self) -> float | None:
@@ -78,8 +80,7 @@ def compare_optos(metric: str, baseline: LineupResult | None, new: LineupResult)
         new_players=new_players,
         swaps_in=[player for name, player in new_by_name.items() if name not in old_by_name],
         swaps_out=[player for name, player in old_by_name.items() if name not in new_by_name],
-        old_slots=_slots(old_players),
-        new_slots=_slots(new_players),
+        moves=_moves(old_players, new_players),
         total=opto_total(new, metric),
         baseline_total=opto_total(baseline, metric) if baseline else None,
     )
@@ -93,6 +94,16 @@ def _slots(players: list[LineupEntry]) -> dict[str, str]:
         if isinstance(name, str) and isinstance(position, str):
             slots[name] = position
     return slots
+
+
+def _moves(old_players: list[LineupEntry], new_players: list[LineupEntry]) -> list[Move]:
+    """The players in both Optos whose roster slot changed, in new Opto order."""
+    old_slots, new_slots = _slots(old_players), _slots(new_players)
+    return [
+        Move(name, old_slots[name], slot)
+        for name, slot in new_slots.items()
+        if name in old_slots and slot != old_slots[name]
+    ]
 
 
 def _to_float(value: object, default: float = 0.0) -> float:

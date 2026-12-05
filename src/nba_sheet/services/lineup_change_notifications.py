@@ -214,18 +214,17 @@ def _change_ledger(change: LineupChange, names: dict[str, str]) -> str | None:
         *_ledger_names("+ IN  ", comparison.swaps_in, names),
         *_ledger_names("- OUT ", comparison.swaps_out, names),
     ]
-    old_positions, new_positions, moves = comparison.old_slots, comparison.new_slots, comparison.moves
-    if moves and lines:
+    if comparison.moves and lines:
         lines.append("")
     lines.extend(
         fit_name_column(
             [
                 (
                     "↻ MOVE " if index == 0 else "       ",
-                    names[name],
-                    f" {short_position(old_positions[name])} → {short_position(new_positions[name])}",
+                    names[move.name],
+                    f" {short_position(move.from_slot)} → {short_position(move.to_slot)}",
                 )
-                for index, name in enumerate(moves)
+                for index, move in enumerate(comparison.moves)
             ]
         )
     )

@@ -38,11 +38,11 @@ def _slot_index(entry: LineupEntry) -> int:
 
 def _table_rows(comparison: OptoComparison, removed: list[LineupEntry], added_names: set[str]) -> list[_Row]:
     """New-lineup rows in slot order, then ``removed`` players ordered by the slot they left."""
-    moves = set(comparison.moves)
+    moved_from_by_name = {move.name: short_position(move.from_slot) for move in comparison.moves}
     keyed: list[tuple[int, _Row]] = []
     for entry in comparison.new_players:
         name = entry["Name"]
-        moved_from = short_position(comparison.old_slots[name]) if name in moves else ""
+        moved_from = moved_from_by_name.get(name, "")
         marker = "+" if name in added_names else " "
         keyed.append((_slot_index(entry), _Row(marker, entry, moved_from)))
     return [row for _, row in sorted(keyed, key=lambda item: item[0])] + [
