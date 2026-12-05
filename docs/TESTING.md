@@ -163,6 +163,10 @@ QUALITY_BASE_REF=HEAD~1 git commit
 The hook does not run the test suite; run `uv run pytest` for behavioral
 verification.
 
+Software factory runs have no `origin/main`. A `.factory.json` check that needs
+a base reads it from `${FACTORY_DIFF_BASE:?}`, which fails the check when the
+factory supplies none.
+
 ## Locked verification
 
 Use `uv sync --locked` or `uv run --locked ...` when verifying that the
