@@ -31,6 +31,10 @@ _Avoid_: full change, overhaul
 **Move**:
 A player in both the old and new Opto whose roster slot changed. Not a Swap.
 
+**Opto comparison**:
+A Metric's new Opto set against a chosen baseline Opto: its Swaps, its Moves, whether it is a Rebuild, and both Optos' total points. The send decision and the lineup notification each make their own, against different baselines.
+_Avoid_: lineup diff, lineup change
+
 **Lock**:
 The tip-off of a player's game, after which they can't be swapped.
 
