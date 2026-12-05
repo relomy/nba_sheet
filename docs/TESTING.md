@@ -89,8 +89,10 @@ sh scripts/check-token-budget.sh --paths <path>...   # these repo-root-relative 
 sh scripts/check-token-budget.sh --base <base>       # files changed in <base>...HEAD, as CI runs
 ```
 
-`--base` exits 2 when `<base>` shares no history with HEAD, rather than
-passing with nothing checked.
+`--base` sizes the changed files from the index too, which matches HEAD in CI
+and factory runs. It exits 2 when the diff against `<base>` fails, for example
+when `<base>` shares no history with HEAD, rather than passing with nothing
+checked.
 
 ## Splitting an over-budget Python file
 

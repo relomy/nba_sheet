@@ -117,10 +117,20 @@ def test_base_with_no_changes_passes(repo: Repo) -> None:
     assert repo.check("--base", "HEAD").returncode == 0
 
 
-@pytest.mark.parametrize("args", [("--base",), ("--base", "no-such-ref"), ("--base", "HEAD", "extra")])
+@pytest.mark.parametrize(
+    "args",
+    [("--base",), ("--base", "no-such-ref"), ("--base", "HEAD", "extra"), ("--base", "unrelated")],
+    ids=["missing-ref", "unknown-ref", "extra-argument", "no-shared-history"],
+)
 def test_base_that_cannot_be_diffed_fails_instead_of_checking_nothing(repo: Repo, args: tuple[str, ...]) -> None:
-    repo.stage("small.py", "x" * 100)
+    repo.stage("big.py", "x" * 30_000)
     repo.commit()
+    repo.git("branch", "-M", "work")
+    repo.git("checkout", "-q", "--orphan", "unrelated")
+    repo.git("rm", "-q", "-r", "--cached", ".")
+    repo.stage("other.py", "x" * 100)
+    repo.commit()
+    repo.git("checkout", "-q", "-f", "work")
 
     result = repo.check(*args)
 
