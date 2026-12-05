@@ -257,7 +257,9 @@ def handle_notifications_and_changes(
         settings=settings.topn,
     )
     topn = _topn_update(
-        topn_decision, send_notifications=run.send_notifications, discord_components_v2=run.discord_components_v2
+        topn_decision,
+        send_notifications=settings.send_notifications,
+        discord_components_v2=settings.discord_components_v2,
     )
     topn_sent_with_etr = _process_metrics(run, state, state_store, topn_state_store, snapshots, topn, topn_decision)
     if not topn_sent_with_etr:
@@ -265,9 +267,9 @@ def handle_notifications_and_changes(
             topn_decision,
             topn_state_store=topn_state_store,
             logger=logger,
-            send_notifications=run.send_notifications,
+            send_notifications=settings.send_notifications,
             bot=bot,
-            discord_components_v2=run.discord_components_v2,
+            discord_components_v2=settings.discord_components_v2,
         )
 
 
