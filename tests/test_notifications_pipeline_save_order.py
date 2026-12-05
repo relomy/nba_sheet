@@ -12,6 +12,8 @@ from tests.lineup_notification_helpers import (
     InMemoryNotificationStateStore,
     InMemoryTopNNotificationStateStore,
     RecordingSender,
+    lineup_entry,
+    opto,
 )
 from tests.notifications_pipeline_helpers import _etr_optimal, _player, _seed_topn_state, _topn_analysis, run_pipeline
 
@@ -28,8 +30,18 @@ class _RecordingMetricStore(InMemoryNotificationStateStore):
         self._saves = saves
 
     def save(self, state: NotificationStateByMetric) -> None:
-        self._saves.append("metric")
+        self._saves.append(self._label(state))
         super().save(state)
+
+    def _label(self, state: NotificationStateByMetric) -> str:
+        return "metric"
+
+
+class _PerMetricRecordingStore(_RecordingMetricStore):
+    """Labels each save with its Metric: from empty state, each save adds the state of the Metric just processed."""
+
+    def _label(self, state: NotificationStateByMetric) -> str:
+        return next(reversed(state))
 
 
 class _RecordingTopNStore(InMemoryTopNNotificationStateStore):
@@ -80,6 +92,30 @@ def test_metric_state_is_saved_before_top_n_state(discord_components_v2: bool) -
     # With cards, ETR carries Top-N in one message; without, Top-N goes alone after ETR.
     assert (len(bot.components), len(bot.messages)) == ((1, 0) if discord_components_v2 else (0, 2))
     assert saves == ["metric", "topn"]
+
+
+def test_top_n_carried_by_etr_is_saved_after_etr_metric_state_and_before_the_other_metrics() -> None:
+    saves: list[str] = []
+    bot = RecordingSender()
+    seeded = _seed_topn_state(BASELINE, alert_sent_at=FIXED_NOW - timedelta(hours=1)).load()
+    optimal = {
+        metric: opto(metric, [lineup_entry(metric, "A", "PG", 10.0)])
+        for metric in ("ETR DK Points", "FL DK Points", "Averaged DK Points")
+    }
+
+    run_pipeline(
+        optimal,
+        bot,
+        notify_lineups={},
+        state_store=_PerMetricRecordingStore(saves),
+        topn_state_store=_RecordingTopNStore(saves, seeded),
+        etr_topn_analysis=CORE_CHANGED,
+        topn_structure_exposure_move_threshold=5.0,
+        discord_components_v2=True,
+    )
+
+    assert bot.messages == []  # Top-N went out in ETR's card, not alone
+    assert saves == ["ETR DK Points", "topn", "FL DK Points", "Averaged DK Points"]
 
 
 def test_failed_top_n_send_saves_no_top_n_state() -> None:

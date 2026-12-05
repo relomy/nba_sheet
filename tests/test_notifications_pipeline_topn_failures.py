@@ -11,10 +11,9 @@ import pytest
 from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore
 from nba_sheet.services.topn_structure_notification_state import JsonFileTopNNotificationStateStore
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
-from nba_sheet.services.types import EtrTopNAnalysis
+from nba_sheet.services.types import EtrTopNAnalysis, TopNStructureNotificationState
 from tests.lineup_notification_helpers import (
     InMemoryNotificationStateStore,
-    InMemoryTopNNotificationStateStore,
     RecordingSender,
 )
 from tests.notifications_pipeline_helpers import (
@@ -26,13 +25,13 @@ from tests.notifications_pipeline_helpers import (
 )
 
 
-class _UntouchableTopNStore(InMemoryTopNNotificationStateStore):
-    """Fails the test if the run reads or writes Top-N state."""
+class _UntouchableTopNStore:
+    """A ``TopNNotificationStateStore`` that fails the test if the run reads or writes Top-N state."""
 
-    def load(self):
+    def load(self) -> TopNStructureNotificationState:
         raise AssertionError("Top-N state should not be read")
 
-    def save(self, state) -> None:
+    def save(self, state: TopNStructureNotificationState) -> None:
         raise AssertionError("Top-N state should not be saved")
 
 
