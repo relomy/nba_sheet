@@ -42,6 +42,7 @@ def test_a_replaced_player_is_a_swap_in_and_a_swap_out() -> None:
 
     assert (_names(comparison.swaps_in), _names(comparison.swaps_out), comparison.moves) == (["X"], ["B"], [])
     assert comparison.has_swaps
+    assert comparison.has_baseline
 
 
 def test_a_player_who_only_changed_slot_is_a_move_not_a_swap() -> None:
@@ -82,6 +83,13 @@ def test_without_a_baseline_every_player_enters_and_there_is_no_total_change(bas
 
     assert (_names(comparison.swaps_in), comparison.swaps_out, comparison.moves) == (["A", "B"], [], [])
     assert (comparison.total, comparison.baseline_total, comparison.total_change) == (20.0, None, None)
+    assert not comparison.has_baseline
+
+
+def test_a_baseline_without_players_has_a_total_but_is_not_a_baseline_with_players() -> None:
+    comparison = compare_optos(METRIC, _with_total(cast(LineupResult, {"Lineup": []}), 90.0), _opto("A"))
+
+    assert (comparison.has_baseline, comparison.baseline_total, comparison.total_change) == (False, 90.0, -80.0)
 
 
 def test_the_total_change_is_the_new_total_minus_the_baseline_total() -> None:

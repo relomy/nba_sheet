@@ -208,7 +208,7 @@ def _player_delta_text(delta: PlayerDeltas) -> str:
 def _change_ledger(change: LineupChange, names: dict[str, str]) -> str | None:
     """One shared roster ledger; only an old Opto provides a comparison, regardless of Player deltas."""
     comparison = change["comparison"]
-    if not comparison.old_players or change.get("same_as_etr"):
+    if not comparison.has_baseline or change.get("same_as_etr"):
         return None
     lines = [
         *_ledger_names("+ IN  ", comparison.swaps_in, names),

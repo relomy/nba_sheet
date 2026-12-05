@@ -34,8 +34,8 @@ class Move:
 class OptoComparison:
     """A new Opto against a baseline Opto; build it with ``compare_optos``."""
 
-    old_players: list[LineupEntry]
-    """The baseline Opto's players; empty when there is no baseline Opto."""
+    has_baseline: bool
+    """Whether there is a baseline Opto with players; one with no players still gives a ``baseline_total``."""
     new_players: list[LineupEntry]
     swaps_in: list[LineupEntry]
     """Players in the new Opto but not the baseline Opto, in new Opto order."""
@@ -76,7 +76,7 @@ def compare_optos(metric: str, baseline: LineupResult | None, new: LineupResult)
     old_by_name = {player["Name"]: player for player in old_players}
     new_by_name = {player["Name"]: player for player in new_players}
     return OptoComparison(
-        old_players=old_players,
+        has_baseline=bool(old_players),
         new_players=new_players,
         swaps_in=[player for name, player in new_by_name.items() if name not in old_by_name],
         swaps_out=[player for name, player in old_by_name.items() if name not in new_by_name],
