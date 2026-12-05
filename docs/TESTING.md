@@ -39,8 +39,8 @@ two path-filtered jobs on pull requests:
 - `optimizer-drift` runs the drift test when `web/src/solver.ts`,
   `web/src/model.ts`, `src/nba_sheet/services/implementations/optimizer.py`,
   `tests/optimizer_drift/**` or the workflow file changes. It skips
-  `dfs-common` and passes `--noconftest`, because `tests/conftest.py` imports
-  it.
+  `dfs-common`; the shared test setup does not import notification rendering
+  unless another test imports it.
 - `web-tests` runs `npm test` when anything under `web/` changes.
 
 Keep the workflow's `on.pull_request.paths` the union of the job filters.
