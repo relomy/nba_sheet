@@ -39,6 +39,7 @@ class BrowserSnapshotInputs:
     etr_updated_at: datetime | None
     team_tipoffs: TeamTipoffs
     clock: Callable[[], datetime]
+    etr_updated_at_is_fallback: bool = False
 
 
 def _utc_iso(value: datetime) -> str:

@@ -12,6 +12,7 @@ class ProviderUpdate:
     changed: bool
     updated_at: datetime | None
     metadata: dict[str, Any] = field(default_factory=dict)
+    updated_at_is_fallback: bool = False
 
 
 @dataclass(frozen=True)

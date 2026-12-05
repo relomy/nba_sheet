@@ -16,6 +16,9 @@ logger = logging.getLogger(__name__)
 
 def write_browser_snapshot(path: str | Path, inputs: BrowserSnapshotInputs) -> None:
     """Replace the snapshot file atomically; a skipped build leaves the previous file in place."""
+    if inputs.etr_updated_at_is_fallback:
+        logger.info("BROWSER_SNAPSHOT_SKIPPED reason=etr_update_time_fallback")
+        return
     snapshot = build_browser_snapshot(inputs)
     if snapshot is None:
         return

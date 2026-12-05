@@ -48,6 +48,35 @@ def test_etr_provider_check_update_exposes_response_metadata(monkeypatch) -> Non
     assert list(update.metadata["projections"].records) == ["Player A"]
 
 
+def test_etr_provider_marks_present_timestamp_as_real(monkeypatch) -> None:
+    current = datetime(2026, 2, 8, 17, 30, tzinfo=timezone.utc)
+    monkeypatch.setattr(
+        "nba_sheet.services.providers.etr_provider.EtrParser.parse_projections_last_updated",
+        lambda _self, _html: current,
+    )
+    provider = EtrProvider(etr_service=cast(Any, _EtrServiceFake()))
+    monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
+
+    update = provider.check_update(previous_updated_at=None)
+
+    assert update.updated_at == current
+    assert update.updated_at_is_fallback is False
+
+
+def test_etr_provider_marks_missing_timestamp_as_fallback(monkeypatch) -> None:
+    monkeypatch.setattr(
+        "nba_sheet.services.providers.etr_provider.EtrParser.parse_projections_last_updated",
+        lambda _self, _html: None,
+    )
+    provider = EtrProvider(etr_service=cast(Any, _EtrServiceFake()))
+    monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
+
+    update = provider.check_update(previous_updated_at=None)
+
+    assert update.updated_at is not None
+    assert update.updated_at_is_fallback is True
+
+
 def test_etr_provider_fetch_returns_main_and_all_tables(monkeypatch) -> None:
     rows_all = [["Name", "DK Points"], ["Player A", "30.0"], ["Player B", "29.0"]]
     rows_main = [["Name", "DK Points"], ["Player A", "30.0"]]

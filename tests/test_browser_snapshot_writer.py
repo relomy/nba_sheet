@@ -59,6 +59,28 @@ def test_missing_etr_update_time_skips(tmp_path: Path, caplog) -> None:
     assert "BROWSER_SNAPSHOT_SKIPPED reason=no_etr_update_time" in caplog.text
 
 
+def test_fallback_etr_update_time_skips_and_preserves_previous_file(tmp_path: Path, caplog) -> None:
+    caplog.set_level(logging.INFO)
+    path = tmp_path / "browser_snapshot.json"
+    path.write_text("previous")
+    rows = golden_rows()
+
+    write_browser_snapshot(
+        path,
+        BrowserSnapshotInputs(
+            etr_table=etr_table(rows),
+            etr_opto=etr_opto(rows),
+            etr_updated_at=ETR_UPDATED_AT,
+            team_tipoffs=golden_tipoffs(),
+            clock=fixed_clock,
+            etr_updated_at_is_fallback=True,
+        ),
+    )
+
+    assert path.read_text() == "previous"
+    assert "BROWSER_SNAPSHOT_SKIPPED reason=etr_update_time_fallback" in caplog.text
+
+
 def test_snapshot_path_defaults_to_an_untracked_repo_file(monkeypatch) -> None:
     monkeypatch.delenv("NBA_SHEET_BROWSER_SNAPSHOT_FILE", raising=False)
 

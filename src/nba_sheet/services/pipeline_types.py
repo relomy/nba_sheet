@@ -38,6 +38,7 @@ class SetupData(TypedDict):
     flabs_created_dt: NotRequired[datetime | None]
     flabs_changed: NotRequired[bool]
     last_updated_on_etr: NotRequired[datetime]
+    etr_updated_at_is_fallback: NotRequired[bool]
     etr_changed: NotRequired[bool]
     etr_response: NotRequired[Any]
     etr_projections: NotRequired[ProviderFetchResult | None]
