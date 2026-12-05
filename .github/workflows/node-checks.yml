@@ -69,9 +69,8 @@ jobs:
       - name: Install Python dependencies
         run: uv sync --locked --no-install-package dfs-common
 
-      # --noconftest: tests/conftest.py imports dfs-common, which this job skips.
       - name: Optimizer drift test
-        run: uv run --no-sync pytest --noconftest -m optimizer_drift tests/optimizer_drift
+        run: uv run --no-sync pytest -m optimizer_drift tests/optimizer_drift
 
   web-tests:
     needs: changes
