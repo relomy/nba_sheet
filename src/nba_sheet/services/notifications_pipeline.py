@@ -9,20 +9,15 @@ from dfs_common.discord import WebhookSender
 from nba_sheet.services import topn_structure_notification_state as topn_notification_state
 from nba_sheet.services.lineup_card import SHEET_URL
 from nba_sheet.services.lineup_handler import NotificationStateStore, normalize_metric_state
+from nba_sheet.services.lineup_notification_run import LineupNotificationRun, TopNUpdate
 from nba_sheet.services.metrics import AVERAGED, ETR, FL, METRICS, default_notify_lineups
 from nba_sheet.services.notification_delivery import (
-    _deliver,
-    _send_notification,
+    deliver,
+    lineup_change,
+    rendered_baseline_lineup,
+    send_notification,
 )
-from nba_sheet.services.notification_metric_decisions import (
-    _decide_metric,
-    _lineup_change,
-    _record_run,
-    _rendered_baseline_lineup,
-    _resolve_send,
-    _Run,
-    _TopNUpdate,
-)
+from nba_sheet.services.notification_metric_decisions import decide_metric, record_run, resolve_send
 from nba_sheet.services.player_deltas_service import build_projection_snapshot
 from nba_sheet.services.topn_structure_notification_state import TopNNotificationStateStore
 from nba_sheet.services.topn_structure_notifications import decide_topn_structure_notification
@@ -81,25 +76,25 @@ def _projection_snapshots(
 
 
 def _process_metric(
-    run: _Run,
+    run: LineupNotificationRun,
     metric: str,
     new_lineup: LineupResult,
     metric_state: MetricNotificationState,
     projection_snapshot: ProjectionSnapshot,
-    topn: _TopNUpdate | None,
+    topn: TopNUpdate | None,
 ) -> bool | None:
     """Returns whether ``topn``, sent in the same message, was delivered; ``None`` if it wasn't sent."""
-    change = _lineup_change(metric, _rendered_baseline_lineup(metric_state), new_lineup)
-    decision, delta_total = _decide_metric(run, metric, metric_state, new_lineup)
-    _record_run(metric_state, new_lineup, decision)
+    change = lineup_change(metric, rendered_baseline_lineup(metric_state), new_lineup)
+    decision, delta_total = decide_metric(run, metric, metric_state, new_lineup)
+    record_run(metric_state, new_lineup, decision)
 
-    send, notification_prefix = _resolve_send(run, metric, decision, delta_total)
+    send, notification_prefix = resolve_send(run, metric, decision, delta_total)
     if not send:
         return None
     if decision.reason == "undelivered":
         # A re-send goes out as the send that failed did: a DEBUG send keeps its DEBUG note.
         notification_prefix = metric_state["undelivered_debug_note"]
-    return _send_notification(run, change, new_lineup, metric_state, projection_snapshot, notification_prefix, topn)
+    return send_notification(run, change, new_lineup, metric_state, projection_snapshot, notification_prefix, topn)
 
 
 def _decide_topn_structure_notification(
@@ -145,14 +140,14 @@ def _decide_topn_structure_notification(
 
 def _topn_update(
     topn_decision: TopNStructureNotificationDecision | None, *, send_notifications: bool, discord_components_v2: bool
-) -> _TopNUpdate | None:
+) -> TopNUpdate | None:
     """The Top-N card that can share ETR's message this run, if Top-N sends as a card."""
     if topn_decision is None or topn_decision["action"] != "send" or not send_notifications:
         return None
     message, container = topn_decision["message"], topn_decision["container"]
     if message is None or container is None or not discord_components_v2:
         return None
-    return _TopNUpdate(message=message, container=container)
+    return TopNUpdate(message=message, container=container)
 
 
 def _handle_topn_structure_notification(
@@ -192,7 +187,7 @@ def _send_topn_and_save_state(
     logger: logging.Logger,
 ) -> None:
     """A failed send leaves the saved Top-N state as it was, so the next run decides again."""
-    if _deliver(bot, [message], components=components, notification_name="Top-N", logger=logger):
+    if deliver(bot, [message], components=components, notification_name="Top-N", logger=logger):
         topn_state_store.save(next_state)
 
 
@@ -258,7 +253,7 @@ def handle_notifications_and_changes(
 
     state = state_store.load()
     snapshots = _projection_snapshots(etr_dict, flabs_dict, combined_all_dict)
-    run = _Run(
+    run = LineupNotificationRun(
         optimal_lineups=optimal_lineups,
         notify_lineups={**default_notify_lineups(), **notify_lineups},
         send_notifications=send_notifications,
@@ -307,12 +302,12 @@ def handle_notifications_and_changes(
 
 
 def _process_metrics(
-    run: _Run,
+    run: LineupNotificationRun,
     state: NotificationStateByMetric,
     state_store: NotificationStateStore,
     topn_state_store: TopNNotificationStateStore,
     snapshots: dict[str, ProjectionSnapshot],
-    topn: _TopNUpdate | None,
+    topn: TopNUpdate | None,
     topn_decision: TopNStructureNotificationDecision | None,
 ) -> bool:
     """Process and save each Metric in turn; returns whether ETR's message carried ``topn``."""

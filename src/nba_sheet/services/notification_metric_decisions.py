@@ -1,79 +1,22 @@
+"""Whether each Metric's lineup notification sends this run, and what the run records for it."""
+
 from __future__ import annotations
 
-import logging
 from dataclasses import dataclass
-from datetime import datetime
 
-from dfs_common.discord import WebhookSender
-
-from nba_sheet.services.lineup_change_notifications import LineupNotification, render_lineup_notification
-from nba_sheet.services.lineup_comparison_identity import lineups_effectively_same, lineups_have_same_players
-from nba_sheet.services.lineup_handler import compare_lineups
-from nba_sheet.services.metrics import ETR
-from nba_sheet.services.types import (
-    LineupChange,
-    LineupResult,
-    MetricNotificationState,
-    NotifyLineups,
-    OptimalLineups,
-)
+from nba_sheet.services.lineup_comparison_identity import lineups_have_same_players
+from nba_sheet.services.lineup_notification_run import LineupNotificationRun
+from nba_sheet.services.types import LineupResult, MetricNotificationState
 
 
 @dataclass(frozen=True)
-class _MetricDecision:
+class MetricDecision:
     notify: bool
     reason: str
     set_pending_bootstrap: bool = False
 
 
 _ZERO_DELTA_EPSILON = 1e-9
-
-
-@dataclass(frozen=True)
-class _TopNUpdate:
-    """A Top-N update this run sends, decided before the Metrics send."""
-
-    message: str
-    container: dict
-
-
-@dataclass(frozen=True)
-class _Run:
-    """This run's inputs that every Metric's lineup notification shares."""
-
-    optimal_lineups: OptimalLineups
-    notify_lineups: NotifyLineups
-    send_notifications: bool
-    threshold: float
-    no_change_messages: dict[str, str]
-    required_players: list[str]
-    ignored_players: list[str]
-    constraint_conflicts: list[str]
-    etr_last_updated: datetime | None
-    flabs_last_updated: datetime | None
-    flabs_status: str
-    now: datetime
-    bot: WebhookSender
-    logger: logging.Logger
-    discord_components_v2: bool
-    sheet_url: str
-
-    def notifications_enabled(self, metric: str) -> bool:
-        return bool(self.send_notifications and self.notify_lineups[metric])
-
-    def render(self, change: LineupChange, debug_note: str | None) -> LineupNotification:
-        return render_lineup_notification(
-            change,
-            required_players=self.required_players,
-            ignored_players=self.ignored_players,
-            constraint_conflicts=self.constraint_conflicts,
-            etr_last_updated=self.etr_last_updated,
-            flabs_last_updated=self.flabs_last_updated,
-            flabs_status=self.flabs_status,
-            now=self.now,
-            sheet_url=self.sheet_url,
-            debug_note=debug_note,
-        )
 
 
 def _should_notify_metric(
@@ -84,24 +27,24 @@ def _should_notify_metric(
     threshold: float,
     notifications_enabled: bool,
     pending_bootstrap_notification: bool = False,
-) -> _MetricDecision:
+) -> MetricDecision:
     if not players_changed:
         if baseline_total is None and pending_bootstrap_notification and notifications_enabled:
-            return _MetricDecision(notify=True, reason="bootstrap")
-        return _MetricDecision(notify=False, reason="same_players")
+            return MetricDecision(notify=True, reason="bootstrap")
+        return MetricDecision(notify=False, reason="same_players")
 
     if baseline_total is None:
         if notifications_enabled:
-            return _MetricDecision(notify=True, reason="bootstrap")
-        return _MetricDecision(notify=False, reason="bootstrap_pending_disabled", set_pending_bootstrap=True)
+            return MetricDecision(notify=True, reason="bootstrap")
+        return MetricDecision(notify=False, reason="bootstrap_pending_disabled", set_pending_bootstrap=True)
 
     if not notifications_enabled:
-        return _MetricDecision(notify=False, reason="notifications_disabled")
+        return MetricDecision(notify=False, reason="notifications_disabled")
 
     if abs(new_total - baseline_total) > threshold:
-        return _MetricDecision(notify=True, reason="threshold_exceeded")
+        return MetricDecision(notify=True, reason="threshold_exceeded")
 
-    return _MetricDecision(notify=False, reason="under_threshold")
+    return MetricDecision(notify=False, reason="under_threshold")
 
 
 def _resend_undelivered_or_decide(
@@ -113,10 +56,10 @@ def _resend_undelivered_or_decide(
     threshold: float,
     notifications_enabled: bool,
     pending_bootstrap_notification: bool,
-) -> _MetricDecision:
+) -> MetricDecision:
     """An undelivered notification is re-sent whatever the players and threshold say."""
     if undelivered and notifications_enabled:
-        return _MetricDecision(notify=True, reason="undelivered")
+        return MetricDecision(notify=True, reason="undelivered")
     return _should_notify_metric(
         players_changed=players_changed,
         baseline_total=baseline_total,
@@ -151,40 +94,9 @@ def _metric_total(lineup: LineupResult | None, metric: str) -> float:
     return total
 
 
-def _rendered_baseline_lineup(metric_state: MetricNotificationState) -> LineupResult | None:
-    """A Metric's baseline Opto for the rendered total change and added/removed.
-
-    That is its last notified Opto. Before its first notification there is none, so a bootstrap
-    message compares against the previous run's Opto instead.
-    """
-    return metric_state["last_notified_lineup"] or metric_state["current_lineup"] or None
-
-
-def _lineup_change(metric: str, baseline_lineup: LineupResult | None, new_lineup: LineupResult) -> LineupChange:
-    """The players added and removed since the Metric's rendered baseline Opto."""
-    detected = compare_lineups({metric: baseline_lineup} if baseline_lineup else {}, {metric: new_lineup})
-    if detected:
-        return detected[0]
-    return {
-        "metric": metric,
-        "added": [],
-        "removed": [],
-        "new_lineup": new_lineup.get("Lineup", []),
-        "old_lineup": (baseline_lineup or {}).get("Lineup", []),
-    }
-
-
-def _same_as_etr(optimal_lineups: OptimalLineups, new_lineup: LineupResult) -> bool:
-    etr_players = optimal_lineups.get(ETR.key, {}).get("Lineup", [])
-    new_players = new_lineup.get("Lineup", [])
-    if not etr_players or not new_players:
-        return False
-    return lineups_effectively_same(etr_players, new_players)
-
-
-def _decide_metric(
-    run: _Run, metric: str, metric_state: MetricNotificationState, new_lineup: LineupResult
-) -> tuple[_MetricDecision, float | None]:
+def decide_metric(
+    run: LineupNotificationRun, metric: str, metric_state: MetricNotificationState, new_lineup: LineupResult
+) -> tuple[MetricDecision, float | None]:
     """Decide whether the Metric notifies; also returns the total change since its last notification."""
     old_players = metric_state["current_lineup"].get("Lineup", [])
     players_changed = not lineups_have_same_players(old_players, new_lineup.get("Lineup", []))
@@ -216,7 +128,9 @@ def _decide_metric(
     return decision, delta_total
 
 
-def _debug_prefix(run: _Run, metric: str, decision: _MetricDecision, delta_total: float | None) -> str | None:
+def _debug_prefix(
+    run: LineupNotificationRun, metric: str, decision: MetricDecision, delta_total: float | None
+) -> str | None:
     """The prefix for a debug send of a nonzero change at or under the threshold, else ``None``."""
     if decision.reason != "under_threshold" or delta_total is None:
         return None
@@ -235,8 +149,8 @@ def _debug_prefix(run: _Run, metric: str, decision: _MetricDecision, delta_total
     )
 
 
-def _resolve_send(
-    run: _Run, metric: str, decision: _MetricDecision, delta_total: float | None
+def resolve_send(
+    run: LineupNotificationRun, metric: str, decision: MetricDecision, delta_total: float | None
 ) -> tuple[bool, str | None]:
     """Returns (send, notification_prefix)."""
     if decision.notify:
@@ -259,10 +173,10 @@ def _resolve_send(
     return False, None
 
 
-def _record_run(metric_state: MetricNotificationState, new_lineup: LineupResult, decision: _MetricDecision) -> None:
+def record_run(metric_state: MetricNotificationState, new_lineup: LineupResult, decision: MetricDecision) -> None:
     """Every run moves the Metric's current Opto forward, sent or not.
 
-    A pending bootstrap is cleared only once its message is delivered (``_send_notification``).
+    A pending bootstrap is cleared only once its message is delivered (``notification_delivery.send_notification``).
     """
     metric_state["current_lineup"] = new_lineup
     if decision.set_pending_bootstrap:
