@@ -31,6 +31,8 @@ ProjectionRecord = TypedDict(
         "Tipoff (ET)": str,
         "TipoffUtc": str,
         "TipoffSortKey": str,
+        "site": str,
+        "slateId": str,
     },
     total=False,
 )

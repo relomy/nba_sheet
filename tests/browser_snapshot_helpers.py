@@ -35,7 +35,17 @@ SMALL_POOL: list[Row] = [
 ]
 
 
-def etr_record(name: str, team: str, dk_pos: str, y_pos: str, salary: str, points: float, minutes: float):
+def etr_record(
+    name: str,
+    team: str,
+    dk_pos: str,
+    y_pos: str,
+    salary: str,
+    points: float,
+    minutes: float,
+    slate_id: str = "",
+    site: str = "DK",
+):
     return cast(
         ProjectionRecord,
         {
@@ -47,6 +57,8 @@ def etr_record(name: str, team: str, dk_pos: str, y_pos: str, salary: str, point
             "DK Salary": salary,
             "DK Points": points,
             "Minutes": minutes,
+            "site": site,
+            "slateId": slate_id,
         },
     )
 
@@ -117,3 +129,10 @@ def golden_tipoffs() -> dict[str, datetime]:
     tipoffs = {team: datetime(2026, 12, 5, 0, 0, tzinfo=UTC) for _name, team, *_rest in golden_rows()}
     tipoffs["BOS"] = datetime(2026, 12, 4, 23, 0, tzinfo=UTC)
     return tipoffs
+
+
+def golden_etr_table() -> ProjectionTable:
+    return {
+        name: etr_record(name, team, dk_pos, y_pos, salary, points, minutes, slate_id=str(10_000_000 + index))
+        for index, (name, team, dk_pos, y_pos, salary, points, minutes, _slot) in enumerate(golden_rows(), start=1)
+    }

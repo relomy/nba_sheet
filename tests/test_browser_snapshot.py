@@ -49,6 +49,45 @@ def test_skips_when_two_players_derive_the_same_id(caplog: pytest.LogCaptureFixt
     assert _skip_reasons(caplog) == ["BROWSER_SNAPSHOT_SKIPPED reason=duplicate_player_id id=pj-tucker-dal"]
 
 
+def test_uses_numeric_etr_player_ids_and_falls_back_for_other_rows() -> None:
+    table = etr_table()
+    table["Ava Point"]["slateId"] = "12345678"
+    table["Ben Shooter"]["slateId"] = "not-numeric"
+
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, fixed_clock))
+
+    assert snapshot is not None
+    assert snapshot["idScheme"] == "source"
+    assert snapshot["players"][0]["id"] == "12345678"
+    assert snapshot["players"][1]["id"] == "ben-shooter-bos"
+    assert snapshot["recommendation"]["picks"][0]["playerId"] == "12345678"
+
+
+def test_skips_when_source_player_ids_collide(caplog: pytest.LogCaptureFixture) -> None:
+    table = etr_table()
+    table["Ava Point"]["slateId"] = "12345678"
+    table["Ben Shooter"]["slateId"] = "12345678"
+
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, fixed_clock))
+
+    assert snapshot is None
+    assert _skip_reasons(caplog) == ["BROWSER_SNAPSHOT_SKIPPED reason=duplicate_source_player_id id=12345678"]
+
+
+@pytest.mark.parametrize("site", ["", "FD"])
+def test_numeric_etr_player_id_on_a_non_dk_row_falls_back_to_derived_id(site: str) -> None:
+    table = etr_table()
+    table["Ava Point"]["site"] = site
+    table["Ava Point"]["slateId"] = "12345678"
+
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, fixed_clock))
+
+    assert snapshot is not None
+    assert snapshot["idScheme"] == "derived"
+    assert snapshot["players"][0]["id"] == "ava-point-atl"
+    assert snapshot["recommendation"]["picks"][0]["playerId"] == "ava-point-atl"
+
+
 def _set_slot(name: str, slot: str):
     def change(table, opto):
         next(entry for entry in opto["Lineup"] if entry["Name"] == name)["Position"] = slot

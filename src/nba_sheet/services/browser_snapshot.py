@@ -12,10 +12,11 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
 
 from nba_sheet.services.browser_snapshot_checks import ROSTER_SIZE, self_check
+from nba_sheet.services.implementations.etr.constants import PREFERRED_SITES
 from nba_sheet.services.implementations.optimizer import SALARY_CAP
 from nba_sheet.services.metrics import ETR
 from nba_sheet.services.projections.parsing import parse_metric, parse_salary_int_optional
@@ -28,6 +29,7 @@ EASTERN = ZoneInfo("America/New_York")
 logger = logging.getLogger(__name__)
 
 BrowserSnapshot = dict[str, Any]
+IdScheme = Literal["source", "derived"]
 
 
 @dataclass(frozen=True)
@@ -54,7 +56,7 @@ def _slug(text: str) -> str:
 
 
 def derived_player_id(name: str, team: str) -> str:
-    """Player ID derived from normalized name plus team (ETR supplies no player ID)."""
+    """Fallback player ID derived from the normalized name plus team."""
     return f"{_slug(name)}-{_slug(team)}"
 
 
@@ -64,10 +66,20 @@ def _positions(record: ProjectionRecord) -> list[str]:
     return [part.strip().upper() for part in source.split("/") if part.strip()]
 
 
-def _pool_player(name: str, record: ProjectionRecord) -> dict[str, Any]:
+def _source_player_id(record: ProjectionRecord) -> str | None:
+    # ETR's misnamed `slateId` is a per-player ID; only DK rows carry a numeric one.
+    if str(record.get("site", "")).strip() not in PREFERRED_SITES:
+        return None
+    value = str(record.get("slateId", "")).strip()
+    return value if re.fullmatch(r"[0-9]+", value) else None
+
+
+def _pool_player(name: str, record: ProjectionRecord) -> tuple[dict[str, Any], bool]:
+    """The snapshot player for a record, and whether its ID is ETR's source ID."""
     team = str(record.get("Team", "")).strip()
-    return {
-        "id": derived_player_id(name, team),
+    source_id = _source_player_id(record)
+    player = {
+        "id": source_id or derived_player_id(name, team),
         "name": name,
         "team": team,
         "positions": _positions(record),
@@ -75,17 +87,29 @@ def _pool_player(name: str, record: ProjectionRecord) -> dict[str, Any]:
         "projection": parse_metric(record.get(ETR.projection_field, 0.0)),
         "minutes": parse_metric(record.get("Minutes", 0.0)),
     }
+    return player, source_id is not None
 
 
-def _pool(etr_table: ProjectionTable) -> list[dict[str, Any]]:
-    players = [_pool_player(str(record.get("Name") or key), record) for key, record in etr_table.items()]
-    players = [player for player in players if player["salary"] > 0]
+def _pool(etr_table: ProjectionTable) -> tuple[list[dict[str, Any]], IdScheme]:
+    """The salaried players and the snapshot's ID scheme; skips on a duplicate ID."""
+    pooled = _salaried_pool_players(etr_table)
+    _require_unique_ids(pooled)
+    id_scheme: IdScheme = "source" if any(is_source_id for _player, is_source_id in pooled) else "derived"
+    return [player for player, _is_source_id in pooled], id_scheme
+
+
+def _salaried_pool_players(etr_table: ProjectionTable) -> list[tuple[dict[str, Any], bool]]:
+    pooled = [_pool_player(str(record.get("Name") or key), record) for key, record in etr_table.items()]
+    return [(player, is_source_id) for player, is_source_id in pooled if player["salary"] > 0]
+
+
+def _require_unique_ids(pooled: list[tuple[dict[str, Any], bool]]) -> None:
     seen: set[str] = set()
-    for player in players:
+    for player, is_source_id in pooled:
         if player["id"] in seen:
-            raise _Skip(f"duplicate_player_id id={player['id']}")
+            reason = "duplicate_source_player_id" if is_source_id else "duplicate_player_id"
+            raise _Skip(f"{reason} id={player['id']}")
         seen.add(player["id"])
-    return players
 
 
 def _recommendation(etr_opto: LineupResult, ids_by_name: dict[str, str]) -> dict[str, Any]:
@@ -132,7 +156,7 @@ def _build(inputs: BrowserSnapshotInputs, salary_cap: int) -> BrowserSnapshot:
         raise _Skip("no_etr_update_time")
     if not etr_opto or not etr_opto.get("Lineup"):
         raise _Skip("no_etr_opto")
-    players = _pool(inputs.etr_table)
+    players, id_scheme = _pool(inputs.etr_table)
     if len(players) < ROSTER_SIZE:
         raise _Skip(f"pool_too_small players={len(players)}")
     slate_start = _slate_start(players, inputs.team_tipoffs)
@@ -147,7 +171,7 @@ def _build(inputs: BrowserSnapshotInputs, salary_cap: int) -> BrowserSnapshot:
     return {
         "schemaVersion": 1,
         "snapshotId": f"draftkings-classic-{_slug(SLATE_NAME)}-{slate_day}",
-        "idScheme": "derived",
+        "idScheme": id_scheme,
         "slate": {
             "name": SLATE_NAME,
             "date": _utc_iso(slate_start),
