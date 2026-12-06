@@ -92,7 +92,7 @@ pool lists everyone, so a browser re-solve can differ from it.
 
 **Skips.** No file is written, and any previous file stays in place, when there
 is no ETR Opto, no ETR update time, fewer than eight pool players, no tipoffs,
-a duplicate derived ID, or a failed self-check of the parser's invariants. Each
+a duplicate player ID, or a failed self-check of the parser's invariants. Each
 run logs one outcome: `BROWSER_SNAPSHOT_WRITTEN`,
 `BROWSER_SNAPSHOT_SKIPPED reason=<reason>`, or `BROWSER_SNAPSHOT_FAILED` with
 the traceback. A failure never stops Sheet writes, the last-updated write or

@@ -54,7 +54,7 @@ def _slug(text: str) -> str:
 
 
 def derived_player_id(name: str, team: str) -> str:
-    """Player ID derived from normalized name plus team (ETR supplies no player ID)."""
+    """Fallback player ID derived from the normalized name plus team."""
     return f"{_slug(name)}-{_slug(team)}"
 
 
