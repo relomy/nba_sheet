@@ -16,6 +16,7 @@ from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
 
 from nba_sheet.services.browser_snapshot_checks import ROSTER_SIZE, self_check
+from nba_sheet.services.implementations.etr.constants import PREFERRED_SITES
 from nba_sheet.services.implementations.optimizer import SALARY_CAP
 from nba_sheet.services.metrics import ETR
 from nba_sheet.services.projections.parsing import parse_metric, parse_salary_int_optional
@@ -66,8 +67,11 @@ def _positions(record: ProjectionRecord) -> list[str]:
 
 
 def _source_player_id(record: ProjectionRecord) -> str | None:
+    # ETR's misnamed `slateId` is a per-player ID; only DK rows carry a numeric one.
+    if str(record.get("site", "")).strip() not in PREFERRED_SITES:
+        return None
     value = str(record.get("slateId", "")).strip()
-    return value if re.fullmatch(r"\d+", value) else None
+    return value if re.fullmatch(r"[0-9]+", value) else None
 
 
 def _pool_player(name: str, record: ProjectionRecord) -> tuple[dict[str, Any], bool]:

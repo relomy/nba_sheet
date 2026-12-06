@@ -36,7 +36,15 @@ SMALL_POOL: list[Row] = [
 
 
 def etr_record(
-    name: str, team: str, dk_pos: str, y_pos: str, salary: str, points: float, minutes: float, slate_id: str = ""
+    name: str,
+    team: str,
+    dk_pos: str,
+    y_pos: str,
+    salary: str,
+    points: float,
+    minutes: float,
+    slate_id: str = "",
+    site: str = "DK",
 ):
     return cast(
         ProjectionRecord,
@@ -49,6 +57,7 @@ def etr_record(
             "DK Salary": salary,
             "DK Points": points,
             "Minutes": minutes,
+            "site": site,
             "slateId": slate_id,
         },
     )

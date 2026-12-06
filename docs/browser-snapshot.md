@@ -74,7 +74,7 @@ file is local only; nothing publishes or uploads it.
 | --- | --- |
 | `players[].name`, `team`, `salary`, `projection`, `minutes` | The ETR table as written to the ETR Projections tab. ETR's `slateName` field holds the player's name; `slateId` holds a per-player ID, despite their misleading names. Rows with salary 0 are left out, as the Sheet does. Minutes are emitted as ETR sends them (0 in the 2026-12-04 probe). |
 | `players[].positions` | ETR's eligibility position, else the DK position, split on `/`: the lineup code's rule. |
-| `players[].id` | ETR's numeric `slateId` per-player ID when present; otherwise a key derived from the normalized name plus team. Non-numeric `slateId` values use the derived ID. Duplicate IDs skip the snapshot. |
+| `players[].id` | ETR's numeric `slateId` per-player ID on DK rows (`site` is `DK` or `DraftKings`); otherwise a key derived from the normalized name plus team. Non-numeric `slateId` values use the derived ID. Duplicate IDs skip the snapshot. |
 | `idScheme` | Optional, ignored by the browser: `"source"` when any numeric ETR `slateId` is used, otherwise `"derived"`. Individual rows without a usable source ID still use derived IDs. |
 | `recommendation` | The ETR Opto lineup after late swap: picks with their filled slot (PG, SG, SF, PF, C, G, F, UTIL), total points and salary. |
 | `source` | `"ETR"` and ETR's update time in UTC. |
