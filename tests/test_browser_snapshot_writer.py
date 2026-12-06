@@ -15,6 +15,7 @@ from tests.browser_snapshot_helpers import (
     etr_opto,
     etr_table,
     fixed_clock,
+    golden_etr_table,
     golden_rows,
     golden_tipoffs,
 )
@@ -27,7 +28,7 @@ def test_writes_the_snapshot_file_and_logs_the_outcome(tmp_path: Path, caplog) -
     caplog.set_level(logging.INFO)
 
     write_browser_snapshot(
-        path, BrowserSnapshotInputs(etr_table(rows), etr_opto(rows), ETR_UPDATED_AT, golden_tipoffs(), fixed_clock)
+        path, BrowserSnapshotInputs(golden_etr_table(), etr_opto(rows), ETR_UPDATED_AT, golden_tipoffs(), fixed_clock)
     )
 
     assert path.read_text() == GOLDEN_SNAPSHOT_PATH.read_text()

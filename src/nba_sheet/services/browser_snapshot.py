@@ -64,10 +64,17 @@ def _positions(record: ProjectionRecord) -> list[str]:
     return [part.strip().upper() for part in source.split("/") if part.strip()]
 
 
+def _source_player_id(record: ProjectionRecord) -> str | None:
+    value = str(record.get("slateId", "")).strip()
+    return value if re.fullmatch(r"\d+", value) else None
+
+
 def _pool_player(name: str, record: ProjectionRecord) -> dict[str, Any]:
     team = str(record.get("Team", "")).strip()
+    source_id = _source_player_id(record)
     return {
-        "id": derived_player_id(name, team),
+        "id": source_id or derived_player_id(name, team),
+        "_idScheme": "source" if source_id else "derived",
         "name": name,
         "team": team,
         "positions": _positions(record),
@@ -83,9 +90,21 @@ def _pool(etr_table: ProjectionTable) -> list[dict[str, Any]]:
     seen: set[str] = set()
     for player in players:
         if player["id"] in seen:
-            raise _Skip(f"duplicate_player_id id={player['id']}")
+            raise _Skip(_duplicate_id_reason(player))
         seen.add(player["id"])
     return players
+
+
+def _duplicate_id_reason(player: dict[str, Any]) -> str:
+    reason = "duplicate_source_player_id" if player["_idScheme"] == "source" else "duplicate_player_id"
+    return f"{reason} id={player['id']}"
+
+
+def _snapshot_id_scheme(players: list[dict[str, Any]]) -> str:
+    has_source_ids = any(player["_idScheme"] == "source" for player in players)
+    for player in players:
+        del player["_idScheme"]
+    return "source" if has_source_ids else "derived"
 
 
 def _recommendation(etr_opto: LineupResult, ids_by_name: dict[str, str]) -> dict[str, Any]:
@@ -133,6 +152,7 @@ def _build(inputs: BrowserSnapshotInputs, salary_cap: int) -> BrowserSnapshot:
     if not etr_opto or not etr_opto.get("Lineup"):
         raise _Skip("no_etr_opto")
     players = _pool(inputs.etr_table)
+    id_scheme = _snapshot_id_scheme(players)
     if len(players) < ROSTER_SIZE:
         raise _Skip(f"pool_too_small players={len(players)}")
     slate_start = _slate_start(players, inputs.team_tipoffs)
@@ -147,7 +167,7 @@ def _build(inputs: BrowserSnapshotInputs, salary_cap: int) -> BrowserSnapshot:
     return {
         "schemaVersion": 1,
         "snapshotId": f"draftkings-classic-{_slug(SLATE_NAME)}-{slate_day}",
-        "idScheme": "derived",
+        "idScheme": id_scheme,
         "slate": {
             "name": SLATE_NAME,
             "date": _utc_iso(slate_start),

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "snapshotId": "draftkings-classic-nba-main-2026-12-04",
-  "idScheme": "derived",
+  "idScheme": "source",
   "slate": {
     "name": "NBA Main",
     "date": "2026-12-04T23:00:00Z",
@@ -17,7 +17,7 @@
   "metric": "ETR DK Points",
   "players": [
     {
-      "id": "jalen-brunson-nyk",
+      "id": "10000001",
       "name": "Jalen Brunson",
       "team": "NYK",
       "positions": [
@@ -28,7 +28,7 @@
       "minutes": 36.0
     },
     {
-      "id": "tyrese-maxey-phi",
+      "id": "10000002",
       "name": "Tyrese Maxey",
       "team": "PHI",
       "positions": [
@@ -40,7 +40,7 @@
       "minutes": 37.0
     },
     {
-      "id": "deaaron-fox-sac",
+      "id": "10000003",
       "name": "De'Aaron Fox",
       "team": "SAC",
       "positions": [
@@ -51,7 +51,7 @@
       "minutes": 35.0
     },
     {
-      "id": "derrick-white-bos",
+      "id": "10000004",
       "name": "Derrick White",
       "team": "BOS",
       "positions": [
@@ -63,7 +63,7 @@
       "minutes": 34.0
     },
     {
-      "id": "jrue-holiday-bos",
+      "id": "10000005",
       "name": "Jrue Holiday",
       "team": "BOS",
       "positions": [
@@ -75,7 +75,7 @@
       "minutes": 31.0
     },
     {
-      "id": "donovan-mitchell-cle",
+      "id": "10000006",
       "name": "Donovan Mitchell",
       "team": "CLE",
       "positions": [
@@ -87,7 +87,7 @@
       "minutes": 36.0
     },
     {
-      "id": "desmond-bane-mem",
+      "id": "10000007",
       "name": "Desmond Bane",
       "team": "MEM",
       "positions": [
@@ -98,7 +98,7 @@
       "minutes": 34.0
     },
     {
-      "id": "jalen-green-hou",
+      "id": "10000008",
       "name": "Jalen Green",
       "team": "HOU",
       "positions": [
@@ -109,7 +109,7 @@
       "minutes": 33.0
     },
     {
-      "id": "mikal-bridges-nyk",
+      "id": "10000009",
       "name": "Mikal Bridges",
       "team": "NYK",
       "positions": [
@@ -121,7 +121,7 @@
       "minutes": 37.0
     },
     {
-      "id": "franz-wagner-orl",
+      "id": "10000010",
       "name": "Franz Wagner",
       "team": "ORL",
       "positions": [
@@ -133,7 +133,7 @@
       "minutes": 35.0
     },
     {
-      "id": "og-anunoby-nyk",
+      "id": "10000011",
       "name": "OG Anunoby",
       "team": "NYK",
       "positions": [
@@ -145,7 +145,7 @@
       "minutes": 34.0
     },
     {
-      "id": "herb-jones-nop",
+      "id": "10000012",
       "name": "Herb Jones",
       "team": "NOP",
       "positions": [
@@ -157,7 +157,7 @@
       "minutes": 32.0
     },
     {
-      "id": "jayson-tatum-bos",
+      "id": "10000013",
       "name": "Jayson Tatum",
       "team": "BOS",
       "positions": [
@@ -169,7 +169,7 @@
       "minutes": 37.0
     },
     {
-      "id": "paolo-banchero-orl",
+      "id": "10000014",
       "name": "Paolo Banchero",
       "team": "ORL",
       "positions": [
@@ -180,7 +180,7 @@
       "minutes": 36.0
     },
     {
-      "id": "jabari-smith-jr-hou",
+      "id": "10000015",
       "name": "Jabari Smith Jr.",
       "team": "HOU",
       "positions": [
@@ -192,7 +192,7 @@
       "minutes": 32.0
     },
     {
-      "id": "naz-reid-min",
+      "id": "10000016",
       "name": "Naz Reid",
       "team": "MIN",
       "positions": [
@@ -204,7 +204,7 @@
       "minutes": 27.0
     },
     {
-      "id": "nikola-jokic-den",
+      "id": "10000017",
       "name": "Nikola Jokic",
       "team": "DEN",
       "positions": [
@@ -215,7 +215,7 @@
       "minutes": 36.0
     },
     {
-      "id": "domantas-sabonis-sac",
+      "id": "10000018",
       "name": "Domantas Sabonis",
       "team": "SAC",
       "positions": [
@@ -226,7 +226,7 @@
       "minutes": 36.0
     },
     {
-      "id": "bam-adebayo-mia",
+      "id": "10000019",
       "name": "Bam Adebayo",
       "team": "MIA",
       "positions": [
@@ -237,7 +237,7 @@
       "minutes": 34.0
     },
     {
-      "id": "daniel-gafford-dal",
+      "id": "10000020",
       "name": "Daniel Gafford",
       "team": "DAL",
       "positions": [
@@ -248,7 +248,7 @@
       "minutes": 25.0
     },
     {
-      "id": "immanuel-quickley-tor",
+      "id": "10000021",
       "name": "Immanuel Quickley",
       "team": "TOR",
       "positions": [
@@ -259,7 +259,7 @@
       "minutes": 34.0
     },
     {
-      "id": "austin-reaves-lal",
+      "id": "10000022",
       "name": "Austin Reaves",
       "team": "LAL",
       "positions": [
@@ -271,7 +271,7 @@
       "minutes": 35.0
     },
     {
-      "id": "trey-murphy-iii-nop",
+      "id": "10000023",
       "name": "Trey Murphy III",
       "team": "NOP",
       "positions": [
@@ -282,7 +282,7 @@
       "minutes": 32.0
     },
     {
-      "id": "deni-avdija-por",
+      "id": "10000024",
       "name": "Deni Avdija",
       "team": "POR",
       "positions": [
@@ -294,7 +294,7 @@
       "minutes": 33.0
     },
     {
-      "id": "walker-kessler-uta",
+      "id": "10000025",
       "name": "Walker Kessler",
       "team": "UTA",
       "positions": [
@@ -305,7 +305,7 @@
       "minutes": 26.0
     },
     {
-      "id": "coby-white-chi",
+      "id": "10000026",
       "name": "Coby White",
       "team": "CHI",
       "positions": [
@@ -317,7 +317,7 @@
       "minutes": 35.0
     },
     {
-      "id": "brook-lopez-mil",
+      "id": "10000027",
       "name": "Brook Lopez",
       "team": "MIL",
       "positions": [
@@ -328,7 +328,7 @@
       "minutes": 28.0
     },
     {
-      "id": "cam-thomas-bkn",
+      "id": "10000028",
       "name": "Cam Thomas",
       "team": "BKN",
       "positions": [
@@ -342,35 +342,35 @@
   "recommendation": {
     "picks": [
       {
-        "playerId": "og-anunoby-nyk",
+        "playerId": "10000011",
         "slot": "SF"
       },
       {
-        "playerId": "jabari-smith-jr-hou",
+        "playerId": "10000015",
         "slot": "F"
       },
       {
-        "playerId": "naz-reid-min",
+        "playerId": "10000016",
         "slot": "PF"
       },
       {
-        "playerId": "daniel-gafford-dal",
+        "playerId": "10000020",
         "slot": "C"
       },
       {
-        "playerId": "austin-reaves-lal",
+        "playerId": "10000022",
         "slot": "PG"
       },
       {
-        "playerId": "walker-kessler-uta",
+        "playerId": "10000025",
         "slot": "UTIL"
       },
       {
-        "playerId": "coby-white-chi",
+        "playerId": "10000026",
         "slot": "G"
       },
       {
-        "playerId": "cam-thomas-bkn",
+        "playerId": "10000028",
         "slot": "SG"
       }
     ],

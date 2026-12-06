@@ -13,8 +13,8 @@ from tests.browser_snapshot_helpers import (
     ETR_UPDATED_AT,
     GOLDEN_SNAPSHOT_PATH,
     etr_opto,
-    etr_table,
     fixed_clock,
+    golden_etr_table,
     golden_rows,
     golden_tipoffs,
 )
@@ -23,7 +23,7 @@ from tests.browser_snapshot_helpers import (
 def test_builder_output_matches_committed_golden_snapshot() -> None:
     rows = golden_rows()
     snapshot = build_browser_snapshot(
-        BrowserSnapshotInputs(etr_table(rows), etr_opto(rows), ETR_UPDATED_AT, golden_tipoffs(), fixed_clock)
+        BrowserSnapshotInputs(golden_etr_table(), etr_opto(rows), ETR_UPDATED_AT, golden_tipoffs(), fixed_clock)
     )
     assert snapshot is not None
 
