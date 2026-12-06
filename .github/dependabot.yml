@@ -1,0 +1,17 @@
+# npm only. uv is left out: the private dfs-common git dependency would need a
+# Dependabot credential, or its update runs would fail (see #122).
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule:
+      interval: weekly
+    open-pull-requests-limit: 5
+    groups:
+      npm-minor-and-patch:
+        update-types:
+          - minor
+          - patch
+    commit-message:
+      prefix: build
+      include: scope
