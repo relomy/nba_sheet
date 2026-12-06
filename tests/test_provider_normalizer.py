@@ -17,6 +17,8 @@ def test_normalize_projection_record_preserves_etr_fields() -> None:
         "DK Own": "18.4",
         "Game": "LAL@BOS",
         "Tipoff (ET)": "2026-02-08 19:30",
+        "site": "DK",
+        "slateId": "12345678",
     }
 
     normalized = normalize_projection_record(record, player_name="Player A")
@@ -31,7 +33,11 @@ def test_normalize_projection_record_preserves_etr_fields() -> None:
     assert normalized["DK Ceiling"] == 58.0
     assert normalized["DK Own"] == 18.4
     assert normalized["Game"] == "LAL@BOS"
-    assert normalized["Tipoff (ET)"] == "2026-02-08 19:30"
+    assert (normalized["Tipoff (ET)"], normalized["site"], normalized["slateId"]) == (
+        "2026-02-08 19:30",
+        "DK",
+        "12345678",
+    )
 
 
 def test_normalize_projection_record_fills_defaults() -> None:

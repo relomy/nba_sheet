@@ -39,6 +39,8 @@ def normalize_projection_record(record: dict[str, Any], player_name: str | None 
         "Tipoff (ET)": _str_value(record.get("Tipoff (ET)", "")),
         "TipoffUtc": _str_value(record.get("TipoffUtc", "")),
         "TipoffSortKey": _str_value(record.get("TipoffSortKey", "")),
+        "site": _str_value(record.get("site", "")),
+        "slateId": _str_value(record.get("slateId", "")),
     }
     return normalized
 
