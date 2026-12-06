@@ -12,7 +12,7 @@ import re
 import unicodedata
 from dataclasses import dataclass
 from datetime import datetime, timezone
-from typing import Any, Callable
+from typing import Any, Callable, Literal
 from zoneinfo import ZoneInfo
 
 from nba_sheet.services.browser_snapshot_checks import ROSTER_SIZE, self_check
@@ -28,6 +28,7 @@ EASTERN = ZoneInfo("America/New_York")
 logger = logging.getLogger(__name__)
 
 BrowserSnapshot = dict[str, Any]
+IdScheme = Literal["source", "derived"]
 
 
 @dataclass(frozen=True)
@@ -69,12 +70,12 @@ def _source_player_id(record: ProjectionRecord) -> str | None:
     return value if re.fullmatch(r"\d+", value) else None
 
 
-def _pool_player(name: str, record: ProjectionRecord) -> dict[str, Any]:
+def _pool_player(name: str, record: ProjectionRecord) -> tuple[dict[str, Any], bool]:
+    """The snapshot player for a record, and whether its ID is ETR's source ID."""
     team = str(record.get("Team", "")).strip()
     source_id = _source_player_id(record)
-    return {
+    player = {
         "id": source_id or derived_player_id(name, team),
-        "_idScheme": "source" if source_id else "derived",
         "name": name,
         "team": team,
         "positions": _positions(record),
@@ -82,29 +83,29 @@ def _pool_player(name: str, record: ProjectionRecord) -> dict[str, Any]:
         "projection": parse_metric(record.get(ETR.projection_field, 0.0)),
         "minutes": parse_metric(record.get("Minutes", 0.0)),
     }
+    return player, source_id is not None
 
 
-def _pool(etr_table: ProjectionTable) -> list[dict[str, Any]]:
-    players = [_pool_player(str(record.get("Name") or key), record) for key, record in etr_table.items()]
-    players = [player for player in players if player["salary"] > 0]
+def _pool(etr_table: ProjectionTable) -> tuple[list[dict[str, Any]], IdScheme]:
+    """The salaried players and the snapshot's ID scheme; skips on a duplicate ID."""
+    pooled = _salaried_pool_players(etr_table)
+    _require_unique_ids(pooled)
+    id_scheme: IdScheme = "source" if any(is_source_id for _player, is_source_id in pooled) else "derived"
+    return [player for player, _is_source_id in pooled], id_scheme
+
+
+def _salaried_pool_players(etr_table: ProjectionTable) -> list[tuple[dict[str, Any], bool]]:
+    pooled = [_pool_player(str(record.get("Name") or key), record) for key, record in etr_table.items()]
+    return [(player, is_source_id) for player, is_source_id in pooled if player["salary"] > 0]
+
+
+def _require_unique_ids(pooled: list[tuple[dict[str, Any], bool]]) -> None:
     seen: set[str] = set()
-    for player in players:
+    for player, is_source_id in pooled:
         if player["id"] in seen:
-            raise _Skip(_duplicate_id_reason(player))
+            reason = "duplicate_source_player_id" if is_source_id else "duplicate_player_id"
+            raise _Skip(f"{reason} id={player['id']}")
         seen.add(player["id"])
-    return players
-
-
-def _duplicate_id_reason(player: dict[str, Any]) -> str:
-    reason = "duplicate_source_player_id" if player["_idScheme"] == "source" else "duplicate_player_id"
-    return f"{reason} id={player['id']}"
-
-
-def _snapshot_id_scheme(players: list[dict[str, Any]]) -> str:
-    has_source_ids = any(player["_idScheme"] == "source" for player in players)
-    for player in players:
-        del player["_idScheme"]
-    return "source" if has_source_ids else "derived"
 
 
 def _recommendation(etr_opto: LineupResult, ids_by_name: dict[str, str]) -> dict[str, Any]:
@@ -151,8 +152,7 @@ def _build(inputs: BrowserSnapshotInputs, salary_cap: int) -> BrowserSnapshot:
         raise _Skip("no_etr_update_time")
     if not etr_opto or not etr_opto.get("Lineup"):
         raise _Skip("no_etr_opto")
-    players = _pool(inputs.etr_table)
-    id_scheme = _snapshot_id_scheme(players)
+    players, id_scheme = _pool(inputs.etr_table)
     if len(players) < ROSTER_SIZE:
         raise _Skip(f"pool_too_small players={len(players)}")
     slate_start = _slate_start(players, inputs.team_tipoffs)

@@ -123,7 +123,7 @@ def golden_tipoffs() -> dict[str, datetime]:
 
 
 def golden_etr_table() -> ProjectionTable:
-    table = etr_table(golden_rows())
-    for index, record in enumerate(table.values(), start=1):
-        record["slateId"] = str(10_000_000 + index)
-    return table
+    return {
+        name: etr_record(name, team, dk_pos, y_pos, salary, points, minutes, slate_id=str(10_000_000 + index))
+        for index, (name, team, dk_pos, y_pos, salary, points, minutes, _slot) in enumerate(golden_rows(), start=1)
+    }
