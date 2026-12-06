@@ -83,9 +83,9 @@ file is local only; nothing publishes or uploads it.
 | `slate` | `"NBA Main"`, `"DraftKings"`, `"Classic"`, the shared salary cap, and the earliest tipoff among the pool's teams as the date. |
 | `snapshotId` | `draftkings-classic-nba-main-<Eastern slate date>`, stable per slate family. |
 
-ETR's `slateName` is not a slate identity field: it contains the player name.
-The pipeline's MAIN-slate filter uses ETR's `Slate` field. ETR sends no actual
-slate identity field.
+In the observed ETR data, `slateName` contains the player name. The pipeline's
+MAIN-slate filter uses `Slate` when present and falls back to `slateName` when
+it is absent.
 
 The recommendation reflects the Sheet's required and ignored players while the
 pool lists everyone, so a browser re-solve can differ from it.
