@@ -361,7 +361,7 @@ wheels = [
 
 [[package]]
 name = "nba-sheet"
-version = "0.10.0"
+version = "0.10.1"
 source = { editable = "." }
 default-groups = ["test"]
 dependencies = [
