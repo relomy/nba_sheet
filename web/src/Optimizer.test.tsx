@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Optimizer } from "./Optimizer";
+import type { Player } from "./model";
 import { slate } from "./slate";
 
 afterEach(cleanup);
@@ -45,5 +46,48 @@ describe("optimizer pool controls", () => {
     expect(worker.terminated).toBe(true);
     expect(onSolved).not.toHaveBeenCalled();
     vi.unstubAllGlobals();
+  });
+});
+
+describe("optimizer pool table", () => {
+  const player = (id: string, name: string, team: string, positions: string[], salary: number, projection: number): Player =>
+    ({ id, name, team, positions, salary, projection, minutes: 30, locked: false, excluded: false });
+  const pool = [
+    player("1", "Bob Carter", "BOS", ["PG"], 6000, 30),
+    player("2", "alice Young", "LAL", ["C"], 9000, 50),
+    player("3", "Carl Adams", "BOS", ["SF", "PF"], 4000, 20),
+  ];
+  const renderPool = () => render(<Optimizer initialPlayers={pool} onBack={vi.fn()} onPlayersChange={vi.fn()} onPoolChanged={vi.fn()} onSolved={vi.fn()} theme="light" onThemeChange={vi.fn()} />);
+  const names = () => [...document.querySelectorAll(".player-name")].map((node) => node.textContent);
+
+  it("sorts a text column case-insensitively, ascending then descending", () => {
+    renderPool();
+    const header = screen.getByRole("button", { name: /^Player/ });
+    fireEvent.click(header);
+    expect(names()).toEqual(["alice Young", "Bob Carter", "Carl Adams"]);
+    fireEvent.click(header);
+    expect(names()).toEqual(["Carl Adams", "Bob Carter", "alice Young"]);
+  });
+
+  it("sorts a numeric column descending first, then ascending", () => {
+    renderPool();
+    const header = screen.getByRole("button", { name: /^Salary/ });
+    fireEvent.click(header);
+    expect(names()).toEqual(["alice Young", "Bob Carter", "Carl Adams"]);
+    fireEvent.click(header);
+    expect(names()).toEqual(["Carl Adams", "Bob Carter", "alice Young"]);
+  });
+
+  it("filters by name, team and position text", () => {
+    renderPool();
+    const search = screen.getByLabelText("Search players");
+    fireEvent.change(search, { target: { value: "bos" } });
+    expect(names()).toEqual(["Bob Carter", "Carl Adams"]);
+    fireEvent.change(search, { target: { value: "pf" } });
+    expect(names()).toEqual(["Carl Adams"]);
+    fireEvent.change(search, { target: { value: "ALICE" } });
+    expect(names()).toEqual(["alice Young"]);
+    fireEvent.change(search, { target: { value: "zzz" } });
+    expect(screen.getByText("No players match")).toBeDefined();
   });
 });
