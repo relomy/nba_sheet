@@ -9,8 +9,6 @@ from nba_sheet import config as app_config
 from nba_sheet.services.dfs_sheet_repository import DfsSheetRepository
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 
-DEFAULT_SPREADSHEET_ID = "REDACTED_SPREADSHEET_ID"
-
 
 def make_sheet_client(
     spreadsheet_id: str | None = None,
@@ -19,11 +17,12 @@ def make_sheet_client(
     credentials_provider: Any | None = None,
     logger: logging.Logger | None = None,
 ) -> SheetClient:
-    resolved_spreadsheet_id = spreadsheet_id or DEFAULT_SPREADSHEET_ID
+    if not spreadsheet_id:
+        raise ValueError("spreadsheet_id is required; set SPREADSHEET_ID or spreadsheet_id in config.json")
     if credentials_provider is None and service is None:
         credentials_provider = service_account_provider(str(app_config.service_account_path()))
     return SheetClient(
-        spreadsheet_id=resolved_spreadsheet_id,
+        spreadsheet_id=spreadsheet_id,
         service=service,
         credentials_provider=credentials_provider,
         logger=logger,
