@@ -22,7 +22,7 @@ import { money, SLOTS } from "./model";
 import { Button } from "./components/ui/button";
 import "./style.css";
 
-const tableFeaturesConfig = tableFeatures({
+const features = tableFeatures({
   columnFilteringFeature,
   globalFilteringFeature,
   rowSortingFeature,
@@ -134,7 +134,7 @@ type SolveState = { status: "idle" | "solving" | "error" | "infeasible"; message
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  const columns = useMemo<ColumnDef<typeof tableFeaturesConfig, Player>[]>(() => [
+  const columns = useMemo<ColumnDef<typeof features, Player>[]>(() => [
     {
       accessorKey: "name", header: "Player", sortFn: "text",
       cell: ({ row }) => {
@@ -162,7 +162,7 @@ type SolveState = { status: "idle" | "solving" | "error" | "infeasible"; message
   ], []);
 
   const table = useTable({
-    features: tableFeaturesConfig,
+    features: features,
     data: players,
     columns,
     state: { sorting, globalFilter: query },
@@ -183,7 +183,7 @@ type SolveState = { status: "idle" | "solving" | "error" | "infeasible"; message
         <div className="pool-panel panel">
           <div className="panel-heading"><div><div className="section-overline">01 <span>/</span> PLAYER POOL</div><h2>Slate players <span className="count-pill">{visibleRows.length}</span></h2></div></div>
           <div className="pool-toolbar"><label className="searchbox"><Search size={16} /><input ref={searchRef} aria-label="Search players" placeholder="Find a player or team…" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>/</kbd></label><div className="filter-wrap"><Filter size={14} /><select aria-label="Filter by position" value={positionFilter} onChange={(event) => setPositionFilter(event.target.value)}><option>All positions</option>{["PG", "SG", "SF", "PF", "C"].map((position) => <option key={position}>{position}</option>)}</select><ChevronDown size={13} /></div><div className="filter-wrap team-filter"><select aria-label="Filter by team" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)}><option>All teams</option>{teams.map((team) => <option key={team}>{team}</option>)}</select><ChevronDown size={13} /></div></div>
-          <div className="table-scroll"><table className="player-table"><thead><tr>{table.getHeaderGroups()[0].headers.map((header) => <th key={header.id} className={header.id === "actions" ? "actions-head" : ""}><button className="th-button" onClick={header.column.getToggleSortingHandler()}>{flexRender(header.column.columnDef.header, header.getContext())}{header.column.getCanSort() && <ArrowDownUp size={11} className={header.column.getIsSorted() ? "sort-active" : "sort-icon"} />}{header.column.getIsSorted() === "desc" ? <span className="sr-only">sorted descending</span> : null}</button></th>)}</tr></thead><tbody>{visibleRows.map((row) => <tr key={row.id} className={`${selected.has(row.original.id) ? "in-lineup" : ""} ${row.original.locked ? "locked-row" : ""} ${row.original.excluded ? "excluded-row" : ""}`}><td>{flexRender(table.getColumn("name")!.columnDef.cell, row.getAllCells()[0].getContext())}</td><td>{flexRender(table.getColumn("salary")!.columnDef.cell, row.getAllCells()[1].getContext())}</td><td>{flexRender(table.getColumn("projection")!.columnDef.cell, row.getAllCells()[2].getContext())}</td><td>{flexRender(table.getColumn("minutes")!.columnDef.cell, row.getAllCells()[3].getContext())}</td><td>{flexRender(table.getColumn("actions")!.columnDef.cell, row.getAllCells()[4].getContext())}</td></tr>)}</tbody></table>{visibleRows.length === 0 && <div className="empty-state"><Search size={20} /><strong>No players match</strong><span>Try a different name, team, or position.</span></div>}</div>
+          <div className="table-scroll"><table className="player-table"><thead><tr>{table.getHeaderGroups()[0].headers.map((header) => <th key={header.id} className={header.id === "actions" ? "actions-head" : ""}><button className="th-button" onClick={header.column.getToggleSortingHandler()}>{flexRender(header.column.columnDef.header, header.getContext())}{header.column.getCanSort() && <ArrowDownUp size={11} className={header.column.getIsSorted() ? "sort-active" : "sort-icon"} />}{header.column.getIsSorted() === "desc" ? <span className="sr-only">sorted descending</span> : null}</button></th>)}</tr></thead><tbody>{visibleRows.map((row) => <tr key={row.id} className={`${selected.has(row.original.id) ? "in-lineup" : ""} ${row.original.locked ? "locked-row" : ""} ${row.original.excluded ? "excluded-row" : ""}`}>{row.getAllCells().map((cell) => <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>{visibleRows.length === 0 && <div className="empty-state"><Search size={20} /><strong>No players match</strong><span>Try a different name, team, or position.</span></div>}</div>
           <div className="pool-footer"><span>Showing <strong>{visibleRows.length}</strong> of {activePlayers.length} players</span><span className="pool-legend"><LockKeyhole size={12} /> locked <span className="legend-dot" /> excluded from pool</span></div>
         </div>
 

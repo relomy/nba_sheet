@@ -78,6 +78,18 @@ describe("optimizer pool table", () => {
     expect(names()).toEqual(["Carl Adams", "Bob Carter", "alice Young"]);
   });
 
+  it("cycles the FPTS column descending-start, ascending, unsorted, descending", () => {
+    renderPool();
+    const header = screen.getByRole("button", { name: /^FPTS/ });
+    expect(names()).toEqual(["alice Young", "Bob Carter", "Carl Adams"]);
+    fireEvent.click(header);
+    expect(names()).toEqual(["Carl Adams", "Bob Carter", "alice Young"]);
+    fireEvent.click(header);
+    expect(names()).toEqual(["Bob Carter", "alice Young", "Carl Adams"]);
+    fireEvent.click(header);
+    expect(names()).toEqual(["alice Young", "Bob Carter", "Carl Adams"]);
+  });
+
   it("filters by name, team and position text", () => {
     renderPool();
     const search = screen.getByLabelText("Search players");
