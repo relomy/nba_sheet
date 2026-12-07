@@ -5,5 +5,5 @@ import tailwindcss from "@tailwindcss/vite";
 export default defineConfig({
   plugins: [react(), tailwindcss()],
   worker: { format: "es" },
-  server: { allowedHosts: ["minibot.taila5aac5.ts.net"] },
+  server: { allowedHosts: [".ts.net"] },
 });

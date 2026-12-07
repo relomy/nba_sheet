@@ -178,3 +178,9 @@ def test_build_dfs_sheet_service_uses_injected_service():
     sheet.write_values_to_sheet_range([["X"]], "A1", sheet_name="Sheet1")
 
     assert service.updated[0][0] == "Sheet1!A1"
+
+
+@pytest.mark.parametrize("spreadsheet_id", [None, ""])
+def test_build_dfs_sheet_service_requires_spreadsheet_id(spreadsheet_id):
+    with pytest.raises(ValueError, match="SPREADSHEET_ID"):
+        build_dfs_sheet_service(service=FakeService(), spreadsheet_id=spreadsheet_id)
