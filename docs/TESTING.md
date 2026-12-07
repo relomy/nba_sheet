@@ -40,7 +40,7 @@ two path-filtered jobs on pull requests:
   `web/src/model.ts`, `src/nba_sheet/services/implementations/optimizer.py`,
   `tests/optimizer_drift/**`, `tests/conftest.py` or the workflow file changes.
   It skips `dfs-common`, so `tests/conftest.py` must not import it at load time.
-- `web-tests` runs `npm test` when anything under `web/` changes.
+- `web-tests` runs `npm test` and `npm run build` when anything under `web/` changes.
 
 Keep the workflow's `on.pull_request.paths` the union of the job filters.
 
