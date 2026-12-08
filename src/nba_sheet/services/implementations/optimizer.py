@@ -1,5 +1,4 @@
 import logging
-import platform
 from typing import cast
 
 import pulp as pl
@@ -140,16 +139,16 @@ class Optimizer:
             # Create decision variable for each eligible position
             roster_positions = player_data["DK Position"].split("/")
             for pos in roster_positions:
-                selected_players[(player, pos)] = pl.LpVariable(f"{player}_{pos}", 0, 1, pl.LpInteger)
+                selected_players[(player, pos)] = self.prob.add_variable(f"{player}_{pos}", 0, 1, pl.LpInteger)
 
             # Create additional decision variables for G and F if applicable
             if "PG" in roster_positions or "SG" in roster_positions:
-                selected_players[(player, "G")] = pl.LpVariable(f"{player}_G", 0, 1, pl.LpInteger)
+                selected_players[(player, "G")] = self.prob.add_variable(f"{player}_G", 0, 1, pl.LpInteger)
             if "SF" in roster_positions or "PF" in roster_positions:
-                selected_players[(player, "F")] = pl.LpVariable(f"{player}_F", 0, 1, pl.LpInteger)
+                selected_players[(player, "F")] = self.prob.add_variable(f"{player}_F", 0, 1, pl.LpInteger)
 
             # Create a decision variable for UTIL position
-            selected_players[(player, "UTIL")] = pl.LpVariable(f"{player}_UTIL", 0, 1, pl.LpInteger)
+            selected_players[(player, "UTIL")] = self.prob.add_variable(f"{player}_UTIL", 0, 1, pl.LpInteger)
         return selected_players
 
     def define_required_players_constraint(self, selected_players):
@@ -294,20 +293,11 @@ class Optimizer:
         )
 
     def solve_problem(self):
-        if platform.system() == "Darwin" and platform.machine() == "arm64":
-            solver = pl.COIN_CMD(msg=False)
-            if not solver.available():
-                raise pl.PulpSolverError(
-                    "Native CBC is required on macOS arm64. Install it with brew install cbc "
-                    "and ensure cbc is available on PATH."
-                )
-        else:
-            solver = pl.PULP_CBC_CMD(msg=False)
-        self.prob.solve(solver)
+        self.solve_stats = self.prob.solve(pl.HiGHS(msg=False))
 
     def extract_optimal_lineup(self, selected_players, *, log_non_optimal: bool = True) -> LineupResult | None:
         optimal_players = []
-        if self.prob.status == pl.LpStatusOptimal:
+        if self.solve_stats.status == pl.LpSolveStatus.Optimal:
             total_points = 0
             total_salary = 0
 
@@ -347,5 +337,5 @@ class Optimizer:
             if log_non_optimal:
                 self.logger.error("Optimization did not find an optimal solution.")
             else:
-                self.logger.debug("Optimization solve status=%s", pl.LpStatus[self.prob.status])
+                self.logger.debug("Optimization solve status=%s", self.solve_stats.status.name)
             return None
