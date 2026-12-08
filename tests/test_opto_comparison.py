@@ -87,7 +87,7 @@ def test_without_a_baseline_every_player_enters_and_there_is_no_total_change(bas
 
 
 def test_a_baseline_without_players_has_a_total_but_is_not_a_baseline_with_players() -> None:
-    comparison = compare_optos(METRIC, _with_total(cast(LineupResult, {"Lineup": []}), 90.0), _opto("A"))
+    comparison = compare_optos(METRIC, _with_total({"Lineup": []}, 90.0), _opto("A"))
 
     assert (comparison.has_baseline, comparison.baseline_total, comparison.total_change) == (False, 90.0, -80.0)
 
@@ -118,7 +118,7 @@ def test_only_an_opto_without_a_stored_total_sums_its_players() -> None:
         cast(LineupEntry, {"Name": "C", "Position": "SF"}),
     ]
 
-    assert opto_total(cast(LineupResult, {"Lineup": players}), METRIC) == 17.5
+    assert opto_total({"Lineup": players}, METRIC) == 17.5
 
 
 A, B, X = _entry("A", "PG"), _entry("B", "SG"), _entry("X", "SG")
@@ -140,7 +140,7 @@ def test_the_three_same_lineup_tests_stay_distinct(
 ) -> None:
     """``same_player_names`` and ``has_swaps`` disagree only over a player without a name."""
     baseline = cast(LineupResult, {"Lineup": old}) if old else None
-    comparison = compare_optos(METRIC, baseline, cast(LineupResult, {"Lineup": new}))
+    comparison = compare_optos(METRIC, baseline, {"Lineup": new})
 
     assert (same_player_names(old, new), same_players_and_salaries(old, new), comparison.has_swaps) == (
         same_names,

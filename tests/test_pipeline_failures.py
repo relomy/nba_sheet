@@ -6,6 +6,7 @@ import pytest
 from nba_sheet.pipeline import run_pipeline
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.projections_pipeline import write_etr_sheet
+from nba_sheet.services.types import ProjectionTable
 from tests.lineup_notification_helpers import RecordingSender, lineup_entry, opto
 from tests.pipeline_helpers import DepsFactory
 
@@ -59,7 +60,7 @@ def test_pipeline_preserves_etr_sheet_when_projections_unavailable(
 
 def test_write_etr_sheet_updates_when_projections_available():
     sheet = Mock()
-    projections = {"Player A": {"DK Salary": "8500", "DK Points": 42.5}}
+    projections: ProjectionTable = {"Player A": {"DK Salary": "8500", "DK Points": 42.5}}
 
     write_etr_sheet(sheet, projections, etr_changed=True, force_update=False, constraints_changed=False)
 

@@ -6,7 +6,7 @@ from nba_sheet.services.topn_structure_notifications import (
     diff_topn_structure_snapshots,
     render_topn_structure_message,
 )
-from nba_sheet.services.types import TopNStructureSnapshot
+from nba_sheet.services.types import EtrExposureRow, TopNStructureSnapshot
 from tests.lineup_notification_helpers import assert_code_block_lines_fit_budget
 from tests.topn_structure_helpers import make_analysis
 
@@ -21,7 +21,7 @@ def _snapshot(
     found_count: int | None = None,
 ) -> TopNStructureSnapshot:
     found = requested_count if found_count is None else found_count
-    exposures = [
+    exposures: list[EtrExposureRow] = [
         {
             "name": name,
             "team": team,

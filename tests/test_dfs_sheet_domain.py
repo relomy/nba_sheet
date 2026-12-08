@@ -12,14 +12,14 @@ def test_build_player_list_values():
 
 def test_build_lineup_values():
     optimal_lineups: OptimalLineups = {
-        "FPTS": {
+        "DK Points": {
             "Lineup": [
                 {
                     "Name": "B",
                     "Position": "SG",
                     "Team": "T2",
                     "Salary": 2000,
-                    "FPTS": 10,
+                    "DK Points": 10,
                     "Game": "G1",
                     "Tipoff (ET)": "7:00",
                 },
@@ -28,13 +28,13 @@ def test_build_lineup_values():
                     "Position": "PG",
                     "Team": "T1",
                     "Salary": 3000,
-                    "FPTS": 20,
+                    "DK Points": 20,
                     "Game": "G1",
                     "Tipoff (ET)": "7:00",
                 },
             ],
             "Total Salary": 5000,
-            "Total FPTS": 30,
+            "Total DK Points": 30,
         }
     }
 
@@ -44,7 +44,7 @@ def test_build_lineup_values():
             "Position",
             "Team",
             "Salary",
-            "FPTS",
+            "DK Points",
             "Game",
             "Tipoff (ET)",
         ],

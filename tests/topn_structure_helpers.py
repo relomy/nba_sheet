@@ -1,11 +1,10 @@
 from __future__ import annotations
 
 from datetime import datetime, timezone
-from typing import cast
 
 from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
-from nba_sheet.services.types import EtrTopNAnalysis
+from nba_sheet.services.types import EtrExposureRow, EtrTopNAnalysis, LineupResult
 
 
 def make_exposure(
@@ -15,7 +14,7 @@ def make_exposure(
     appearances: int,
     exposure_pct: float,
     avg_points: float,
-) -> dict[str, object]:
+) -> EtrExposureRow:
     return {
         "name": name,
         "team": team,
@@ -35,10 +34,10 @@ def make_analysis(
     core_locks: list[str] | None = None,
     must_haves: list[str] | None = None,
     strong_pool: list[str] | None = None,
-    exposures: list[dict[str, object]] | None = None,
+    exposures: list[EtrExposureRow] | None = None,
     warning: str | None = None,
 ) -> EtrTopNAnalysis:
-    lineup = {
+    lineup: LineupResult = {
         "Lineup": [
             {
                 "Name": "Alpha",
@@ -63,21 +62,18 @@ def make_analysis(
         "Total FL DK Points": 0.0,
         "Total Averaged DK Points": 0.0,
     }
-    return cast(
-        EtrTopNAnalysis,
-        {
-            "requested_count": requested_count,
-            "found_count": found_count,
-            "min_lineup_diff": min_lineup_diff,
-            "must_have_min_appearances": must_have_min_appearances,
-            "core_locks": core_locks or [],
-            "must_haves": must_haves or [],
-            "strong_pool": strong_pool or [],
-            "exposures": exposures or [make_exposure("Alpha", "A", "PG", 4, 100.0, 35.5)],
-            "ranked_lineups": [lineup],
-            "warning": warning,
-        },
-    )
+    return {
+        "requested_count": requested_count,
+        "found_count": found_count,
+        "min_lineup_diff": min_lineup_diff,
+        "must_have_min_appearances": must_have_min_appearances,
+        "core_locks": core_locks or [],
+        "must_haves": must_haves or [],
+        "strong_pool": strong_pool or [],
+        "exposures": exposures or [make_exposure("Alpha", "A", "PG", 4, 100.0, 35.5)],
+        "ranked_lineups": [lineup],
+        "warning": warning,
+    }
 
 
 def make_baseline_state() -> topn_state.TopNStructureNotificationState:

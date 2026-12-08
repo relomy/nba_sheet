@@ -12,10 +12,10 @@ from nba_sheet.services.projections.normalize import (
     get_salary_int,
     get_team,
 )
-from nba_sheet.services.projections.parsing import normalize_salary_str, parse_salary_int_optional
+from nba_sheet.services.projections.parsing import normalize_salary_str, parse_metric, parse_salary_int_optional
 from nba_sheet.services.schedule_enrichment import enrich_records_with_schedule
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
-from nba_sheet.services.types import ProjectionTable, SheetValues, TeamMatchups, TeamTipoffs
+from nba_sheet.services.types import ProjectionRecord, ProjectionTable, SheetValues, TeamMatchups, TeamTipoffs
 from nba_sheet.utils import to_float
 
 ALIAS_FILE = str(app_config.alias_file_path())
@@ -114,7 +114,7 @@ def _resolve_zero_projection_players(
 
 def _enrich_flabs_player(
     name: str,
-    fl_player: dict,
+    fl_player: ProjectionRecord,
     data_dict: ProjectionTable,
     etr_all_dict: ProjectionTable,
     main_teams: set[str],
@@ -122,7 +122,7 @@ def _enrich_flabs_player(
 ) -> None:
     team = fl_player.get("Team", "").upper()
     minutes = fl_player.get("Minutes", 0.0)
-    dk_points = fl_player.get("DK Points", 0.0)
+    dk_points = parse_metric(fl_player.get("DK Points", 0.0))
 
     etr_rec = data_dict.get(name, etr_all_dict.get(name, {}))
     if not etr_rec:

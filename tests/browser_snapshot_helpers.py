@@ -84,14 +84,11 @@ def etr_opto(rows: list[Row] = SMALL_POOL) -> LineupResult:
         for name, team, dk_pos, y_pos, salary, points, minutes, slot in rows
         if slot is not None
     ]
-    return cast(
-        LineupResult,
-        {
-            "Lineup": cast(list[LineupEntry], entries),
-            "Total ETR DK Points": sum(entry["ETR DK Points"] for entry in entries),
-            "Total Salary": sum(entry["Salary"] for entry in entries),
-        },
-    )
+    return {
+        "Lineup": cast(list[LineupEntry], entries),
+        "Total ETR DK Points": sum(entry["ETR DK Points"] for entry in entries),
+        "Total Salary": sum(entry["Salary"] for entry in entries),
+    }
 
 
 def fixed_clock() -> datetime:

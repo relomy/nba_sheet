@@ -2,6 +2,7 @@ import datetime
 from zoneinfo import ZoneInfo
 
 from nba_sheet.services.lineup_pipeline import _build_etr_topn_analysis, optimize_lineups
+from nba_sheet.services.types import LineupResult
 from tests.typed_fixtures import minimal_setup_data
 
 
@@ -179,7 +180,7 @@ def test_optimize_lineups_uses_explicit_averaged_metric_block():
 
 
 def test_build_etr_topn_analysis_uses_first_observed_display_position():
-    ranked_lineups = [
+    ranked_lineups: list[LineupResult] = [
         {
             "Lineup": [
                 {

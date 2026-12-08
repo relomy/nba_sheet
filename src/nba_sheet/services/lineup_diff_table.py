@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Mapping
 from dataclasses import dataclass
 
 from nba_sheet.services.lineup_notification_rendering import (
@@ -60,13 +61,14 @@ def _salary_thousands(entry: LineupEntry) -> str:
 
 def _row_cells(row: _Row, metric: str, names: dict[str, str]) -> dict[str, str]:
     entry = row.entry
+    fields: Mapping[str, object] = dict(entry)  # the points key is named by the metric
     return {
         "pos": short_position(entry["Position"]),
         "name": names[entry["Name"]],
         "team": team_initials(entry.get("Team")),
         "tip": compact_tipoff(entry.get("Tipoff (ET)")),
         "sal": _salary_thousands(entry),
-        "pts": f"{entry[metric]:.1f}",
+        "pts": f"{fields[metric]:.1f}",
         "suffix": f" ↻{row.moved_from}" if row.moved_from else "",
     }
 

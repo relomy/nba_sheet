@@ -30,31 +30,28 @@ def _analysis(players: list[Player], *, requested: int = 5, found: int | None = 
     """An ETR Top-N analysis whose tiers follow from appearances (Must from 3 lineups)."""
     found = requested if found is None else found
     must_min = 3
-    return cast(
-        EtrTopNAnalysis,
-        {
-            "requested_count": requested,
-            "found_count": found,
-            "min_lineup_diff": 2,
-            "must_have_min_appearances": must_min,
-            "core_locks": [n for n, _, _, a in players if a == requested],
-            "must_haves": [n for n, _, _, a in players if must_min <= a < requested],
-            "strong_pool": [n for n, _, _, a in players if 2 <= a < must_min],
-            "exposures": [
-                {
-                    "name": name,
-                    "team": team,
-                    "position": position,
-                    "appearances": appearances,
-                    "exposure_pct": round(appearances / found * 100.0, 1),
-                    "avg_points": 50.0 - index,
-                }
-                for index, (name, team, position, appearances) in enumerate(players)
-            ],
-            "ranked_lineups": [],
-            "warning": None,
-        },
-    )
+    return {
+        "requested_count": requested,
+        "found_count": found,
+        "min_lineup_diff": 2,
+        "must_have_min_appearances": must_min,
+        "core_locks": [n for n, _, _, a in players if a == requested],
+        "must_haves": [n for n, _, _, a in players if must_min <= a < requested],
+        "strong_pool": [n for n, _, _, a in players if 2 <= a < must_min],
+        "exposures": [
+            {
+                "name": name,
+                "team": team,
+                "position": position,
+                "appearances": appearances,
+                "exposure_pct": round(appearances / found * 100.0, 1),
+                "avg_points": 50.0 - index,
+            }
+            for index, (name, team, position, appearances) in enumerate(players)
+        ],
+        "ranked_lineups": [],
+        "warning": None,
+    }
 
 
 def _seed(players: list[Player], *, requested: int = 5, found: int | None = None) -> InMemoryTopNNotificationStateStore:

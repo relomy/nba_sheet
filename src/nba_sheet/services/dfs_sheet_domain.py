@@ -1,5 +1,6 @@
 """Pure helpers for NBA sheet value formatting."""
 
+from collections.abc import Mapping
 from typing import TYPE_CHECKING, Any
 
 from nba_sheet.services.metrics import ETR
@@ -100,13 +101,14 @@ def build_lineup_values(
             ]
             values.append(player_row)
 
+        lineup_fields: Mapping[str, object] = dict(optimal_lineup)  # the total key is named by the metric
         values.append(
             [
                 "Total",
                 "",
                 "",
                 optimal_lineup["Total Salary"],
-                optimal_lineup["Total " + scoring_metric],
+                lineup_fields["Total " + scoring_metric],
                 "",
                 "",
             ]

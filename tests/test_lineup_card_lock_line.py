@@ -3,7 +3,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import cast
 
 from nba_sheet.services import lineup_notification_rendering as rendering
 from nba_sheet.services.types import LineupEntry, LineupResult
@@ -23,10 +22,7 @@ def _tipped(entry: LineupEntry, tip: datetime | None) -> LineupEntry:
     """``entry`` with the tip-off fields the pipeline sets from the schedule."""
     if tip is None:
         return entry
-    return cast(
-        LineupEntry,
-        {**entry, "TipoffUtc": tip.strftime("%Y-%m-%dT%H:%M:%SZ"), "TipoffSortKey": str(int(tip.timestamp()))},
-    )
+    return {**entry, "TipoffUtc": tip.strftime("%Y-%m-%dT%H:%M:%SZ"), "TipoffSortKey": str(int(tip.timestamp()))}
 
 
 def _tipped_pair(ace_tip: datetime | None, cee_tip: datetime | None, cee_name: str = "Cee") -> LineupResult:

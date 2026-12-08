@@ -2,6 +2,7 @@ from nba_sheet.services.projections.provider_normalizer import (
     normalize_projection_record,
     normalize_projection_table,
 )
+from nba_sheet.services.types import ProjectionTable
 
 
 def test_normalize_projection_record_preserves_etr_fields() -> None:
@@ -62,7 +63,7 @@ def test_normalize_projection_record_fills_defaults() -> None:
 
 
 def test_normalize_projection_table_uses_key_as_name_fallback() -> None:
-    table = {
+    table: ProjectionTable = {
         "Player C": {
             "Team": "MIA",
             "DK Position": "PF",

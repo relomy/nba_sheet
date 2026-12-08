@@ -89,31 +89,28 @@ TOPN_TEXT = (
 
 def _analysis(players: list[Player]) -> EtrTopNAnalysis:
     """A Top-5 analysis whose tiers follow from appearances (Must from 3 lineups)."""
-    return cast(
-        EtrTopNAnalysis,
-        {
-            "requested_count": 5,
-            "found_count": 5,
-            "min_lineup_diff": 2,
-            "must_have_min_appearances": 3,
-            "core_locks": [n for n, _, _, a in players if a == 5],
-            "must_haves": [n for n, _, _, a in players if 3 <= a < 5],
-            "strong_pool": [n for n, _, _, a in players if 2 <= a < 3],
-            "exposures": [
-                {
-                    "name": name,
-                    "team": team,
-                    "position": position,
-                    "appearances": appearances,
-                    "exposure_pct": appearances * 20.0,
-                    "avg_points": 50.0 - index,
-                }
-                for index, (name, team, position, appearances) in enumerate(players)
-            ],
-            "ranked_lineups": [],
-            "warning": None,
-        },
-    )
+    return {
+        "requested_count": 5,
+        "found_count": 5,
+        "min_lineup_diff": 2,
+        "must_have_min_appearances": 3,
+        "core_locks": [n for n, _, _, a in players if a == 5],
+        "must_haves": [n for n, _, _, a in players if 3 <= a < 5],
+        "strong_pool": [n for n, _, _, a in players if 2 <= a < 3],
+        "exposures": [
+            {
+                "name": name,
+                "team": team,
+                "position": position,
+                "appearances": appearances,
+                "exposure_pct": appearances * 20.0,
+                "avg_points": 50.0 - index,
+            }
+            for index, (name, team, position, appearances) in enumerate(players)
+        ],
+        "ranked_lineups": [],
+        "warning": None,
+    }
 
 
 def _seed_topn(previous: list[Player] = TOPN_BASELINE) -> InMemoryTopNNotificationStateStore:

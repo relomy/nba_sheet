@@ -8,7 +8,7 @@ from typing import Any
 
 import jellyfish
 
-from nba_sheet.services.types import ProjectionTable
+from nba_sheet.services.types import ProjectionRecord, ProjectionTable
 from nba_sheet.utils import to_float
 
 
@@ -63,7 +63,7 @@ def _write_unmatched(path: str, unmatched: list[dict[str, Any]]) -> None:
         json.dump(unmatched, file, indent=2)
 
 
-def _best_matches(name_norm: str, candidates: list[dict[str, str]]) -> list[dict[str, str]]:
+def _best_matches(name_norm: str, candidates: list[dict[str, str]]) -> list[dict[str, str | float]]:
     scored = []
     for cand in candidates:
         ratio = jellyfish.jaro_winkler_similarity(name_norm, cand["norm"])
@@ -108,7 +108,7 @@ def _find_fuzzy_match(
 
 def _resolve_single_name(
     fl_name: str,
-    fl_rec: dict,
+    fl_rec: ProjectionRecord,
     aliases: dict[str, str],
     data_dict: ProjectionTable,
     etr_by_team: dict[str, list[dict[str, str]]],
@@ -137,7 +137,9 @@ def _resolve_single_name(
     return None, None, team, fl_pos, norm_name
 
 
-def _merge_resolved(resolved: ProjectionTable, resolved_name: str, new_rec: dict, logger: logging.Logger) -> None:
+def _merge_resolved(
+    resolved: ProjectionTable, resolved_name: str, new_rec: ProjectionRecord, logger: logging.Logger
+) -> None:
     existing = resolved.get(resolved_name)
     if not existing:
         resolved[resolved_name] = new_rec
@@ -202,7 +204,7 @@ def resolve_flabs_names(
             )
             resolved_name = fl_name
 
-        new_rec = dict(fl_rec)
+        new_rec = fl_rec.copy()
         if resolved_name != fl_name:
             new_rec["Alias"] = fl_name
         new_rec["Name"] = resolved_name

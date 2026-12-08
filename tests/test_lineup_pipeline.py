@@ -2,10 +2,11 @@ import logging
 from datetime import datetime, timezone
 
 from nba_sheet.services.lineup_pipeline import _finalize_lineup_for_output
+from nba_sheet.services.types import LineupResult
 
 
 def test_finalize_lineup_for_output_does_not_mutate_input() -> None:
-    lineup_result = {
+    lineup_result: LineupResult = {
         "Lineup": [
             {
                 "Name": "Player A",
@@ -16,7 +17,7 @@ def test_finalize_lineup_for_output_does_not_mutate_input() -> None:
         ],
         "Total DK Points": 31.5,
     }
-    original = {
+    original: LineupResult = {
         "Lineup": [
             {
                 "Name": "Player A",

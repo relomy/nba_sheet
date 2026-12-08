@@ -2,11 +2,12 @@ from datetime import datetime
 from unittest.mock import patch
 
 from nba_sheet.services.projections_pipeline import process_flabs_projections
+from nba_sheet.services.types import ProjectionTable
 
 
 def test_process_flabs_projections_fallback_to_all_dict():
     # Sample ETR main slate data (filtered)
-    data_dict = {
+    data_dict: ProjectionTable = {
         "Player A": {
             "Team": "LAL",
             "DK Salary": "10000",
@@ -17,7 +18,7 @@ def test_process_flabs_projections_fallback_to_all_dict():
     }
 
     # Sample full ETR data (including off-slate players)
-    etr_all_dict = {
+    etr_all_dict: ProjectionTable = {
         "Player A": {
             "Team": "LAL",
             "DK Salary": "10000",
@@ -35,7 +36,7 @@ def test_process_flabs_projections_fallback_to_all_dict():
     }
 
     # Sample FLabs data
-    flabs_dict = {
+    flabs_dict: ProjectionTable = {
         "Player A": {
             "Team": "LAL",
             "Minutes": 30.0,
@@ -72,7 +73,7 @@ def test_process_flabs_projections_fallback_to_all_dict():
 
 def test_process_flabs_projections_no_fallback_if_in_main():
     # Sample ETR main slate data (filtered)
-    data_dict = {
+    data_dict: ProjectionTable = {
         "Player A": {
             "Team": "LAL",
             "DK Salary": "10000",
@@ -90,7 +91,7 @@ def test_process_flabs_projections_no_fallback_if_in_main():
     }
 
     # Sample full ETR data
-    etr_all_dict = {
+    etr_all_dict: ProjectionTable = {
         "Player A": {
             "Team": "LAL",
             "DK Salary": "10000",
@@ -108,7 +109,7 @@ def test_process_flabs_projections_no_fallback_if_in_main():
     }
 
     # Sample FLabs data
-    flabs_dict = {
+    flabs_dict: ProjectionTable = {
         "Player A": {
             "Team": "LAL",
             "Minutes": 30.0,

@@ -13,7 +13,7 @@ from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.projections_pipeline import create_combined_projections, process_flabs_projections
-from nba_sheet.services.types import OptimalLineups
+from nba_sheet.services.types import OptimalLineups, ProjectionRecord, ProjectionTable
 from tests.lineup_notification_helpers import (
     FixedClock,
     InMemoryNotificationStateStore,
@@ -33,19 +33,19 @@ class _Sheet:
         return []
 
 
-def _etr_row(points: float, minutes: float) -> dict[str, Any]:
+def _etr_row(points: float, minutes: float) -> ProjectionRecord:
     return {"Team": "MIN", "DK Position": "PG", "DK Salary": "5000", "DK Points": points, "Minutes": minutes}
 
 
-def _fl_row(points: float, minutes: float) -> dict[str, Any]:
+def _fl_row(points: float, minutes: float) -> ProjectionRecord:
     return {"Team": "MIN", "DK Points": points, "Minutes": minutes}
 
 
 def _run(
     store: InMemoryNotificationStateStore,
     sender: RecordingSender,
-    etr: dict[str, Any],
-    flabs: dict[str, Any],
+    etr: ProjectionTable,
+    flabs: ProjectionTable,
     optimal_lineups: OptimalLineups,
 ) -> None:
     sheet = _Sheet()
@@ -71,7 +71,12 @@ def _run(
     deps = PipelineDeps(
         setup_services_and_config=lambda force_update: cast(Any, setup_data),
         check_update_conditions=lambda _data: True,
-        fetch_etr_data=lambda _data: (etr, etr, True, None),
+        fetch_etr_data=lambda _data: (
+            etr,
+            etr,
+            True,
+            cast(Any, None),
+        ),  # these runs deliberately have no ETR update time
         fetch_flabs_data=lambda _data: (flabs, None),
         get_schedule_data=lambda _data: ({}, {}),
         enrich_with_schedule=lambda *_args: None,

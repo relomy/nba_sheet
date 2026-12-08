@@ -6,7 +6,7 @@ from typing import cast
 
 from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
-from nba_sheet.services.types import LineupResult, OptimalLineups, ProjectionTable
+from nba_sheet.services.types import LineupEntry, LineupResult, OptimalLineups, ProjectionTable
 from tests.lineup_notification_helpers import (
     FixedClock,
     InMemoryNotificationStateStore,
@@ -184,9 +184,9 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
 def test_lineup_entries_keep_no_player_delta_fields_in_state_or_for_the_sheet() -> None:
     store = InMemoryNotificationStateStore()
 
-    def _run(lineup: list[dict[str, object]], etr_points: dict[str, float]) -> OptimalLineups:
-        optimal = cast(OptimalLineups, _etr_optimal(lineup))
-        optimal["ETR DK Points"]["Total ETR DK Points"] = sum(float(cast(float, p["ETR DK Points"])) for p in lineup)
+    def _run(lineup: list[LineupEntry], etr_points: dict[str, float]) -> OptimalLineups:
+        optimal = _etr_optimal(lineup)
+        optimal["ETR DK Points"]["Total ETR DK Points"] = sum(p["ETR DK Points"] for p in lineup)
         run_pipeline(
             optimal,
             RecordingSender(),

@@ -86,7 +86,7 @@ class DepsFactory:
     def __init__(self, *, send_notifications=True):
         self.rec = _Recorder()
         self.sheet = _SheetFake(self.rec)
-        self.bot = _BotFake(self.rec)
+        self.bot: Any = _BotFake(self.rec)  # tests swap in a real sender
         # Sentinels
         self.etr_data = {"p": {}}
         self.etr_all = {"p_all": {}}
@@ -98,8 +98,9 @@ class DepsFactory:
         self.combined_values = ["combined_values"]
         self.combined_dict = {"combined_dict": True}
         self.combined_all = {"combined_all": True}
-        self.etr_updated = "etr_dt"
-        self.flabs_updated = "flabs_dt"
+        # Sentinels until a test sets a real datetime.
+        self.etr_updated: Any = "etr_dt"
+        self.flabs_updated: Any = "flabs_dt"
         self.etr_topn_analysis = ETR_ANALYSIS
         self.state_store = InMemoryNotificationStateStore()
         self.topn_state_store = InMemoryTopNNotificationStateStore()

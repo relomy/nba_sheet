@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from copy import deepcopy
-from typing import TypedDict, cast
+from typing import Any, TypedDict, cast
 from zoneinfo import ZoneInfo
 
 from nba_sheet.services.implementations.optimizer import Optimizer
@@ -73,13 +73,15 @@ def _finalize_lineup_for_output(
     for player in lineup_entries:
         _annotate_lineup_player(player, team_tipoffs, team_matchups, player_source, eligibility_fallback)
 
-    for player in lineup_entries:
+    # The metric keys are dynamic, which a TypedDict cannot express; these are plain dicts at runtime.
+    for player in cast(list[dict[str, Any]], lineup_entries):
         if delta_metric in player:
             player[metric_key] = player.pop(delta_metric)
 
     total_key = "Total " + delta_metric
     if total_key in finalized_lineup_result:
-        finalized_lineup_result["Total " + metric_key] = finalized_lineup_result.pop(total_key)
+        totals = cast(dict[str, Any], finalized_lineup_result)
+        totals["Total " + metric_key] = totals.pop(total_key)
 
     finalized_lineup_result["Lineup"] = rebalance_for_late_swap(
         lineup_entries,
@@ -97,8 +99,7 @@ def _compute_exposure_stats(ranked_lineups: list[LineupResult]) -> dict[str, _Et
         raw_lineup = lineup.get("Lineup")
         if not isinstance(raw_lineup, list):
             continue
-        lineup_entries = cast(list[LineupEntry], raw_lineup)
-        for player in lineup_entries:
+        for player in raw_lineup:
             name = str(player.get("Name", ""))
             if not name:
                 continue

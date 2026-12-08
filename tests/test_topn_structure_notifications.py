@@ -60,7 +60,7 @@ def test_stabilization_fingerprint_ignores_non_trigger_dimension_changes() -> No
         core_locks=["Alpha"],
         must_haves=["Beta", "Delta"],
         strong_pool=["Gamma", "Echo"],
-        exposures=cast(list[dict[str, object]], current["exposures"]),
+        exposures=current["exposures"],
     )
     now = datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc)
 
@@ -112,7 +112,7 @@ def test_stabilization_fingerprint_changes_when_trigger_payload_changes() -> Non
         core_locks=["Alpha"],
         must_haves=["Beta", "Delta", "Zeta"],
         strong_pool=["Gamma", "Echo"],
-        exposures=cast(list[dict[str, object]], current["exposures"]),
+        exposures=current["exposures"],
     )
     now = datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc)
 

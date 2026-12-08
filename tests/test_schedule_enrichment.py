@@ -1,12 +1,14 @@
 from datetime import datetime, timezone
+from typing import cast
 
 import nba_sheet.services.projections_pipeline as projections_module
 from nba_sheet.services.data_fetch import enrich_with_schedule
 from nba_sheet.services.projections_pipeline import process_flabs_projections
+from nba_sheet.services.types import ProjectionTable
 
 
 def test_enrich_with_schedule_sets_tipoff_fields():
-    data = {
+    data: ProjectionTable = {
         "Player A": {
             "Team": "LAL",
             "DK Position": "SF",
@@ -29,15 +31,19 @@ def test_enrich_with_schedule_sets_tipoff_fields():
 
 
 def test_enrich_with_schedule_handles_non_string_team():
-    data = {
-        "Player A": {
-            "Team": 123,
-            "DK Position": "SF",
-            "DK Salary": "7000",
-            "Minutes": 30,
-            "DK Points": 40,
-        }
-    }
+    # A non-string Team is deliberately off-type: the record type forbids it, the enrichment must tolerate it.
+    data = cast(
+        ProjectionTable,
+        {
+            "Player A": {
+                "Team": 123,
+                "DK Position": "SF",
+                "DK Salary": "7000",
+                "Minutes": 30,
+                "DK Points": 40,
+            }
+        },
+    )
     enrich_with_schedule(data, {}, {}, {})
     rec = data["Player A"]
     assert rec["Game"] == ""
@@ -56,7 +62,7 @@ def test_process_flabs_projections_enriches_tipoff(tmp_path, monkeypatch):
     monkeypatch.setattr(projections_module, "ALIAS_FILE", str(alias_path))
     monkeypatch.setattr(projections_module, "UNMATCHED_FILE", str(unmatched_path))
 
-    flabs = {
+    flabs: ProjectionTable = {
         "LeBron James": {
             "Team": "LAL",
             "DK Position": "SF",
@@ -64,7 +70,7 @@ def test_process_flabs_projections_enriches_tipoff(tmp_path, monkeypatch):
             "DK Points": 40,
         }
     }
-    etr = {
+    etr: ProjectionTable = {
         "LeBron James": {
             "Team": "LAL",
             "DK Position": "SF",

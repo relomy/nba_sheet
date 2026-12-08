@@ -92,6 +92,7 @@ def test_browser_solver_and_python_optimizer_choose_the_same_players(
 ) -> None:
     pool = _pool(locked, excluded)
     python_lineup = _python_optimizer(pool).get_optimal_lineup()
+    assert python_lineup is not None
     browser = _browser_solve(pool, tmp_path)
 
     assert browser["objective"] == pytest.approx(python_lineup["Total DK Points"], abs=1e-6)

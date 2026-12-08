@@ -1,9 +1,11 @@
 import logging
 import platform
+from typing import cast
 
 import pulp as pl
 
 from nba_sheet.services.projections.parsing import parse_metric, parse_salary_int_required
+from nba_sheet.services.types import LineupResult
 
 # DraftKings Classic salary cap, shared by the optimizer and the browser snapshot builder.
 SALARY_CAP = 50000
@@ -60,12 +62,12 @@ class Optimizer:
 
         self.positions_constraints = positions_constraints
 
-    def get_optimal_lineup(self) -> dict:
+    def get_optimal_lineup(self) -> LineupResult | None:
         selected_players = self._build_problem()
         self.solve_problem()
         return self.extract_optimal_lineup(selected_players, log_non_optimal=True)
 
-    def get_top_lineups(self, count=5, min_lineup_diff=2) -> list[dict]:
+    def get_top_lineups(self, count=5, min_lineup_diff=2) -> list[LineupResult]:
         if count <= 0:
             self.logger.warning("Top-N optimization skipped because count=%s is not positive.", count)
             return []
@@ -303,7 +305,7 @@ class Optimizer:
             solver = pl.PULP_CBC_CMD(msg=False)
         self.prob.solve(solver)
 
-    def extract_optimal_lineup(self, selected_players, *, log_non_optimal: bool = True):
+    def extract_optimal_lineup(self, selected_players, *, log_non_optimal: bool = True) -> LineupResult | None:
         optimal_players = []
         if self.prob.status == pl.LpStatusOptimal:
             total_points = 0
@@ -332,11 +334,15 @@ class Optimizer:
                         )
                         total_points += metric_value
                         total_salary += parse_salary_int_required(player_data["DK Salary"])
-            return {
-                "Lineup": optimal_players,
-                "Total " + self.scoring_metric: total_points,  # Label reflects the selected scoring metric
-                "Total Salary": total_salary,
-            }
+            # The scoring metric names the keys at runtime, which a TypedDict literal cannot express.
+            return cast(
+                LineupResult,
+                {
+                    "Lineup": optimal_players,
+                    "Total " + self.scoring_metric: total_points,  # Label reflects the selected scoring metric
+                    "Total Salary": total_salary,
+                },
+            )
         else:
             if log_non_optimal:
                 self.logger.error("Optimization did not find an optimal solution.")

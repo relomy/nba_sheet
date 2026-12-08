@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import copy
 from datetime import datetime, timezone
-from typing import TypedDict, cast
+from typing import TypedDict
 
 from dfs_common.discord import WebhookSendError
 
@@ -12,6 +12,7 @@ from nba_sheet.services.discord_notification_builder import MOBILE_LINE_WIDTH
 from nba_sheet.services.lineup_notification_rendering import display_width
 from nba_sheet.services.notification_settings import NotificationSettings, TopNNotificationSettings
 from nba_sheet.services.player_constraints import resolve_player_constraint_conflicts
+from nba_sheet.services.projections.parsing import parse_metric
 from nba_sheet.services.topn_structure_notification_state import (
     default_notification_state,
     normalize_notification_state,
@@ -171,9 +172,7 @@ class FixedClock:
 
 def projection_table(rows: dict[str, tuple[float, float]], field: str = "DK Points") -> ProjectionTable:
     """A projection table from ``{name: (projected points, minutes)}``; ``field`` is the Projection field."""
-    return cast(
-        ProjectionTable, {name: {"Name": name, field: pts, "Minutes": mins} for name, (pts, mins) in rows.items()}
-    )
+    return {name: {"Name": name, field: pts, "Minutes": mins} for name, (pts, mins) in rows.items()}
 
 
 def lineup_entry(
@@ -187,10 +186,7 @@ def lineup_entry(
     minutes: float = 30.0,
 ) -> LineupEntry:
     """One Opto slot, with ``points`` under the Metric key."""
-    return cast(
-        LineupEntry,
-        {"Name": name, "Position": position, "Team": team, "Salary": salary, "Minutes": minutes, metric: points},
-    )
+    return {"Name": name, "Position": position, "Team": team, "Salary": salary, "Minutes": minutes, metric: points}
 
 
 def opto(
@@ -201,16 +197,13 @@ def opto(
     total_points: float | None = None,
 ) -> LineupResult:
     """An Opto for ``metric``. Totals are the sums over ``entries`` unless given."""
-    return cast(
-        LineupResult,
-        {
-            "Lineup": entries,
-            "Total Salary": sum(entry["Salary"] for entry in entries) if total_salary is None else total_salary,
-            f"Total {metric}": (
-                sum(float(cast(float, entry[metric])) for entry in entries) if total_points is None else total_points
-            ),
-        },
-    )
+    return {
+        "Lineup": entries,
+        "Total Salary": sum(entry["Salary"] for entry in entries) if total_salary is None else total_salary,
+        f"Total {metric}": (
+            sum(parse_metric(dict(entry)[metric]) for entry in entries) if total_points is None else total_points
+        ),
+    }
 
 
 def opto_from_table(
@@ -220,7 +213,9 @@ def opto_from_table(
     return opto(
         metric,
         [
-            lineup_entry(metric, name, position, float(table[name][field]), minutes=float(table[name]["Minutes"]))
+            lineup_entry(
+                metric, name, position, parse_metric(dict(table[name])[field]), minutes=float(table[name]["Minutes"])
+            )
             for position, name in slots
         ],
     )
