@@ -2,7 +2,7 @@ from nba_sheet.services.projections.provider_normalizer import (
     normalize_projection_record,
     normalize_projection_table,
 )
-from nba_sheet.services.types import ProjectionTable
+from nba_sheet.services.types import ProjectionRecord, ProjectionTable
 
 
 def test_normalize_projection_record_preserves_etr_fields() -> None:
@@ -59,6 +59,28 @@ def test_normalize_projection_record_fills_defaults() -> None:
     assert normalized["Minutes"] == 0.0
     assert normalized["DK Points"] == 0.0
     assert normalized["Game"] == ""
+    assert normalized["Tipoff (ET)"] == ""
+
+
+def test_normalize_projection_record_replaces_flabs_none_fields_with_defaults() -> None:
+    record: ProjectionRecord = {
+        "Team": "NYK",
+        "DK Position": "SF",
+        "DK Salary": None,
+        "Minutes": 30.0,
+        "DK Points": 25.5,
+        "DK Ceiling": None,
+        "DK Own": None,
+        "Game": "NYK@BOS",
+        "Tipoff (ET)": None,
+    }
+
+    normalized = normalize_projection_record(record, player_name="Player D")
+
+    assert normalized["DK Salary"] == "0"
+    assert normalized["Salary"] == 0
+    assert normalized["DK Ceiling"] == 0.0
+    assert normalized["DK Own"] == 0.0
     assert normalized["Tipoff (ET)"] == ""
 
 

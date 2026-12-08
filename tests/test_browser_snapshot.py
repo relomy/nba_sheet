@@ -35,6 +35,17 @@ def test_skips_when_pool_has_fewer_than_eight_salaried_players(caplog: pytest.Lo
     assert _skip_reasons(caplog) == ["BROWSER_SNAPSHOT_SKIPPED reason=pool_too_small players=7"]
 
 
+def test_none_salary_row_is_not_a_pool_player(caplog: pytest.LogCaptureFixture) -> None:
+    # A record whose DK Salary is None (as a FLabs record carries before enrichment) is unsalaried.
+    table = etr_table(SMALL_POOL[:7] + SMALL_POOL[8:])
+    table["Ike Bench"] = {"Name": "Ike Bench", "Team": "DAL", "DK Position": "PG", "DK Salary": None}
+
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, fixed_clock))
+
+    assert snapshot is None
+    assert _skip_reasons(caplog) == ["BROWSER_SNAPSHOT_SKIPPED reason=pool_too_small players=7"]
+
+
 def test_skips_when_two_players_derive_the_same_id(caplog: pytest.LogCaptureFixture) -> None:
     rows = SMALL_POOL + [
         ("P.J. Tucker", "DAL", "PF", "PF", "3000", 10.0, 15.0, None),
