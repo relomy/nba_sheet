@@ -73,6 +73,41 @@ def test_write_etr_sheet_updates_when_projections_available():
     sheet.add_last_updated_timestamp.assert_called_once_with(sheet_name="ETR Projections", cell="A1")
 
 
+def test_write_etr_sheet_skips_record_with_missing_salary():
+    sheet = Mock()
+    projections: ProjectionTable = {
+        "A": {"Team": "AAA", "DK Position": "PG", "DK Salary": None, "Minutes": 30.0, "DK Points": 25.5},
+        "B": {"Team": "BBB", "DK Position": "SG", "DK Salary": "5,000", "Minutes": 20.0, "DK Points": 10.0},
+    }
+
+    write_etr_sheet(sheet, projections, etr_changed=True, force_update=False, constraints_changed=False)
+
+    values = sheet.write_values_to_sheet_range.call_args.args[0]
+    assert [row[1] for row in values[1:]] == ["B"]
+
+
+def test_write_etr_sheet_writes_none_ceiling_own_and_tipoff_as_blank_or_zero():
+    sheet = Mock()
+    projections: ProjectionTable = {
+        "A": {
+            "Team": "AAA",
+            "DK Position": "PG",
+            "DK Salary": "5000",
+            "Minutes": 20.0,
+            "DK Points": 10.0,
+            "DK Ceiling": None,
+            "DK Own": None,
+            "Game": "AAA@BBB",
+            "Tipoff (ET)": None,
+        },
+    }
+
+    write_etr_sheet(sheet, projections, etr_changed=True, force_update=False, constraints_changed=False)
+
+    values = sheet.write_values_to_sheet_range.call_args.args[0]
+    assert values[1] == ["AAA", "A", "PG", 5000, 20.0, 10.0, 2.0, 0.0, 0.0, "AAA@BBB", ""]
+
+
 def test_pipeline_schedule_failure_stops_pipeline():
     factory = DepsFactory()
 

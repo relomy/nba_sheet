@@ -12,7 +12,12 @@ from nba_sheet.services.projections.normalize import (
     get_salary_int,
     get_team,
 )
-from nba_sheet.services.projections.parsing import normalize_salary_str, parse_metric, parse_salary_int_optional
+from nba_sheet.services.projections.parsing import (
+    normalize_salary_str,
+    parse_metric,
+    parse_salary_int_optional,
+    parse_salary_int_required,
+)
 from nba_sheet.services.schedule_enrichment import enrich_records_with_schedule
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
 from nba_sheet.services.types import ProjectionRecord, ProjectionTable, SheetValues, TeamMatchups, TeamTipoffs
@@ -22,9 +27,9 @@ ALIAS_FILE = str(app_config.alias_file_path())
 UNMATCHED_FILE = str(app_config.unmatched_players_path())
 
 
-def _parse_salary(value: str | None) -> int:
-    salary_str = (value or "").replace(",", "")
-    return int(salary_str) if salary_str else 0
+def _blank_if_none(value: str | None) -> str:
+    """A sheet cell for a value a FLabs record can leave as ``None``."""
+    return value or ""
 
 
 def write_etr_sheet(
@@ -56,7 +61,7 @@ def write_etr_sheet(
     for name, player_data in data_dict.items():
         team = player_data.get("Team", "")
         position = player_data.get("DK Position", "")
-        salary = _parse_salary(player_data.get("DK Salary"))
+        salary = parse_salary_int_required(player_data.get("DK Salary") or "")
 
         if salary == 0:
             continue
@@ -67,7 +72,7 @@ def write_etr_sheet(
         dk_own = to_float(player_data.get("DK Own", 0.0))
         pts_per_dollar = round(dk_points / (salary / 1000), 2)
         game = player_data.get("Game", "")
-        tipoff_et = player_data.get("Tipoff (ET)", "")
+        tipoff_et = _blank_if_none(player_data.get("Tipoff (ET)"))
 
         values.append(
             [
@@ -243,7 +248,7 @@ def write_flabs_sheet(sheet: DfsSheetService, flabs_dict: ProjectionTable) -> No
                 rec.get("DK Points", 0.0),
                 rec.get("PTS/$1k", 0.0),
                 rec.get("Game", ""),
-                rec.get("Tipoff (ET)", ""),
+                _blank_if_none(rec.get("Tipoff (ET)")),
             ]
         )
 
@@ -308,7 +313,7 @@ def create_combined_projections(
                 fl_pts_per_k,
                 etr_rec.get("DK Own", ""),
                 etr_rec.get("Game", ""),
-                etr_rec.get("Tipoff (ET)", ""),
+                _blank_if_none(etr_rec.get("Tipoff (ET)")),
             ]
         )
 

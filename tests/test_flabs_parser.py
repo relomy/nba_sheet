@@ -22,21 +22,3 @@ def test_flabs_parser_leaves_unprovided_fields_none() -> None:
     assert record["DK Ceiling"] is None
     assert record["DK Own"] is None
     assert record["Tipoff (ET)"] is None
-
-
-def test_write_etr_sheet_skips_record_with_missing_salary() -> None:
-    from unittest.mock import MagicMock
-
-    from nba_sheet.services.projections_pipeline import write_etr_sheet
-    from nba_sheet.services.types import ProjectionTable
-
-    table: ProjectionTable = {
-        "A": {"Team": "AAA", "DK Position": "PG", "DK Salary": None, "Minutes": 30.0, "DK Points": 25.5},
-        "B": {"Team": "BBB", "DK Position": "SG", "DK Salary": "5,000", "DK Own": None, "Tipoff (ET)": None},
-    }
-    sheet = MagicMock()
-
-    write_etr_sheet(sheet, table, True, False, False)
-
-    written = sheet.write_values_to_sheet_range.call_args.args[0]
-    assert [row[1] for row in written[1:]] == ["B"]

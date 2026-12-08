@@ -1,7 +1,9 @@
 from datetime import datetime
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
-from nba_sheet.services.projections_pipeline import process_flabs_projections
+from nba_sheet.services.implementations.fantasylabs.FlabsParser import FlabsParser
+from nba_sheet.services.projections.provider_normalizer import normalize_projection_table
+from nba_sheet.services.projections_pipeline import process_flabs_projections, write_flabs_sheet
 from nba_sheet.services.types import ProjectionTable
 
 
@@ -133,3 +135,17 @@ def test_process_flabs_projections_no_fallback_if_in_main():
 
     # Should use data_dict (main slate) since Wendell is in it
     assert result["Wendell Carter Jr."]["DK Salary"] == "8000"
+
+
+def test_flabs_csv_with_none_fields_reaches_flabs_sheet_with_blank_tipoff():
+    csv_bytes = b"PlayerName,Team,Opp,Position,Minutes,FantasyPointsDraftKings\nPlayer A,LAL,BOS,PG,30,20\n"
+    flabs_dict = normalize_projection_table(FlabsParser().parse(FlabsParser.read_csv_bytes(csv_bytes)))
+    etr_dict: ProjectionTable = {"Player A": {"Team": "LAL", "DK Salary": "10,000", "DK Position": "PG"}}
+    sheet = Mock()
+
+    with patch("nba_sheet.services.projections_pipeline.resolve_flabs_names", side_effect=lambda d, *_a, **_k: d):
+        result, _ = process_flabs_projections(flabs_dict, etr_dict, etr_dict, True, {}, {})
+    write_flabs_sheet(sheet, result)
+
+    values = sheet.write_values_to_sheet_range.call_args.args[0]
+    assert values[1] == ["LAL", "Player A", "PG", "10,000", 30.0, 20.0, 2.0, "", ""]
