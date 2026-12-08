@@ -22,6 +22,11 @@ ALIAS_FILE = str(app_config.alias_file_path())
 UNMATCHED_FILE = str(app_config.unmatched_players_path())
 
 
+def _parse_salary(value: str | None) -> int:
+    salary_str = (value or "").replace(",", "")
+    return int(salary_str) if salary_str else 0
+
+
 def write_etr_sheet(
     sheet: DfsSheetService,
     data_dict: ProjectionTable,
@@ -51,8 +56,7 @@ def write_etr_sheet(
     for name, player_data in data_dict.items():
         team = player_data.get("Team", "")
         position = player_data.get("DK Position", "")
-        salary_str = player_data.get("DK Salary", "0").replace(",", "")
-        salary = int(salary_str) if salary_str else 0
+        salary = _parse_salary(player_data.get("DK Salary"))
 
         if salary == 0:
             continue

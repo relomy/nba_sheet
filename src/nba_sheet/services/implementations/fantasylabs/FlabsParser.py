@@ -1,7 +1,9 @@
 import csv
 import io
 import logging
-from typing import Any, Dict, List
+from typing import Dict, List
+
+from nba_sheet.services.types import ProjectionTable
 
 
 class FlabsParser:
@@ -12,12 +14,12 @@ class FlabsParser:
     def __init__(self, logger: logging.Logger | None = None):
         self.logger = logger or logging.getLogger(__name__)
 
-    def parse(self, csv_rows: List[Dict[str, str]]) -> Dict[str, Dict[str, Any]]:
+    def parse(self, csv_rows: List[Dict[str, str]]) -> ProjectionTable:
         """
         Input:  List of CSV row dictionaries from FlabsCSVDownloader
         Output: Dict keyed by player name with ETR-shaped projection values
         """
-        results = {}
+        results: ProjectionTable = {}
 
         for row in csv_rows:
             try:

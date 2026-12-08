@@ -86,20 +86,16 @@ def test_fetch_flabs_data_normalizes_provider_output(monkeypatch) -> None:
         def fetch(self, metadata, save_to=None, csv_bytes=None) -> ProviderFetchResult:
             _ = metadata, save_to, csv_bytes
             return ProviderFetchResult(
-                # Raw FLabs parser output carries a None salary placeholder, which the record type does not allow.
-                records=cast(
-                    ProjectionTable,
-                    {
-                        "Player B": {
-                            "Name": "Player B",
-                            "Team": "NYK",
-                            "DK Position": "SF",
-                            "DK Salary": None,
-                            "Minutes": "28.5",
-                            "DK Points": "30.1",
-                        }
-                    },
-                ),
+                records={
+                    "Player B": {
+                        "Name": "Player B",
+                        "Team": "NYK",
+                        "DK Position": "SF",
+                        "DK Salary": None,
+                        "Minutes": "28.5",
+                        "DK Points": "30.1",
+                    }
+                },
                 available=True,
             )
 
