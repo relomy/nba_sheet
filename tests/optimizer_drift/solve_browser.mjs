@@ -11,9 +11,7 @@ const solverPath = fileURLToPath(new URL("../../web/src/solver.ts", import.meta.
 const { module: solver } = await runnerImport(solverPath, { configFile: false, logLevel: "silent" });
 
 const highs = await loadHighs();
-const { lp, variables } = solver.buildLp(players);
-const output = highs.solve(lp, { output_flag: false, presolve: "on" });
-const outcome = solver.classifySolveResult(output.Status, output.Columns, variables);
+const outcome = solver.solveLineup(players, (lp) => highs.solve(lp, { output_flag: false, presolve: "on" }));
 if (outcome.kind !== "success") throw new Error(`Browser solver found no lineup: ${outcome.detail}`);
 
 const { objective, salary, picks } = outcome.result;

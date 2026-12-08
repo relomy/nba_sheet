@@ -40,6 +40,25 @@ CASES = [
 ]
 
 
+def _tie_pool() -> list[dict]:
+    """Seven fixed starters plus three SF candidates tied on score for the last slot.
+
+    "u_a" has the lowest salary; "u_b" and "u_c" tie on score and salary, so the player ID decides.
+    """
+    starters = [("PG", 30), ("SG", 29), ("SF", 28), ("PF", 27), ("C", 26), ("PG", 25), ("PF", 24)]
+    pool = [
+        {"id": f"s{index}", "positions": [position], "salary": 5000, "projection": projection}
+        for index, (position, projection) in enumerate(starters)
+    ]
+    pool += [
+        {"id": player_id, "positions": ["SF"], "salary": salary, "projection": 23}
+        for player_id, salary in (("u_c", 6000), ("u_a", 5000), ("u_b", 6000))
+    ]
+    for player in pool:
+        player["locked"] = player["excluded"] = False
+    return pool
+
+
 def _pool(locked: str | None, excluded: str | None) -> list[dict]:
     pool = json.loads(POOL_PATH.read_text())
     for player in pool:
@@ -97,3 +116,16 @@ def test_browser_solver_and_python_optimizer_choose_the_same_players(
 
     assert browser["objective"] == pytest.approx(python_lineup["Total DK Points"], abs=1e-6)
     assert sorted(browser["playerIds"]) == sorted(player["Name"] for player in python_lineup["Lineup"])
+
+
+def test_tied_lineups_resolve_identically_in_both_solvers(tmp_path: Path) -> None:
+    """Score ties go to the highest salary, then the lowest player ID, in both solvers."""
+    pool = _tie_pool()
+    python_lineup = _python_optimizer(pool).get_optimal_lineup()
+    assert python_lineup is not None
+    browser = _browser_solve(pool, tmp_path)
+
+    python_ids = sorted(player["Name"] for player in python_lineup["Lineup"])
+    assert python_ids == sorted([*(f"s{index}" for index in range(7)), "u_b"])
+    assert sorted(browser["playerIds"]) == python_ids
+    assert browser["salary"] == python_lineup["Total Salary"]
