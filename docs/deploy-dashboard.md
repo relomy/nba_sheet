@@ -59,3 +59,10 @@ npx wrangler deploy --dry-run
 
 `dist/` is generated output and stays out of git. The worker's SPA fallback
 serves `index.html` for client-side routes.
+
+## Reading build logs
+
+When the `Workers Builds: nba-sheet-dashboard` check fails, run
+`scripts/cf-build-log.sh <check-run details_url>` to print its log. It needs a
+read-only token (account permission "Workers CI Read") in the keychain; with
+none it prints the setup command.
