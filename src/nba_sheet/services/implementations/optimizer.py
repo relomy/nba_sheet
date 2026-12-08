@@ -1,8 +1,11 @@
 import logging
+from collections.abc import Callable
+from dataclasses import dataclass
 from typing import cast
 
 import pulp as pl
 
+from nba_sheet.services.implementations.optimizer_positions import PositionConstraintsMixin
 from nba_sheet.services.projections.parsing import parse_metric, parse_salary_int_required
 from nba_sheet.services.types import LineupResult
 
@@ -10,6 +13,26 @@ from nba_sheet.services.types import LineupResult
 SALARY_CAP = 50000
 # DraftKings Classic roster slots, shared by the browser snapshot checks and the optimizer drift test.
 CLASSIC_SLOTS = ("PG", "SG", "SF", "PF", "C", "G", "F", "UTIL")
+# Lineups within this many points of the best score count as tied on score. Keep in sync with
+# SCORE_TIE_TOLERANCE in web/src/solver.ts; see "Lineup tie-break" in GLOSSARY.md.
+# Why 1e-6: projections are quoted to a couple of decimals, so lineup totals that genuinely differ
+# differ by about 0.01 or more, thousands of times the tolerance. A slate total is a few hundred
+# points, where double-precision summation noise is around 1e-13 and HiGHS's feasibility tolerance
+# is 1e-7, so solver noise stays below the tolerance and a real score gap stays above it.
+SCORE_TIE_TOLERANCE = 1e-6
+
+
+@dataclass(frozen=True)
+class DiversityRow:
+    """Top-N diversity limit: a later lineup may share at most `max_overlap` players with `names`."""
+
+    names: frozenset[str]
+    max_overlap: int
+    label: str
+
+
+# Adds the extra constraints or objective of one tie-break solve, given the problem's variables.
+Refinement = Callable[[dict], None]
 
 
 def _objective_slot_allowed(dk_position: str, pos: str) -> bool:
@@ -23,7 +46,12 @@ def _objective_slot_allowed(dk_position: str, pos: str) -> bool:
     )
 
 
-class Optimizer:
+def _is_selected(var: pl.LpVariable) -> bool:
+    """Whether a binary variable is 1; HiGHS may report 0.9999999999999997 rather than exactly 1."""
+    return (var.value() or 0) > 0.5
+
+
+class Optimizer(PositionConstraintsMixin):
     """Take a dictionary of players and solve for the optimal lineup."""
 
     def __init__(
@@ -62,9 +90,7 @@ class Optimizer:
         self.positions_constraints = positions_constraints
 
     def get_optimal_lineup(self) -> LineupResult | None:
-        selected_players = self._build_problem()
-        self.solve_problem()
-        return self.extract_optimal_lineup(selected_players, log_non_optimal=True)
+        return self._solve_tie_broken([], log_non_optimal=True)
 
     def get_top_lineups(self, count=5, min_lineup_diff=2) -> list[LineupResult]:
         if count <= 0:
@@ -77,13 +103,12 @@ class Optimizer:
             count,
             min_lineup_diff,
         )
-        selected_players = self._build_problem()
+        diversity_rows: list[DiversityRow] = []
         top_lineups = []
         total_key = "Total " + self.scoring_metric
 
         for lineup_index in range(count):
-            self.solve_problem()
-            lineup = self.extract_optimal_lineup(selected_players, log_non_optimal=False)
+            lineup = self._solve_tie_broken(diversity_rows, log_non_optimal=False)
             if not lineup:
                 if lineup_index == 0:
                     self.logger.warning(
@@ -108,17 +133,12 @@ class Optimizer:
                 lineup.get(total_key, 0.0),
                 lineup.get("Total Salary", 0),
             )
-            self._add_lineup_diversity_constraint(
-                selected_players,
-                lineup,
-                min_lineup_diff,
-                lineup_index,
-            )
+            diversity_rows.append(self._diversity_row(lineup, min_lineup_diff, lineup_index))
 
         self.logger.info("Top-N optimization complete: found=%d requested=%d", len(top_lineups), count)
         return top_lineups
 
-    def _build_problem(self):
+    def _build_problem(self, diversity_rows: list[DiversityRow], refinement: Refinement | None = None):
         self.prob = pl.LpProblem("DraftKings_Lineup_Optimization", pl.LpMaximize)
         selected_players = self.create_decision_variables()
         self.define_objective(selected_players)
@@ -126,7 +146,138 @@ class Optimizer:
         self.define_player_count_constraint(selected_players)
         self.define_position_constraints(selected_players)
         self.define_required_players_constraint(selected_players)
+        for row in diversity_rows:
+            self.prob += (
+                sum(self._player_selected_expression(selected_players, player) for player in row.names)
+                <= row.max_overlap,
+                row.label,
+            )
+        if refinement:
+            refinement(selected_players)
         return selected_players
+
+    def _scored_terms(self, selected_players):
+        """(player, variable) pairs the objective counts: salaried players with a positive metric."""
+        for player in self.players:
+            data = self.players[player]
+            if not self._is_candidate(data):
+                continue
+            for pos in data["DK Position"].split("/") + ["UTIL", "G", "F"]:
+                if _objective_slot_allowed(data["DK Position"], pos) and (player, pos) in selected_players:
+                    yield player, selected_players[(player, pos)]
+
+    def _score_expression(self, selected_players):
+        return sum(
+            parse_metric(self.players[player][self.scoring_metric]) * var
+            for player, var in self._scored_terms(selected_players)
+        )
+
+    def _salary_expression(self, selected_players):
+        return sum(
+            parse_salary_int_required(self.players[player]["DK Salary"]) * var
+            for player, var in self._scored_terms(selected_players)
+        )
+
+    def _solve_with(
+        self,
+        diversity_rows: list[DiversityRow],
+        refinement: Refinement | None = None,
+        *,
+        log_non_optimal=False,
+        feasible_by_construction=False,
+    ) -> LineupResult | None:
+        """Build and solve the problem with one refinement; None when no lineup came back.
+
+        A tie-break solve pins an earlier result, so it is infeasible only when no further tied
+        lineup exists. Any other failure, or any failure when `feasible_by_construction`, is
+        logged as a warning.
+        """
+        selected_players = self._build_problem(diversity_rows, refinement)
+        self.solve_problem()
+        lineup = self.extract_optimal_lineup(selected_players, log_non_optimal=log_non_optimal)
+        if lineup is None and refinement is not None:
+            status = self.solve_stats.status
+            if feasible_by_construction or status != pl.LpSolveStatus.Infeasible:
+                self.logger.warning("Lineup tie-break solve returned no lineup (status=%s).", status.name)
+        return lineup
+
+    def _solve_tie_broken(self, diversity_rows: list[DiversityRow], *, log_non_optimal: bool) -> LineupResult | None:
+        """Best score, then highest total salary, then the lineup holding the lowest player IDs.
+
+        Each stage is a separate solve that pins the earlier stages' result, so the score
+        objective is never perturbed by the tie-breaks. A stage that fails keeps the lineup
+        from the stage before it.
+        """
+        best = self._solve_with(diversity_rows, log_non_optimal=log_non_optimal)
+        if best is None:
+            return None
+        score_floor = self._lineup_score(best) - SCORE_TIE_TOLERANCE
+
+        def pin_score(selected_players):
+            self.prob += (self._score_expression(selected_players) >= score_floor, "Score tie floor")
+
+        def maximize_salary(selected_players):
+            pin_score(selected_players)
+            self.prob.setObjective(self._salary_expression(selected_players))
+
+        # The best-score lineup satisfies the pinned score, so this stage is feasible.
+        best = self._solve_with(diversity_rows, maximize_salary, feasible_by_construction=True) or best
+        salary_floor = best["Total Salary"]
+
+        def pin_salary(selected_players):
+            pin_score(selected_players)
+            self.prob += (self._salary_expression(selected_players) >= salary_floor, "Salary tie floor")
+
+        return self._prefer_lowest_player_ids(best, diversity_rows, pin_salary)
+
+    def _lineup_score(self, lineup: LineupResult) -> float:
+        return sum(parse_metric(self.players[entry["Name"]][self.scoring_metric]) for entry in lineup["Lineup"])
+
+    def _prefer_lowest_player_ids(
+        self, best: LineupResult, diversity_rows: list[DiversityRow], pin_ties: Refinement
+    ) -> LineupResult:
+        """Among lineups tied on score and salary, keep the one holding the lowest player IDs.
+
+        Walks players in ID order, keeping each one that some tied lineup can still include.
+        Player IDs compare as strings by code point; for ASCII/BMP IDs that is the same order as
+        the browser solver's UTF-16 comparison.
+        """
+        names = {player["Name"] for player in best["Lineup"]}
+
+        def exclude_current_lineup(selected_players):
+            pin_ties(selected_players)
+            self.prob += (
+                sum(self._player_selected_expression(selected_players, player) for player in names) <= len(names) - 1,
+                "Other tied lineup",
+            )
+
+        if self._solve_with(diversity_rows, exclude_current_lineup) is None:
+            return best
+
+        kept: list[str] = []
+        for player in sorted(self.players, key=str):
+            if len(kept) == len(names):
+                break
+            if player in names:
+                kept.append(player)
+                continue
+            if not self._is_candidate(self.players[player]):
+                continue
+
+            def require_players(selected_players, required=(*kept, player)):
+                pin_ties(selected_players)
+                for required_player in required:
+                    self.prob += (
+                        self._player_selected_expression(selected_players, required_player) >= 1,
+                        f"Keep {required_player}",
+                    )
+
+            alternative = self._solve_with(diversity_rows, require_players)
+            if alternative is not None:
+                best = alternative
+                names = {entry["Name"] for entry in best["Lineup"]}
+                kept.append(player)
+        return best
 
     # Helper methods
     def create_decision_variables(self):
@@ -166,14 +317,10 @@ class Optimizer:
             if (player, pos) in selected_players
         )
 
-    def _add_lineup_diversity_constraint(self, selected_players, lineup, min_lineup_diff, lineup_index):
-        lineup_player_names = {player["Name"] for player in lineup["Lineup"]}
+    def _diversity_row(self, lineup, min_lineup_diff, lineup_index) -> DiversityRow:
+        lineup_player_names = frozenset(player["Name"] for player in lineup["Lineup"])
         max_overlap = len(lineup_player_names) - min_lineup_diff
-        self.prob += (
-            sum(self._player_selected_expression(selected_players, player) for player in lineup_player_names)
-            <= max_overlap,
-            f"Top lineup diversity {lineup_index + 1}",
-        )
+        return DiversityRow(lineup_player_names, max_overlap, f"Top lineup diversity {lineup_index + 1}")
 
     def define_budget_constraint(self, selected_players):
         budget = SALARY_CAP
@@ -217,81 +364,6 @@ class Optimizer:
             "Total Points",
         )
 
-    def _eligible_players(self, position_ok):
-        """Players with positive scoring metric and salary whose positions satisfy position_ok(dk_positions)."""
-        eligible = []
-        for player in self.players:
-            data = self.players[player]
-            dk_positions = data["DK Position"].split("/")
-            metric_value = parse_metric(data.get(self.scoring_metric, 0))
-            if position_ok(dk_positions) and data["DK Salary"] and metric_value > 0:
-                eligible.append((player, metric_value))
-        return eligible
-
-    def _log_eligibility(self, print_eligibility, label, eligible):
-        if print_eligibility:
-            self.logger.debug(f"Eligible {label} players with {self.scoring_metric}: {eligible}")
-
-    def _apply_position_constraint(
-        self, selected_players, position, eligible, count, description, *, check_membership=False
-    ):
-        if check_membership:
-            position_constraint = sum(
-                selected_players[(player, position)] for player, _ in eligible if (player, position) in selected_players
-            )
-        else:
-            position_constraint = sum(selected_players[(player, position)] for player, _ in eligible)
-        self.prob += (position_constraint == count, description)
-
-    def _apply_primary_position_constraints(self, selected_players, print_eligibility):
-        for position, count in self.positions_constraints.items():
-            if position in ("G", "F", "UTIL"):  # Handled separately
-                continue
-            eligible_primary = self._eligible_players(lambda positions, position=position: position in positions)
-            self._log_eligibility(print_eligibility, position, eligible_primary)
-            self._apply_position_constraint(
-                selected_players, position, eligible_primary, count, f"{count} players required for {position}"
-            )
-
-    def define_position_constraints(self, selected_players, print_eligibility=False):
-        self._apply_primary_position_constraints(selected_players, print_eligibility)
-
-        # Define exact constraint for the G position (PG or SG)
-        eligible_g = self._eligible_players(lambda positions: "PG" in positions or "SG" in positions)
-        self._log_eligibility(print_eligibility, "G", eligible_g)
-        self._apply_position_constraint(
-            selected_players,
-            "G",
-            eligible_g,
-            self.positions_constraints["G"],
-            "G Position Constraint",
-            check_membership=True,
-        )
-
-        # Define exact constraint for the F position (SF or PF)
-        eligible_f = self._eligible_players(lambda positions: "SF" in positions or "PF" in positions)
-        self._log_eligibility(print_eligibility, "F", eligible_f)
-        self._apply_position_constraint(
-            selected_players,
-            "F",
-            eligible_f,
-            self.positions_constraints["F"],
-            "F Position Constraint",
-            check_membership=True,
-        )
-
-        # Define exact constraint for the UTIL position (any player with positive metric)
-        eligible_util = self._eligible_players(lambda _positions: True)
-        self._log_eligibility(print_eligibility, "UTIL", eligible_util)
-        self._apply_position_constraint(
-            selected_players,
-            "UTIL",
-            eligible_util,
-            self.positions_constraints["UTIL"],
-            "UTIL Position Constraint",
-            check_membership=True,
-        )
-
     def solve_problem(self):
         self.solve_stats = self.prob.solve(pl.HiGHS(msg=False))
 
@@ -302,7 +374,7 @@ class Optimizer:
             total_salary = 0
 
             for (player, pos), var in selected_players.items():
-                if var.value() == 1:
+                if _is_selected(var):
                     player_data = self.players[player]
                     raw_minutes = player_data.get("Minutes", 0.0)
                     try:
