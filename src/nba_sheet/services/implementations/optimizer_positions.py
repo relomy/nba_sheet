@@ -16,15 +16,22 @@ class PositionConstraintsMixin:
     logger: logging.Logger
     prob: pl.LpProblem
 
+    def _is_candidate(self, data) -> bool:
+        """Whether a player can appear in a lineup: salaried with a positive scoring metric.
+
+        The browser solver's `buildLp` applies the same rule (its salary is always present, and
+        excluded players are dropped here by `ignored_players`).
+        """
+        return bool(data["DK Salary"]) and parse_metric(data.get(self.scoring_metric, 0)) > 0
+
     def _eligible_players(self, position_ok):
         """Players with positive scoring metric and salary whose positions satisfy position_ok(dk_positions)."""
         eligible = []
         for player in self.players:
             data = self.players[player]
             dk_positions = data["DK Position"].split("/")
-            metric_value = parse_metric(data.get(self.scoring_metric, 0))
-            if position_ok(dk_positions) and data["DK Salary"] and metric_value > 0:
-                eligible.append((player, metric_value))
+            if position_ok(dk_positions) and self._is_candidate(data):
+                eligible.append((player, parse_metric(data.get(self.scoring_metric, 0))))
         return eligible
 
     def _log_eligibility(self, print_eligibility, label, eligible):

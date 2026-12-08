@@ -60,16 +60,29 @@ describe("lineup tie-break", () => {
     ["G1", "PG", 25],
     ["F1", "PF", 24],
   ];
-  const slate = (tied: [string, number][]): Player[] =>
-    [...starters.map(([id, position, projection]) => ({ id, position, projection, salary: 5000 })), ...tied.map(([id, salary]) => ({ id, position: "SF", projection: 23, salary }))].map(
-      ({ id, position, projection, salary }) => ({ id, name: id, team: "T", positions: [position], salary, projection, minutes: 30, locked: false, excluded: false }),
-    );
-  const solveIds = async (tied: [string, number][]) => {
+  // Starters fill all slots but `openSlots`; the SF candidates tie on projection for the rest.
+  // "Z0" has the top salary and no projection, so it must never be picked.
+  const slate = (tied: [string, number][], openSlots = 1): Player[] =>
+    [
+      ...starters.slice(0, 8 - openSlots).map(([id, position, projection]) => ({ id, position, projection, salary: 5000 })),
+      ...tied.map(([id, salary]) => ({ id, position: "SF", projection: 23, salary })),
+      { id: "Z0", position: "SF", projection: 0, salary: 9000 },
+    ].map(({ id, position, projection, salary }) => ({
+      id, name: id, team: "T", positions: [position], salary, projection, minutes: 30, locked: false, excluded: false,
+    }));
+  const solveWith = async (players: Player[], warn?: (message: string) => void, failCall?: number) => {
     const highs = await loadHighs();
-    const outcome = solveLineup(slate(tied), (lp) => highs.solve(lp, { output_flag: false, presolve: "on" }));
+    let calls = 0;
+    const outcome = solveLineup(
+      players,
+      (lp) => (++calls === failCall ? { Status: "Infeasible" } : highs.solve(lp, { output_flag: false, presolve: "on" })),
+      warn,
+    );
     if (outcome.kind !== "success") throw new Error("expected a lineup");
-    return outcome.result.picks.map(({ player }) => player.id).filter((id) => id.startsWith("U"));
+    return outcome.result.picks.map(({ player }) => player.id);
   };
+  const solveIds = async (tied: [string, number][], openSlots = 1) =>
+    (await solveWith(slate(tied, openSlots))).filter((id) => id.startsWith("U")).sort();
 
   it("prefers the higher salary among lineups tied on score", async () => {
     expect(await solveIds([["U1", 5000], ["U2", 6000]])).toEqual(["U2"]);
@@ -79,5 +92,21 @@ describe("lineup tie-break", () => {
   it("prefers the lowest player ID when score and salary both tie", async () => {
     expect(await solveIds([["U1", 5000], ["U2", 5000], ["U3", 5000]])).toEqual(["U1"]);
     expect(await solveIds([["U3", 5000], ["U2", 5000], ["U1", 5000]])).toEqual(["U1"]);
+  });
+
+  it("takes the two lowest player IDs when two slots are open", async () => {
+    expect(await solveIds([["U3", 5000], ["U1", 5000], ["U2", 5000], ["U4", 5000]], 2)).toEqual(["U1", "U2"]);
+    expect(await solveIds([["U3", 5000], ["U4", 5000], ["U1", 5000], ["U2", 5000]], 2)).toEqual(["U1", "U2"]);
+  });
+
+  it("never picks a zero-projection player", async () => {
+    expect(await solveWith(slate([["U1", 5000], ["U2", 5000]]))).not.toContain("Z0");
+  });
+
+  it("warns and keeps the best-score lineup when the salary stage finds no lineup", async () => {
+    const warnings: string[] = [];
+    const ids = await solveWith(slate([["U1", 5000], ["U2", 6000]]), (message) => warnings.push(message), 2);
+    expect(ids).toHaveLength(8);
+    expect(warnings).toEqual(["Lineup tie-break salary stage found no lineup (These locks and exclusions leave no legal eight-player lineup under the $50,000 cap.); keeping the best-score lineup."]);
   });
 });

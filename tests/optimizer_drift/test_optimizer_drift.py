@@ -22,6 +22,7 @@ from pathlib import Path
 import pytest
 
 from nba_sheet.services.implementations.optimizer import CLASSIC_SLOTS, Optimizer
+from tests.optimizer_tie_helpers import starter_ids, tie_rows
 
 pytestmark = pytest.mark.optimizer_drift
 
@@ -40,23 +41,18 @@ CASES = [
 ]
 
 
-def _tie_pool() -> list[dict]:
-    """Seven fixed starters plus three SF candidates tied on score for the last slot.
-
-    "u_a" has the lowest salary; "u_b" and "u_c" tie on score and salary, so the player ID decides.
-    """
-    starters = [("PG", 30), ("SG", 29), ("SF", 28), ("PF", 27), ("C", 26), ("PG", 25), ("PF", 24)]
-    pool = [
-        {"id": f"s{index}", "positions": [position], "salary": 5000, "projection": projection}
-        for index, (position, projection) in enumerate(starters)
+def _tie_pool(candidates: dict[str, int], open_slots: int = 1) -> list[dict]:
+    return [
+        {
+            "id": player_id,
+            "positions": [position],
+            "salary": salary,
+            "projection": projection,
+            "locked": False,
+            "excluded": False,
+        }
+        for player_id, position, salary, projection in tie_rows(candidates, open_slots)
     ]
-    pool += [
-        {"id": player_id, "positions": ["SF"], "salary": salary, "projection": 23}
-        for player_id, salary in (("u_c", 6000), ("u_a", 5000), ("u_b", 6000))
-    ]
-    for player in pool:
-        player["locked"] = player["excluded"] = False
-    return pool
 
 
 def _pool(locked: str | None, excluded: str | None) -> list[dict]:
@@ -118,14 +114,29 @@ def test_browser_solver_and_python_optimizer_choose_the_same_players(
     assert sorted(browser["playerIds"]) == sorted(player["Name"] for player in python_lineup["Lineup"])
 
 
-def test_tied_lineups_resolve_identically_in_both_solvers(tmp_path: Path) -> None:
-    """Score ties go to the highest salary, then the lowest player ID, in both solvers."""
-    pool = _tie_pool()
+@pytest.mark.parametrize(
+    ("candidates", "open_slots", "expected_candidates"),
+    [
+        # Salary decides: "u_b" and "u_c" outspend "u_a"; they tie, so the lowest ID wins.
+        pytest.param({"u_c": 6000, "u_a": 5000, "u_b": 6000}, 1, {"u_b"}, id="salary-then-id"),
+        # Two open slots: with these orders the HiGHS salary stage returns a lineup holding neither of the
+        # two lowest IDs, so the ID loop adopts a new lineup twice (u_a, then u_b) before it settles.
+        pytest.param({"u_c": 5000, "u_a": 5000, "u_b": 5000, "u_d": 5000}, 2, {"u_a", "u_b"}, id="id-two-steps-deep"),
+        pytest.param(
+            {"u_c": 5000, "u_d": 5000, "u_a": 5000, "u_b": 5000}, 2, {"u_a", "u_b"}, id="id-two-steps-deep-shuffled"
+        ),
+    ],
+)
+def test_tied_lineups_resolve_identically_in_both_solvers(
+    tmp_path: Path, candidates: dict[str, int], open_slots: int, expected_candidates: set[str]
+) -> None:
+    """Score ties go to the highest salary, then the lowest player IDs, in both solvers."""
+    pool = _tie_pool(candidates, open_slots)
     python_lineup = _python_optimizer(pool).get_optimal_lineup()
     assert python_lineup is not None
     browser = _browser_solve(pool, tmp_path)
 
     python_ids = sorted(player["Name"] for player in python_lineup["Lineup"])
-    assert python_ids == sorted([*(f"s{index}" for index in range(7)), "u_b"])
+    assert python_ids == sorted(starter_ids(open_slots) | expected_candidates)
     assert sorted(browser["playerIds"]) == python_ids
     assert browser["salary"] == python_lineup["Total Salary"]
