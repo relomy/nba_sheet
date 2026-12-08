@@ -3,6 +3,7 @@ import logging
 import os
 
 from nba_sheet.services.player_name_resolver import resolve_flabs_names
+from nba_sheet.services.types import ProjectionTable
 
 
 def test_alias_map_resolution(tmp_path) -> None:
@@ -12,14 +13,14 @@ def test_alias_map_resolution(tmp_path) -> None:
     with open(alias_path, "w", encoding="utf-8") as file:
         json.dump({"Nic Claxton": "Nicolas Claxton"}, file)
 
-    etr = {
+    etr: ProjectionTable = {
         "Nicolas Claxton": {
             "Team": "BKN",
             "DK Position": "C",
             "DK Points": "30.0",
         }
     }
-    flabs = {
+    flabs: ProjectionTable = {
         "Nic Claxton": {
             "Team": "BKN",
             "DK Position": "C",
@@ -41,14 +42,14 @@ def test_normalized_name_resolution(tmp_path) -> None:
     with open(alias_path, "w", encoding="utf-8") as file:
         json.dump({}, file)
 
-    etr = {
+    etr: ProjectionTable = {
         "Jalen Brunson": {
             "Team": "NYK",
             "DK Position": "PG",
             "DK Points": "40.0",
         }
     }
-    flabs = {
+    flabs: ProjectionTable = {
         "Jalen Brunson Jr.": {
             "Team": "NYK",
             "DK Position": "PG",
@@ -70,14 +71,14 @@ def test_fuzzy_match_with_position_compatibility(tmp_path) -> None:
     with open(alias_path, "w", encoding="utf-8") as file:
         json.dump({}, file)
 
-    etr = {
+    etr: ProjectionTable = {
         "Klay Thompson": {
             "Team": "GSW",
             "DK Position": "SG",
             "DK Points": "28.0",
         }
     }
-    flabs = {
+    flabs: ProjectionTable = {
         "Klay Thompsn": {
             "Team": "GSW",
             "DK Position": "SG",
@@ -99,14 +100,14 @@ def test_fuzzy_rejected_when_positions_incompatible(tmp_path) -> None:
     with open(alias_path, "w", encoding="utf-8") as file:
         json.dump({}, file)
 
-    etr = {
+    etr: ProjectionTable = {
         "Klay Thompson": {
             "Team": "GSW",
             "DK Position": "SG",
             "DK Points": "28.0",
         }
     }
-    flabs = {
+    flabs: ProjectionTable = {
         "Klay Thompsn": {
             "Team": "GSW",
             "DK Position": "C",
@@ -126,14 +127,14 @@ def test_duplicate_resolution_keeps_higher_points(tmp_path) -> None:
     with open(alias_path, "w", encoding="utf-8") as file:
         json.dump({}, file)
 
-    etr = {
+    etr: ProjectionTable = {
         "Klay Thompson": {
             "Team": "GSW",
             "DK Position": "SG",
             "DK Points": "28.0",
         }
     }
-    flabs = {
+    flabs: ProjectionTable = {
         "Klay Thompson": {
             "Team": "GSW",
             "DK Position": "SG",

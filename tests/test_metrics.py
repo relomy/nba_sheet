@@ -48,4 +48,4 @@ def test_display_name_for_key_falls_back_to_the_key() -> None:
 
 def test_metric_is_frozen() -> None:
     with pytest.raises(AttributeError):
-        ETR.key = "other"  # type: ignore[misc]
+        setattr(ETR, "key", "other")

@@ -7,7 +7,7 @@ from nba_sheet.services.opto_comparison import (
     compare_optos,
     same_players_and_salaries,
 )
-from nba_sheet.services.types import OptimalLineups
+from nba_sheet.services.types import LineupEntry, OptimalLineups
 from tests.lineup_changes_helpers import ETR_UPDATED, FLABS_UPDATED, NOW
 from tests.lineup_notification_helpers import player_constraints
 from tests.typed_fixtures import lineup_change
@@ -282,11 +282,11 @@ def test_compact_change_notifications_output() -> None:
 
 
 def test_compact_notifications_same_as_etr_note() -> None:
-    etr_lineup = [
+    etr_lineup: list[LineupEntry] = [
         {"Name": "Player A", "Position": "PG", "Salary": 5000},
         {"Name": "Player B", "Position": "SG", "Salary": 6000},
     ]
-    averaged_lineup = [
+    averaged_lineup: list[LineupEntry] = [
         {"Name": "Player B", "Position": "G", "Salary": 6000},
         {"Name": "Player A", "Position": "UTIL", "Salary": 5000},
     ]

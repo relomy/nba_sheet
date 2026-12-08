@@ -8,13 +8,14 @@ scores players on; it is not a Metric itself.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 
 @dataclass(frozen=True)
 class Metric:
     key: str
     display_name: str
-    projection_field: str
+    projection_field: Literal["DK Points", "Avg DK Points"]
     notify_default: bool
 
 

@@ -114,31 +114,28 @@ def notify(
 
 def topn_analysis(counts: list[int]) -> EtrTopNAnalysis:
     names = [f"Top{index:02d}abcdefghijklmnopqrstuvwxy" for index in range(24)]
-    return cast(
-        EtrTopNAnalysis,
-        {
-            "requested_count": 20,
-            "found_count": 20,
-            "min_lineup_diff": 2,
-            "must_have_min_appearances": 15,
-            "core_locks": [name for name, count in zip(names, counts, strict=True) if count == 20],
-            "must_haves": [name for name, count in zip(names, counts, strict=True) if 15 <= count < 20],
-            "strong_pool": [name for name, count in zip(names, counts, strict=True) if 5 <= count < 15],
-            "exposures": [
-                {
-                    "name": name,
-                    "team": "MIL",
-                    "position": "PF/C",
-                    "appearances": count,
-                    "exposure_pct": count * 5.0,
-                    "avg_points": 50.0,
-                }
-                for name, count in zip(names, counts, strict=True)
-            ],
-            "ranked_lineups": [],
-            "warning": None,
-        },
-    )
+    return {
+        "requested_count": 20,
+        "found_count": 20,
+        "min_lineup_diff": 2,
+        "must_have_min_appearances": 15,
+        "core_locks": [name for name, count in zip(names, counts, strict=True) if count == 20],
+        "must_haves": [name for name, count in zip(names, counts, strict=True) if 15 <= count < 20],
+        "strong_pool": [name for name, count in zip(names, counts, strict=True) if 5 <= count < 15],
+        "exposures": [
+            {
+                "name": name,
+                "team": "MIL",
+                "position": "PF/C",
+                "appearances": count,
+                "exposure_pct": count * 5.0,
+                "avg_points": 50.0,
+            }
+            for name, count in zip(names, counts, strict=True)
+        ],
+        "ranked_lineups": [],
+        "warning": None,
+    }
 
 
 def _topn_store_or_empty(store: InMemoryTopNNotificationStateStore | None) -> InMemoryTopNNotificationStateStore:

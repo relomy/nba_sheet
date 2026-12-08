@@ -121,9 +121,6 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     """Run the lineup pipeline once using the provided dependency callables."""
     logger = logging.getLogger(__name__)
     setup_data: SetupData = deps.setup_services_and_config(force_update)
-    if not setup_data:
-        return
-
     if not deps.check_update_conditions(setup_data):
         return
 

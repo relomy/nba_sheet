@@ -19,7 +19,7 @@ def lineup_change(change: dict[str, Any]) -> LineupChange:
     added, removed = payload.pop("added"), payload.pop("removed")
     old_players, new_players = payload.pop("old_lineup"), payload.pop("new_lineup")
     baseline = cast(LineupResult, {"Lineup": old_players}) if old_players else None
-    comparison = compare_optos(payload["metric"], baseline, cast(LineupResult, {"Lineup": new_players}))
+    comparison = compare_optos(payload["metric"], baseline, {"Lineup": new_players})
     assert (comparison.swaps_in, comparison.swaps_out) == (added, removed), "payload Swaps disagree with compare_optos"
     return cast(LineupChange, {**payload, "comparison": comparison})
 

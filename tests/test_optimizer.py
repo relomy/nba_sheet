@@ -6,6 +6,8 @@ import pulp as pl
 import pytest
 
 from nba_sheet.services.implementations.optimizer import Optimizer
+from nba_sheet.services.projections.parsing import parse_metric
+from nba_sheet.services.types import LineupResult
 
 
 def test_optimizer_macos_arm64_requires_native_cbc_on_path(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -263,7 +265,7 @@ def test_optimizer_uses_selected_metric_values() -> None:
     optimizer = Optimizer(players, constraints, scoring_metric="Alt")
     lineup = optimizer.get_optimal_lineup()
     assert lineup
-    total_alt = lineup["Total Alt"]
+    total_alt = parse_metric(dict(lineup)["Total Alt"])
     # ensure scoring uses Alt metric; DK total not present
     assert total_alt > 0
     assert "Total DK Points" not in lineup
@@ -329,7 +331,7 @@ def _top_n_constraints() -> dict[str, int]:
     }
 
 
-def _lineup_player_names(lineup: dict) -> set[str]:
+def _lineup_player_names(lineup: LineupResult) -> set[str]:
     return {player["Name"] for player in lineup["Lineup"]}
 
 

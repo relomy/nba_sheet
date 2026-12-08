@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime, timezone
-from typing import Any
+from typing import Any, cast
 
 import requests
 
@@ -12,6 +12,7 @@ from nba_sheet.services.implementations.fantasylabs.FlabsProjectionMetadataServi
     FlabsProjectionMetadataService,
 )
 from nba_sheet.services.providers.models import ProviderFetchResult, ProviderUpdate
+from nba_sheet.services.types import ProjectionTable
 
 FLABS_CSV_CACHE = "flabs_projections.csv"
 
@@ -54,4 +55,5 @@ class FlabsProvider:
         parser = FlabsParser(self._logger)
         rows = parser.read_csv_bytes(data)
         parsed = parser.parse(rows)
-        return ProviderFetchResult(records=parsed, available=bool(parsed))
+        # The parser leaves None placeholders (salary, ceiling, ownership, tipoff) that enrichment fills in later.
+        return ProviderFetchResult(records=cast(ProjectionTable, parsed), available=bool(parsed))

@@ -11,6 +11,7 @@ from nba_sheet.services.browser_snapshot_writer import write_browser_snapshot
 from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.providers.etr_provider import EtrProvider
+from nba_sheet.services.types import LineupResult, ProjectionTable
 from tests.lineup_notification_helpers import (
     FixedClock,
     InMemoryNotificationStateStore,
@@ -19,8 +20,12 @@ from tests.lineup_notification_helpers import (
 )
 
 ETR_UPDATED = datetime(2026, 12, 4, 21, 30, tzinfo=timezone.utc)
-ETR_TABLE = {"Alpha": {"Name": "Alpha"}}
-ETR_OPTO = {"Lineup": [{"Name": "Alpha", "Position": "PG"}], "Total ETR DK Points": 50.0, "Total Salary": 9000}
+ETR_TABLE: ProjectionTable = {"Alpha": {"Name": "Alpha"}}
+ETR_OPTO: LineupResult = {
+    "Lineup": [{"Name": "Alpha", "Position": "PG"}],
+    "Total ETR DK Points": 50.0,
+    "Total Salary": 9000,
+}
 TIPOFFS = {"BOS": datetime(2026, 12, 5, 0, 0, tzinfo=timezone.utc)}
 
 

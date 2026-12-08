@@ -7,7 +7,7 @@ from pytest import raises
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 from nba_sheet.services.final_outputs import write_final_outputs
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
-from nba_sheet.services.types import EtrTopNAnalysis
+from nba_sheet.services.types import EtrTopNAnalysis, OptimalLineups
 
 
 class FakeSheet:
@@ -45,7 +45,7 @@ def test_write_final_outputs_rejects_positional_tail_args() -> None:
 
 def test_write_final_outputs_clears_before_writing_and_passes_analysis() -> None:
     sheet = FakeSheet()
-    optimal_lineups = {
+    optimal_lineups: OptimalLineups = {
         "ETR DK Points": {
             "Lineup": [],
             "Total Salary": 0,

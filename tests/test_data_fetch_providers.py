@@ -6,6 +6,7 @@ import pytest
 from nba_sheet.services import data_fetch
 from nba_sheet.services.pipeline_types import SetupData
 from nba_sheet.services.providers.models import ProviderFetchResult
+from nba_sheet.services.types import ProjectionTable
 
 
 class _Resp:
@@ -24,7 +25,7 @@ class _FlabsServiceFake:
 
 @pytest.mark.parametrize("preparsed", [False, True])
 def test_fetch_etr_data_normalizes_provider_output(monkeypatch, preparsed) -> None:
-    base_table = {
+    base_table: ProjectionTable = {
         "Player A": {
             "Name": "Player A",
             "Team": "LAL",
@@ -85,16 +86,20 @@ def test_fetch_flabs_data_normalizes_provider_output(monkeypatch) -> None:
         def fetch(self, metadata, save_to=None, csv_bytes=None) -> ProviderFetchResult:
             _ = metadata, save_to, csv_bytes
             return ProviderFetchResult(
-                records={
-                    "Player B": {
-                        "Name": "Player B",
-                        "Team": "NYK",
-                        "DK Position": "SF",
-                        "DK Salary": None,
-                        "Minutes": "28.5",
-                        "DK Points": "30.1",
-                    }
-                },
+                # Raw FLabs parser output carries a None salary placeholder, which the record type does not allow.
+                records=cast(
+                    ProjectionTable,
+                    {
+                        "Player B": {
+                            "Name": "Player B",
+                            "Team": "NYK",
+                            "DK Position": "SF",
+                            "DK Salary": None,
+                            "Minutes": "28.5",
+                            "DK Points": "30.1",
+                        }
+                    },
+                ),
                 available=True,
             )
 
