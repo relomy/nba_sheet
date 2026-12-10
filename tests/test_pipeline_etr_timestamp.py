@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, cast
 
@@ -7,6 +8,7 @@ from nba_sheet.pipeline import _etr_timestamp_to_save, run_pipeline
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from tests.etr_helpers import PROJECTION_HTML
 from tests.pipeline_helpers import DepsFactory
+from tests.typed_fixtures import update_check
 
 
 class _Response:
@@ -73,12 +75,13 @@ def test_pipeline_saves_previous_timestamp_when_etr_time_is_fallback(previous: d
     fallback_wall_clock = datetime(2026, 11, 25, 10, 0, tzinfo=timezone.utc)
     factory = DepsFactory()
     setup = factory.deps().setup_services_and_config(False)
-    setup.update(last_updated_etr=previous, etr_updated_at_is_fallback=True)
+    setup = replace(setup, config=replace(setup.config, last_updated_etr=previous))
 
     run_pipeline(
         factory.deps(
             setup_services_and_config=lambda _force: setup,
-            fetch_etr_data=lambda _setup: (factory.etr_data, factory.etr_all, True, fallback_wall_clock),
+            check_update_conditions=lambda _config, _services: (True, update_check(etr_updated_at_is_fallback=True)),
+            fetch_etr_data=lambda *_args: (factory.etr_data, factory.etr_all, True, fallback_wall_clock),
         ),
         force_update=False,
         last_updated_file="last.json",

@@ -1,5 +1,7 @@
 """run_pipeline hands the notification run this run's data, settings and collaborators."""
 
+from dataclasses import replace
+
 from nba_sheet.pipeline import run_pipeline
 from tests.pipeline_helpers import DepsFactory
 
@@ -27,7 +29,7 @@ def test_pipeline_passes_etr_and_fl_projection_tables_to_notifications():
 def test_pipeline_passes_empty_fl_projection_table_to_notifications_without_flabs_data():
     factory = DepsFactory()
 
-    def fetch_flabs(_data):
+    def fetch_flabs(*_args):
         return ({}, None)
 
     deps = factory.deps()._replace(fetch_flabs_data=fetch_flabs)
@@ -70,11 +72,10 @@ def test_pipeline_passes_disabled_flabs_state_to_notifications_and_persistence()
 
     def setup(force_update):
         data = factory.deps().setup_services_and_config(force_update)
-        data["flabs_disabled"] = True
-        return data
+        return replace(data, services=replace(data.services, flabs_disabled=True))
 
-    def fetch_flabs(_data):
-        factory.rec.record("fetch_flabs", _data)
+    def fetch_flabs(*_args):
+        factory.rec.record("fetch_flabs", *_args)
         return ({}, None)
 
     deps = factory.deps()._replace(

@@ -1,6 +1,7 @@
 """The pipeline writes the browser snapshot best-effort after the last-updated write."""
 
 import logging
+from dataclasses import replace
 from datetime import datetime, timezone
 from typing import Any, cast
 
@@ -10,6 +11,7 @@ from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
 from nba_sheet.services.browser_snapshot_writer import write_browser_snapshot
 from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.notification_settings import TopNNotificationSettings
+from nba_sheet.services.pipeline_types import PipelineSetup, RunConfig, Services, UpdateCheck
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from nba_sheet.services.types import LineupResult, ProjectionTable
 from tests.lineup_notification_helpers import (
@@ -18,6 +20,7 @@ from tests.lineup_notification_helpers import (
     InMemoryTopNNotificationStateStore,
     quiet_notification_settings,
 )
+from tests.typed_fixtures import run_config, services, update_check
 
 ETR_UPDATED = datetime(2026, 12, 4, 21, 30, tzinfo=timezone.utc)
 ETR_TABLE: ProjectionTable = {"Alpha": {"Name": "Alpha"}}
@@ -34,21 +37,15 @@ class _SheetFake:
         return []
 
 
-SETUP = {
-    "sheet": _SheetFake(),
-    "bot": object(),
-    "required_players": [],
-    "ignored_players": [],
-    "constraint_conflicts": [],
-    "required_players_signature": "",
-    "ignored_players_signature": "",
-    "etr_changed": True,
-    "constraints_changed": False,
-    "notification_settings": quiet_notification_settings(
-        notify_lineups={}, spreadsheet_id="sheet-id", topn=TopNNotificationSettings(enabled=False)
+SETUP = PipelineSetup(
+    config=run_config(
+        notification_settings=quiet_notification_settings(
+            notify_lineups={}, spreadsheet_id="sheet-id", topn=TopNNotificationSettings(enabled=False)
+        ),
     ),
-    "flabs_service": object(),
-}
+    services=services(sheet=_SheetFake(), bot=object(), flabs_service=object()),
+)
+CHECK = update_check(etr_changed=True, last_updated_on_etr=ETR_UPDATED)
 
 
 class _Run:
@@ -68,11 +65,11 @@ class _Run:
 
     def deps(self, **overrides: Any) -> PipelineDeps:
         base: dict[str, Any] = dict(
-            setup_services_and_config=lambda _force: cast(Any, SETUP),
-            check_update_conditions=lambda _data: True,
-            fetch_etr_data=lambda _data: (ETR_TABLE, ETR_TABLE, True, ETR_UPDATED),
-            fetch_flabs_data=lambda _data: ({}, None),
-            get_schedule_data=lambda _data: (TIPOFFS, {}),
+            setup_services_and_config=lambda _force: SETUP,
+            check_update_conditions=lambda _config, _services: (True, CHECK),
+            fetch_etr_data=lambda *_args: (ETR_TABLE, ETR_TABLE, True, ETR_UPDATED),
+            fetch_flabs_data=lambda *_args: ({}, None),
+            get_schedule_data=lambda _updated: (TIPOFFS, {}),
             enrich_with_schedule=lambda *_args: None,
             write_etr_sheet=self.recorder("write_etr"),
             process_flabs_projections=lambda *_args: ({}, {}),
@@ -104,10 +101,10 @@ def test_snapshot_written_after_last_updated_with_the_runs_etr_data():
 
 def test_fallback_etr_update_time_is_passed_to_snapshot_writer():
     run = _Run()
-    setup = {**SETUP, "etr_updated_at_is_fallback": True}
+    check = replace(CHECK, etr_updated_at_is_fallback=True)
 
     run_pipeline(
-        run.deps(setup_services_and_config=lambda _force: cast(Any, setup)),
+        run.deps(check_update_conditions=lambda _config, _services: (True, check)),
         force_update=False,
         last_updated_file="last.json",
     )
@@ -136,7 +133,9 @@ def test_no_snapshot_on_early_return_runs():
     run = _Run()
 
     run_pipeline(
-        run.deps(check_update_conditions=lambda _data: False), force_update=False, last_updated_file="last.json"
+        run.deps(check_update_conditions=lambda _config, _services: (False, CHECK)),
+        force_update=False,
+        last_updated_file="last.json",
     )
 
     assert run.names() == []
@@ -145,27 +144,30 @@ def test_no_snapshot_on_early_return_runs():
 def test_failed_etr_fetch_without_previous_timestamp_skips_snapshot(monkeypatch, tmp_path, caplog):
     caplog.set_level(logging.INFO)
     monkeypatch.setattr(EtrProvider, "_fetch_usable_projections", lambda _self: None)
-    setup = {
-        **SETUP,
-        "force_update": True,
-        "last_updated_etr": None,
-        "last_updated_flabs": None,
-        "flabs_disabled": True,
-        "etr_service": object(),
-    }
+    setup = PipelineSetup(
+        config=replace(SETUP.config, force_update=True, last_updated_etr=None, last_updated_flabs=None),
+        services=replace(SETUP.services, flabs_disabled=True, etr_service=cast(Any, object())),
+    )
+    checks: list[UpdateCheck] = []
+
+    def recording_check(config: RunConfig, svc: Services) -> tuple[bool, UpdateCheck]:
+        should_run, check = run_setup.check_update_conditions(config, svc)
+        checks.append(check)
+        return should_run, check
+
     path = tmp_path / "snapshot.json"
     path.write_text("previous")
     run = _Run()
     run_pipeline(
         run.deps(
-            setup_services_and_config=lambda _force: cast(Any, setup),
-            check_update_conditions=run_setup.check_update_conditions,
+            setup_services_and_config=lambda _force: setup,
+            check_update_conditions=recording_check,
             write_browser_snapshot=lambda inputs: write_browser_snapshot(path, inputs),
         ),
         force_update=True,
         last_updated_file="last.json",
     )
 
-    assert setup["etr_updated_at_is_fallback"] is True
+    assert checks[0].etr_updated_at_is_fallback is True
     assert path.read_text() == "previous"
     assert "BROWSER_SNAPSHOT_SKIPPED reason=etr_update_time_fallback" in caplog.text

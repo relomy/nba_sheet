@@ -10,10 +10,12 @@ from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
 from nba_sheet.services.browser_snapshot_writer import BrowserSnapshotWriter
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 from nba_sheet.services.final_outputs import FinalOutputsWriter
+from nba_sheet.services.implementations.etr_service import EtrService
+from nba_sheet.services.implementations.flabs_service import FlabsService
 from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.metrics import ETR
 from nba_sheet.services.notification_settings import NotificationSettings
-from nba_sheet.services.pipeline_types import SetupData
+from nba_sheet.services.pipeline_types import PipelineSetup, RunConfig, Services, UpdateCheck
 from nba_sheet.services.topn_structure_notification_state import TopNNotificationStateStore
 from nba_sheet.services.types import (
     EtrFetchResult,
@@ -60,11 +62,11 @@ class HandleNotificationsAndChanges(Protocol):
 class PipelineDeps(NamedTuple):
     """Callable bundle used to assemble pipeline behavior."""
 
-    setup_services_and_config: Callable[[bool], SetupData]
-    check_update_conditions: Callable[[SetupData], bool]
-    fetch_etr_data: Callable[[SetupData], EtrFetchResult]
-    fetch_flabs_data: Callable[[SetupData], FlabsFetchResult]
-    get_schedule_data: Callable[[SetupData], ScheduleResult]
+    setup_services_and_config: Callable[[bool], PipelineSetup]
+    check_update_conditions: Callable[[RunConfig, Services], tuple[bool, UpdateCheck]]
+    fetch_etr_data: Callable[[UpdateCheck, EtrService, bool, bool], EtrFetchResult]
+    fetch_flabs_data: Callable[[UpdateCheck, FlabsService | None, bool, bool], FlabsFetchResult]
+    get_schedule_data: Callable[[datetime], ScheduleResult]
     enrich_with_schedule: Callable[[ProjectionTable, ProjectionTable, TeamTipoffs, TeamMatchups], None]
     write_etr_sheet: Callable[[DfsSheetService, ProjectionTable, bool, bool, bool], None]
     process_flabs_projections: Callable[
@@ -89,7 +91,7 @@ class PipelineDeps(NamedTuple):
             ProjectionTable,
             ProjectionTable,
             bool,
-            SetupData,
+            RunConfig,
             TeamTipoffs,
             TeamMatchups,
         ],
@@ -120,22 +122,28 @@ def _etr_timestamp_to_save(
 def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str) -> None:
     """Run the lineup pipeline once using the provided dependency callables."""
     logger = logging.getLogger(__name__)
-    setup_data: SetupData = deps.setup_services_and_config(force_update)
-    if not deps.check_update_conditions(setup_data):
+    setup = deps.setup_services_and_config(force_update)
+    config, services = setup.config, setup.services
+    should_run, check = deps.check_update_conditions(config, services)
+    if not should_run:
         return
 
-    data_dict, etr_all_dict, etr_data_available, last_updated_on_etr = deps.fetch_etr_data(setup_data)
-    flabs_dict, flabs_created_dt = deps.fetch_flabs_data(setup_data)
+    data_dict, etr_all_dict, etr_data_available, last_updated_on_etr = deps.fetch_etr_data(
+        check, services.etr_service, config.force_update, config.constraints_changed
+    )
+    flabs_dict, flabs_created_dt = deps.fetch_flabs_data(
+        check, services.flabs_service, services.flabs_disabled, config.force_update
+    )
 
-    team_tipoffs, team_matchups = deps.get_schedule_data(setup_data)
+    team_tipoffs, team_matchups = deps.get_schedule_data(check.last_updated_on_etr)
     deps.enrich_with_schedule(data_dict, flabs_dict, team_tipoffs, team_matchups)
 
     deps.write_etr_sheet(
-        setup_data["sheet"],
+        services.sheet,
         data_dict,
-        setup_data["etr_changed"],
+        check.etr_changed,
         force_update,
-        setup_data["constraints_changed"],
+        config.constraints_changed,
     )
 
     flabs_all_dict = _empty_projection_table()
@@ -149,7 +157,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             team_tipoffs,
             team_matchups,
         )
-        deps.write_flabs_sheet(setup_data["sheet"], flabs_dict)
+        deps.write_flabs_sheet(services.sheet, flabs_dict)
         flabs_available = bool(flabs_dict)
     else:
         logger.warning("Skipping FLabs projections and optimizer; no FLabs data.")
@@ -158,7 +166,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     combined_all_dict: ProjectionTable = _empty_projection_table()
     if etr_data_available and flabs_available:
         combined_values, combined_dict, combined_all_dict = deps.create_combined_projections(data_dict, flabs_dict)
-        deps.write_combined_sheet(setup_data["sheet"], combined_values)
+        deps.write_combined_sheet(services.sheet, combined_values)
     else:
         logger.warning("Skipping combined projections because ETR or FLabs data is unavailable.")
 
@@ -168,25 +176,25 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         combined_dict,
         lineup_flabs_dict,
         etr_data_available,
-        setup_data,
+        config,
         team_tipoffs,
         team_matchups,
     )
 
-    settings = setup_data["notification_settings"]
-    if setup_data.get("flabs_disabled", False):
+    settings = config.notification_settings
+    if services.flabs_disabled:
         flabs_status = "disabled"
-    elif setup_data.get("flabs_service") is None:
+    elif services.flabs_service is None:
         flabs_status = "unavailable"
     else:
         flabs_status = "available"
     try:
         deps.handle_notifications_and_changes(
             optimal_lineups,
-            setup_data["bot"],
-            setup_data["required_players"],
-            setup_data["ignored_players"],
-            setup_data["constraint_conflicts"],
+            services.bot,
+            config.required_players,
+            config.ignored_players,
+            config.constraint_conflicts,
             etr_data_available,
             combined_dict,
             last_updated_on_etr,
@@ -212,11 +220,11 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         raise
 
     deps.write_final_outputs(
-        setup_data["sheet"],
+        services.sheet,
         optimal_lineups,
         etr_topn_analysis=etr_topn_analysis,
-        ignored_players=setup_data["sheet"].get_ignored_players(),
-        required_players=setup_data["required_players"],
+        ignored_players=services.sheet.get_ignored_players(),
+        required_players=config.required_players,
     )
 
     deps.write_last_updated(
@@ -224,12 +232,12 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         _etr_timestamp_to_save(
             etr_data_available,
             last_updated_on_etr,
-            setup_data.get("last_updated_etr"),
-            setup_data.get("etr_updated_at_is_fallback", False),
+            config.last_updated_etr,
+            check.etr_updated_at_is_fallback,
         ),
         flabs_created_dt,
-        setup_data["required_players_signature"],
-        setup_data["ignored_players_signature"],
+        config.required_players_signature,
+        config.ignored_players_signature,
     )
 
     _write_browser_snapshot(
@@ -238,7 +246,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         optimal_lineups,
         last_updated_on_etr,
         team_tipoffs,
-        setup_data.get("etr_updated_at_is_fallback", False),
+        check.etr_updated_at_is_fallback,
     )
 
 

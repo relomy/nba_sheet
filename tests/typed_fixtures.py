@@ -5,7 +5,7 @@ from typing import Any, cast
 
 from nba_sheet.services.notification_settings import NotificationSettings
 from nba_sheet.services.opto_comparison import compare_optos
-from nba_sheet.services.pipeline_types import SetupData
+from nba_sheet.services.pipeline_types import RunConfig, Services, UpdateCheck
 from nba_sheet.services.types import LineupChange, LineupResult
 
 
@@ -24,30 +24,48 @@ def lineup_change(change: dict[str, Any]) -> LineupChange:
     return cast(LineupChange, {**payload, "comparison": comparison})
 
 
-def minimal_setup_data(
-    *,
-    sheet: object,
-    ignored_players: list[str] | None = None,
-    required_players: list[str] | None = None,
-) -> SetupData:
-    """Return a minimal SetupData payload for tests that only read constraints."""
-    return cast(
-        SetupData,
-        {
-            "sheet": sheet,
-            "ignored_players": ignored_players or [],
-            "required_players": required_players or [],
-            "config": {},
-            "bot": None,
-            "notification_settings": NotificationSettings(send_notifications=False, notify_lineups={}),
-            "last_updated_etr": datetime.now(timezone.utc),
-            "last_updated_flabs": datetime.now(timezone.utc),
-            "constraint_conflicts": [],
-            "required_players_signature": "",
-            "ignored_players_signature": "",
-            "constraints_changed": False,
-            "flabs_service": None,
-            "etr_service": None,
-            "force_update": False,
-        },
-    )
+def run_config(**overrides: Any) -> RunConfig:
+    """A RunConfig with neutral defaults; override only what a test reads."""
+    values: dict[str, Any] = {
+        "notification_settings": NotificationSettings(send_notifications=False, notify_lineups={}),
+        "top_lineups_count": 5,
+        "must_have_min_appearances": 4,
+        "min_lineup_diff": 2,
+        "last_updated_etr": datetime.now(timezone.utc),
+        "last_updated_flabs": datetime.now(timezone.utc),
+        "required_players": [],
+        "ignored_players": [],
+        "constraint_conflicts": [],
+        "required_players_signature": "",
+        "ignored_players_signature": "",
+        "constraints_changed": False,
+        "force_update": False,
+    }
+    return RunConfig(**{**values, **overrides})
+
+
+def services(**overrides: Any) -> Services:
+    """Services with placeholder objects; override only what a test uses."""
+    values: dict[str, Any] = {
+        "sheet": None,
+        "bot": None,
+        "flabs_service": None,
+        "flabs_disabled": False,
+        "etr_service": None,
+    }
+    return Services(**{**values, **overrides})
+
+
+def update_check(**overrides: Any) -> UpdateCheck:
+    """An UpdateCheck with neutral defaults; override only what a test reads."""
+    values: dict[str, Any] = {
+        "flabs_created_dt": None,
+        "flabs_changed": False,
+        "last_updated_on_etr": datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc),
+        "etr_updated_at_is_fallback": False,
+        "etr_changed": False,
+        "etr_response": None,
+        "etr_projections": None,
+        "metadata": {},
+    }
+    return UpdateCheck(**{**values, **overrides})

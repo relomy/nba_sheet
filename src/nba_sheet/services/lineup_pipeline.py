@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 from nba_sheet.services.implementations.optimizer import Optimizer
 from nba_sheet.services.late_swap import LateSwapLogMode, rebalance_for_late_swap
 from nba_sheet.services.metrics import AVERAGED, ETR, FL
-from nba_sheet.services.pipeline_types import SetupData
+from nba_sheet.services.pipeline_types import RunConfig
 from nba_sheet.services.types import (
     EtrExposureRow,
     EtrTopNAnalysis,
@@ -211,14 +211,14 @@ def _optimize_etr_top_n_lineups(
     constraints: dict[str, int],
     ignored_players: list[str],
     required_players: list[str],
-    setup_data: SetupData,
+    config: RunConfig,
     team_tipoffs: TeamTipoffs,
     team_matchups: TeamMatchups,
     logger: logging.Logger,
 ) -> tuple[LineupResult | None, EtrTopNAnalysis | None]:
-    requested_count = int(setup_data.get("top_lineups_count", 5))
-    min_lineup_diff = int(setup_data.get("min_lineup_diff", 2))
-    must_have_min_appearances = int(setup_data.get("must_have_min_appearances", 4))
+    requested_count = config.top_lineups_count
+    min_lineup_diff = config.min_lineup_diff
+    must_have_min_appearances = config.must_have_min_appearances
     logger.info(
         "ETR Top-N optimization starting: requested=%d min_lineup_diff=%d must_have_min_appearances=%d",
         requested_count,
@@ -342,7 +342,7 @@ def optimize_lineups(
     combined_dict: ProjectionTable,
     flabs_dict: ProjectionTable,
     etr_data_available: bool,
-    setup_data: SetupData,
+    config: RunConfig,
     team_tipoffs: TeamTipoffs,
     team_matchups: TeamMatchups,
 ) -> tuple[OptimalLineups, EtrTopNAnalysis | None]:
@@ -358,8 +358,8 @@ def optimize_lineups(
         "F": 1,
         "UTIL": 1,
     }
-    ignored_players = setup_data["ignored_players"]
-    required_players = setup_data["required_players"]
+    ignored_players = config.ignored_players
+    required_players = config.required_players
 
     optimal_lineups: OptimalLineups = {}
     etr_topn_analysis: EtrTopNAnalysis | None = None
@@ -369,7 +369,7 @@ def optimize_lineups(
             constraints,
             ignored_players,
             required_players,
-            setup_data,
+            config,
             team_tipoffs,
             team_matchups,
             logger,

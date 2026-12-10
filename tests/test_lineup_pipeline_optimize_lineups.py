@@ -3,15 +3,7 @@ from zoneinfo import ZoneInfo
 
 from nba_sheet.services.lineup_pipeline import _build_etr_topn_analysis, optimize_lineups
 from nba_sheet.services.types import LineupResult
-from tests.typed_fixtures import minimal_setup_data
-
-
-class _SheetStub:
-    def get_ignored_players(self):
-        return []
-
-    def get_required_players(self):
-        return []
+from tests.typed_fixtures import run_config
 
 
 def _make_player(name, pos, team, points, salary=5000):
@@ -106,17 +98,14 @@ def _matchups():
 
 
 def _optimize_etr_top_n():
-    setup_data = minimal_setup_data(sheet=_SheetStub())
-    setup_data["top_lineups_count"] = 3
-    setup_data["min_lineup_diff"] = 2
-    setup_data["must_have_min_appearances"] = 2
+    config = run_config(top_lineups_count=3, min_lineup_diff=2, must_have_min_appearances=2)
 
     optimal, etr_analysis = optimize_lineups(
         data_dict=_top_n_data(),
         combined_dict={},
         flabs_dict={},
         etr_data_available=True,
-        setup_data=setup_data,
+        config=config,
         team_tipoffs=_tipoffs(),
         team_matchups=_matchups(),
     )
@@ -160,14 +149,14 @@ def test_canonical_lineup_and_top_rank_lineup_do_not_share_state():
 
 
 def test_optimize_lineups_uses_explicit_averaged_metric_block():
-    setup_data = minimal_setup_data(sheet=_SheetStub())
+    config = run_config()
 
     optimal, etr_analysis = optimize_lineups(
         data_dict=_baseline_data(),
         combined_dict=_averaged_data(),
         flabs_dict={},
         etr_data_available=False,
-        setup_data=setup_data,
+        config=config,
         team_tipoffs=_tipoffs(),
         team_matchups=_matchups(),
     )

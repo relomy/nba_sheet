@@ -1,12 +1,12 @@
 from datetime import datetime, timezone
-from typing import cast
+from typing import Any, cast
 
 import pytest
 
 from nba_sheet.services import data_fetch
-from nba_sheet.services.pipeline_types import SetupData
 from nba_sheet.services.providers.models import ProviderFetchResult
 from nba_sheet.services.types import ProjectionTable
+from tests.typed_fixtures import update_check
 
 
 class _Resp:
@@ -54,20 +54,16 @@ def test_fetch_etr_data_normalizes_provider_output(monkeypatch, preparsed) -> No
     monkeypatch.setattr(data_fetch, "EtrProvider", _ProviderFake)
     monkeypatch.setattr(data_fetch, "save_etr_player_data", lambda table: saved.setdefault("table", table))
 
-    setup_data = cast(
-        SetupData,
-        {
-            "etr_changed": True,
-            "force_update": False,
-            "constraints_changed": False,
-            "last_updated_on_etr": datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc),
-            "etr_response": _Resp("<html></html>"),
-            "etr_service": _EtrServiceFake(),
-        },
+    check = update_check(
+        etr_changed=True,
+        last_updated_on_etr=datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc),
+        etr_response=_Resp("<html></html>"),
+        etr_projections=(None, ProviderFetchResult(records=base_table, records_all=base_table))[preparsed],
     )
-    setup_data["etr_projections"] = (None, ProviderFetchResult(records=base_table, records_all=base_table))[preparsed]
 
-    data_dict, data_all, available, _updated = data_fetch.fetch_etr_data(setup_data)
+    data_dict, data_all, available, _updated = data_fetch.fetch_etr_data(
+        check, cast(Any, _EtrServiceFake()), False, False
+    )
 
     assert available is True
     assert data_dict["Player A"]["Salary"] == 8500
@@ -102,18 +98,9 @@ def test_fetch_flabs_data_normalizes_provider_output(monkeypatch) -> None:
     monkeypatch.setattr(data_fetch, "FlabsProvider", _ProviderFake)
 
     created_dt = datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc)
-    setup_data = cast(
-        SetupData,
-        {
-            "flabs_changed": True,
-            "force_update": False,
-            "metadata": {"csv_date_str": "2_8_2026"},
-            "flabs_created_dt": created_dt,
-            "flabs_service": _FlabsServiceFake(),
-        },
-    )
+    check = update_check(flabs_changed=True, metadata={"csv_date_str": "2_8_2026"}, flabs_created_dt=created_dt)
 
-    flabs_dict, returned_dt = data_fetch.fetch_flabs_data(setup_data)
+    flabs_dict, returned_dt = data_fetch.fetch_flabs_data(check, cast(Any, _FlabsServiceFake()), False, False)
 
     assert returned_dt == created_dt
     assert flabs_dict["Player B"]["DK Salary"] == "0"
@@ -133,19 +120,9 @@ def test_fetch_flabs_data_returns_empty_and_none_timestamp_when_disabled(monkeyp
 
     monkeypatch.setattr(data_fetch.os.path, "exists", fail_exists)
 
-    setup_data = cast(
-        SetupData,
-        {
-            "flabs_disabled": True,
-            "flabs_changed": False,
-            "force_update": False,
-            "metadata": {},
-            "flabs_created_dt": datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc),
-            "flabs_service": None,
-        },
-    )
+    check = update_check(flabs_created_dt=datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc))
 
-    flabs_dict, returned_dt = data_fetch.fetch_flabs_data(setup_data)
+    flabs_dict, returned_dt = data_fetch.fetch_flabs_data(check, None, True, False)
 
     assert flabs_dict == {}
     assert returned_dt is None
@@ -153,19 +130,11 @@ def test_fetch_flabs_data_returns_empty_and_none_timestamp_when_disabled(monkeyp
 
 def test_fetch_etr_data_handles_missing_or_failed_response(monkeypatch) -> None:
     monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path: None)
-    setup_data = cast(
-        SetupData,
-        {
-            "etr_changed": False,
-            "force_update": False,
-            "constraints_changed": False,
-            "last_updated_on_etr": datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc),
-            "etr_response": None,
-            "etr_service": _EtrServiceFake(),
-        },
-    )
+    check = update_check(last_updated_on_etr=datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc))
 
-    data_dict, data_all, available, _updated = data_fetch.fetch_etr_data(setup_data)
+    data_dict, data_all, available, _updated = data_fetch.fetch_etr_data(
+        check, cast(Any, _EtrServiceFake()), False, False
+    )
 
     assert available is False
     assert data_dict == {}
@@ -176,19 +145,11 @@ def test_fetch_etr_data_uses_fresh_cache_when_transports_fail(monkeypatch) -> No
     previous = datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path: 30)
     monkeypatch.setattr(data_fetch, "load_etr_player_data", lambda: {"Player A": {"DK Points": "32"}})
-    setup_data = cast(
-        SetupData,
-        {
-            "etr_changed": False,
-            "force_update": False,
-            "constraints_changed": False,
-            "last_updated_on_etr": previous,
-            "etr_response": None,
-            "etr_service": _EtrServiceFake(),
-        },
-    )
+    check = update_check(last_updated_on_etr=previous)
 
-    main, all_slates, available, updated_at = data_fetch.fetch_etr_data(setup_data)
+    main, all_slates, available, updated_at = data_fetch.fetch_etr_data(
+        check, cast(Any, _EtrServiceFake()), False, False
+    )
 
     assert main["Player A"]["DK Points"] == 32.0
     assert (all_slates, available, updated_at) == ({}, True, previous)

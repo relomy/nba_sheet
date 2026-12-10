@@ -6,11 +6,13 @@ from datetime import date, datetime, timezone
 from zoneinfo import ZoneInfo
 
 from nba_sheet import config as app_config
+from nba_sheet.services.implementations.etr_service import EtrService
+from nba_sheet.services.implementations.flabs_service import FlabsService
 from nba_sheet.services.implementations.schedule.nba_schedule_service import (
     get_team_matchups,
     get_team_tipoffs,
 )
-from nba_sheet.services.pipeline_types import SetupData
+from nba_sheet.services.pipeline_types import UpdateCheck
 from nba_sheet.services.player_deltas_service import load_etr_player_data, save_etr_player_data
 from nba_sheet.services.projections.provider_normalizer import normalize_projection_table
 from nba_sheet.services.providers.etr_provider import EtrProvider
@@ -38,26 +40,28 @@ def _cache_age_seconds(path: str) -> float | None:
     return (datetime.now(timezone.utc) - cache_dt).total_seconds()
 
 
-def _etr_tables(setup_data: SetupData, logger: logging.Logger) -> tuple[ProjectionTable, ProjectionTable]:
-    fetched = setup_data.get("etr_projections")
+def _etr_tables(
+    check: UpdateCheck, etr_service: EtrService, logger: logging.Logger
+) -> tuple[ProjectionTable, ProjectionTable]:
+    fetched = check.etr_projections
     if fetched is None:
-        response = setup_data.get("etr_response")
+        response = check.etr_response
         if not response or not getattr(response, "text", None):
             logger.warning("No valid ETR response available; skipping ETR parse.")
             return {}, {}
-        provider = EtrProvider(etr_service=setup_data["etr_service"], logger=logger)
+        provider = EtrProvider(etr_service=etr_service, logger=logger)
         fetched = provider.fetch(html_content=response.text)
     return normalize_projection_table(fetched.records), normalize_projection_table(fetched.records_all)
 
 
-def fetch_etr_data(setup_data: SetupData) -> EtrFetchResult:
+def fetch_etr_data(
+    check: UpdateCheck, etr_service: EtrService, force_update: bool, constraints_changed: bool
+) -> EtrFetchResult:
     """Fetch or load cached ETR data."""
     logger = logging.getLogger(__name__)
-    etr_changed = setup_data["etr_changed"]
-    force_update = setup_data["force_update"]
-    constraints_changed = setup_data["constraints_changed"]
-    last_updated_on_etr = setup_data["last_updated_on_etr"]
-    data_dict, data_dict_all = _etr_tables(setup_data, logger)
+    etr_changed = check.etr_changed
+    last_updated_on_etr = check.last_updated_on_etr
+    data_dict, data_dict_all = _etr_tables(check, etr_service, logger)
     etr_data_available = False
 
     if etr_changed or force_update or constraints_changed:
@@ -84,18 +88,18 @@ def fetch_etr_data(setup_data: SetupData) -> EtrFetchResult:
     return data_dict, data_dict_all, etr_data_available, last_updated_on_etr
 
 
-def fetch_flabs_data(setup_data: SetupData) -> FlabsFetchResult:
+def fetch_flabs_data(
+    check: UpdateCheck, flabs_service: FlabsService | None, flabs_disabled: bool, force_update: bool
+) -> FlabsFetchResult:
     """Fetch or load cached FLabs data."""
     logger = logging.getLogger(__name__)
-    if setup_data.get("flabs_disabled", False):
+    if flabs_disabled:
         logger.info("FLabs disabled by config; skipping fetch.")
         return {}, None
 
-    flabs_changed = setup_data["flabs_changed"]
-    force_update = setup_data["force_update"]
-    metadata = setup_data["metadata"]
-    flabs_created_dt = setup_data["flabs_created_dt"]
-    flabs_service = setup_data["flabs_service"]
+    flabs_changed = check.flabs_changed
+    metadata = check.metadata
+    flabs_created_dt = check.flabs_created_dt
 
     if flabs_service is None:
         logger.warning("Skipping FLabs fetch; not logged in.")
@@ -119,10 +123,9 @@ def fetch_flabs_data(setup_data: SetupData) -> FlabsFetchResult:
     return flabs_dict, flabs_created_dt
 
 
-def get_schedule_data(setup_data: SetupData) -> ScheduleResult:
+def get_schedule_data(last_updated_on_etr: datetime) -> ScheduleResult:
     """Get team tipoffs and matchups."""
     logger = logging.getLogger(__name__)
-    last_updated_on_etr = setup_data["last_updated_on_etr"]
     eastern = ZoneInfo("America/New_York")
     slate_date: date = last_updated_on_etr.astimezone(eastern).date()
 
