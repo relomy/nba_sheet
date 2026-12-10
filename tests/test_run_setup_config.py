@@ -507,10 +507,10 @@ def test_setup_services_and_config_includes_top_lineup_settings(monkeypatch):
 
     setup_data = setup_mod.setup_services_and_config(force_update=False)
 
-    assert setup_data["top_lineups_count"] == 9
-    assert setup_data["must_have_min_appearances"] == 6
-    assert setup_data["min_lineup_diff"] == 3
-    assert setup_data["notification_settings"] == NotificationSettings(
+    assert setup_data.config.top_lineups_count == 9
+    assert setup_data.config.must_have_min_appearances == 6
+    assert setup_data.config.min_lineup_diff == 3
+    assert setup_data.config.notification_settings == NotificationSettings(
         send_notifications=True,
         notify_lineups={},
         spreadsheet_id="sheet",

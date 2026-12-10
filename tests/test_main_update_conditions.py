@@ -2,8 +2,9 @@ from datetime import datetime, timezone
 from typing import Any, cast
 
 import nba_sheet.services.run_setup as setup_mod
-from nba_sheet.services.pipeline_types import SetupData
+from nba_sheet.services.pipeline_types import RunConfig, Services
 from nba_sheet.services.providers.models import ProviderUpdate
+from tests.typed_fixtures import run_config, services
 
 
 class _EtrServiceFake:
@@ -18,21 +19,16 @@ class _FlabsServiceFake:
     session = object()
 
 
-def _base_setup_data(constraints_changed: bool) -> SetupData:
+def _base_setup(constraints_changed: bool, **service_overrides: Any) -> tuple[RunConfig, Services]:
     stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
-    return cast(
-        SetupData,
-        {
-            "force_update": False,
-            "required_players": ["Req One"],
-            "ignored_players": ["Ignore One"],
-            "constraints_changed": constraints_changed,
-            "last_updated_etr": stamp,
-            "last_updated_flabs": stamp,
-            "flabs_service": None,
-            "etr_service": _EtrServiceFake(),
-        },
+    config = run_config(
+        required_players=["Req One"],
+        ignored_players=["Ignore One"],
+        constraints_changed=constraints_changed,
+        last_updated_etr=stamp,
+        last_updated_flabs=stamp,
     )
+    return config, services(**{"etr_service": _EtrServiceFake(), **service_overrides})
 
 
 def test_check_update_conditions_skips_when_unchanged_constraints(monkeypatch) -> None:
@@ -47,8 +43,8 @@ def test_check_update_conditions_skips_when_unchanged_constraints(monkeypatch) -
         ),
     )
 
-    setup_data = _base_setup_data(constraints_changed=False)
-    should_run = setup_mod.check_update_conditions(setup_data)
+    config, svc = _base_setup(constraints_changed=False)
+    should_run, _check = setup_mod.check_update_conditions(config, svc)
     assert should_run is False
 
 
@@ -64,13 +60,12 @@ def test_check_update_conditions_runs_when_constraints_changed(monkeypatch) -> N
         ),
     )
 
-    setup_data = _base_setup_data(constraints_changed=True)
-    should_run = setup_mod.check_update_conditions(setup_data)
+    config, svc = _base_setup(constraints_changed=True)
+    should_run, _check = setup_mod.check_update_conditions(config, svc)
     assert should_run is True
 
 
 def test_check_update_conditions_skips_with_flabs_fallback_timestamp(monkeypatch) -> None:
-    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
     monkeypatch.setattr(
         setup_mod.EtrProvider,
         "check_update",
@@ -95,10 +90,8 @@ def test_check_update_conditions_skips_with_flabs_fallback_timestamp(monkeypatch
         ),
     )
 
-    setup_data = _base_setup_data(constraints_changed=False)
-    setup_data["flabs_service"] = cast(Any, _FlabsServiceFake())
-    setup_data["last_updated_flabs"] = stamp
-    should_run = setup_mod.check_update_conditions(setup_data)
+    config, svc = _base_setup(constraints_changed=False, flabs_service=cast(Any, _FlabsServiceFake()))
+    should_run, _check = setup_mod.check_update_conditions(config, svc)
     assert should_run is False
 
 
@@ -148,9 +141,8 @@ def test_check_update_conditions_handles_etr_failure_gracefully_when_no_other_up
         ),
     )
 
-    setup_data = _base_setup_data(constraints_changed=False)
-    setup_data["flabs_disabled"] = True
-    should_run = setup_mod.check_update_conditions(setup_data)
+    config, svc = _base_setup(constraints_changed=False, flabs_disabled=True)
+    should_run, _check = setup_mod.check_update_conditions(config, svc)
     assert should_run is False
 
 
@@ -165,7 +157,6 @@ def test_check_update_conditions_allows_forced_or_constraint_runs_when_etr_fails
         ),
     )
 
-    setup_data = _base_setup_data(constraints_changed=True)
-    setup_data["flabs_disabled"] = True
-    should_run = setup_mod.check_update_conditions(setup_data)
+    config, svc = _base_setup(constraints_changed=True, flabs_disabled=True)
+    should_run, _check = setup_mod.check_update_conditions(config, svc)
     assert should_run is True

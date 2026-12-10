@@ -49,7 +49,7 @@ def test_pipeline_contract_data_flow_and_order():
     assert opt[1][1] is factory.combined_dict
     assert opt[1][2] is factory.flabs_proc
     assert opt[1][3] is True
-    assert opt[1][4]["required_players"] == ["Req"]
+    assert opt[1][4].required_players == ["Req"]
     assert opt[1][5] is factory.tips
     assert opt[1][6] is factory.matchups
 

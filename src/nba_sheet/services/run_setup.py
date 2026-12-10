@@ -11,7 +11,7 @@ from nba_sheet import config as app_config
 from nba_sheet.services.file_handler import read_last_updated
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
-from nba_sheet.services.pipeline_types import ConstraintState, SetupData
+from nba_sheet.services.pipeline_types import ConstraintState, PipelineSetup, RunConfig, Services, UpdateCheck
 from nba_sheet.services.player_constraints import resolve_player_constraint_conflicts
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from nba_sheet.services.providers.flabs_provider import FlabsProvider
@@ -55,7 +55,7 @@ def _compute_constraint_state(
     }
 
 
-def setup_services_and_config(force_update: bool) -> SetupData:
+def setup_services_and_config(force_update: bool) -> PipelineSetup:
     """Set up services, load config, and initialize shared data."""
     config: Config = load_config()
     etr_username: str = config["etr_username"]
@@ -113,37 +113,39 @@ def setup_services_and_config(force_update: bool) -> SetupData:
     if not getattr(etr_service, "is_logged_in", True):
         logger.warning("ETR login failed; continuing without fresh ETR session.")
 
-    return {
-        "config": config,
-        "sheet": sheet,
-        "bot": bot,
-        "notification_settings": app_config.notification_settings(config),
-        "top_lineups_count": top_lineups_count,
-        "must_have_min_appearances": must_have_min_appearances,
-        "min_lineup_diff": min_lineup_diff,
-        "last_updated_etr": last_updated_etr,
-        "last_updated_flabs": last_updated_flabs,
-        "required_players": required_players,
-        "ignored_players": ignored_players,
-        "constraint_conflicts": constraint_conflicts,
-        "required_players_signature": constraint_state["required_players_signature"],
-        "ignored_players_signature": constraint_state["ignored_players_signature"],
-        "constraints_changed": constraint_state["constraints_changed"],
-        "flabs_service": flabs_service,
-        "flabs_disabled": flabs_disabled,
-        "etr_service": etr_service,
-        "force_update": force_update,
-    }
+    run_config = RunConfig(
+        notification_settings=app_config.notification_settings(config),
+        top_lineups_count=top_lineups_count,
+        must_have_min_appearances=must_have_min_appearances,
+        min_lineup_diff=min_lineup_diff,
+        last_updated_etr=last_updated_etr,
+        last_updated_flabs=last_updated_flabs,
+        required_players=required_players,
+        ignored_players=ignored_players,
+        constraint_conflicts=constraint_conflicts,
+        required_players_signature=constraint_state["required_players_signature"],
+        ignored_players_signature=constraint_state["ignored_players_signature"],
+        constraints_changed=constraint_state["constraints_changed"],
+        force_update=force_update,
+    )
+    services = Services(
+        sheet=sheet,
+        bot=bot,
+        flabs_service=flabs_service,
+        flabs_disabled=flabs_disabled,
+        etr_service=etr_service,
+    )
+    return PipelineSetup(config=run_config, services=services)
 
 
 def _check_flabs_metadata(
-    setup_data: SetupData, last_updated_flabs: datetime | None, logger: logging.Logger
+    services: Services, last_updated_flabs: datetime | None, logger: logging.Logger
 ) -> tuple[Any, datetime | None, bool]:
     """Return (metadata, updated_at, changed) for FLabs, without a network call when disabled."""
-    if setup_data.get("flabs_disabled", False):
+    if services.flabs_disabled:
         logger.info("FLabs disabled by config; skipping metadata check.")
         return {}, None, False
-    flabs_service = setup_data["flabs_service"]
+    flabs_service = services.flabs_service
     if flabs_service is None:
         logger.warning("Skipping FLabs metadata check; not logged in.")
         return {}, last_updated_flabs or datetime.now(timezone.utc), False
@@ -164,10 +166,10 @@ def _login_etr(username: str, password: str, logger: logging.Logger) -> EtrServi
 
 
 def _check_etr_update(
-    setup_data: SetupData, last_updated_etr: datetime | None, logger: logging.Logger
+    services: Services, last_updated_etr: datetime | None, logger: logging.Logger
 ) -> tuple[ProviderUpdate, datetime, bool]:
     """Return the provider's update, the ETR update time to use, and whether that time is made up."""
-    etr_service = setup_data["etr_service"]
+    etr_service = services.etr_service
     etr_provider = EtrProvider(etr_service, logger)
     etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr)
     if not etr_update.metadata.get("response"):
@@ -183,39 +185,33 @@ def _check_etr_update(
     return etr_update, last_updated_on_etr, is_fallback
 
 
-def check_update_conditions(setup_data: SetupData) -> bool:
-    """Check if updates are needed."""
+def check_update_conditions(config: RunConfig, services: Services) -> tuple[bool, UpdateCheck]:
+    """Check if updates are needed; return the decision to continue and the check outcome."""
     logger = logging.getLogger(__name__)
-    force_update = setup_data["force_update"]
-    constraints_changed = setup_data["constraints_changed"]
-    last_updated_etr = setup_data["last_updated_etr"]
-    last_updated_flabs = setup_data["last_updated_flabs"]
 
-    metadata, flabs_created_dt, flabs_changed = _check_flabs_metadata(setup_data, last_updated_flabs, logger)
+    metadata, flabs_created_dt, flabs_changed = _check_flabs_metadata(services, config.last_updated_flabs, logger)
     etr_update, last_updated_on_etr, etr_updated_at_is_fallback = _check_etr_update(
-        setup_data, last_updated_etr, logger
+        services, config.last_updated_etr, logger
     )
     etr_changed = etr_update.changed
 
-    setup_data.update(
-        {
-            "flabs_created_dt": flabs_created_dt,
-            "flabs_changed": flabs_changed,
-            "last_updated_on_etr": last_updated_on_etr,
-            "etr_updated_at_is_fallback": etr_updated_at_is_fallback,
-            "etr_changed": etr_changed,
-            "etr_response": etr_update.metadata.get("response"),
-            "etr_projections": etr_update.metadata.get("projections"),
-            "metadata": metadata,
-        }
+    check = UpdateCheck(
+        flabs_created_dt=flabs_created_dt,
+        flabs_changed=flabs_changed,
+        last_updated_on_etr=last_updated_on_etr,
+        etr_updated_at_is_fallback=etr_updated_at_is_fallback,
+        etr_changed=etr_changed,
+        etr_response=etr_update.metadata.get("response"),
+        etr_projections=etr_update.metadata.get("projections"),
+        metadata=metadata,
     )
 
-    if force_update:
+    if config.force_update:
         logger.info("Force update triggered. Processing update regardless of timestamps.")
-        return True
-    if not constraints_changed and not etr_changed and not flabs_changed:
+        return True, check
+    if not config.constraints_changed and not etr_changed and not flabs_changed:
         logger.info(
             "No new updates detected from ETR or FLabs and no ignored/required player changes detected. Exiting."
         )
-        return False
-    return True
+        return False, check
+    return True, check

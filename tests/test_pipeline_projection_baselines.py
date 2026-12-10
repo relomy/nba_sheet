@@ -12,6 +12,7 @@ from nba_sheet.pipeline import PipelineDeps, run_pipeline
 from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
+from nba_sheet.services.pipeline_types import PipelineSetup
 from nba_sheet.services.projections_pipeline import create_combined_projections, process_flabs_projections
 from nba_sheet.services.types import OptimalLineups, ProjectionRecord, ProjectionTable
 from tests.lineup_notification_helpers import (
@@ -23,6 +24,7 @@ from tests.lineup_notification_helpers import (
     opto,
     quiet_notification_settings,
 )
+from tests.typed_fixtures import run_config, services, update_check
 
 FL = "FL DK Points"
 AVERAGED = "Averaged DK Points"
@@ -49,36 +51,28 @@ def _run(
     optimal_lineups: OptimalLineups,
 ) -> None:
     sheet = _Sheet()
-    setup_data = {
-        "sheet": sheet,
-        "bot": sender,
-        "required_players": [],
-        "ignored_players": [],
-        "constraint_conflicts": [],
-        "required_players_signature": "",
-        "ignored_players_signature": "",
-        "notification_settings": quiet_notification_settings(
-            notify_lineups={FL: True, AVERAGED: True},
-            send_notifications=True,
-            spreadsheet_id="sheet-id",
-            topn=TopNNotificationSettings(enabled=False),
+    setup = PipelineSetup(
+        config=run_config(
+            notification_settings=quiet_notification_settings(
+                notify_lineups={FL: True, AVERAGED: True},
+                send_notifications=True,
+                spreadsheet_id="sheet-id",
+                topn=TopNNotificationSettings(enabled=False),
+            ),
         ),
-        "etr_changed": True,
-        "constraints_changed": False,
-        "flabs_service": object(),
-        "flabs_disabled": False,
-    }
+        services=services(sheet=sheet, bot=sender, flabs_service=object()),
+    )
     deps = PipelineDeps(
-        setup_services_and_config=lambda force_update: cast(Any, setup_data),
-        check_update_conditions=lambda _data: True,
-        fetch_etr_data=lambda _data: (
+        setup_services_and_config=lambda force_update: setup,
+        check_update_conditions=lambda _config, _services: (True, update_check(etr_changed=True)),
+        fetch_etr_data=lambda *_args, **_kwargs: (
             etr,
             etr,
             True,
             cast(Any, None),
         ),  # these runs deliberately have no ETR update time
-        fetch_flabs_data=lambda _data: (flabs, None),
-        get_schedule_data=lambda _data: ({}, {}),
+        fetch_flabs_data=lambda *_args, **_kwargs: (flabs, None),
+        get_schedule_data=lambda _updated: ({}, {}),
         enrich_with_schedule=lambda *_args: None,
         write_etr_sheet=lambda *_args: None,
         process_flabs_projections=process_flabs_projections,

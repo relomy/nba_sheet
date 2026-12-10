@@ -1,3 +1,4 @@
+from dataclasses import replace
 from datetime import datetime, timezone
 from unittest.mock import Mock
 
@@ -9,12 +10,13 @@ from nba_sheet.services.projections_pipeline import write_etr_sheet
 from nba_sheet.services.types import ProjectionTable
 from tests.lineup_notification_helpers import RecordingSender, lineup_entry, opto
 from tests.pipeline_helpers import DepsFactory
+from tests.typed_fixtures import update_check
 
 
 def test_pipeline_fetch_etr_failure_stops_pipeline():
     factory = DepsFactory()
 
-    def fetch_etr(_data):
+    def fetch_etr(*_args, **_kwargs):
         factory.rec.record("fetch_etr")
         raise RuntimeError("etr down")
 
@@ -40,14 +42,13 @@ def test_pipeline_preserves_etr_sheet_when_projections_unavailable(
 
     def setup(force):
         data = base_setup(force)
-        data["etr_changed"] = etr_changed
-        data["constraints_changed"] = constraints_changed
-        return data
+        return replace(data, config=replace(data.config, constraints_changed=constraints_changed))
 
     deps = factory.deps(
         setup_services_and_config=setup,
-        fetch_etr_data=lambda _data: (projections, projections, bool(projections), None),
-        fetch_flabs_data=lambda _data: ({}, None),
+        check_update_conditions=lambda _config, _services: (True, update_check(etr_changed=etr_changed)),
+        fetch_etr_data=lambda *_args, **_kwargs: (projections, projections, bool(projections), None),
+        fetch_flabs_data=lambda *_args, **_kwargs: ({}, None),
         write_etr_sheet=write_etr_sheet,
     )
 
@@ -163,7 +164,7 @@ def test_pipeline_notification_send_failure_still_writes_final_outputs(caplog):
     factory.combined_all = {}
     factory.etr_updated = factory.flabs_updated = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
 
-    def optimize(a, b, c, etr_available, setup_data, tips, matchups):
+    def optimize(a, b, c, etr_available, config, tips, matchups):
         factory.rec.record("optimize")
         return ({"ETR DK Points": opto("ETR DK Points", [lineup_entry("ETR DK Points", "A", "PG", 50.0)])}, None)
 

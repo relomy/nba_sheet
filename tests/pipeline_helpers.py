@@ -9,6 +9,7 @@ from nba_sheet.pipeline import HandleNotificationsAndChanges, PipelineDeps
 from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.notification_settings import NotificationSettings
+from nba_sheet.services.pipeline_types import PipelineSetup
 from nba_sheet.services.topn_structure_notification_state import TopNNotificationStateStore
 from nba_sheet.services.types import EtrTopNAnalysis, OptimalLineups, ProjectionTable
 from tests.lineup_notification_helpers import (
@@ -16,6 +17,7 @@ from tests.lineup_notification_helpers import (
     InMemoryNotificationStateStore,
     InMemoryTopNNotificationStateStore,
 )
+from tests.typed_fixtures import run_config, services, update_check
 
 ETR_ANALYSIS = {
     "requested_count": 5,
@@ -141,39 +143,33 @@ class DepsFactory:
     def _fns_0(self, allow_updates):
         def setup(force_update):
             self.rec.record("setup", force_update)
-            return {
-                "sheet": self.sheet,
-                "bot": self.bot,
-                "required_players": ["Req"],
-                "ignored_players": ["Skip"],
-                "constraint_conflicts": [],
-                "required_players_signature": "Req",
-                "ignored_players_signature": "Skip",
-                "constraints_changed": True,
-                "notification_settings": self.settings,
-                "top_lineups_count": 5,
-                "must_have_min_appearances": 4,
-                "min_lineup_diff": 2,
-                "etr_changed": True,
-                "flabs_service": object(),
-                "flabs_disabled": False,
-                "force_update": force_update,
-            }
+            return PipelineSetup(
+                config=run_config(
+                    required_players=["Req"],
+                    ignored_players=["Skip"],
+                    required_players_signature="Req",
+                    ignored_players_signature="Skip",
+                    constraints_changed=True,
+                    notification_settings=self.settings,
+                    force_update=force_update,
+                ),
+                services=services(sheet=self.sheet, bot=self.bot, flabs_service=object()),
+            )
 
-        def check(data):
+        def check(config, svc):
             self.rec.record("check")
-            return allow_updates
+            return allow_updates, update_check(etr_changed=True)
 
-        def fetch_etr(data):
-            self.rec.record("fetch_etr", data)
+        def fetch_etr(*args, **_kwargs):
+            self.rec.record("fetch_etr", *args)
             return (self.etr_data, self.etr_all, True, self.etr_updated)
 
-        def fetch_flabs(data):
-            self.rec.record("fetch_flabs", data)
+        def fetch_flabs(*args, **_kwargs):
+            self.rec.record("fetch_flabs", *args)
             return (self.flabs_raw, self.flabs_updated)
 
-        def schedule(data):
-            self.rec.record("schedule", data)
+        def schedule(last_updated_on_etr):
+            self.rec.record("schedule", last_updated_on_etr)
             return (self.tips, self.matchups)
 
         return {
@@ -214,8 +210,8 @@ class DepsFactory:
         def write_combined(sheet, values):
             self.rec.record("write_combined", sheet, values)
 
-        def optimize(a, b, c, etr_available, setup_data, tips, matchups):
-            self.rec.record("optimize", a, b, c, etr_available, setup_data, tips, matchups)
+        def optimize(a, b, c, etr_available, config, tips, matchups):
+            self.rec.record("optimize", a, b, c, etr_available, config, tips, matchups)
             return (
                 {"ETR DK Points": {"Lineup": [], "Total ETR DK Points": 0, "Total Salary": 0}},
                 self.etr_topn_analysis,
