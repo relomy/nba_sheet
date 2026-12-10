@@ -29,7 +29,7 @@ def test_pipeline_passes_etr_and_fl_projection_tables_to_notifications():
 def test_pipeline_passes_empty_fl_projection_table_to_notifications_without_flabs_data():
     factory = DepsFactory()
 
-    def fetch_flabs(*_args):
+    def fetch_flabs(*_args, **_kwargs):
         return ({}, None)
 
     deps = factory.deps()._replace(fetch_flabs_data=fetch_flabs)
@@ -74,7 +74,7 @@ def test_pipeline_passes_disabled_flabs_state_to_notifications_and_persistence()
         data = factory.deps().setup_services_and_config(force_update)
         return replace(data, services=replace(data.services, flabs_disabled=True))
 
-    def fetch_flabs(*_args):
+    def fetch_flabs(*_args, **_kwargs):
         factory.rec.record("fetch_flabs", *_args)
         return ({}, None)
 

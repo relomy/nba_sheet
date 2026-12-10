@@ -16,7 +16,7 @@ from tests.typed_fixtures import update_check
 def test_pipeline_fetch_etr_failure_stops_pipeline():
     factory = DepsFactory()
 
-    def fetch_etr(*_args):
+    def fetch_etr(*_args, **_kwargs):
         factory.rec.record("fetch_etr")
         raise RuntimeError("etr down")
 
@@ -47,8 +47,8 @@ def test_pipeline_preserves_etr_sheet_when_projections_unavailable(
     deps = factory.deps(
         setup_services_and_config=setup,
         check_update_conditions=lambda _config, _services: (True, update_check(etr_changed=etr_changed)),
-        fetch_etr_data=lambda *_args: (projections, projections, bool(projections), None),
-        fetch_flabs_data=lambda *_args: ({}, None),
+        fetch_etr_data=lambda *_args, **_kwargs: (projections, projections, bool(projections), None),
+        fetch_flabs_data=lambda *_args, **_kwargs: ({}, None),
         write_etr_sheet=write_etr_sheet,
     )
 

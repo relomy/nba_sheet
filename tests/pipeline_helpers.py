@@ -160,11 +160,11 @@ class DepsFactory:
             self.rec.record("check")
             return allow_updates, update_check(etr_changed=True)
 
-        def fetch_etr(*args):
+        def fetch_etr(*args, **_kwargs):
             self.rec.record("fetch_etr", *args)
             return (self.etr_data, self.etr_all, True, self.etr_updated)
 
-        def fetch_flabs(*args):
+        def fetch_flabs(*args, **_kwargs):
             self.rec.record("fetch_flabs", *args)
             return (self.flabs_raw, self.flabs_updated)
 

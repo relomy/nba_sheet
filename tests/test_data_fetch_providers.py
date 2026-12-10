@@ -62,7 +62,7 @@ def test_fetch_etr_data_normalizes_provider_output(monkeypatch, preparsed) -> No
     )
 
     data_dict, data_all, available, _updated = data_fetch.fetch_etr_data(
-        check, cast(Any, _EtrServiceFake()), False, False
+        check, cast(Any, _EtrServiceFake()), force_update=False, constraints_changed=False
     )
 
     assert available is True
@@ -100,7 +100,9 @@ def test_fetch_flabs_data_normalizes_provider_output(monkeypatch) -> None:
     created_dt = datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc)
     check = update_check(flabs_changed=True, metadata={"csv_date_str": "2_8_2026"}, flabs_created_dt=created_dt)
 
-    flabs_dict, returned_dt = data_fetch.fetch_flabs_data(check, cast(Any, _FlabsServiceFake()), False, False)
+    flabs_dict, returned_dt = data_fetch.fetch_flabs_data(
+        check, cast(Any, _FlabsServiceFake()), flabs_disabled=False, force_update=False
+    )
 
     assert returned_dt == created_dt
     assert flabs_dict["Player B"]["DK Salary"] == "0"
@@ -122,7 +124,7 @@ def test_fetch_flabs_data_returns_empty_and_none_timestamp_when_disabled(monkeyp
 
     check = update_check(flabs_created_dt=datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc))
 
-    flabs_dict, returned_dt = data_fetch.fetch_flabs_data(check, None, True, False)
+    flabs_dict, returned_dt = data_fetch.fetch_flabs_data(check, None, flabs_disabled=True, force_update=False)
 
     assert flabs_dict == {}
     assert returned_dt is None
@@ -133,7 +135,7 @@ def test_fetch_etr_data_handles_missing_or_failed_response(monkeypatch) -> None:
     check = update_check(last_updated_on_etr=datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc))
 
     data_dict, data_all, available, _updated = data_fetch.fetch_etr_data(
-        check, cast(Any, _EtrServiceFake()), False, False
+        check, cast(Any, _EtrServiceFake()), force_update=False, constraints_changed=False
     )
 
     assert available is False
@@ -148,7 +150,7 @@ def test_fetch_etr_data_uses_fresh_cache_when_transports_fail(monkeypatch) -> No
     check = update_check(last_updated_on_etr=previous)
 
     main, all_slates, available, updated_at = data_fetch.fetch_etr_data(
-        check, cast(Any, _EtrServiceFake()), False, False
+        check, cast(Any, _EtrServiceFake()), force_update=False, constraints_changed=False
     )
 
     assert main["Player A"]["DK Points"] == 32.0

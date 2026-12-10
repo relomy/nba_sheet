@@ -67,8 +67,8 @@ class _Run:
         base: dict[str, Any] = dict(
             setup_services_and_config=lambda _force: SETUP,
             check_update_conditions=lambda _config, _services: (True, CHECK),
-            fetch_etr_data=lambda *_args: (ETR_TABLE, ETR_TABLE, True, ETR_UPDATED),
-            fetch_flabs_data=lambda *_args: ({}, None),
+            fetch_etr_data=lambda *_args, **_kwargs: (ETR_TABLE, ETR_TABLE, True, ETR_UPDATED),
+            fetch_flabs_data=lambda *_args, **_kwargs: ({}, None),
             get_schedule_data=lambda _updated: (TIPOFFS, {}),
             enrich_with_schedule=lambda *_args: None,
             write_etr_sheet=self.recorder("write_etr"),

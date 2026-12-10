@@ -55,7 +55,7 @@ def _etr_tables(
 
 
 def fetch_etr_data(
-    check: UpdateCheck, etr_service: EtrService, force_update: bool, constraints_changed: bool
+    check: UpdateCheck, etr_service: EtrService, *, force_update: bool, constraints_changed: bool
 ) -> EtrFetchResult:
     """Fetch or load cached ETR data."""
     logger = logging.getLogger(__name__)
@@ -89,7 +89,7 @@ def fetch_etr_data(
 
 
 def fetch_flabs_data(
-    check: UpdateCheck, flabs_service: FlabsService | None, flabs_disabled: bool, force_update: bool
+    check: UpdateCheck, flabs_service: FlabsService | None, *, flabs_disabled: bool, force_update: bool
 ) -> FlabsFetchResult:
     """Fetch or load cached FLabs data."""
     logger = logging.getLogger(__name__)

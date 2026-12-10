@@ -81,7 +81,7 @@ def test_pipeline_saves_previous_timestamp_when_etr_time_is_fallback(previous: d
         factory.deps(
             setup_services_and_config=lambda _force: setup,
             check_update_conditions=lambda _config, _services: (True, update_check(etr_updated_at_is_fallback=True)),
-            fetch_etr_data=lambda *_args: (factory.etr_data, factory.etr_all, True, fallback_wall_clock),
+            fetch_etr_data=lambda *_args, **_kwargs: (factory.etr_data, factory.etr_all, True, fallback_wall_clock),
         ),
         force_update=False,
         last_updated_file="last.json",

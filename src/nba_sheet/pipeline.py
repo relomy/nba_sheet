@@ -59,13 +59,25 @@ class HandleNotificationsAndChanges(Protocol):
     ) -> None: ...
 
 
+class FetchEtrData(Protocol):
+    def __call__(
+        self, check: UpdateCheck, etr_service: EtrService, *, force_update: bool, constraints_changed: bool
+    ) -> EtrFetchResult: ...
+
+
+class FetchFlabsData(Protocol):
+    def __call__(
+        self, check: UpdateCheck, flabs_service: FlabsService | None, *, flabs_disabled: bool, force_update: bool
+    ) -> FlabsFetchResult: ...
+
+
 class PipelineDeps(NamedTuple):
     """Callable bundle used to assemble pipeline behavior."""
 
     setup_services_and_config: Callable[[bool], PipelineSetup]
     check_update_conditions: Callable[[RunConfig, Services], tuple[bool, UpdateCheck]]
-    fetch_etr_data: Callable[[UpdateCheck, EtrService, bool, bool], EtrFetchResult]
-    fetch_flabs_data: Callable[[UpdateCheck, FlabsService | None, bool, bool], FlabsFetchResult]
+    fetch_etr_data: FetchEtrData
+    fetch_flabs_data: FetchFlabsData
     get_schedule_data: Callable[[datetime], ScheduleResult]
     enrich_with_schedule: Callable[[ProjectionTable, ProjectionTable, TeamTipoffs, TeamMatchups], None]
     write_etr_sheet: Callable[[DfsSheetService, ProjectionTable, bool, bool, bool], None]
@@ -129,10 +141,16 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         return
 
     data_dict, etr_all_dict, etr_data_available, last_updated_on_etr = deps.fetch_etr_data(
-        check, services.etr_service, config.force_update, config.constraints_changed
+        check,
+        services.etr_service,
+        force_update=config.force_update,
+        constraints_changed=config.constraints_changed,
     )
     flabs_dict, flabs_created_dt = deps.fetch_flabs_data(
-        check, services.flabs_service, services.flabs_disabled, config.force_update
+        check,
+        services.flabs_service,
+        flabs_disabled=services.flabs_disabled,
+        force_update=config.force_update,
     )
 
     team_tipoffs, team_matchups = deps.get_schedule_data(check.last_updated_on_etr)
