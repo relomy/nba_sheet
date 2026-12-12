@@ -69,9 +69,10 @@ def _record_chromium_response(response: requests.Response, result: dict[str, obj
     cf_mitigated = response.headers.get("cf-mitigated")
     category = classify_etr_page(response.text, cf_mitigated)
     result["status"] = response.status_code
-    result["cloudflare_challenge"] = category is EtrPageCategory.CLOUDFLARE_CHALLENGE
-    if response.status_code == 200 and category is not EtrPageCategory.CLOUDFLARE_CHALLENGE:
+    if response.status_code == 200 and category is not EtrPageCategory.ACCOUNT_BLOCKED and cf_mitigated != "challenge":
         result["usable_rows"] = _usable_rows(EtrService("", ""), response.text)
+        category = classify_etr_page(response.text, cf_mitigated, has_usable_rows=bool(result["usable_rows"]))
+    result["cloudflare_challenge"] = category is EtrPageCategory.CLOUDFLARE_CHALLENGE
     _record_page_category(result, response.text, cf_mitigated)
 
 

@@ -158,3 +158,24 @@ def test_success_still_returns_projections_without_failure_log(monkeypatch, tmp_
 
     assert update.changed is True
     assert "ETR fetch failed" not in caplog.text
+
+
+def test_block_page_from_requests_ends_the_fetch_before_the_browser(monkeypatch, tmp_path, caplog) -> None:
+    calls: list[str] = []
+
+    def browser(*_args: Any, **_kwargs: Any) -> str:
+        calls.append("browser")
+        raise TimeoutError("took too long")
+
+    response = SimpleNamespace(status_code=200, text=BLOCK, headers={})
+    service = SimpleNamespace(is_logged_in=True, username="u", password="p", get=lambda _url: response)
+    monkeypatch.setattr(etr_provider, "fetch_projections_html", browser)
+    monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
+    provider = EtrProvider(cast(Any, service), logger=logging.getLogger("etr-test"))
+
+    with caplog.at_level(logging.INFO, logger="etr-test"):
+        provider.check_update(previous_updated_at=None)
+
+    assert calls == []
+    assert provider.failure_category == "account_blocked"
+    assert "ETR fetch failed: category=account_blocked" in caplog.text

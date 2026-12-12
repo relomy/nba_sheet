@@ -19,6 +19,9 @@ BLOCK = "We've noticed unusually high activity on this account. Please try again
         ("", None, False, EtrPageCategory.UNUSABLE_PROJECTIONS),
         ("<p>nothing useful</p>", "other", False, EtrPageCategory.UNUSABLE_PROJECTIONS),
         ("<p>players</p>", None, True, EtrPageCategory.USABLE),
+        # a page with usable rows is not a challenge just because its text mentions a challenge widget
+        ("<div class='cf-turnstile'></div>", None, True, EtrPageCategory.USABLE),
+        ("<title>Just a moment...</title>", None, True, EtrPageCategory.USABLE),
         # precedence: blocked > cloudflare > sign-in > unusable
         (f"{BLOCK} just a moment wp-login", None, False, EtrPageCategory.ACCOUNT_BLOCKED),
         (f"{BLOCK}", "challenge", True, EtrPageCategory.ACCOUNT_BLOCKED),

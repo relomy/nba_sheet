@@ -217,6 +217,25 @@ def test_chromium_check_reports_block_page_category(monkeypatch, capsys):
     assert result["cloudflare_challenge"] is False
 
 
+def test_chromium_check_does_not_call_a_usable_page_a_challenge(monkeypatch, capsys):
+    jar = RequestsCookieJar()
+    jar.set("wordpress_logged_in_test", "synthetic", domain=".establishtherun.com")
+    response = requests.Response()
+    response.status_code = 200
+    response._content = (PROJECTION_HTML + "<div class='cf-turnstile'></div>").encode()
+    monkeypatch.setattr(
+        check_etr,
+        "import_module",
+        lambda name: SimpleNamespace(YoutubeDL=lambda o: nullcontext(SimpleNamespace(cookiejar=jar))),
+    )
+    monkeypatch.setattr(requests.Session, "get", lambda session, url, **kw: response)
+    assert check_etr._check_chromium(None) == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["cloudflare_challenge"] is False
+    assert result["usable_rows"] == 1
+    assert "category" not in result
+
+
 def test_default_mode_reports_block_page_category(monkeypatch, capsys):
     monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "u", "etr_password": "p"})
     monkeypatch.setattr(EtrService, "login", lambda self: setattr(self, "is_logged_in", True))
