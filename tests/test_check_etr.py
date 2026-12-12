@@ -7,6 +7,7 @@ import requests
 from requests.cookies import RequestsCookieJar
 
 from nba_sheet.cli import check_etr
+from nba_sheet.services.implementations.etr.browser_login import BrowserLoginError
 from nba_sheet.services.implementations.etr_service import EtrService
 from tests.etr_helpers import PROJECTION_HTML
 
@@ -137,3 +138,95 @@ def test_check_etr_rejects_unusable_projection_schema(monkeypatch, capsys, point
     monkeypatch.setattr(EtrService, "login", login)
     monkeypatch.setattr(EtrService, "get", get)
     assert check_etr.main() == 1
+
+
+BLOCK_PAGE = (
+    "<html><body><p>We’ve noticed unusually high activity on this account. Please try again later.</p></body></html>"
+)
+
+
+def _stub_rendered(monkeypatch, tmp_path, fetch):
+    monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "user1", "etr_password": "s3cret-pw"})
+    monkeypatch.setattr(check_etr, "LOCK_PATH", str(tmp_path / "etr.lock"))
+    monkeypatch.setattr(check_etr, "fetch_projections_html", fetch)
+
+
+def test_rendered_html_reports_exception_class_and_redacted_message(monkeypatch, tmp_path, capsys):
+    def fetch(username, password, url, *, debug_html_path):
+        raise TimeoutError(f"timed out for {username} with {password} " + "x" * 1000)
+
+    _stub_rendered(monkeypatch, tmp_path, fetch)
+    assert check_etr._check_rendered_html(tmp_path / "debug.html") == 1
+    out = capsys.readouterr().out
+    result = json.loads(out)
+    assert result["category"] == "error"
+    assert result["exception_class"] == "TimeoutError"
+    assert result["usable_rows"] == 0
+    assert "s3cret-pw" not in out and "user1" not in out
+    assert 0 < len(result["exception_message"]) <= 200
+
+
+def test_rendered_html_reports_login_failure_as_sign_in_required(monkeypatch, tmp_path, capsys):
+    def fetch(username, password, url, *, debug_html_path):
+        raise BrowserLoginError("ETR login form not found.")
+
+    _stub_rendered(monkeypatch, tmp_path, fetch)
+    assert check_etr._check_rendered_html(tmp_path / "debug.html") == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["category"] == "sign_in_required"
+    assert result["exception_class"] == "BrowserLoginError"
+
+
+def test_rendered_html_reports_block_page_as_account_blocked(monkeypatch, tmp_path, capsys):
+    _stub_rendered(monkeypatch, tmp_path, lambda *a, **k: BLOCK_PAGE)
+    assert check_etr._check_rendered_html(tmp_path / "debug.html") == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["category"] == "account_blocked"
+    assert result["usable_rows"] == 0
+    assert "exception_class" not in result
+
+
+def test_rendered_html_reports_empty_page_as_unusable_projections(monkeypatch, tmp_path, capsys):
+    _stub_rendered(monkeypatch, tmp_path, lambda *a, **k: "<html>nothing</html>")
+    assert check_etr._check_rendered_html(tmp_path / "debug.html") == 1
+    assert json.loads(capsys.readouterr().out)["category"] == "unusable_projections"
+
+
+def test_rendered_html_lock_held_keeps_browser_profile_locked(monkeypatch, tmp_path, capsys):
+    _stub_rendered(monkeypatch, tmp_path, lambda *a, **k: "")
+    monkeypatch.setattr(check_etr, "acquire_lock", lambda path: None)
+    assert check_etr._check_rendered_html(tmp_path / "debug.html") == 1
+    assert json.loads(capsys.readouterr().out)["error"] == "browser_profile_locked"
+
+
+def test_chromium_check_reports_block_page_category(monkeypatch, capsys):
+    jar = RequestsCookieJar()
+    jar.set("wordpress_logged_in_test", "synthetic", domain=".establishtherun.com")
+    response = requests.Response()
+    response.status_code = 200
+    response._content = BLOCK_PAGE.encode()
+    monkeypatch.setattr(
+        check_etr,
+        "import_module",
+        lambda name: SimpleNamespace(YoutubeDL=lambda o: nullcontext(SimpleNamespace(cookiejar=jar))),
+    )
+    monkeypatch.setattr(requests.Session, "get", lambda session, url, **kw: response)
+    assert check_etr._check_chromium(None) == 1
+    result = json.loads(capsys.readouterr().out)
+    assert result["category"] == "account_blocked"
+    assert result["cloudflare_challenge"] is False
+
+
+def test_default_mode_reports_block_page_category(monkeypatch, capsys):
+    monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "u", "etr_password": "p"})
+    monkeypatch.setattr(EtrService, "login", lambda self: setattr(self, "is_logged_in", True))
+
+    def get(self, url):
+        response = requests.Response()
+        response.status_code = 200
+        response._content = BLOCK_PAGE.encode()
+        return response
+
+    monkeypatch.setattr(EtrService, "get", get)
+    assert check_etr.main() == 1
+    assert json.loads(capsys.readouterr().out)["category"] == "account_blocked"

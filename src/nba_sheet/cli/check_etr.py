@@ -13,21 +13,52 @@ import requests
 from dotenv import load_dotenv
 
 from nba_sheet.config import load_config
-from nba_sheet.services.implementations.etr.browser_login import LOCK_PATH, acquire_lock, fetch_projections_html
+from nba_sheet.services.implementations.etr.browser_login import (
+    LOCK_PATH,
+    acquire_lock,
+    browser_failure_category,
+    fetch_projections_html,
+)
+from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, classify_etr_page
 from nba_sheet.services.implementations.etr.parser import EtrParser
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.providers.etr_provider import ETR_PROJECTIONS_URL, EtrProvider, usable_projection
 
 logger = logging.getLogger(__name__)
 
+_MESSAGE_LIMIT = 200
+
+
+def _usable_rows(service: EtrService, text: str) -> int:
+    projections = EtrProvider(service).fetch(text, include_all=False)
+    return sum(usable_projection(record) for record in projections.records.values())
+
+
+def _record_page_category(result: dict[str, object], text: str, cf_mitigated: str | None = None) -> None:
+    """Add the classifier category when the fetched page has no usable rows."""
+    category = classify_etr_page(text, cf_mitigated, has_usable_rows=bool(result["usable_rows"]))
+    if category is not EtrPageCategory.USABLE:
+        result["category"] = category.value
+
+
+def _record_exception(result: dict[str, object], exc: Exception, service: EtrService) -> None:
+    message = str(exc)
+    for secret in (service.username, service.password):
+        if secret:
+            message = message.replace(secret, "***")
+    result["category"] = browser_failure_category(exc)
+    result["exception_class"] = type(exc).__name__
+    result["exception_message"] = message[:_MESSAGE_LIMIT]
+
 
 def _record_chromium_response(response: requests.Response, result: dict[str, object]) -> None:
-    challenged = response.headers.get("cf-mitigated") == "challenge"
+    cf_mitigated = response.headers.get("cf-mitigated")
+    category = classify_etr_page(response.text, cf_mitigated)
     result["status"] = response.status_code
-    result["cloudflare_challenge"] = challenged
-    if response.status_code == 200 and not challenged:
-        projections = EtrProvider(EtrService("", "")).fetch(response.text, include_all=False)
-        result["usable_rows"] = sum(usable_projection(record) for record in projections.records.values())
+    result["cloudflare_challenge"] = category is EtrPageCategory.CLOUDFLARE_CHALLENGE
+    if response.status_code == 200 and category is not EtrPageCategory.CLOUDFLARE_CHALLENGE:
+        result["usable_rows"] = _usable_rows(EtrService("", ""), response.text)
+    _record_page_category(result, response.text, cf_mitigated)
 
 
 def _chromium_login_cookies(profile: str | None):
@@ -78,12 +109,12 @@ def _check_rendered_html(path: Path) -> int:
                 html = fetch_projections_html(
                     service.username, service.password, ETR_PROJECTIONS_URL, debug_html_path=path
                 )
-            projections = EtrProvider(service).fetch(html, include_all=False)
-            result["usable_rows"] = sum(usable_projection(record) for record in projections.records.values())
-    except Exception:
-        # Diagnostic CLI: any failure becomes a JSON error code; the traceback goes to the log.
+            result["usable_rows"] = _usable_rows(service, html)
+            _record_page_category(result, html)
+    except Exception as exc:
+        # Diagnostic CLI: any failure becomes JSON fields; the traceback goes to the log.
         logger.exception("Rendered projection check failed")
-        result["error"] = "rendered_projection_check_failed"
+        _record_exception(result, exc, service)
     print(json.dumps(result, sort_keys=True))
     return 0 if result["usable_rows"] else 1
 
@@ -110,6 +141,7 @@ def main() -> int:
             projections = EtrProvider(service).fetch(response.text, include_all=False)
             result["projection_rows"] = len(projections.records)
             result["usable_rows"] = sum(usable_projection(record) for record in projections.records.values())
+            _record_page_category(result, response.text, response.headers.get("cf-mitigated"))
             updated = parser.parse_projections_last_updated(response.text)
             result["updated_at"] = updated.isoformat() if updated else None
     print(json.dumps(result, sort_keys=True))
