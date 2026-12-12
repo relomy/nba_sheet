@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import pytest
@@ -86,7 +86,7 @@ def _run(
         write_browser_snapshot=lambda *_args: None,
         notification_state_store=store,
         topn_notification_state_store=InMemoryTopNNotificationStateStore(),
-        clock=FixedClock(datetime(2026, 3, 22, 18, 0, tzinfo=timezone.utc)),
+        clock=FixedClock(datetime(2026, 3, 22, 18, 0, tzinfo=UTC)),
     )
     run_pipeline(deps, force_update=False, last_updated_file="last.json")
 

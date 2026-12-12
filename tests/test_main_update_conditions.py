@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import nba_sheet.services.run_setup as setup_mod
@@ -20,7 +20,7 @@ class _FlabsServiceFake:
 
 
 def _base_setup(constraints_changed: bool, **service_overrides: Any) -> tuple[RunConfig, Services]:
-    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=UTC)
     config = run_config(
         required_players=["Req One"],
         ignored_players=["Ignore One"],
@@ -32,7 +32,7 @@ def _base_setup(constraints_changed: bool, **service_overrides: Any) -> tuple[Ru
 
 
 def test_check_update_conditions_skips_when_unchanged_constraints(monkeypatch) -> None:
-    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=UTC)
     monkeypatch.setattr(
         setup_mod.EtrProvider,
         "check_update",
@@ -49,7 +49,7 @@ def test_check_update_conditions_skips_when_unchanged_constraints(monkeypatch) -
 
 
 def test_check_update_conditions_runs_when_constraints_changed(monkeypatch) -> None:
-    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=UTC)
     monkeypatch.setattr(
         setup_mod.EtrProvider,
         "check_update",

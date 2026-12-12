@@ -128,7 +128,7 @@ def render_full_block_discord_notification(sections: list[NotificationSection]) 
 __all__ = [
     "MOBILE_LINE_WIDTH",
     "NotificationSection",
+    "render_full_block_discord_notification",
     "render_sectioned_discord_notification",
     "split_discord_notification",
-    "render_full_block_discord_notification",
 ]

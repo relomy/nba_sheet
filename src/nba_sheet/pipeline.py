@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import datetime
-from typing import Callable, NamedTuple, Protocol
+from typing import NamedTuple, Protocol
 
 from dfs_common.discord import WebhookSender
 

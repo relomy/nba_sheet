@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import copy
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import TypedDict
 
 from dfs_common.discord import WebhookSendError
@@ -26,7 +26,7 @@ from nba_sheet.services.types import (
     TopNStructureNotificationState,
 )
 
-FIXED_NOW = datetime(2026, 3, 22, 18, 0, tzinfo=timezone.utc)
+FIXED_NOW = datetime(2026, 3, 22, 18, 0, tzinfo=UTC)
 
 
 class InMemoryNotificationStateStore:

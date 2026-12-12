@@ -1,7 +1,6 @@
 import csv
 import io
 import logging
-from typing import Dict, List
 
 from nba_sheet.services.types import ProjectionTable
 
@@ -14,7 +13,7 @@ class FlabsParser:
     def __init__(self, logger: logging.Logger | None = None):
         self.logger = logger or logging.getLogger(__name__)
 
-    def parse(self, csv_rows: List[Dict[str, str]]) -> ProjectionTable:
+    def parse(self, csv_rows: list[dict[str, str]]) -> ProjectionTable:
         """
         Input:  List of CSV row dictionaries from FlabsCSVDownloader
         Output: Dict keyed by player name with ETR-shaped projection values
@@ -64,7 +63,7 @@ class FlabsParser:
         return results
 
     @staticmethod
-    def read_csv_bytes(csv_bytes: bytes) -> List[Dict[str, str]]:
+    def read_csv_bytes(csv_bytes: bytes) -> list[dict[str, str]]:
         """
         Convert raw CSV bytes into a list of dicts (one per row).
         Each row is keyed by its column header.

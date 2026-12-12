@@ -48,7 +48,7 @@ def _load_alias_map(path: str) -> dict[str, str]:
     if not os.path.exists(path):
         return {}
     try:
-        with open(path, "r", encoding="utf-8") as file:
+        with open(path, encoding="utf-8") as file:
             data = json.load(file)
     except (json.JSONDecodeError, OSError):
         return {}

@@ -1,15 +1,14 @@
 import logging
-from typing import Optional
 
 
 class FlabsCSVDownloader:
     BASE_URL = "https://www.fantasylabs.com/nba/player-models/projections/download/"
 
-    def __init__(self, session, logger: Optional[logging.Logger] = None):
+    def __init__(self, session, logger: logging.Logger | None = None):
         self.session = session
         self.logger = logger or logging.getLogger(__name__)
 
-    def download(self, metadata, save_to: Optional[str] = None) -> bytes:
+    def download(self, metadata, save_to: str | None = None) -> bytes:
         """
         Downloads the CSV using metadata.csv_date_str.
         Returns raw CSV bytes. If save_to is provided, the CSV will also be written to that file path.

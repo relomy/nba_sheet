@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from typing import Dict, List, TypedDict
+from typing import TypedDict
 
 CANONICAL_KEY = str  # alias for readability
 
@@ -26,5 +26,5 @@ class PlayerRow(TypedDict, total=False):
     isDefault: str
 
 
-Table = List[List[str]]  # [header, *rows]
-DictTable = Dict[str, Dict[str, str]]  # { player_name: { col: val } }
+Table = list[list[str]]  # [header, *rows]
+DictTable = dict[str, dict[str, str]]  # { player_name: { col: val } }

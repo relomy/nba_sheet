@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import List, Optional
-
 from bs4 import BeautifulSoup
 
 from nba_sheet.services.implementations.etr.normalizers import (
@@ -16,7 +14,7 @@ def _find_table(container: BeautifulSoup):
     return container.find("table") or container.find(attrs={"role": "table"}) or container.find(attrs={"role": "grid"})
 
 
-def _extract_headers(table) -> List[str]:
+def _extract_headers(table) -> list[str]:
     thead = table.find("thead")
     if thead:
         header_rows = thead.find_all("tr")
@@ -34,11 +32,11 @@ def _extract_headers(table) -> List[str]:
     return []
 
 
-def _extract_body_row(tr, headers: List[str]) -> Optional[List[str]]:
+def _extract_body_row(tr, headers: list[str]) -> list[str] | None:
     tds = tr.find_all(["td", "th"])
     if not tds:
         return None
-    row: List[str] = []
+    row: list[str] = []
     for td in tds:
         full_name = td.find(class_="full-name")
         row.append(clean_text(full_name) if full_name else clean_text(td))
@@ -49,9 +47,9 @@ def _extract_body_row(tr, headers: List[str]) -> Optional[List[str]]:
     return row
 
 
-def _extract_body_rows(table, headers: List[str]) -> List[List[str]]:
+def _extract_body_rows(table, headers: list[str]) -> list[list[str]]:
     body = table.find("tbody") or table
-    rows: List[List[str]] = []
+    rows: list[list[str]] = []
     for tr in body.find_all("tr"):
         row = _extract_body_row(tr, headers)
         if row is not None:
@@ -59,7 +57,7 @@ def _extract_body_rows(table, headers: List[str]) -> List[List[str]]:
     return rows
 
 
-def _normalize_html_rows(rows: List[List[str]]) -> None:
+def _normalize_html_rows(rows: list[list[str]]) -> None:
     try:
         if "DK Salary" in rows[0]:
             sidx = rows[0].index("DK Salary")
@@ -73,7 +71,7 @@ def _normalize_html_rows(rows: List[List[str]]) -> None:
         pass
 
 
-def extract_html_rows(container: BeautifulSoup) -> Optional[List[List[str]]]:
+def extract_html_rows(container: BeautifulSoup) -> list[list[str]] | None:
     """
     Legacy fallback: first <table> (or role=table/grid) inside the projections container.
     Returns [header, *rows] or None.
@@ -83,7 +81,7 @@ def extract_html_rows(container: BeautifulSoup) -> Optional[List[List[str]]]:
         return None
 
     headers = _extract_headers(table)
-    rows: List[List[str]] = [headers] + _extract_body_rows(table, headers)
+    rows: list[list[str]] = [headers] + _extract_body_rows(table, headers)
     _normalize_html_rows(rows)
 
     return rows if len(rows) > 1 else None

@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
-from typing import Callable, cast
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import cast
 
 from dfs_common.discord import WebhookSender
 
@@ -186,7 +187,7 @@ def _send_topn_and_save_state(
 
 def utc_now() -> datetime:
     """The production clock for lineup notifications."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def handle_notifications_and_changes(

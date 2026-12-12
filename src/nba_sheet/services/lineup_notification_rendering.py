@@ -5,7 +5,7 @@ import logging
 import unicodedata
 from collections import Counter
 from collections.abc import Iterable
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from functools import lru_cache
 
 from nba_sheet import config as app_config
@@ -171,7 +171,7 @@ def team_initials(team: str | None) -> str:
 def _load_name_shortcuts() -> dict[str, str]:
     path = str(app_config.name_shortcuts_path())
     try:
-        with open(path, "r", encoding="utf-8") as file:
+        with open(path, encoding="utf-8") as file:
             data = json.load(file)
             if isinstance(data, dict):
                 return {str(k): str(v) for k, v in data.items()}
@@ -198,11 +198,11 @@ def format_relative_age(updated_at: datetime | None, now: datetime | None = None
     if updated_at is None:
         return "n/a"
     if now is None:
-        now = datetime.now(timezone.utc)
+        now = datetime.now(UTC)
     if updated_at.tzinfo is None:
-        updated_at = updated_at.replace(tzinfo=timezone.utc)
+        updated_at = updated_at.replace(tzinfo=UTC)
     if now.tzinfo is None:
-        now = now.replace(tzinfo=timezone.utc)
+        now = now.replace(tzinfo=UTC)
     seconds = max(0, int((now - updated_at).total_seconds()))
     if seconds < 60:
         return f"{seconds}s"

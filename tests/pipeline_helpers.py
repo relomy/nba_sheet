@@ -1,7 +1,8 @@
 """Shared fakes for the run_pipeline tests: a recorded PipelineDeps bundle."""
 
+from collections.abc import Callable
 from datetime import datetime
-from typing import Any, Callable, cast
+from typing import Any, cast
 
 from dfs_common.discord import WebhookSender
 

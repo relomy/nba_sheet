@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import math
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import cast
 
 import requests
@@ -100,7 +100,7 @@ class EtrProvider:
         updated_at_is_fallback = False
         if last_updated_on_etr is None:
             self._logger.warning("Could not determine ETR update time. Proceeding with update.")
-            last_updated_on_etr = datetime.now(timezone.utc)
+            last_updated_on_etr = datetime.now(UTC)
             updated_at_is_fallback = True
         changed = previous_updated_at is None or last_updated_on_etr > previous_updated_at
         return ProviderUpdate(

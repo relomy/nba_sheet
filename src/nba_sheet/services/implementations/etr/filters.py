@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from typing import Dict, List, Tuple
-
 from nba_sheet.services.implementations.etr.constants import (
     DEFAULT_FLAGS,
     PREFERRED_SITES,
@@ -11,22 +9,22 @@ from nba_sheet.services.implementations.etr.normalizers import clean_salary
 from nba_sheet.utils import to_float
 
 
-def _cell(r: List[str], idx: Dict[str, int], name: str, default: str = "") -> str:
+def _cell(r: list[str], idx: dict[str, int], name: str, default: str = "") -> str:
     i = idx.get(name)
     return r[i] if i is not None and i < len(r) else default
 
 
-def _row_is_preferred_site(r: List[str], idx: Dict[str, int]) -> bool:
+def _row_is_preferred_site(r: list[str], idx: dict[str, int]) -> bool:
     site = _cell(r, idx, "site").strip()
     return not site or site in PREFERRED_SITES
 
 
-def _row_is_preferred_slate(r: List[str], idx: Dict[str, int], filter_slates: bool) -> bool:
+def _row_is_preferred_slate(r: list[str], idx: dict[str, int], filter_slates: bool) -> bool:
     slate = (_cell(r, idx, "Slate") or _cell(r, idx, "slateName")).strip()
     return not (filter_slates and slate and PREFERRED_SLATES and slate not in PREFERRED_SLATES)
 
 
-def _row_is_default_scenario(r: List[str], idx: Dict[str, int]) -> bool:
+def _row_is_default_scenario(r: list[str], idx: dict[str, int]) -> bool:
     is_default = _cell(r, idx, "isDefault")
     if is_default in ("", None):
         scenario = _cell(r, idx, "scenario").lower()
@@ -34,7 +32,7 @@ def _row_is_default_scenario(r: List[str], idx: Dict[str, int]) -> bool:
     return is_default in DEFAULT_FLAGS
 
 
-def _normalize_row(r: List[str], idx: Dict[str, int]) -> None:
+def _normalize_row(r: list[str], idx: dict[str, int]) -> None:
     # Map fpts -> DK Points if DK Points blank
     if "DK Points" in idx and "fpts" in idx:
         dk_idx = idx["DK Points"]
@@ -48,8 +46,8 @@ def _normalize_row(r: List[str], idx: Dict[str, int]) -> None:
             r[sidx] = clean_salary(r[sidx])
 
 
-def _filter_rows(body: List[List[str]], idx: Dict[str, int], filter_slates: bool) -> List[List[str]]:
-    kept: List[List[str]] = []
+def _filter_rows(body: list[list[str]], idx: dict[str, int], filter_slates: bool) -> list[list[str]]:
+    kept: list[list[str]] = []
     for r in body:
         if not _row_is_preferred_site(r, idx):
             continue
@@ -62,22 +60,22 @@ def _filter_rows(body: List[List[str]], idx: Dict[str, int], filter_slates: bool
     return kept
 
 
-def _row_value(r: List[str], col: int | None, default: str = "") -> str:
+def _row_value(r: list[str], col: int | None, default: str = "") -> str:
     if col is None or col >= len(r):
         return default
     return r[col]
 
 
-def _name_column(idx: Dict[str, int]) -> int:
+def _name_column(idx: dict[str, int]) -> int:
     return idx.get("Name") or idx.get("Player") or 0
 
 
-def _points_column(idx: Dict[str, int]) -> int | None:
+def _points_column(idx: dict[str, int]) -> int | None:
     return idx.get("DK Points") if "DK Points" in idx else idx.get("fpts")
 
 
-def _collapse_best_per_name(kept: List[List[str]], idx: Dict[str, int]) -> List[List[str]]:
-    best_by_name: Dict[str, Tuple[float, List[str]]] = {}
+def _collapse_best_per_name(kept: list[list[str]], idx: dict[str, int]) -> list[list[str]]:
+    best_by_name: dict[str, tuple[float, list[str]]] = {}
     name_col = _name_column(idx)
     points_col = _points_column(idx)
 
@@ -93,7 +91,7 @@ def _collapse_best_per_name(kept: List[List[str]], idx: Dict[str, int]) -> List[
     return [tpl[1] for tpl in best_by_name.values()]
 
 
-def filter_and_collapse(header: List[str], body: List[List[str]], filter_slates: bool = True) -> List[List[str]]:
+def filter_and_collapse(header: list[str], body: list[list[str]], filter_slates: bool = True) -> list[list[str]]:
     """
     Filter to DK / MAIN / default rows and collapse to best row per player (by DK Points).
     Returns [header, *filtered_rows].

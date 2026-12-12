@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import errno
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -36,9 +36,9 @@ def _snapshot() -> TopNStructureSnapshot:
 
 
 def _state() -> TopNStructureNotificationState:
-    alert_sent_at = datetime(2026, 3, 30, 9, 15, tzinfo=timezone.utc)
-    started_at = datetime(2026, 3, 30, 9, 10, tzinfo=timezone.utc)
-    cooldown_until = datetime(2026, 3, 30, 10, 15, tzinfo=timezone.utc)
+    alert_sent_at = datetime(2026, 3, 30, 9, 15, tzinfo=UTC)
+    started_at = datetime(2026, 3, 30, 9, 10, tzinfo=UTC)
+    cooldown_until = datetime(2026, 3, 30, 10, 15, tzinfo=UTC)
     return {
         "last_sent_topn_snapshot": _snapshot(),
         "last_topn_alert_sent_at": alert_sent_at,
@@ -119,7 +119,7 @@ def test_failed_save_preserves_previous_state_and_removes_temporary_file(tmp_pat
     store = topn_state.JsonFileTopNNotificationStateStore(path)
     previous_state = _state()
     next_state = _state()
-    next_state["last_topn_alert_sent_at"] = datetime(2026, 3, 30, 11, 15, tzinfo=timezone.utc)
+    next_state["last_topn_alert_sent_at"] = datetime(2026, 3, 30, 11, 15, tzinfo=UTC)
     store.save(previous_state)
 
     def fail_fsync(_file_descriptor: int) -> None:
@@ -165,7 +165,7 @@ def test_load_normalizes_missing_keys(tmp_path) -> None:
     assert "ranked_lineups" not in state["last_sent_topn_snapshot"]
     assert "warning" not in state["last_sent_topn_snapshot"]
     assert state["last_topn_alert_sent_at"] is None
-    assert state["pending_stabilization"]["started_at"] == datetime(2026, 3, 30, 9, 10, tzinfo=timezone.utc)
+    assert state["pending_stabilization"]["started_at"] == datetime(2026, 3, 30, 9, 10, tzinfo=UTC)
     assert state["pending_stabilization"]["snapshot"] is None
     assert state["pending_stabilization"]["fingerprint"] is None
     assert state["pending_stabilization"]["run_count"] == 0

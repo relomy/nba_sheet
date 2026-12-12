@@ -2,7 +2,7 @@
 
 import logging
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
@@ -22,14 +22,14 @@ from tests.lineup_notification_helpers import (
 )
 from tests.typed_fixtures import run_config, services, update_check
 
-ETR_UPDATED = datetime(2026, 12, 4, 21, 30, tzinfo=timezone.utc)
+ETR_UPDATED = datetime(2026, 12, 4, 21, 30, tzinfo=UTC)
 ETR_TABLE: ProjectionTable = {"Alpha": {"Name": "Alpha"}}
 ETR_OPTO: LineupResult = {
     "Lineup": [{"Name": "Alpha", "Position": "PG"}],
     "Total ETR DK Points": 50.0,
     "Total Salary": 9000,
 }
-TIPOFFS = {"BOS": datetime(2026, 12, 5, 0, 0, tzinfo=timezone.utc)}
+TIPOFFS = {"BOS": datetime(2026, 12, 5, 0, 0, tzinfo=UTC)}
 
 
 class _SheetFake:
@@ -51,7 +51,7 @@ CHECK = update_check(etr_changed=True, last_updated_on_etr=ETR_UPDATED)
 class _Run:
     def __init__(self) -> None:
         self.calls: list[tuple[str, tuple[Any, ...]]] = []
-        self.clock = FixedClock(datetime(2026, 12, 4, 22, 0, tzinfo=timezone.utc))
+        self.clock = FixedClock(datetime(2026, 12, 4, 22, 0, tzinfo=UTC))
 
     def recorder(self, name: str, result: Any = None):
         def record(*args: Any, **_kwargs: Any) -> Any:

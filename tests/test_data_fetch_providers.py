@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import pytest
@@ -56,7 +56,7 @@ def test_fetch_etr_data_normalizes_provider_output(monkeypatch, preparsed) -> No
 
     check = update_check(
         etr_changed=True,
-        last_updated_on_etr=datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc),
+        last_updated_on_etr=datetime(2026, 2, 8, 18, 0, tzinfo=UTC),
         etr_response=_Resp("<html></html>"),
         etr_projections=(None, ProviderFetchResult(records=base_table, records_all=base_table))[preparsed],
     )
@@ -97,7 +97,7 @@ def test_fetch_flabs_data_normalizes_provider_output(monkeypatch) -> None:
 
     monkeypatch.setattr(data_fetch, "FlabsProvider", _ProviderFake)
 
-    created_dt = datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc)
+    created_dt = datetime(2026, 2, 8, 18, 0, tzinfo=UTC)
     check = update_check(flabs_changed=True, metadata={"csv_date_str": "2_8_2026"}, flabs_created_dt=created_dt)
 
     flabs_dict, returned_dt = data_fetch.fetch_flabs_data(
@@ -122,7 +122,7 @@ def test_fetch_flabs_data_returns_empty_and_none_timestamp_when_disabled(monkeyp
 
     monkeypatch.setattr(data_fetch.os.path, "exists", fail_exists)
 
-    check = update_check(flabs_created_dt=datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc))
+    check = update_check(flabs_created_dt=datetime(2026, 2, 8, 18, 0, tzinfo=UTC))
 
     flabs_dict, returned_dt = data_fetch.fetch_flabs_data(check, None, flabs_disabled=True, force_update=False)
 
@@ -132,7 +132,7 @@ def test_fetch_flabs_data_returns_empty_and_none_timestamp_when_disabled(monkeyp
 
 def test_fetch_etr_data_handles_missing_or_failed_response(monkeypatch) -> None:
     monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path: None)
-    check = update_check(last_updated_on_etr=datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc))
+    check = update_check(last_updated_on_etr=datetime(2026, 2, 8, 18, 0, tzinfo=UTC))
 
     data_dict, data_all, available, _updated = data_fetch.fetch_etr_data(
         check, cast(Any, _EtrServiceFake()), force_update=False, constraints_changed=False
@@ -144,7 +144,7 @@ def test_fetch_etr_data_handles_missing_or_failed_response(monkeypatch) -> None:
 
 
 def test_fetch_etr_data_uses_fresh_cache_when_transports_fail(monkeypatch) -> None:
-    previous = datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc)
+    previous = datetime(2026, 2, 8, 18, 0, tzinfo=UTC)
     monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path: 30)
     monkeypatch.setattr(data_fetch, "load_etr_player_data", lambda: {"Player A": {"DK Points": "32"}})
     check = update_check(last_updated_on_etr=previous)

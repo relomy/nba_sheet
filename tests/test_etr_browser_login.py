@@ -1,6 +1,6 @@
 import contextlib
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from types import SimpleNamespace
 from typing import Any, cast
 
@@ -114,7 +114,7 @@ class _CookieFailedEtrService:
 
 
 def test_provider_uses_browser_html_when_cookie_login_failed(monkeypatch, tmp_path) -> None:
-    current = datetime(2026, 2, 8, 17, 30, tzinfo=timezone.utc)
+    current = datetime(2026, 2, 8, 17, 30, tzinfo=UTC)
     calls: list[tuple[str, str, str]] = []
 
     def fake_fetch(username: str, password: str, url: str, headless: bool = True) -> str:
@@ -227,7 +227,7 @@ def test_signed_in_requests_failure_uses_browser_projections(monkeypatch, tmp_pa
 
 
 def test_provider_treats_lock_io_error_as_unavailable(monkeypatch, tmp_path) -> None:
-    previous = datetime(2026, 2, 8, 17, 30, tzinfo=timezone.utc)
+    previous = datetime(2026, 2, 8, 17, 30, tzinfo=UTC)
     monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "missing" / "etr.lock"))
     provider = EtrProvider(cast(Any, _CookieFailedEtrService()))
 

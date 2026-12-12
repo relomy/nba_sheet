@@ -21,6 +21,6 @@ class BotInterface:
         try:
             message = callback(*args)
         except Exception as err:
-            message = "There was an error that occurred with the bot: {}\n\n".format(err)
+            message = f"There was an error that occurred with the bot: {err}\n\n"
             message += "Please report it at https://github.com/SwapnikKatkoori/sleeper-ff-bot/issues"
         self.send_message(message)

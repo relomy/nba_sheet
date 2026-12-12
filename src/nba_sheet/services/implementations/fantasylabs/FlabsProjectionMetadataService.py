@@ -1,6 +1,6 @@
 # services/implementations/fantasylabs/FlabsProjectionMetadataService.py
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 
@@ -60,7 +60,7 @@ class FlabsProjectionMetadataService:
                 keys,
             )
             created_date = (
-                datetime.now(timezone.utc)
+                datetime.now(UTC)
                 .replace(microsecond=0)
                 .isoformat()
                 .replace(

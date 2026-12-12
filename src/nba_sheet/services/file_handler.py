@@ -1,8 +1,8 @@
 import json
 import os
+from collections.abc import Callable
 from datetime import datetime
 from pathlib import Path
-from typing import Callable, Optional
 
 
 def file_exists(filename: str) -> bool:
@@ -18,20 +18,20 @@ def save_to_file(filename: str, content: str) -> None:
 
 def load_from_file(filename: str) -> str:
     """Read and return text content from a file."""
-    with open(filename, "r", encoding="utf-8") as infile:
+    with open(filename, encoding="utf-8") as infile:
         return infile.read()
 
 
 def read_last_updated(
-    file_path: str, read_text: Optional[Callable[[str], str]] = None
-) -> dict[str, Optional[datetime] | Optional[str]]:
+    file_path: str, read_text: Callable[[str], str] | None = None
+) -> dict[str, datetime | None | str]:
     """Read the last updated timestamps from a JSON file."""
     try:
         if read_text:
             raw = read_text(file_path)
             data = json.loads(raw)
         else:
-            with open(file_path, "r", encoding="utf-8") as file:
+            with open(file_path, encoding="utf-8") as file:
                 data = json.load(file)
         if "last_updated" in data:
             return {
@@ -57,11 +57,11 @@ def read_last_updated(
 
 def write_last_updated(
     file_path: str,
-    etr_last_updated: Optional[datetime],
-    flabs_last_updated: Optional[datetime],
-    required_players_signature: Optional[str] = None,
-    ignored_players_signature: Optional[str] = None,
-    write_text: Optional[Callable[[str, str], None]] = None,
+    etr_last_updated: datetime | None,
+    flabs_last_updated: datetime | None,
+    required_players_signature: str | None = None,
+    ignored_players_signature: str | None = None,
+    write_text: Callable[[str, str], None] | None = None,
 ) -> None:
     """Write the last updated timestamps to a JSON file."""
     payload = json.dumps(
@@ -95,13 +95,13 @@ def atomic_write_text(path: str | Path, contents: str) -> None:
         raise
 
 
-def _parse_dt(value: Optional[str]) -> Optional[datetime]:
+def _parse_dt(value: str | None) -> datetime | None:
     if not value:
         return None
     return datetime.fromisoformat(value)
 
 
-def _format_dt(value: Optional[datetime]) -> Optional[str]:
+def _format_dt(value: datetime | None) -> str | None:
     if not value:
         return None
     return value.isoformat()

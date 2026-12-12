@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 from typing import cast
 
@@ -121,7 +121,7 @@ def test_topn_notifications_payload_missing_unused_fields_still_reaches_decision
     bot = RecordingSender()
     store = InMemoryNotificationStateStore()
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
-    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=UTC))
     payload = cast(
         EtrTopNAnalysis,
         {
@@ -166,7 +166,7 @@ def test_metric_state_is_persisted_when_topn_send_fails() -> None:
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
     topn_store = _seed_topn_state(
         baseline_topn,
-        alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc),
+        alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=UTC),
     )
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
@@ -198,9 +198,7 @@ def test_topn_save_failure_preserves_delivered_etr_without_resending(
     optimal = _etr_optimal([_player("A", "PG", 10.0)])
     baseline_topn = _topn_analysis(core_locks=["Alpha"])
     topn_store = JsonFileTopNNotificationStateStore(topn_path)
-    topn_store.save(
-        _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)).load()
-    )
+    topn_store.save(_seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=UTC)).load())
     previous_topn = topn_store.load()
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"])
 

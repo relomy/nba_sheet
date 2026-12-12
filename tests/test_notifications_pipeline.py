@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 from nba_sheet.services.notification_settings import TopNNotificationSettings
@@ -81,7 +81,7 @@ def test_topn_notifications_send_independently_of_canonical_notifications(caplog
     bot = RecordingSender()
     store = InMemoryNotificationStateStore()
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
-    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=UTC))
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
     caplog.set_level(logging.INFO)
@@ -109,7 +109,7 @@ def test_topn_notifications_send_independently_of_canonical_notifications(caplog
 def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldown(caplog) -> None:
     bot = RecordingSender()
     store = InMemoryNotificationStateStore()
-    start = datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 3, 30, 10, 0, tzinfo=UTC)
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
     current_topn = _topn_analysis(
         core_locks=["Alpha"],

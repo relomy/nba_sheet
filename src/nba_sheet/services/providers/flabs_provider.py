@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
 import requests
@@ -28,7 +28,7 @@ class FlabsProvider:
     def check_update(self, previous_updated_at: datetime | None) -> ProviderUpdate:
         metadata_service = FlabsProjectionMetadataService(self._session, self._logger)
         metadata = metadata_service.fetch()
-        updated_at = _parse_flabs_created_date(metadata["created_date"]).astimezone(timezone.utc)
+        updated_at = _parse_flabs_created_date(metadata["created_date"]).astimezone(UTC)
         created_date_source = str(metadata.get("created_date_source", ""))
         if created_date_source.startswith("fallback:"):
             changed = False
