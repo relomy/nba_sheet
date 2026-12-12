@@ -9,7 +9,6 @@ from typing import Any, cast
 
 from nba_sheet.services.types import LineupEntry, LineupResult, ProjectionRecord, ProjectionTable
 
-UTC = UTC
 ETR_UPDATED_AT = datetime(2026, 12, 4, 19, 5, tzinfo=UTC)
 CAPTURED_AT = datetime(2026, 12, 4, 19, 7, 30, tzinfo=UTC)
 TIPOFFS = {
