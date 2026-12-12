@@ -68,7 +68,7 @@ Each pipeline run that proceeds past the update check writes one snapshot to
 `browser_snapshot.json` (see `docs/outputs.md`), after the last-updated write.
 It is built from the run's in-memory ETR table and ETR Opto, never read back
 from the Sheet, by `services/browser_snapshot.py:build_browser_snapshot`. The
-file is local only; nothing publishes or uploads it.
+pipeline only writes the local file; [Upload](#upload) publishes it.
 
 | Field | Source |
 | --- | --- |
@@ -97,3 +97,27 @@ run logs one outcome: `BROWSER_SNAPSHOT_WRITTEN`,
 `BROWSER_SNAPSHOT_SKIPPED reason=<reason>`, or `BROWSER_SNAPSHOT_FAILED` with
 the traceback. A failure never stops Sheet writes, the last-updated write or
 notifications.
+
+## Upload
+
+`snapshot_upload.py` is a standalone command with its own cron line; neither the
+pipeline nor `the_scheduler.py` runs it. Each run puts the local file's exact
+bytes to the R2 object `browser_snapshot.json` as `application/json`,
+overwriting it, whether or not the file changed.
+(`services/snapshot_upload.py:upload_snapshot`)
+
+It logs `SNAPSHOT_UPLOAD_SKIPPED reason=snapshot_missing` or
+`reason=r2_settings_unset` and exits 0 when the file is missing or an `R2_*`
+setting is unset or blank (`docs/configuration.md`). An upload error is not
+caught: the run exits nonzero with the traceback on stderr.
+(`cli/snapshot_upload.py:run_cli`)
+
+Example cron line, one minute after each 5-minute pipeline run, with its own log:
+
+```cron
+1-59/5 * * * * /path/to/nba_sheet/.venv/bin/python /path/to/nba_sheet/snapshot_upload.py >> /path/to/nba_sheet/logs/snapshot_upload.log 2>&1
+```
+
+The line runs the checkout's virtualenv directly, so run `uv sync` after pulling
+to keep its dependencies current. `logs/` must exist before the first run, or the
+redirect fails.

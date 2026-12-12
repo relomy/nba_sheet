@@ -60,6 +60,18 @@ npx wrangler deploy --dry-run
 `dist/` is generated output and stays out of git. The worker's SPA fallback
 serves `index.html` for client-side routes.
 
+## Snapshot object
+
+The uploader (`docs/browser-snapshot.md#upload`) and the dashboard Worker share
+one R2 object. The uploader owns the writes; the Worker only reads. The Worker
+does not serve the object yet, so it stays private.
+
+- **Bucket:** the uploader's `R2_BUCKET`; the Worker's R2 binding must name the
+  same bucket.
+- **Key:** `browser_snapshot.json`, with content type `application/json`.
+
+Renaming either on one side breaks the other silently.
+
 ## Reading build logs
 
 When the `Workers Builds: nba-sheet-dashboard` check fails, run
