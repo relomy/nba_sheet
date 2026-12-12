@@ -49,23 +49,11 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --all-groups
 
-      - name: py-standard check
-        run: uvx --from git+https://github.com/relomy/py-standard@v0.3.0 py-standard-check .
-
-      - name: Ruff Format Check
-        run: uv run --group quality ruff format --check .
-
-      - name: Ruff Check
-        run: uv run --group quality ruff check .
-
-      - name: Ty Check
-        run: uv run --group quality ty check
-
-      - name: Complexity Floor (xenon)
-        run: uv run --group quality xenon --max-absolute B src
-
-      - name: Complexity Ratchet
-        run: uv run --group quality complexity-ratchet --base origin/main --head HEAD
+      - name: Quality checks
+        env:
+          # Ratchet base: the PR base commit; fetch-depth 0 provides its history.
+          QUALITY_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+        run: sh scripts/check-quality.sh
 
       - name: Pytest
         run: uv run pytest

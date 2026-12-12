@@ -19,6 +19,15 @@ Its first step is `py-standard-check --local .` (py-standard v0.3.0), which chec
 the Ruff config, ty settings and tool pins, and compares `.venv` with `uv.lock`;
 run `uv sync --all-groups` if it reports a stale `.venv`.
 
+CI runs this script as its single quality step (after `uv sync --locked
+--all-groups`, so `--local` sees a current `.venv`) with `QUALITY_BASE_REF` set
+to the pull request base SHA; the checkout uses `fetch-depth: 0` so the ratchet
+can read that history.
+
+To upgrade py-standard, change the `@vX.Y.Z` tag in `scripts/check-quality.sh`
+and the version quoted in this document. `.github/workflows/ci.yml` carries no
+copy of it.
+
 The `test` dependency group is installed by default. The `quality` group is
 not, so install all groups before running formatting, lint, type, or complexity
 checks.
