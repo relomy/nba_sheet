@@ -111,7 +111,7 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
 
     etr_cooldown = EtrCooldown(app_config.etr_cooldown_path(), lambda: datetime.now(timezone.utc))
     etr_decision = etr_cooldown.begin()
-    etr_service = _login_etr(etr_username, etr_password, logger, etr_decision)
+    etr_service = _login_etr(etr_username, etr_password, logger, etr_decision, etr_cooldown)
 
     run_config = RunConfig(
         notification_settings=app_config.notification_settings(config),
@@ -158,16 +158,37 @@ def _check_flabs_metadata(
     return metadata, cast(datetime, flabs_update.updated_at), flabs_update.changed
 
 
-def _login_etr(username: str, password: str, logger: logging.Logger, decision: CooldownDecision) -> EtrService:
-    service = EtrService(username, password)
-    if not decision.allowed:
-        return service
+def _try_login(service: EtrService, logger: logging.Logger) -> bool:
     try:
         service.login()
     except (requests.RequestException, OSError) as exc:
         logger.warning("ETR requests login failed: %s", exc)
-    if not getattr(service, "is_logged_in", True):
+    logged_in = bool(getattr(service, "is_logged_in", True))
+    if not logged_in:
         logger.warning("ETR login failed; continuing without fresh ETR session.")
+    return logged_in
+
+
+def _login_etr(
+    username: str,
+    password: str,
+    logger: logging.Logger,
+    decision: CooldownDecision,
+    cooldown: EtrCooldown | None = None,
+) -> EtrService:
+    """Requests login, skipped under the overall cooldown or its own login cooldown."""
+    service = EtrService(username, password)
+    if not decision.allowed:
+        return service
+    if cooldown is None:
+        _try_login(service, logger)
+    elif cooldown.login_allowed():
+        if _try_login(service, logger):
+            cooldown.record_login_success()
+        else:
+            cooldown.record_login_failure()
+    else:
+        logger.info("ETR requests login skipped: login cooldown active; using the browser fallback.")
     return service
 
 

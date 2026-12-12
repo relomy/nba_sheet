@@ -63,6 +63,8 @@ class EtrCooldown:
             "last_category": None,
             "last_attempt_at": None,
             "do_not_contact_before": None,
+            "login_failure_count": 0,
+            "login_do_not_contact_before": None,
         }
 
     def _load(self) -> dict[str, Any]:
@@ -74,6 +76,9 @@ class EtrCooldown:
             if state["do_not_contact_before"] is not None:
                 datetime.fromisoformat(state["do_not_contact_before"])
             int(state["failure_count"])
+            int(state["login_failure_count"])
+            if state["login_do_not_contact_before"] is not None:
+                datetime.fromisoformat(state["login_do_not_contact_before"])
             if state["last_attempt_at"] is not None:
                 datetime.fromisoformat(state["last_attempt_at"])
             return state
@@ -110,6 +115,21 @@ class EtrCooldown:
         if not self._save():
             return CooldownDecision(False, STATE_WRITE_FAILED, None)
         return CooldownDecision(True)
+
+    def login_allowed(self) -> bool:
+        """May the requests login run? It has its own failure counter, separate from the overall cooldown."""
+        until_raw = self._state["login_do_not_contact_before"]
+        return until_raw is None or self._clock() >= datetime.fromisoformat(until_raw)
+
+    def record_login_success(self) -> None:
+        self._state.update(login_failure_count=0, login_do_not_contact_before=None)
+        self._save()
+
+    def record_login_failure(self) -> None:
+        count = int(self._state["login_failure_count"]) + 1
+        wait = min(COOLDOWN_BASE * COOLDOWN_FACTOR ** (count - 1), COOLDOWN_CAP)
+        self._state.update(login_failure_count=count, login_do_not_contact_before=(self._clock() + wait).isoformat())
+        self._save()
 
     def record_success(self) -> None:
         self._state.update(failure_count=0, last_category=None, do_not_contact_before=None)
