@@ -98,18 +98,18 @@ def test_failed_fetch_starts_cooldown_and_next_run_skips_all_network(run, caplog
     assert not any("ETR fetch failed" in r.getMessage() for r in caplog.records)
 
 
-def test_cooldown_grows_one_two_four_eight_twelve_twelve(run) -> None:
-    for hours in (1, 2, 4, 8, 12, 12):
+def test_cooldown_grows_one_two_four_four(run) -> None:
+    for hours in (1, 2, 4, 4):
         run.invoke()
         assert _until(run) - run.clock.now == timedelta(hours=hours)
         run.clock.now = _until(run)
-    assert run.fetches == 6
+    assert run.fetches == 4
 
 
-def test_block_page_jumps_to_twelve_hours(run) -> None:
+def test_block_page_jumps_to_four_hours(run) -> None:
     run.html = BLOCK
     run.invoke()
-    assert _until(run) == T0 + timedelta(hours=12)
+    assert _until(run) == T0 + timedelta(hours=4)
 
 
 def test_resumes_exactly_at_resume_time(run) -> None:

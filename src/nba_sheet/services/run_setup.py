@@ -8,7 +8,13 @@ import requests
 from dfs_common.discord import WebhookSender
 
 from nba_sheet import config as app_config
-from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, INTERVAL_NOT_ELAPSED, CooldownDecision, EtrCooldown
+from nba_sheet.services.etr_cooldown import (
+    ACCOUNT_BLOCKED,
+    AFTER_LAST_TIP,
+    INTERVAL_NOT_ELAPSED,
+    CooldownDecision,
+    EtrCooldown,
+)
 from nba_sheet.services.file_handler import read_last_updated
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
@@ -18,6 +24,7 @@ from nba_sheet.services.providers.etr_provider import EtrProvider
 from nba_sheet.services.providers.flabs_provider import FlabsProvider
 from nba_sheet.services.providers.models import ProviderUpdate
 from nba_sheet.services.sheets_service import build_dfs_sheet_service
+from nba_sheet.services.slate_window import production_slate_window
 from nba_sheet.services.types import Config
 
 LAST_UPDATED_FILE = str(app_config.last_updated_path())
@@ -109,7 +116,9 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
             logger.error("FantasyLabs Login failed; continuing without FLabs data.")
             flabs_service = None
 
-    etr_cooldown = EtrCooldown(app_config.etr_cooldown_path(), lambda: datetime.now(timezone.utc))
+    etr_cooldown = EtrCooldown(
+        app_config.etr_cooldown_path(), lambda: datetime.now(timezone.utc), production_slate_window
+    )
     etr_decision = etr_cooldown.begin()
     etr_service, etr_decision = _login_etr(etr_username, etr_password, logger, etr_decision, etr_cooldown)
 
@@ -217,7 +226,9 @@ def _fetch_etr_update(services: Services, last_updated_etr: datetime | None, log
     decision = services.etr_decision
     if not decision.allowed:
         until = decision.until.isoformat() if decision.until else "unknown"
-        if decision.category == INTERVAL_NOT_ELAPSED:
+        if decision.category == AFTER_LAST_TIP:
+            logger.info("ETR fetch skipped: every game today has tipped off; ETR resumes the next day.")
+        elif decision.category == INTERVAL_NOT_ELAPSED:
             logger.info("ETR fetch skipped: minimum fetch interval has not elapsed; next fetch allowed at %s", until)
         else:
             logger.info("ETR fetch skipped: category=%s resume_at=%s", decision.category, until)

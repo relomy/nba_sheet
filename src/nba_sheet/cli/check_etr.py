@@ -25,6 +25,7 @@ from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, c
 from nba_sheet.services.implementations.etr.parser import EtrParser
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.providers.etr_provider import ETR_PROJECTIONS_URL, EtrProvider, usable_projection
+from nba_sheet.services.slate_window import production_slate_window
 
 logger = logging.getLogger(__name__)
 
@@ -34,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 def _report_cooldown(result: dict[str, object]) -> None:
     """Read the persisted ETR cooldown and report each block the updater honours. Never writes it."""
-    cooldown = EtrCooldown(etr_cooldown_path(), lambda: datetime.now(timezone.utc))
+    cooldown = EtrCooldown(etr_cooldown_path(), lambda: datetime.now(timezone.utc), production_slate_window)
     for key, decision in (("cooldown", cooldown.peek()), ("login_cooldown", cooldown.peek_login())):
         if decision.allowed:
             continue

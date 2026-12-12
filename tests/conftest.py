@@ -27,6 +27,15 @@ def _isolate_name_shortcuts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
 
 
 @pytest.fixture(autouse=True)
+def _no_schedule_lookup_for_etr_timing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ETR timing must not read the schedule cache or call the NBA schedule service in tests."""
+    from nba_sheet.services.slate_window import no_slate_window
+
+    monkeypatch.setattr("nba_sheet.services.run_setup.production_slate_window", no_slate_window)
+    monkeypatch.setattr("nba_sheet.cli.check_etr.production_slate_window", no_slate_window)
+
+
+@pytest.fixture(autouse=True)
 def _isolate_etr_cooldown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep every test's ETR cooldown state out of the repo root, where it would leak between runs."""
     monkeypatch.setenv("NBA_SHEET_ETR_COOLDOWN_FILE", str(tmp_path / "etr_cooldown.json"))

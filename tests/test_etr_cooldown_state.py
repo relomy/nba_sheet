@@ -46,7 +46,7 @@ def test_unreadable_or_unknown_version_file_is_no_history(tmp_path, caplog, cont
     assert _state(tmp_path)["failure_count"] == 0
 
 
-@pytest.mark.parametrize(("failures", "hours"), [(1, 1), (2, 2), (3, 4), (4, 8), (5, 12), (6, 12)])
+@pytest.mark.parametrize(("failures", "hours"), [(1, 1), (2, 2), (3, 4), (4, 4)])
 def test_failures_grow_cooldown_to_cap(tmp_path, failures, hours) -> None:
     clock = _Clock()
     cooldown = _cooldown(tmp_path, clock)
@@ -61,17 +61,17 @@ def test_failures_grow_cooldown_to_cap(tmp_path, failures, hours) -> None:
     assert datetime.fromisoformat(state["do_not_contact_before"]) == clock.now + timedelta(hours=hours)
 
 
-def test_block_jumps_to_twelve_hours_and_next_failure_stays_capped(tmp_path) -> None:
+def test_block_jumps_to_four_hours_and_next_failure_stays_capped(tmp_path) -> None:
     clock = _Clock()
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("account_blocked")
-    assert datetime.fromisoformat(_state(tmp_path)["do_not_contact_before"]) == T0 + timedelta(hours=12)
-    clock.now = T0 + timedelta(hours=12)
+    assert datetime.fromisoformat(_state(tmp_path)["do_not_contact_before"]) == T0 + timedelta(hours=4)
+    clock.now = T0 + timedelta(hours=4)
     cooldown = _cooldown(tmp_path, clock)
     assert cooldown.begin().allowed
     cooldown.record_failure("sign_in_required")
-    assert datetime.fromisoformat(_state(tmp_path)["do_not_contact_before"]) == clock.now + timedelta(hours=12)
+    assert datetime.fromisoformat(_state(tmp_path)["do_not_contact_before"]) == clock.now + timedelta(hours=4)
 
 
 def test_active_cooldown_blocks_until_exactly_resume_time(tmp_path) -> None:
@@ -79,7 +79,7 @@ def test_active_cooldown_blocks_until_exactly_resume_time(tmp_path) -> None:
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("account_blocked")
-    resume = T0 + timedelta(hours=12)
+    resume = T0 + timedelta(hours=4)
 
     clock.now = resume - timedelta(seconds=1)
     decision = _cooldown(tmp_path, clock).begin()
@@ -142,86 +142,28 @@ def test_write_failure_at_start_skips_etr(tmp_path, monkeypatch, caplog) -> None
     assert "Failed to write ETR cooldown state" in caplog.text
 
 
-def _at(hour: int, minute: int = 0) -> datetime:
-    return datetime(2026, 12, 12, hour, minute, tzinfo=timezone.utc)
-
-
-def _interval_cooldown(tmp_path, clock) -> EtrCooldown:
-    return EtrCooldown(tmp_path / "etr_cooldown.json", clock, timezone.utc)
-
-
-@pytest.mark.parametrize(
-    ("hour", "minutes"),
-    [(0, 60), (9, 60), (10, 15), (17, 15), (18, 5), (23, 5)],
-)
-def test_interval_depends_on_local_window(tmp_path, hour, minutes) -> None:
-    clock = _Clock()
-    clock.now = _at(hour)
-    assert _interval_cooldown(tmp_path, clock).begin().allowed
-    clock.now = _at(hour) + timedelta(minutes=minutes) - timedelta(seconds=1)
-    if clock.now.hour != hour:
-        pytest.skip("check would cross into the next window")
-    decision = _interval_cooldown(tmp_path, clock).begin()
-    assert (decision.allowed, decision.category) == (False, "interval_not_elapsed")
-    assert decision.until == _at(hour) + timedelta(minutes=minutes)
-    clock.now = _at(hour) + timedelta(minutes=minutes)
-    assert _interval_cooldown(tmp_path, clock).begin().allowed
-
-
-def test_interval_of_the_moment_of_the_check_applies(tmp_path) -> None:
-    clock = _Clock()
-    clock.now = _at(9, 55)
-    _interval_cooldown(tmp_path, clock).begin()
-    clock.now = _at(9, 59)  # overnight: 60 min, 4 elapsed
-    assert not _interval_cooldown(tmp_path, clock).begin().allowed
-    clock.now = _at(10, 10)  # normal window: 15 min, 15 elapsed -> allowed
-    assert _interval_cooldown(tmp_path, clock).begin().allowed
-    clock.now = _at(10, 20)  # 10 elapsed of 15
-    assert not _interval_cooldown(tmp_path, clock).begin().allowed
-    clock.now = _at(17, 55)
-    assert _interval_cooldown(tmp_path, clock).begin().allowed
-    clock.now = _at(18, 0)  # peak window: 5 min, 5 elapsed -> allowed
-    assert _interval_cooldown(tmp_path, clock).begin().allowed
-    clock.now = _at(18, 4)
-    assert not _interval_cooldown(tmp_path, clock).begin().allowed
-
-
-def test_window_uses_the_configured_local_zone(tmp_path) -> None:
-    pi_zone = timezone(timedelta(hours=-5))
-    clock = _Clock()
-    clock.now = datetime(2026, 12, 12, 23, 0, tzinfo=timezone.utc)  # 18:00 local: peak
-    EtrCooldown(tmp_path / "etr_cooldown.json", clock, pi_zone).begin()
-    clock.now = clock.now + timedelta(minutes=5)
-    assert EtrCooldown(tmp_path / "etr_cooldown.json", clock, pi_zone).begin().allowed
-
-
 def test_interval_skip_does_not_move_last_attempt(tmp_path) -> None:
     clock = _Clock()
-    clock.now = _at(12)
-    _interval_cooldown(tmp_path, clock).begin()
-    clock.now = _at(12, 5)
-    assert not _interval_cooldown(tmp_path, clock).begin().allowed
-    assert _state(tmp_path)["last_attempt_at"] == _at(12).isoformat()
+    _cooldown(tmp_path, clock).begin()
+    clock.now = T0 + timedelta(minutes=5)
+    assert not _cooldown(tmp_path, clock).begin().allowed
+    assert _state(tmp_path)["last_attempt_at"] == T0.isoformat()
 
 
 def test_later_of_cooldown_and_interval_is_reported(tmp_path) -> None:
     clock = _Clock()
-    clock.now = _at(12)
-    cooldown = _interval_cooldown(tmp_path, clock)
+    cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("error")  # cooldown until 13:00; interval until 12:15
-    clock.now = _at(12, 10)
-    decision = _interval_cooldown(tmp_path, clock).begin()
-    assert (decision.category, decision.until) == ("error", _at(13))
+    clock.now = T0 + timedelta(minutes=10)
+    decision = _cooldown(tmp_path, clock).begin()
+    assert (decision.category, decision.until) == ("error", T0 + timedelta(hours=1))
 
-    # cooldown ends 00:30 after a 30 min... interval (60 min overnight) ends later
-    clock.now = _at(0, 0)
-    state = _state(tmp_path)
-    state.update(last_attempt_at=_at(0).isoformat(), do_not_contact_before=_at(0, 30).isoformat())
+    state = _state(tmp_path)  # a cooldown that ends before the 15 min interval does
+    state.update(do_not_contact_before=(T0 + timedelta(minutes=5)).isoformat())
     (tmp_path / "etr_cooldown.json").write_text(json.dumps(state))
-    clock.now = _at(0, 10)
-    decision = _interval_cooldown(tmp_path, clock).begin()
-    assert (decision.category, decision.until) == ("interval_not_elapsed", _at(1))
+    decision = _cooldown(tmp_path, clock).begin()
+    assert (decision.category, decision.until) == ("interval_not_elapsed", T0 + timedelta(minutes=15))
 
 
 def _write_raw(tmp_path, **fields) -> None:
@@ -279,7 +221,7 @@ def test_peek_reports_interval_category_and_resume_time(tmp_path) -> None:
     _write_raw(tmp_path, last_attempt_at=(T0 - timedelta(minutes=3)).isoformat())
     decision = _cooldown(tmp_path).peek()
     assert (decision.allowed, decision.category) == (False, "interval_not_elapsed")
-    assert decision.until == T0 + timedelta(minutes=57)
+    assert decision.until == T0 + timedelta(minutes=12)
 
 
 def test_peek_login_reports_login_backoff_category_and_resume_time(tmp_path) -> None:

@@ -5,41 +5,43 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass, replace
-from datetime import datetime, timedelta, tzinfo
+from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, Callable
 
 from nba_sheet.services.file_handler import atomic_write_text
+from nba_sheet.services.slate_window import (
+    COOLDOWN_CAP_PRE,
+    SlateWindow,
+    SlateWindowSource,
+    clamp_resume,
+    cooldown_cap,
+    fetch_interval,
+    is_after_last_tip,
+    no_slate_window,
+)
 
 logger = logging.getLogger(__name__)
 
 STATE_VERSION = 1
 COOLDOWN_BASE = timedelta(hours=1)
 COOLDOWN_FACTOR = 2
-COOLDOWN_CAP = timedelta(hours=12)
-COOLDOWN_BLOCK = COOLDOWN_CAP
 ACCOUNT_BLOCKED = "account_blocked"
 STATE_WRITE_FAILED = "state_write_failed"
 INTERVAL_NOT_ELAPSED = "interval_not_elapsed"
+AFTER_LAST_TIP = "after_last_tip"
 LOGIN_FAILED = "requests_login_failed"
-# (first local hour of the window, minimum minutes between ETR contact attempts), ascending by hour.
-FETCH_INTERVALS = ((0, timedelta(minutes=60)), (10, timedelta(minutes=15)), (18, timedelta(minutes=5)))
 
 
-def fetch_interval(local_now: datetime) -> timedelta:
-    """The minimum gap between ETR contact attempts for the local hour of `local_now`."""
-    return [gap for start, gap in FETCH_INTERVALS if local_now.hour >= start][-1]
-
-
-def _backoff(count: int) -> timedelta:
-    """The cooldown after `count` consecutive failures: base, doubling, up to the cap."""
-    return min(COOLDOWN_BASE * COOLDOWN_FACTOR ** (count - 1), COOLDOWN_CAP)
+def _backoff(count: int, cap: timedelta = COOLDOWN_CAP_PRE) -> timedelta:
+    """The cooldown after `count` consecutive failures: base, doubling, up to `cap`."""
+    return min(COOLDOWN_BASE * COOLDOWN_FACTOR ** (count - 1), cap)
 
 
 def _cap_level() -> int:
-    """The failure count at which the schedule first reaches the cap."""
+    """The failure count at which the schedule first reaches the longest cap."""
     count = 1
-    while _backoff(count) < COOLDOWN_CAP:
+    while _backoff(count) < COOLDOWN_CAP_PRE:
         count += 1
     return count
 
@@ -120,12 +122,19 @@ def _text(value: Any) -> str:
     return value
 
 
-def decide(state: CooldownState, now: datetime, local_tz: tzinfo | None) -> CooldownDecision:
-    """Pure: may ETR be contacted at `now`? The later of the cooldown and the minimum interval wins."""
+def decide(state: CooldownState, now: datetime, window: SlateWindow | None) -> CooldownDecision:
+    """Pure: may ETR be contacted at `now`? The later of the cooldown and the minimum interval wins.
+
+    After last tip nothing is allowed. Before the window opens, a stored resume time is clamped to its start.
+    """
+    if is_after_last_tip(window, now):
+        return CooldownDecision(False, AFTER_LAST_TIP, None)
     until = state.do_not_contact_before
     category = state.last_category
+    if until is not None:
+        until = clamp_resume(window, now, until)
     if state.last_attempt_at is not None:
-        interval_until = state.last_attempt_at + fetch_interval(now.astimezone(local_tz))
+        interval_until = state.last_attempt_at + fetch_interval(window, now)
         if interval_until > now and (until is None or interval_until > until):
             until, category = interval_until, INTERVAL_NOT_ELAPSED
     if until is not None and now < until:
@@ -144,11 +153,13 @@ def decide_login(state: CooldownState, now: datetime) -> CooldownDecision:
 class EtrCooldown:
     """Read the state once in `begin`, write it in `begin` and again when the outcome is recorded."""
 
-    def __init__(self, path: str | Path, clock: Callable[[], datetime], local_tz: tzinfo | None = None) -> None:
-        """`local_tz` picks the fetch-interval window; None means the machine's local zone."""
+    def __init__(
+        self, path: str | Path, clock: Callable[[], datetime], slate_window: SlateWindowSource = no_slate_window
+    ) -> None:
+        """`slate_window(now)` gives the day's slate window, or None for the daytime rule."""
         self._path = Path(path)
         self._clock = clock
-        self._local_tz = local_tz
+        self._slate_window = slate_window
         self._state = CooldownState()
 
     def _load(self) -> CooldownState:
@@ -180,7 +191,7 @@ class EtrCooldown:
         """May ETR be contacted now? If so, record the attempt time first (fail closed if that cannot be saved)."""
         self._state = self._load()
         now = self._clock()
-        decision = decide(self._state, now, self._local_tz)
+        decision = decide(self._state, now, self._slate_window(now))
         if not decision.allowed:
             return decision
         if not self._update(last_attempt_at=now):
@@ -197,12 +208,16 @@ class EtrCooldown:
 
     def record_login_failure(self) -> bool:
         """Back the requests login off. False when the state could not be written."""
+        now = self._clock()
+        window = self._slate_window(now)
         count = self._state.login_failure_count + 1
-        return self._update(login_failure_count=count, login_do_not_contact_before=self._clock() + _backoff(count))
+        until = clamp_resume(window, now, now + _backoff(count, cooldown_cap(window, now)))
+        return self._update(login_failure_count=count, login_do_not_contact_before=until)
 
     def peek(self) -> CooldownDecision:
         """The decision `begin` would make now (cooldown or minimum interval), without writing any state."""
-        return decide(self._load(), self._clock(), self._local_tz)
+        now = self._clock()
+        return decide(self._load(), now, self._slate_window(now))
 
     def peek_login(self) -> CooldownDecision:
         """Whether the requests login is in its own backoff now, without writing any state."""
@@ -213,9 +228,13 @@ class EtrCooldown:
         return self._update(failure_count=0, last_category=None, do_not_contact_before=None)
 
     def record_failure(self, category: str) -> bool:
-        """Extend the cooldown. False when the state could not be written."""
+        """Extend the cooldown, within the cap and window in force now. False when the state could not be written."""
+        now = self._clock()
+        window = self._slate_window(now)
+        cap = cooldown_cap(window, now)
         count = self._state.failure_count + 1
-        wait = _backoff(count)
+        wait = _backoff(count, cap)
         if category == ACCOUNT_BLOCKED:
-            count, wait = max(count, _cap_level()), COOLDOWN_BLOCK
-        return self._update(failure_count=count, last_category=category, do_not_contact_before=self._clock() + wait)
+            count, wait = max(count, _cap_level()), cap
+        until = clamp_resume(window, now, now + wait)
+        return self._update(failure_count=count, last_category=category, do_not_contact_before=until)

@@ -148,6 +148,18 @@ def _stats_row_game(row, slate_date: date, team_id_map) -> tuple[str, str, datet
     return home, away, dt_utc
 
 
+def read_cached_tipoffs(slate_date: date, logger: logging.Logger | None = None) -> dict[str, datetime]:
+    """{TEAM: tipoff_utc_dt} from the day's cache file as it stands: no age check, no network, no writes."""
+    paths_file = app_config.schedule_cache_dir_path() / f"{slate_date.isoformat()}.json"
+    cached_tip_iso, _ = _load_cached(paths_file, logger)
+    try:
+        return {k: datetime.fromisoformat(v).astimezone(UTC) for k, v in cached_tip_iso.items()}
+    except Exception as ex:
+        if logger:
+            logger.warning("Unreadable tipoff in schedule cache %s: %s", paths_file, ex)
+        return {}
+
+
 def _fresh_cached_schedule(paths, logger) -> tuple[dict[str, datetime], dict[str, str]] | None:
     cached_tip_iso, cached_matchups = _load_cached(paths.file, logger)
     cache_age = None

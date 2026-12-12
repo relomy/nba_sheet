@@ -67,8 +67,13 @@ When a check fails, its JSON output can include these fields:
 - `cooldown`: present only while the updater would skip every ETR call, as
   `{"active": true, "category": ..., "until": ...}`. `category` is the failure
   that started the cooldown, or `interval_not_elapsed` when the minimum fetch
-  interval has not yet passed since the last attempt. When both apply, the later
-  resume time is reported, as the updater does. `until` is the UTC time the
+  interval has not yet passed since the last attempt. `after_last_tip` means every game today
+  has tipped off, so ETR is skipped until the next day (`until` is null). The
+  interval is 5 min from 60 min before first tip until last tip and 15 min
+  otherwise; first and last tip come from the schedule cache or the NBA schedule
+  service, so `check_etr` may read the schedule (never ETR) to give the same
+  answer as the updater. A schedule failure falls back to the 15 min rule and is
+  logged. When both apply, the later resume time is reported, as the updater does. `until` is the UTC time the
   updater may contact ETR again.
 - `login_cooldown`: present only while the requests login is in its own backoff,
   in the same shape with `category` `requests_login_failed`. The updater skips

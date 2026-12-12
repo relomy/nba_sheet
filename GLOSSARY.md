@@ -46,7 +46,10 @@ The tip-off of a player's game, after which they can't be swapped.
 A renewal of NBA Sheet's access to ETR, confirmed when the cron job's environment can retrieve usable DraftKings projections.
 
 **ETR cooldown**:
-The persisted period (kept in `etr_cooldown.json`, path override `NBA_SHEET_ETR_COOLDOWN_FILE`) during which NBA Sheet makes no ETR network calls and keeps the previous ETR cache. A failed fetch starts 1 h, doubling to a 12 h cap; an account-blocked page starts 12 h; usable projections clear it; `--force-update` does not bypass it. Deleting the state file resets the cooldown. On top of it, a minimum fetch interval since the last ETR contact attempt (60 min from 00:00-09:59, 15 min from 10:00-17:59, 5 min from 18:00-23:59, Pi local time, the window of the moment of the check) also skips ETR; `--force-update` does not bypass it, and when both apply the later resume time is reported.
+The persisted period (kept in `etr_cooldown.json`, path override `NBA_SHEET_ETR_COOLDOWN_FILE`) during which NBA Sheet makes no ETR network calls and keeps the previous ETR cache. A failed fetch starts 1 h, doubling to the cap in force; an account-blocked page starts the cap in force; usable projections clear it; `--force-update` does not bypass it. Deleting the state file resets the cooldown. On top of it, a minimum fetch interval since the last ETR contact attempt (the interval of the moment of the check) also skips ETR; `--force-update` does not bypass it, and when both apply the later resume time is reported. Interval and cap follow the **Slate window**.
+
+**Slate window**:
+The span from 60 min before the day's first tip until its last tip (Eastern slate date; first and last tip come from the schedule cache, then the NBA schedule service, never ETR). Inside it the ETR fetch interval is 5 min and the cooldown cap 30 min. Before it the interval is 15 min, the cap 4 h, and a cooldown resume time never extends past the window start. After last tip ETR is skipped until the next day. A day with no games, or a schedule failure (logged), uses the before-window rule with no window.
 
 **Lineup notification run**:
 One pass, within a pipeline run, over every Metric's new Opto: decide whether its lineup notification sends, send it (with any Top-N update), and record the Metric's notification state.

@@ -46,7 +46,7 @@ class _Invocation:
         self.clock = _Clock()
 
     def run(self) -> EtrCooldown:
-        cooldown = EtrCooldown(self.path, self.clock, local_tz=timezone.utc)
+        cooldown = EtrCooldown(self.path, self.clock)
         decision = cooldown.begin()
         setup_mod._login_etr("u", "p", logging.getLogger("t"), decision, cooldown)
         return cooldown
@@ -104,7 +104,7 @@ def test_login_exception_counts_as_login_failure(inv, monkeypatch) -> None:
 
 def test_login_success_clears_only_the_login_counter(inv, fake_login) -> None:
     inv.run()
-    cooldown = EtrCooldown(inv.path, inv.clock, local_tz=timezone.utc)
+    cooldown = EtrCooldown(inv.path, inv.clock)
     cooldown.begin()
     cooldown.record_failure("sign_in_required")
     inv.clock.now = T0 + timedelta(hours=1)
@@ -119,7 +119,7 @@ def test_login_success_clears_only_the_login_counter(inv, fake_login) -> None:
 
 def test_overall_failure_does_not_touch_the_login_counter(inv, fake_login) -> None:
     inv.run()
-    cooldown = EtrCooldown(inv.path, inv.clock, local_tz=timezone.utc)
+    cooldown = EtrCooldown(inv.path, inv.clock)
     cooldown.begin()
     cooldown.record_failure("sign_in_required")
     state = inv.state()
@@ -128,10 +128,10 @@ def test_overall_failure_does_not_touch_the_login_counter(inv, fake_login) -> No
 
 
 def test_block_page_blocks_the_requests_login_too(inv, fake_login) -> None:
-    cooldown = EtrCooldown(inv.path, inv.clock, local_tz=timezone.utc)
+    cooldown = EtrCooldown(inv.path, inv.clock)
     cooldown.begin()
     cooldown.record_failure(ACCOUNT_BLOCKED)
-    inv.clock.now = T0 + timedelta(hours=6)
+    inv.clock.now = T0 + timedelta(hours=3)
     inv.run()
     assert fake_login.attempts == 0
 
@@ -164,10 +164,10 @@ class _BlockedLogin(_FakeLogin):
 
 def test_block_seen_by_the_requests_login_sets_the_overall_cooldown(inv, monkeypatch, fake_login) -> None:
     monkeypatch.setattr(setup_mod, "EtrService", _BlockedLogin)
-    cooldown = EtrCooldown(inv.path, inv.clock, local_tz=timezone.utc)
+    cooldown = EtrCooldown(inv.path, inv.clock)
     decision = cooldown.begin()
     _service, after = setup_mod._login_etr("u", "p", logging.getLogger("t"), decision, cooldown)
     state = inv.state()
     assert state["last_category"] == ACCOUNT_BLOCKED
-    assert state["do_not_contact_before"] == (T0 + timedelta(hours=12)).isoformat()
+    assert state["do_not_contact_before"] == (T0 + timedelta(hours=4)).isoformat()
     assert (after.allowed, after.category) == (False, ACCOUNT_BLOCKED)
