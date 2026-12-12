@@ -9,8 +9,7 @@ from typing import cast
 FLEX_PRIORITY = ["UTIL", "G", "F", "PG", "SG", "SF", "PF", "C"]  # most → least flexible
 HARD_SLOTS = {"PG", "SG", "SF", "PF", "C"}
 
-# What the pure lineup computation can raise on malformed player rows; on any of these the original
-# lineup is kept and the failure logged.
+# What the optional change-logging can raise on malformed player rows; it is logged and ignored.
 _LATE_SWAP_ERRORS = (KeyError, IndexError, TypeError, ValueError, AttributeError)
 
 
@@ -476,12 +475,9 @@ def rebalance_for_late_swap[P: Mapping[str, object]](
 
         _warn_fallback_failed(logger)
         return lineup
-    except _LATE_SWAP_ERRORS as e:
-        logger = logger or logging.getLogger(__name__)
-        logger.error(
-            "Late-swap rebalancing failed with exception: %s; returning original lineup.",
-            e,
-        )
+    except Exception:
+        # A bad swap must never lose the lineup: keep the original on any error.
+        logger.exception("Late-swap rebalancing failed; returning original lineup.")
         return lineup
 
 

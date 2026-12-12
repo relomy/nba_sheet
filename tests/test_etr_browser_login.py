@@ -104,6 +104,48 @@ def test_acquire_lock_is_exclusive_until_closed(tmp_path) -> None:
     second.close()
 
 
+def _track_opened_handles(monkeypatch) -> list:
+    opened: list = []
+    real_open = open
+
+    def tracking_open(*args, **kwargs):
+        handle = real_open(*args, **kwargs)
+        opened.append(handle)
+        return handle
+
+    monkeypatch.setattr("builtins.open", tracking_open)
+    return opened
+
+
+def test_acquire_lock_returns_open_handle_on_success(monkeypatch, tmp_path) -> None:
+    handle = acquire_lock(str(tmp_path / "etr.lock"))
+
+    assert handle is not None
+    try:
+        assert not handle.closed
+    finally:
+        handle.close()
+
+
+def test_acquire_lock_closes_handle_and_returns_none_when_already_locked(monkeypatch, tmp_path) -> None:
+    opened = _track_opened_handles(monkeypatch)
+    monkeypatch.setattr(browser_login.fcntl, "flock", lambda *_a: (_ for _ in ()).throw(BlockingIOError()))
+
+    assert acquire_lock(str(tmp_path / "etr.lock")) is None
+    assert len(opened) == 1
+    assert opened[0].closed
+
+
+def test_acquire_lock_closes_handle_when_locking_fails_with_other_error(monkeypatch, tmp_path) -> None:
+    opened = _track_opened_handles(monkeypatch)
+    monkeypatch.setattr(browser_login.fcntl, "flock", lambda *_a: (_ for _ in ()).throw(OSError("boom")))
+
+    with pytest.raises(OSError, match="boom"):
+        acquire_lock(str(tmp_path / "etr.lock"))
+    assert len(opened) == 1
+    assert opened[0].closed
+
+
 class _CookieFailedEtrService:
     is_logged_in = False
     username = "user"

@@ -219,3 +219,19 @@ def test_rebalance_for_late_swap_real_lineup_tight_pg() -> None:
     positions = {p["Name"]: p["Position"] for p in result}
     assert positions["Ayo Dosunmu"] == "PG"
     assert positions["Jalen Johnson"] == "PF"
+
+
+def test_rebalance_for_late_swap_returns_original_lineup_on_unexpected_error(monkeypatch, caplog) -> None:
+    from nba_sheet.services import late_swap
+
+    def boom(*_args, **_kwargs):
+        raise ZeroDivisionError("unexpected")
+
+    monkeypatch.setattr(late_swap, "_slots_multiset", boom)
+    lineup = [{"Name": "A", "Team": "AAA", "Position": "PG", "Eligible": "PG"}]
+
+    with caplog.at_level(logging.ERROR):
+        result = rebalance_for_late_swap(lineup, {})
+
+    assert result is lineup
+    assert "ZeroDivisionError" in caplog.text

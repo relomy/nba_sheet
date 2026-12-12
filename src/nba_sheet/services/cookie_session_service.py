@@ -30,7 +30,7 @@ class CookieSessionService:
             with open(self.COOKIE_FILE, "wb") as fp:
                 pickle.dump((self.session.cookies, time.time()), fp)
             self.logger.info("Cookies saved successfully.")
-        except (OSError, pickle.PicklingError, TypeError, AttributeError) as ex:  # pragma: no cover
+        except (OSError, pickle.PickleError, TypeError, AttributeError, ValueError, RecursionError) as ex:
             self.logger.error("Failed to save cookies: %s", ex)
 
     def load_cookies(self) -> bool:

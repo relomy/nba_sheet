@@ -197,3 +197,15 @@ def test_get_team_schedule_normalizes_tipoff_to_utc_from_cache(tmp_path, monkeyp
     assert tipoffs["LAL"].tzinfo is not None
     assert tipoffs["LAL"].isoformat() == "2026-01-05T03:30:00+00:00"
     assert got_matchups == matchups
+
+
+def test_live_and_stats_fetch_treat_index_error_as_fallback(monkeypatch):
+    def boom(*_args, **_kwargs):
+        raise IndexError("list index out of range")
+
+    monkeypatch.setattr(sched.live_scoreboard, "ScoreBoard", boom)
+    monkeypatch.setattr(sched, "_build_team_id_map", boom)
+    today = datetime.now(tz=sched.ET).date()
+
+    assert sched._try_live_scoreboard_for(today, None) == ({}, {})
+    assert sched._try_stats_scoreboard_for(today, None) == ({}, {})
