@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import contextlib
+
 from bs4 import BeautifulSoup
 
 from nba_sheet.services.implementations.etr.normalizers import (
@@ -58,7 +60,8 @@ def _extract_body_rows(table, headers: list[str]) -> list[list[str]]:
 
 
 def _normalize_html_rows(rows: list[list[str]]) -> None:
-    try:
+    # Best effort: an empty table or a row shorter than the header leaves the rest unnormalised.
+    with contextlib.suppress(IndexError):
         if "DK Salary" in rows[0]:
             sidx = rows[0].index("DK Salary")
             for r in rows[1:]:
@@ -67,8 +70,6 @@ def _normalize_html_rows(rows: list[list[str]]) -> None:
             tidx = rows[0].index("Team")
             for r in rows[1:]:
                 r[tidx] = normalize_team(r[tidx])
-    except Exception:
-        pass
 
 
 def extract_html_rows(container: BeautifulSoup) -> list[list[str]] | None:

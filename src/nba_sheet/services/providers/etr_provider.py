@@ -6,9 +6,11 @@ from datetime import UTC, datetime
 from typing import cast
 
 import requests
+from playwright.sync_api import Error as PlaywrightError
 
 from nba_sheet.services.implementations.etr.browser_login import (
     LOCK_PATH,
+    BrowserLoginError,
     BrowserResponse,
     acquire_lock,
     fetch_projections_html,
@@ -52,7 +54,11 @@ class EtrProvider:
                     self._etr_service.password,
                     ETR_PROJECTIONS_URL,
                 )
-        except Exception as exc:  # Playwright and login errors are both non-fatal here
+        except (
+            PlaywrightError,
+            BrowserLoginError,
+            OSError,
+        ) as exc:  # browser, login and lock-file errors are non-fatal
             self._logger.warning("ETR browser login failed: %s", exc)
             return None
 
