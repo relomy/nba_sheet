@@ -3,16 +3,18 @@ from __future__ import annotations
 import logging
 from collections.abc import Mapping, Sequence
 from datetime import UTC, datetime
-from enum import Enum
-from typing import TypeVar, cast
+from enum import StrEnum
+from typing import cast
 
 FLEX_PRIORITY = ["UTIL", "G", "F", "PG", "SG", "SF", "PF", "C"]  # most → least flexible
 HARD_SLOTS = {"PG", "SG", "SF", "PF", "C"}
 
-_P = TypeVar("_P", bound=Mapping[str, object])
+# What the pure lineup computation can raise on malformed player rows; on any of these the original
+# lineup is kept and the failure logged.
+_LATE_SWAP_ERRORS = (KeyError, IndexError, TypeError, ValueError, AttributeError)
 
 
-class LateSwapLogMode(str, Enum):
+class LateSwapLogMode(StrEnum):
     QUIET = "quiet"
     DEFAULT = "default"
 
@@ -416,13 +418,13 @@ def _warn_fallback_failed(logger) -> None:
         )
 
 
-def rebalance_for_late_swap(
-    lineup: list[_P],
+def rebalance_for_late_swap[P: Mapping[str, object]](
+    lineup: list[P],
     team_tipoffs: dict[str, datetime],
     logger: logging.Logger | None = None,
     *,
     log_mode: LateSwapLogMode | str = LateSwapLogMode.DEFAULT,
-) -> list[_P]:
+) -> list[P]:
     """
     Reassign 'Position' to maximize late-swap flexibility:
       - Earliest tipoffs → least-flexible slots (primary positions).
@@ -474,7 +476,7 @@ def rebalance_for_late_swap(
 
         _warn_fallback_failed(logger)
         return lineup
-    except Exception as e:
+    except _LATE_SWAP_ERRORS as e:
         logger = logger or logging.getLogger(__name__)
         logger.error(
             "Late-swap rebalancing failed with exception: %s; returning original lineup.",
@@ -483,13 +485,13 @@ def rebalance_for_late_swap(
         return lineup
 
 
-def _finalize_late_swap(
-    lineup: list[_P],
+def _finalize_late_swap[P: Mapping[str, object]](
+    lineup: list[P],
     assigned: list[Mapping[str, object]],
     logger: logging.Logger | None,
     *,
     log_mode: LateSwapLogMode | str = LateSwapLogMode.DEFAULT,
-) -> list[_P]:
+) -> list[P]:
     if logger is None:
         logger = logging.getLogger(__name__)
     log_mode = _normalize_late_swap_log_mode(log_mode)
@@ -502,11 +504,11 @@ def _finalize_late_swap(
     # Sanity check passed; print BEFORE → AFTER when a slot actually changed
     try:
         _log_late_swap_changes(lineup, assigned, logger, log_position_changes, debug_details)
-    except Exception as ex:
+    except _LATE_SWAP_ERRORS as ex:
         logger.warning("Late-swap change-log failed: %s", ex)
 
     # ``assigned`` holds copies of the lineup's own players with only "Position" reassigned.
-    return cast(list[_P], assigned)
+    return cast(list[P], assigned)
 
 
 def _log_late_swap_changes(

@@ -17,9 +17,7 @@ from nba_sheet.services.topn_structure_notification_state import (
     normalize_notification_state,
 )
 from nba_sheet.services.topn_structure_rendering import (
-    TopNNotification as TopNNotification,
-)
-from nba_sheet.services.topn_structure_rendering import (
+    TopNNotification,
     render_topn_structure_message,
     render_topn_structure_notification,
 )
@@ -345,6 +343,7 @@ def _stabilized_decision(
 
 
 __all__ = [
+    "TopNNotification",
     "build_topn_structure_snapshot",
     "build_topn_structure_stabilization_fingerprint",
     "decide_topn_structure_notification",
