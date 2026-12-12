@@ -1,4 +1,4 @@
-from nba_sheet.services.implementations.fantasylabs.FlabsParser import FlabsParser
+from nba_sheet.services.implementations.fantasylabs.flabs_parser import FlabsParser
 
 
 def test_flabs_parser_read_csv_bytes_and_parse() -> None:

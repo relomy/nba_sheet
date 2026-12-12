@@ -1,7 +1,7 @@
 from datetime import datetime
 from unittest.mock import Mock, patch
 
-from nba_sheet.services.implementations.fantasylabs.FlabsParser import FlabsParser
+from nba_sheet.services.implementations.fantasylabs.flabs_parser import FlabsParser
 from nba_sheet.services.projections.provider_normalizer import normalize_projection_table
 from nba_sheet.services.projections_pipeline import process_flabs_projections, write_flabs_sheet
 from nba_sheet.services.types import ProjectionTable

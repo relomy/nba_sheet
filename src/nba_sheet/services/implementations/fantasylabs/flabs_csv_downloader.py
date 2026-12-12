@@ -28,7 +28,7 @@ class FlabsCSVDownloader:
                 with open(save_to, "wb") as f:
                     f.write(content)
                 self.logger.info(f"Saved FLabs CSV to {save_to}")
-            except Exception as ex:
+            except OSError as ex:
                 self.logger.error(f"Failed to save FLabs CSV to {save_to}: {ex}")
 
         return content
