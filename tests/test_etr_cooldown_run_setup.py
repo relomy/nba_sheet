@@ -147,13 +147,14 @@ def test_lock_held_skip_is_not_counted(run) -> None:
     assert state["do_not_contact_before"] is None
 
 
-def test_login_is_skipped_while_cooldown_active(monkeypatch) -> None:
+def test_login_is_skipped_while_cooldown_active(monkeypatch, tmp_path) -> None:
     calls: list[str] = []
     monkeypatch.setattr(setup_mod.EtrService, "login", lambda _self: calls.append("login"))
     cooldown_decision = CooldownDecision(False)
-    setup_mod._login_etr("u", "p", logging.getLogger("t"), cooldown_decision)
+    cooldown = EtrCooldown(tmp_path / "etr_cooldown.json", _Clock())
+    setup_mod._login_etr("u", "p", logging.getLogger("t"), cooldown_decision, cooldown)
     assert calls == []
-    setup_mod._login_etr("u", "p", logging.getLogger("t"), CooldownDecision(True))
+    setup_mod._login_etr("u", "p", logging.getLogger("t"), CooldownDecision(True), cooldown)
     assert calls == ["login"]
 
 
@@ -171,3 +172,10 @@ def test_interval_skip_logs_reason_and_next_time_and_force_update_does_not_bypas
     skipped = [r.getMessage() for r in caplog.records if "ETR fetch skipped" in r.getMessage()]
     assert skipped and "interval has not elapsed" in skipped[0]
     assert datetime.fromisoformat(run.state()["last_attempt_at"]) == T0
+
+
+def test_unrecorded_outcome_is_logged_as_an_error(run, monkeypatch, caplog) -> None:
+    monkeypatch.setattr(EtrCooldown, "record_failure", lambda _self, _category: False)
+    with caplog.at_level(logging.ERROR):
+        run.invoke()
+    assert "could not be recorded" in caplog.text

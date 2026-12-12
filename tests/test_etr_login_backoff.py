@@ -26,6 +26,7 @@ class _FakeLogin:
 
     def __init__(self, *_args) -> None:
         self.is_logged_in = False
+        self.account_blocked = False
 
     def login(self) -> None:
         type(self).attempts += 1
@@ -149,3 +150,24 @@ def test_state_file_from_before_login_counter_loads(inv, fake_login) -> None:
     )
     inv.run()
     assert fake_login.attempts == 1
+
+
+class _BlockedLogin(_FakeLogin):
+    def __init__(self, *_args) -> None:
+        super().__init__()
+        self.account_blocked = False
+
+    def login(self) -> None:
+        super().login()
+        self.account_blocked = True
+
+
+def test_block_seen_by_the_requests_login_sets_the_overall_cooldown(inv, monkeypatch, fake_login) -> None:
+    monkeypatch.setattr(setup_mod, "EtrService", _BlockedLogin)
+    cooldown = EtrCooldown(inv.path, inv.clock, local_tz=timezone.utc)
+    decision = cooldown.begin()
+    _service, after = setup_mod._login_etr("u", "p", logging.getLogger("t"), decision, cooldown)
+    state = inv.state()
+    assert state["last_category"] == ACCOUNT_BLOCKED
+    assert state["do_not_contact_before"] == (T0 + timedelta(hours=12)).isoformat()
+    assert (after.allowed, after.category) == (False, ACCOUNT_BLOCKED)

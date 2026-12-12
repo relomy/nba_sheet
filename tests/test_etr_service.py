@@ -95,3 +95,35 @@ def test_etr_login_initializes_wordpress_test_cookie(monkeypatch) -> None:
 
     assert service.is_logged_in
     assert saved == [True]
+
+
+class _Session:
+    def __init__(self, account_text: str) -> None:
+        self.account_text = account_text
+        self.cookies = requests.cookies.RequestsCookieJar()
+
+    def get(self, url, **_kwargs):
+        return type("R", (), {"text": self.account_text if "my-account" in url else ""})()
+
+    def post(self, *_args, **_kwargs):
+        return type("R", (), {"text": ""})()
+
+
+def _login_service(monkeypatch, tmp_path, account_text: str) -> EtrService:
+    service = EtrService("u", "p")
+    monkeypatch.setattr(service, "COOKIE_FILE", str(tmp_path / "none.pkl"))
+    monkeypatch.setattr(service, "session", _Session(account_text))
+    return service
+
+
+def test_login_flags_a_block_page_on_the_account_check(monkeypatch, tmp_path) -> None:
+    service = _login_service(monkeypatch, tmp_path, "We’ve noticed unusually high activity on this account.")
+    service.login()
+    assert service.is_logged_in is False
+    assert service.account_blocked is True
+
+
+def test_login_without_a_block_page_is_not_flagged(monkeypatch, tmp_path) -> None:
+    service = _login_service(monkeypatch, tmp_path, "<html>wp-login</html>")
+    service.login()
+    assert service.account_blocked is False

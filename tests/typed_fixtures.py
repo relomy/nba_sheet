@@ -3,6 +3,7 @@ from __future__ import annotations
 from datetime import UTC, datetime
 from typing import Any, cast
 
+from nba_sheet.services.etr_cooldown import CooldownDecision
 from nba_sheet.services.notification_settings import NotificationSettings
 from nba_sheet.services.opto_comparison import compare_optos
 from nba_sheet.services.pipeline_types import RunConfig, Services, UpdateCheck
@@ -44,6 +45,16 @@ def run_config(**overrides: Any) -> RunConfig:
     return RunConfig(**{**values, **overrides})
 
 
+class NullCooldown:
+    """An ETR cooldown that records nothing, for tests that do not exercise it."""
+
+    def record_success(self) -> bool:
+        return True
+
+    def record_failure(self, _category: str) -> bool:
+        return True
+
+
 def services(**overrides: Any) -> Services:
     """Services with placeholder objects; override only what a test uses."""
     values: dict[str, Any] = {
@@ -52,6 +63,8 @@ def services(**overrides: Any) -> Services:
         "flabs_service": None,
         "flabs_disabled": False,
         "etr_service": None,
+        "etr_cooldown": NullCooldown(),
+        "etr_decision": CooldownDecision(True),
     }
     return Services(**{**values, **overrides})
 

@@ -6,6 +6,7 @@ import requests
 
 from nba_sheet import config as app_config
 from nba_sheet.services.cookie_session_service import CookieSessionService
+from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, classify_etr_page
 
 
 class EtrService(CookieSessionService):
@@ -21,6 +22,11 @@ class EtrService(CookieSessionService):
         self.account_url = "https://establishtherun.com/my-account/"
         self.username = username
         self.password = password
+        self.account_blocked = False  # a requests response showed ETR's "unusually high activity" page
+
+    def _note_page(self, text: str) -> None:
+        if classify_etr_page(text) is EtrPageCategory.ACCOUNT_BLOCKED:
+            self.account_blocked = True
 
     def login(self) -> None:
         """Log in to ETR, reusing stored cookies when possible."""
@@ -41,11 +47,14 @@ class EtrService(CookieSessionService):
         }
 
         # A cached login page can omit WordPress's required test cookie.
-        self.session.get(self.login_url, headers={"Cache-Control": "no-cache", "Pragma": "no-cache"})
+        login_page = self.session.get(self.login_url, headers={"Cache-Control": "no-cache", "Pragma": "no-cache"})
+        self._note_page(login_page.text)
 
         # Send the login request
-        _ = self.session.post(self.login_url, data=payload, allow_redirects=True)
+        posted = self.session.post(self.login_url, data=payload, allow_redirects=True)
+        self._note_page(posted.text)
         account_response = self.session.get(self.account_url)
+        self._note_page(account_response.text)
 
         # Check if login was successful by inspecting the response
         if "You are logged in to" in account_response.text:
@@ -59,6 +68,7 @@ class EtrService(CookieSessionService):
         """Verify the current session by requesting the account page."""
         # Check if the current session is logged in by requesting the account page
         account_response = self.session.get(self.account_url)
+        self._note_page(account_response.text)
         return "You are logged in to" in account_response.text
 
     def get(self, url: str) -> requests.Response:

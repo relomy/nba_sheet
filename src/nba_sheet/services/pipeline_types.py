@@ -45,8 +45,8 @@ class Services:
     flabs_service: FlabsService | None
     flabs_disabled: bool
     etr_service: EtrService
-    etr_cooldown: EtrCooldown | None = None
-    etr_decision: CooldownDecision = CooldownDecision(True)
+    etr_cooldown: EtrCooldown
+    etr_decision: CooldownDecision
 
 
 @dataclass(frozen=True)
