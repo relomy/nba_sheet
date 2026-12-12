@@ -15,6 +15,7 @@ FETCH_INTERVAL_SLATE = timedelta(minutes=5)
 FETCH_INTERVAL_PRE = timedelta(minutes=15)
 COOLDOWN_CAP_SLATE = timedelta(minutes=30)
 COOLDOWN_CAP_PRE = timedelta(hours=4)
+PRE_TIP_WINDOW = timedelta(minutes=15)
 _EASTERN = ZoneInfo("America/New_York")
 
 TipoffSource = Callable[[date], Mapping[str, datetime]]
@@ -32,6 +33,11 @@ class SlateWindow:
     def start(self) -> datetime:
         return self.first_tip - SLATE_LEAD
 
+    @property
+    def slate_key(self) -> str:
+        """The Eastern date of first tip, as ISO text: names the slate."""
+        return self.first_tip.astimezone(_EASTERN).date().isoformat()
+
 
 def no_slate_window(_now: datetime) -> SlateWindow | None:
     return None
@@ -43,6 +49,11 @@ def is_after_last_tip(window: SlateWindow | None, now: datetime) -> bool:
 
 def _in_window(window: SlateWindow | None, now: datetime) -> bool:
     return window is not None and window.start <= now < window.last_tip
+
+
+def in_pre_tip_window(window: SlateWindow | None, now: datetime) -> bool:
+    """The 15 min before first tip."""
+    return window is not None and window.first_tip - PRE_TIP_WINDOW <= now < window.first_tip
 
 
 def fetch_interval(window: SlateWindow | None, now: datetime) -> timedelta:

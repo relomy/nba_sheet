@@ -183,6 +183,11 @@ def _warn_unrecorded(saved: bool, what: str, logger: logging.Logger) -> None:
         logger.error("ETR %s could not be recorded; the next run may contact ETR sooner than intended.", what)
 
 
+def _login_permitted(decision: CooldownDecision, cooldown: EtrCooldown) -> bool:
+    """The requests login runs outside its own cooldown, or under the once-per-slate pre-tip override."""
+    return decision.pre_tip_override or cooldown.login_allowed()
+
+
 def _login_etr(
     username: str,
     password: str,
@@ -198,7 +203,7 @@ def _login_etr(
     service = EtrService(username, password)
     if not decision.allowed:
         return service, decision
-    if not cooldown.login_allowed():
+    if not _login_permitted(decision, cooldown):
         logger.info("ETR requests login skipped: login cooldown active; using the browser fallback.")
         return service, decision
     if _try_login(service, logger):

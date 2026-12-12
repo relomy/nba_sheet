@@ -75,6 +75,11 @@ When a check fails, its JSON output can include these fields:
   answer as the updater. A schedule failure falls back to the 15 min rule and is
   logged. When both apply, the later resume time is reported, as the updater does. `until` is the UTC time the
   updater may contact ETR again.
+  In the 15 min before first tip, the updater makes one attempt per slate that
+  overrides any cooldown or minimum interval (and the requests-login cooldown).
+  `check_etr` reports that decision, so no `cooldown` key appears while the
+  override is still unused; it never uses the override up (the updater's marker
+  is `pre_tip_attempt_slate` in the state file).
 - `login_cooldown`: present only while the requests login is in its own backoff,
   in the same shape with `category` `requests_login_failed`. The updater skips
   only the requests login then and still uses the browser fallback.

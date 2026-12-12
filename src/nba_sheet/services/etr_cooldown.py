@@ -17,6 +17,7 @@ from nba_sheet.services.slate_window import (
     clamp_resume,
     cooldown_cap,
     fetch_interval,
+    in_pre_tip_window,
     is_after_last_tip,
     no_slate_window,
 )
@@ -59,6 +60,7 @@ class CooldownDecision:
     allowed: bool
     category: str | None = None
     until: datetime | None = None
+    pre_tip_override: bool = False  # allowed only by the once-per-slate pre-tip attempt
 
 
 @dataclass(frozen=True)
@@ -71,6 +73,8 @@ class CooldownState:
     do_not_contact_before: datetime | None = None
     login_failure_count: int = 0
     login_do_not_contact_before: datetime | None = None
+    pre_tip_attempt_slate: str | None = None  # slate_key of the slate whose pre-tip attempt was used
+    pre_tip_attempt_failed: bool = False  # that attempt ended in a failure
 
     @classmethod
     def from_json(cls, raw: dict[str, Any], source: Path) -> CooldownState:
@@ -93,6 +97,8 @@ class CooldownState:
             do_not_contact_before=field("do_not_contact_before", _aware, None),
             login_failure_count=field("login_failure_count", _count, 0),
             login_do_not_contact_before=field("login_do_not_contact_before", _aware, None),
+            pre_tip_attempt_slate=field("pre_tip_attempt_slate", _text, None),
+            pre_tip_attempt_failed=field("pre_tip_attempt_failed", _flag, False),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -107,6 +113,8 @@ class CooldownState:
             "do_not_contact_before": iso(self.do_not_contact_before),
             "login_failure_count": self.login_failure_count,
             "login_do_not_contact_before": iso(self.login_do_not_contact_before),
+            "pre_tip_attempt_slate": self.pre_tip_attempt_slate,
+            "pre_tip_attempt_failed": self.pre_tip_attempt_failed,
         }
 
 
@@ -122,10 +130,22 @@ def _text(value: Any) -> str:
     return value
 
 
+def _flag(value: Any) -> bool:
+    if not isinstance(value, bool):
+        raise TypeError("not a boolean")
+    return value
+
+
+def _override_available(state: CooldownState, window: SlateWindow | None, now: datetime) -> bool:
+    """In the pre-tip window with this slate's one attempt still unused."""
+    return window is not None and in_pre_tip_window(window, now) and state.pre_tip_attempt_slate != window.slate_key
+
+
 def decide(state: CooldownState, now: datetime, window: SlateWindow | None) -> CooldownDecision:
     """Pure: may ETR be contacted at `now`? The later of the cooldown and the minimum interval wins.
 
     After last tip nothing is allowed. Before the window opens, a stored resume time is clamped to its start.
+    In the 15 min before first tip, one attempt per slate overrides any cooldown or interval (`pre_tip_override`).
     """
     if is_after_last_tip(window, now):
         return CooldownDecision(False, AFTER_LAST_TIP, None)
@@ -138,6 +158,8 @@ def decide(state: CooldownState, now: datetime, window: SlateWindow | None) -> C
         if interval_until > now and (until is None or interval_until > until):
             until, category = interval_until, INTERVAL_NOT_ELAPSED
     if until is not None and now < until:
+        if _override_available(state, window, now):
+            return CooldownDecision(True, pre_tip_override=True)
         return CooldownDecision(False, category, until)
     return CooldownDecision(True)
 
@@ -161,6 +183,7 @@ class EtrCooldown:
         self._clock = clock
         self._slate_window = slate_window
         self._state = CooldownState()
+        self._override_slate: str | None = None  # set when this run's attempt is the pre-tip override
 
     def _load(self) -> CooldownState:
         try:
@@ -191,12 +214,17 @@ class EtrCooldown:
         """May ETR be contacted now? If so, record the attempt time first (fail closed if that cannot be saved)."""
         self._state = self._load()
         now = self._clock()
-        decision = decide(self._state, now, self._slate_window(now))
+        window = self._slate_window(now)
+        decision = decide(self._state, now, window)
         if not decision.allowed:
             return decision
-        if not self._update(last_attempt_at=now):
+        changes: dict[str, Any] = {"last_attempt_at": now}
+        if window is not None and decision.pre_tip_override:
+            self._override_slate = window.slate_key
+            changes.update(pre_tip_attempt_slate=self._override_slate, pre_tip_attempt_failed=False)
+        if not self._update(**changes):
             return CooldownDecision(False, STATE_WRITE_FAILED, None)
-        return CooldownDecision(True)
+        return decision
 
     def login_allowed(self) -> bool:
         """May the requests login run? It has its own failure counter, separate from the overall cooldown."""
@@ -223,9 +251,17 @@ class EtrCooldown:
         """Whether the requests login is in its own backoff now, without writing any state."""
         return decide_login(self._load(), self._clock())
 
+    def pre_tip_attempt_failed(self) -> bool:
+        """Did the pre-tip attempt of the current slate fail? (Read by the alerts; False before any outcome.)"""
+        window = self._slate_window(self._clock())
+        state = self._state if self._override_slate else self._load()
+        return window is not None and state.pre_tip_attempt_slate == window.slate_key and state.pre_tip_attempt_failed
+
     def record_success(self) -> bool:
         """Clear the cooldown. False when the state could not be written."""
-        return self._update(failure_count=0, last_category=None, do_not_contact_before=None)
+        return self._update(
+            failure_count=0, last_category=None, do_not_contact_before=None, pre_tip_attempt_failed=False
+        )
 
     def record_failure(self, category: str) -> bool:
         """Extend the cooldown, within the cap and window in force now. False when the state could not be written."""
@@ -237,4 +273,7 @@ class EtrCooldown:
         if category == ACCOUNT_BLOCKED:
             count, wait = max(count, _cap_level()), cap
         until = clamp_resume(window, now, now + wait)
-        return self._update(failure_count=count, last_category=category, do_not_contact_before=until)
+        changes: dict[str, Any] = {}
+        if self._override_slate:
+            changes["pre_tip_attempt_failed"] = True
+        return self._update(failure_count=count, last_category=category, do_not_contact_before=until, **changes)
