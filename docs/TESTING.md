@@ -13,8 +13,11 @@ uv run pytest
 scripts/check-quality.sh
 ```
 
-`scripts/check-quality.sh` is the single source for the format, lint, type,
-complexity-floor, and ratchet commands; the pre-commit hook runs it too.
+`scripts/check-quality.sh` is the single source for the py-standard, format, lint,
+type, complexity-floor, and ratchet commands; the pre-commit hook runs it too.
+Its first step is `py-standard-check --local .` (py-standard v0.3.0), which checks
+the Ruff config, ty settings and tool pins, and compares `.venv` with `uv.lock`;
+run `uv sync --all-groups` if it reports a stale `.venv`.
 
 The `test` dependency group is installed by default. The `quality` group is
 not, so install all groups before running formatting, lint, type, or complexity
