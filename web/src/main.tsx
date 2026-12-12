@@ -6,10 +6,9 @@ import { slate } from "./slate";
 import { money, type LineupPick, type Player } from "./model";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
 import { restorePersonalState, savePersonalState } from "./personal-state";
+import { fetchSnapshot, syntheticSlate } from "./snapshot-loader";
 import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
 import "./style.css";
-
-const syntheticSlate = parseSnapshot(syntheticExample);
 
 function formatDate(value: string): string {
   return new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeZone: "America/New_York" }).format(new Date(value));
@@ -19,17 +18,17 @@ function exportCsv(picks: LineupPick[]): string {
   return ["Slot,Player,Team,Eligibility,Salary,Projection", ...picks.map(({ slot, player }) => [slot, player.name, player.team, player.positions.join("/"), player.salary, player.projection].map((value) => `"${String(value).replaceAll('"', '""')}"`).join(","))].join("\n");
 }
 
-function App() {
+function App({ initial }: { initial: Awaited<ReturnType<typeof fetchSnapshot>> }) {
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
       const saved = localStorage.getItem("baseline-theme");
       return saved === "light" || saved === "dark" ? saved : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     } catch { return "light"; }
   });
-  const [snapshot, setSnapshot] = useState<SlateSnapshot | null>(syntheticSlate);
-  const [players, setPlayers] = useState<Player[]>(() => restorePersonalState(syntheticSlate, localStorage));
+  const [snapshot, setSnapshot] = useState<SlateSnapshot | null>(initial.snapshot);
+  const [players, setPlayers] = useState<Player[]>(() => restorePersonalState(initial.snapshot, localStorage));
   const [route, setRoute] = useState<"overview" | "customize">("overview");
-  const [error, setError] = useState("");
+  const [error, setError] = useState(initial.error);
   const [copied, setCopied] = useState(false);
   const [customLineup, setCustomLineup] = useState<LineupPick[] | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -104,7 +103,7 @@ function App() {
           </> : <div className="no-baseline"><div className="empty-mark"><Activity size={18} /></div><strong>Recommendation unavailable</strong><p>The sample player pool is for exploring the optimizer. No published lineup or source timestamps are included.</p><button className="secondary-btn" onClick={() => loadSnapshot(syntheticExample)}>Preview synthetic recommendation example</button></div>}
         </section>
         <aside className="panel context-panel"><div className="section-overline">02 <span>/</span> SLATE DETAILS</div><h2>Data at a glance</h2><div className="detail-list"><div><span>Source</span><strong>{snapshot?.source.name ?? "Not connected"}</strong></div><div><span>Projection metric</span><strong>{snapshot?.metric ?? "Not available"}</strong></div><div><span>Source update</span><strong>{snapshot && !isSynthetic ? formatDate(snapshot.source.updatedAt) : "Not available"}</strong></div><div><span>Player pool</span><strong>{snapshot ? `${snapshot.players.length} players` : `${slate.length} sample players`}</strong></div><div><span>Slate salary cap</span><strong>{money(snapshot?.slate.salaryCap ?? 50000)}</strong></div></div>
-          <div className="context-callout">{snapshot && !isSynthetic ? sourceAgeHours! < -0.1 ? "The source timestamp is ahead of this device clock; freshness could not be established." : sourceAgeHours! > 24 ? "This snapshot's source timestamp is over 24 hours old. Verify the slate before using it." : sourceAgeHours! > 6 ? "The source timestamp is several hours old. Check for late news before relying on it." : "The source timestamp is recent. Confirm player availability before making decisions." : "Use Import snapshot to load a pipeline export. The browser does not fetch data or publish results."}</div>
+          <div className="context-callout">{snapshot && !isSynthetic ? sourceAgeHours! < -0.1 ? "The source timestamp is ahead of this device clock; freshness could not be established." : sourceAgeHours! > 24 ? "This snapshot's source timestamp is over 24 hours old. Verify the slate before using it." : sourceAgeHours! > 6 ? "The source timestamp is several hours old. Check for late news before relying on it." : "The source timestamp is recent. Confirm player availability before making decisions." : "Use Import snapshot to load a pipeline export. The browser does not publish results."}</div>
           {snapshot && <button className="text-action" onClick={() => { setSnapshot(null); setPlayers(slate); setCustomLineup(null); setError(""); }}>{isSynthetic ? "Hide example recommendation" : "Clear imported snapshot"}</button>}
         </aside>
       </div>
@@ -121,6 +120,7 @@ if (prototypeEnabled) {
     root.render(<React.StrictMode><SlatePrototype snapshot={syntheticSlate} /></React.StrictMode>);
   });
 } else {
-  root.render(<React.StrictMode><App /></React.StrictMode>);
+  // Render once the fetch settles, so a late response can't replace a snapshot the user is already working in.
+  void fetchSnapshot().then((initial) => root.render(<React.StrictMode><App initial={initial} /></React.StrictMode>));
 }
 if (import.meta.hot) import.meta.hot.dispose(() => root.unmount());

@@ -78,7 +78,8 @@ relative to the repo root). It defaults to `browser_snapshot.json` in the repo r
 `snapshot_upload.py` (`docs/browser-snapshot.md#upload`) reads these from the environment or
 `.env` only, never `config.json`. With any of them unset or blank it uploads nothing.
 (`services/snapshot_upload.py:R2Settings`)
-- `R2_BUCKET`: the bucket holding the snapshot object
+- `R2_BUCKET`: the bucket holding the snapshot object; `nba-sheet-snapshot`, the one the
+  dashboard Worker reads (`wrangler.jsonc`)
 - `R2_ACCOUNT_ID`: the Cloudflare account ID, which forms the S3 endpoint
 - `R2_ACCESS_KEY_ID`
 - `R2_SECRET_ACCESS_KEY`

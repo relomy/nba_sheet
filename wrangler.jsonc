@@ -1,10 +1,17 @@
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "nba-sheet-dashboard",
+  "main": "./web/worker/index.ts",
   "compatibility_date": "2026-10-28",
+  // ACCESS_TEAM_DOMAIN and ACCESS_AUD are set in the Cloudflare dashboard, not here; a deploy must not remove them.
+  "keep_vars": true,
   "assets": {
     "directory": "./dist",
-    "not_found_handling": "single-page-application"
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
   },
+  // Read-only here; the uploader writes it (docs/deploy-dashboard.md#snapshot-object).
+  "r2_buckets": [{ "binding": "SNAPSHOT_BUCKET", "bucket_name": "nba-sheet-snapshot" }],
   "previews": {}
 }
