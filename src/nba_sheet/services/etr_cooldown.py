@@ -131,6 +131,15 @@ class EtrCooldown:
         self._state.update(login_failure_count=count, login_do_not_contact_before=(self._clock() + wait).isoformat())
         self._save()
 
+    def peek(self) -> CooldownDecision:
+        """Report whether a cooldown is active without writing any state (for diagnostics)."""
+        state = self._load()
+        until_raw = state["do_not_contact_before"]
+        until = datetime.fromisoformat(until_raw) if until_raw else None
+        if until is not None and self._clock() < until:
+            return CooldownDecision(False, state["last_category"], until)
+        return CooldownDecision(True)
+
     def record_success(self) -> None:
         self._state.update(failure_count=0, last_category=None, do_not_contact_before=None)
         self._save()

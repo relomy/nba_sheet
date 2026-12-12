@@ -53,6 +53,38 @@ uv run --locked python -m nba_sheet.cli.check_etr --rendered-html /path/to/etr-d
 This uses the updater's persistent browser profile and lock. The output file may
 contain authenticated page data. The updater itself does not write this HTML.
 
+## Failure fields and the ETR cooldown
+
+When a check fails, its JSON output can include these fields:
+
+- `category`: why the fetch failed, from the same classifier the updater logs:
+  `account_blocked` (ETR's "unusually high activity" page), `cloudflare_challenge`,
+  `sign_in_required`, `unusable_projections`, or `error` for an exception that
+  fits none of these.
+- `exception_class` and `exception_message`: set when an exception was raised.
+  The message is cut to 200 characters and has the ETR username and password
+  removed.
+- `cooldown`: present only while an ETR cooldown is active, as
+  `{"active": true, "category": ..., "until": ...}`. `until` is the UTC time the
+  updater may contact ETR again. A warning with the same category and time is
+  logged. When no cooldown is active, or the state file is missing or
+  unreadable, the key is absent.
+
+`check_etr` only reads the cooldown state file (default `etr_cooldown.json`
+beside the other state files; `NBA_SHEET_ETR_COOLDOWN_FILE` overrides it). It
+never writes it, and an active cooldown does not stop the check from running.
+A failing check therefore never starts, extends or clears a cooldown.
+
+Every probe counts as ETR activity. Each mode contacts ETR (a login, a
+projections request, or a browser session), and ETR can count these against the
+account just as it counts updater traffic. While a cooldown is active, and
+especially after `account_blocked`, do not run `check_etr` repeatedly; wait for
+the `until` time.
+
+To reset the cooldown after ETR lifts the account flag, delete the state file.
+The next updater run then behaves as if there were no history and does a full
+fetch.
+
 The authenticated page also changed its embedded projection data from a
 backtick-delimited `JSON.parse` argument to an escaped, double-quoted JSON string.
 The parser supports both forms by decoding the outer JSON string when present,

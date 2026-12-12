@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+from datetime import datetime, timezone
 from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,7 +13,8 @@ from tempfile import TemporaryDirectory
 import requests
 from dotenv import load_dotenv
 
-from nba_sheet.config import load_config
+from nba_sheet.config import etr_cooldown_path, load_config
+from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.implementations.etr.browser_login import (
     LOCK_PATH,
     acquire_lock,
@@ -27,6 +29,17 @@ from nba_sheet.services.providers.etr_provider import ETR_PROJECTIONS_URL, EtrPr
 logger = logging.getLogger(__name__)
 
 _MESSAGE_LIMIT = 200
+logger = logging.getLogger(__name__)
+
+
+def _report_cooldown(result: dict[str, object]) -> None:
+    """Read the persisted ETR cooldown and report it when active. Never writes it."""
+    decision = EtrCooldown(etr_cooldown_path(), lambda: datetime.now(timezone.utc)).peek()
+    if decision.allowed:
+        return
+    until = decision.until.isoformat() if decision.until else None
+    result["cooldown"] = {"active": True, "category": decision.category, "until": until}
+    logger.warning("ETR cooldown is active: category=%s, resumes at %s.", decision.category, until)
 
 
 def _usable_rows(service: EtrService, text: str) -> int:
@@ -75,6 +88,7 @@ def _chromium_login_cookies(profile: str | None):
 def _check_chromium(profile: str | None) -> int:
     """Probe the existing ETR login without touching the updater cache."""
     result: dict[str, object] = {"url": ETR_PROJECTIONS_URL, "usable_rows": 0}
+    _report_cooldown(result)
     try:
         cookies = _chromium_login_cookies(profile)
         if not cookies:
@@ -100,6 +114,7 @@ def _check_chromium(profile: str | None) -> int:
 def _check_rendered_html(path: Path) -> int:
     service = _configured_service()
     result: dict[str, object] = {"url": ETR_PROJECTIONS_URL, "usable_rows": 0}
+    _report_cooldown(result)
     try:
         lock = acquire_lock(LOCK_PATH)
         if lock is None:
@@ -129,6 +144,7 @@ def main() -> int:
     service = _configured_service()
     url = ETR_PROJECTIONS_URL
     result: dict[str, object] = {"url": url, "authenticated": False}
+    _report_cooldown(result)
     with TemporaryDirectory(prefix="nba-sheet-etr-check-") as directory:
         service.COOKIE_FILE = str(Path(directory) / "cookies.pkl")
         service.login()
