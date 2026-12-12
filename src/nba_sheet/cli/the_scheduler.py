@@ -26,8 +26,9 @@ def run_main_script():
     try:
         logger.info("Task started.")
         main()
-    except Exception as ex:
-        logger.error("An error occurred during script execution: %s", ex)
+    except Exception:
+        # Top-level guard: a failed run must not stop the scheduler, so catch everything and log the traceback.
+        logger.exception("An error occurred during script execution")
     else:
         logger.info("Task completed successfully.")
 

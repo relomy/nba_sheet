@@ -64,7 +64,7 @@ def _extract_from_dataset_script(txt: str, logger) -> list[list[str]] | None:
         encoded_string = m.group("string")
         payload = json.loads(encoded_string) if encoded_string is not None else m.group("template")
         blob = json.loads(payload)
-    except Exception:
+    except (ValueError, TypeError):  # JSONDecodeError is a ValueError; a missing group gives None -> TypeError
         return None
 
     players = blob.get("rows")
@@ -95,13 +95,13 @@ def _extract_via_dataset(scripts, logger) -> list[list[str]] | None:
 def _parse_candidate_blob(txt: str) -> dict | None:
     try:
         return json.loads(txt)
-    except Exception:
+    except ValueError:
         m = _re.search(r"(\{.*\})", txt, flags=_re.DOTALL)
         if not m:
             return None
         try:
             return json.loads(m.group(1))
-        except Exception:
+        except ValueError:
             return None
 
 
@@ -201,7 +201,7 @@ def _apply_generic_postprocessing(header: list[str], rows: list[list[str]], logg
             for r in rows[1:]:
                 r[tidx] = normalize_team(r[tidx])
         _map_fpts_to_dk_points(header, rows)
-    except Exception as ex:
+    except (IndexError, ValueError) as ex:
         warn(logger, "Failed generic fpts→DK Points mapping: %s", ex)
 
 

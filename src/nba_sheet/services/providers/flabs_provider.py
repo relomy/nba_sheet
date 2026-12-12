@@ -6,9 +6,9 @@ from typing import Any
 
 import requests
 
-from nba_sheet.services.implementations.fantasylabs.FlabsCSVDownloader import FlabsCSVDownloader
-from nba_sheet.services.implementations.fantasylabs.FlabsParser import FlabsParser
-from nba_sheet.services.implementations.fantasylabs.FlabsProjectionMetadataService import (
+from nba_sheet.services.implementations.fantasylabs.flabs_csv_downloader import FlabsCSVDownloader
+from nba_sheet.services.implementations.fantasylabs.flabs_parser import FlabsParser
+from nba_sheet.services.implementations.fantasylabs.flabs_projection_metadata_service import (
     FlabsProjectionMetadataService,
 )
 from nba_sheet.services.providers.models import ProviderFetchResult, ProviderUpdate

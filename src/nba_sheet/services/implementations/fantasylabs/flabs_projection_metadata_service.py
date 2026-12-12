@@ -1,4 +1,4 @@
-# services/implementations/fantasylabs/FlabsProjectionMetadataService.py
+# services/implementations/fantasylabs/flabs_projection_metadata_service.py
 
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo

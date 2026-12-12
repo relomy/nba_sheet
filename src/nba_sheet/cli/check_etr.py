@@ -18,6 +18,8 @@ from nba_sheet.services.implementations.etr.parser import EtrParser
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.providers.etr_provider import ETR_PROJECTIONS_URL, EtrProvider, usable_projection
 
+logger = logging.getLogger(__name__)
+
 
 def _record_chromium_response(response: requests.Response, result: dict[str, object]) -> None:
     challenged = response.headers.get("cf-mitigated") == "challenge"
@@ -57,6 +59,8 @@ def _check_chromium(profile: str | None) -> int:
     except requests.RequestException:
         result["error"] = "projection_request_failed"
     except Exception:
+        # Diagnostic CLI: any failure becomes a JSON error code; the traceback goes to the log.
+        logger.exception("Chromium session check failed")
         result["error"] = "chromium_session_check_failed"
     print(json.dumps(result, sort_keys=True))
     return 0 if result["usable_rows"] else 1
@@ -77,6 +81,8 @@ def _check_rendered_html(path: Path) -> int:
             projections = EtrProvider(service).fetch(html, include_all=False)
             result["usable_rows"] = sum(usable_projection(record) for record in projections.records.values())
     except Exception:
+        # Diagnostic CLI: any failure becomes a JSON error code; the traceback goes to the log.
+        logger.exception("Rendered projection check failed")
         result["error"] = "rendered_projection_check_failed"
     print(json.dumps(result, sort_keys=True))
     return 0 if result["usable_rows"] else 1

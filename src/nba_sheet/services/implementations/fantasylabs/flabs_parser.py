@@ -37,7 +37,7 @@ class FlabsParser:
                 def to_float(v):
                     try:
                         return float(v)
-                    except Exception:
+                    except (TypeError, ValueError):
                         return 0.0
 
                 minutes = to_float(row.get("Minutes", 0))
@@ -56,7 +56,7 @@ class FlabsParser:
                     "Tipoff (ET)": None,  # filled by schedule service
                 }
 
-            except Exception as ex:
+            except (AttributeError, TypeError, ValueError) as ex:
                 self.logger.error(f"Error parsing row for player: {row} -> {ex}")
 
         self.logger.info(f"FLabsParser: Parsed {len(results)} players.")

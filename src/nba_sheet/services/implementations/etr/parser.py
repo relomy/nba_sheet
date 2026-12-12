@@ -54,7 +54,7 @@ class EtrParser:
         except ProjectionsNotAvailable as ex:
             self.logger.info(f"ETR message-only payload: {ex}")
             return [], False
-        except Exception as ex:
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError) as ex:
             err(self.logger, f"JSON parse failure: {ex}")
 
         # HTML fallback (if JSON absent)
@@ -105,7 +105,7 @@ class EtrParser:
 
             dt = datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S%z")
             return dt.astimezone(UTC)
-        except Exception as ex:
+        except (ValueError, TypeError, AttributeError) as ex:
             err(self.logger, "Error parsing 'Projections Last Updated': %s", ex)
             return None
 

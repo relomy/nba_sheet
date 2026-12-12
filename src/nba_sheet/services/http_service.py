@@ -15,9 +15,13 @@ DEFAULT_HEADERS = {
 }
 
 
+class HttpStatusError(RuntimeError):
+    """Raised when an endpoint answers with a status other than 200."""
+
+
 def get_html(endpoint, headers=None):
     headers = headers or DEFAULT_HEADERS
     response = requests.get(endpoint, headers=headers, timeout=30)
     if response.status_code != 200:
-        raise Exception(f"Requests status != 200. It is: {response.status_code}")
+        raise HttpStatusError(f"Requests status != 200. It is: {response.status_code}")
     return response.text

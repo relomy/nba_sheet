@@ -1,9 +1,10 @@
 from __future__ import annotations
 
+import contextlib
 import json
 import logging
 from dataclasses import dataclass
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -16,7 +17,10 @@ from nba_sheet import config as app_config
 
 # Time zones
 ET = ZoneInfo("America/New_York")
-UTC = ZoneInfo("UTC")
+
+# What a scoreboard fetch can raise: network/IO failures (requests errors are OSErrors), bad JSON or
+# unexpected payload shapes. Callers fall back to the next source.
+_FETCH_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError)
 
 # Optional: if you maintain any special-case tricode fixes, add here.
 TEAM_ABBR_NORMALIZATIONS: dict[str, str] = {
@@ -52,7 +56,7 @@ def _load_cached(paths_file: Path, logger: logging.Logger | None) -> tuple[dict[
                 mat_map = data.get("matchups", {})
                 if isinstance(tip_map, dict) and isinstance(mat_map, dict):
                     return tip_map, mat_map
-    except Exception as ex:  # pragma: no cover
+    except (OSError, ValueError, AttributeError) as ex:  # pragma: no cover
         if logger:
             logger.warning("Failed reading schedule cache %s: %s", paths_file, ex)
     return {}, {}
@@ -72,7 +76,7 @@ def _save_cached(
                 ensure_ascii=False,
                 indent=2,
             )
-    except Exception as ex:  # pragma: no cover
+    except (OSError, TypeError) as ex:  # pragma: no cover
         if logger:
             logger.warning("Failed writing schedule cache %s: %s", paths_file, ex)
 
@@ -81,13 +85,11 @@ def _build_team_id_map() -> dict[int, str]:
     """id -> TEAM_TRICODE (abbreviation)"""
     id_map: dict[int, str] = {}
     for t in teams_static.get_teams():
-        try:
+        with contextlib.suppress(TypeError, ValueError):  # skip malformed team entries
             abbr = _normalize_team_abbr(str(t.get("abbreviation", "")))
             tid = int(t.get("id"))
             if abbr and tid:
                 id_map[tid] = abbr
-        except Exception:
-            continue
     return id_map
 
 
@@ -109,7 +111,7 @@ def _live_game_slot(game: dict) -> tuple[str, str, datetime] | None:
         return None
     try:
         dt_utc = datetime.fromisoformat(iso_utc).astimezone(UTC)
-    except Exception:
+    except (ValueError, TypeError):
         return None
     home = _normalize_team_abbr(game.get("homeTeam", {}).get("teamTricode", ""))
     away = _normalize_team_abbr(game.get("awayTeam", {}).get("teamTricode", ""))
@@ -132,12 +134,12 @@ def _stats_row_game(row, slate_date: date, team_id_map) -> tuple[str, str, datet
             tzinfo=ET,
         )
         dt_utc = dt_local.astimezone(UTC)
-    except Exception:
+    except ValueError:
         return None
     try:
         home_id = int(row.get("HOME_TEAM_ID"))
         away_id = int(row.get("VISITOR_TEAM_ID"))
-    except Exception:
+    except (TypeError, ValueError):
         return None
     home = _normalize_team_abbr(team_id_map.get(home_id, ""))
     away = _normalize_team_abbr(team_id_map.get(away_id, ""))
@@ -150,15 +152,12 @@ def _fresh_cached_schedule(paths, logger) -> tuple[dict[str, datetime], dict[str
     cached_tip_iso, cached_matchups = _load_cached(paths.file, logger)
     cache_age = None
     if paths.file.exists():
-        cache_dt = datetime.fromtimestamp(paths.file.stat().st_mtime, timezone.utc)
-        cache_age = (datetime.now(timezone.utc) - cache_dt).total_seconds()
+        cache_dt = datetime.fromtimestamp(paths.file.stat().st_mtime, UTC)
+        cache_age = (datetime.now(UTC) - cache_dt).total_seconds()
     if cached_tip_iso and cached_matchups and cache_age is not None and cache_age <= 3600:
-        try:
+        with contextlib.suppress(ValueError, TypeError):  # unreadable cached times: refetch
             tipoffs = {k: datetime.fromisoformat(v).astimezone(UTC) for k, v in cached_tip_iso.items()}
             return tipoffs, cached_matchups
-        except Exception:
-            # continue to refetch
-            pass
     return None
 
 
@@ -183,7 +182,7 @@ def _try_live_scoreboard_for(
             if game is not None:
                 _record_game(tipoffs, matchups, *game)
         return tipoffs, matchups
-    except Exception as ex:  # pragma: no cover
+    except _FETCH_ERRORS as ex:  # pragma: no cover
         if logger:
             logger.debug("live_scoreboard fallback: %s", ex)
         return {}, {}
@@ -207,7 +206,7 @@ def _try_stats_scoreboard_for(
             game = _stats_row_game(row, slate_date, team_id_map)
             if game is not None:
                 _record_game(tipoffs, matchups, *game)
-    except Exception as ex:  # pragma: no cover
+    except _FETCH_ERRORS as ex:  # pragma: no cover
         if logger:
             logger.debug("stats_scoreboard fallback: %s", ex)
     return tipoffs, matchups

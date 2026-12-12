@@ -177,7 +177,7 @@ def _load_name_shortcuts() -> dict[str, str]:
                 return {str(k): str(v) for k, v in data.items()}
     except FileNotFoundError:
         logger.debug("Name shortcuts file not found: %s", path)
-    except Exception as exc:
+    except (OSError, ValueError) as exc:
         logger.warning("Failed to load name shortcuts: %s", exc)
     return {}
 

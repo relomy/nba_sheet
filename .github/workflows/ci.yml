@@ -49,6 +49,9 @@ jobs:
       - name: Install dependencies
         run: uv sync --locked --all-groups
 
+      - name: py-standard check
+        run: uvx --from git+https://github.com/relomy/py-standard@v0.3.0 py-standard-check .
+
       - name: Ruff Format Check
         run: uv run --group quality ruff format --check .
 
