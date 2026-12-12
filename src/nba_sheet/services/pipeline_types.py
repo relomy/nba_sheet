@@ -4,12 +4,14 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import TYPE_CHECKING, Any, TypedDict
 
+from nba_sheet.services.etr_cooldown import CooldownDecision
 from nba_sheet.services.notification_settings import NotificationSettings
 
 if TYPE_CHECKING:
     from dfs_common.discord import WebhookSender
 
     from nba_sheet.services.dfs_sheet_service import DfsSheetService
+    from nba_sheet.services.etr_cooldown import EtrCooldown
     from nba_sheet.services.implementations.etr_service import EtrService
     from nba_sheet.services.implementations.flabs_service import FlabsService
     from nba_sheet.services.providers.models import ProviderFetchResult
@@ -43,6 +45,8 @@ class Services:
     flabs_service: FlabsService | None
     flabs_disabled: bool
     etr_service: EtrService
+    etr_cooldown: EtrCooldown | None = None
+    etr_decision: CooldownDecision = CooldownDecision(True)
 
 
 @dataclass(frozen=True)

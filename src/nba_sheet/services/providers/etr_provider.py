@@ -112,6 +112,12 @@ class EtrProvider:
             fetched = self._usable_result(html)
         return (response, fetched) if response is not None and fetched is not None else None
 
+    @property
+    def failure_category(self) -> str | None:
+        """The last fetch's failure category; None after a success or a lock-held skip."""
+        failure = self._failures.get("browser") or self._failures.get("requests")
+        return failure[0] if failure is not None else None
+
     def _log_failure(self) -> None:
         failure = self._failures.get("browser") or self._failures.get("requests")
         if failure is not None:

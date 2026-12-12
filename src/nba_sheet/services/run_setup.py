@@ -8,6 +8,7 @@ import requests
 from dfs_common.discord import WebhookSender
 
 from nba_sheet import config as app_config
+from nba_sheet.services.etr_cooldown import CooldownDecision, EtrCooldown
 from nba_sheet.services.file_handler import read_last_updated
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
@@ -108,10 +109,9 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
             logger.error("FantasyLabs Login failed; continuing without FLabs data.")
             flabs_service = None
 
-    etr_service = _login_etr(etr_username, etr_password, logger)
-
-    if not getattr(etr_service, "is_logged_in", True):
-        logger.warning("ETR login failed; continuing without fresh ETR session.")
+    etr_cooldown = EtrCooldown(app_config.etr_cooldown_path(), lambda: datetime.now(timezone.utc))
+    etr_decision = etr_cooldown.begin()
+    etr_service = _login_etr(etr_username, etr_password, logger, etr_decision)
 
     run_config = RunConfig(
         notification_settings=app_config.notification_settings(config),
@@ -134,6 +134,8 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
         flabs_service=flabs_service,
         flabs_disabled=flabs_disabled,
         etr_service=etr_service,
+        etr_cooldown=etr_cooldown,
+        etr_decision=etr_decision,
     )
     return PipelineSetup(config=run_config, services=services)
 
@@ -156,24 +158,49 @@ def _check_flabs_metadata(
     return metadata, cast(datetime, flabs_update.updated_at), flabs_update.changed
 
 
-def _login_etr(username: str, password: str, logger: logging.Logger) -> EtrService:
+def _login_etr(username: str, password: str, logger: logging.Logger, decision: CooldownDecision) -> EtrService:
     service = EtrService(username, password)
+    if not decision.allowed:
+        return service
     try:
         service.login()
     except (requests.RequestException, OSError) as exc:
         logger.warning("ETR requests login failed: %s", exc)
+    if not getattr(service, "is_logged_in", True):
+        logger.warning("ETR login failed; continuing without fresh ETR session.")
     return service
+
+
+def _record_etr_outcome(cooldown: EtrCooldown | None, update: ProviderUpdate, failure: str | None) -> None:
+    """A usable fetch clears the cooldown; a categorised failure extends it; a lock-held skip changes nothing."""
+    if cooldown is None:
+        return
+    if update.metadata.get("response"):
+        cooldown.record_success()
+    elif failure is not None:
+        cooldown.record_failure(failure)
+
+
+def _fetch_etr_update(services: Services, last_updated_etr: datetime | None, logger: logging.Logger) -> ProviderUpdate:
+    """Contact ETR unless the cooldown forbids it; a skip keeps the previous timestamp."""
+    decision = services.etr_decision
+    if not decision.allowed:
+        until = decision.until.isoformat() if decision.until else "unknown"
+        logger.info("ETR fetch skipped: category=%s resume_at=%s", decision.category, until)
+        return ProviderUpdate(changed=False, updated_at=last_updated_etr, metadata={"response": None})
+    etr_provider = EtrProvider(services.etr_service, logger)
+    etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr)
+    _record_etr_outcome(services.etr_cooldown, etr_update, etr_provider.failure_category)
+    if not etr_update.metadata.get("response"):
+        logger.warning("Failed to retrieve ETR projections.")
+    return etr_update
 
 
 def _check_etr_update(
     services: Services, last_updated_etr: datetime | None, logger: logging.Logger
 ) -> tuple[ProviderUpdate, datetime, bool]:
     """Return the provider's update, the ETR update time to use, and whether that time is made up."""
-    etr_service = services.etr_service
-    etr_provider = EtrProvider(etr_service, logger)
-    etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr)
-    if not etr_update.metadata.get("response"):
-        logger.warning("Failed to retrieve ETR projections.")
+    etr_update = _fetch_etr_update(services, last_updated_etr, logger)
 
     if etr_update.updated_at is not None:
         last_updated_on_etr, is_fallback = etr_update.updated_at, etr_update.updated_at_is_fallback

@@ -242,6 +242,10 @@ def topn_notification_state_path() -> Path:
     return _path_from_env("NBA_SHEET_TOPN_NOTIFICATION_STATE_FILE", repo_file("topn_notification_state.json"))
 
 
+def etr_cooldown_path() -> Path:
+    return _path_from_env("NBA_SHEET_ETR_COOLDOWN_FILE", repo_file("etr_cooldown.json"))
+
+
 def etr_player_data_path() -> Path:
     return _path_from_env("NBA_SHEET_ETR_DATA_FILE", repo_file("etr_player_data.json"))
 
