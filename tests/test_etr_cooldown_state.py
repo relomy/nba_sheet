@@ -293,3 +293,9 @@ def test_peek_login_allows_when_backoff_over_or_absent(tmp_path) -> None:
     assert _cooldown(tmp_path).peek_login().allowed is True
     _write_raw(tmp_path, login_do_not_contact_before=(T0 - timedelta(seconds=1)).isoformat())
     assert _cooldown(tmp_path).peek_login().allowed is True
+
+
+def test_suite_never_points_the_cooldown_at_the_repo_root(tmp_path) -> None:
+    from nba_sheet import config as app_config
+
+    assert app_config.etr_cooldown_path().parent == tmp_path

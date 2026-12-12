@@ -24,3 +24,9 @@ def _isolate_name_shortcuts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     _clear_loaded_name_shortcuts()
     yield
     _clear_loaded_name_shortcuts()
+
+
+@pytest.fixture(autouse=True)
+def _isolate_etr_cooldown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep every test's ETR cooldown state out of the repo root, where it would leak between runs."""
+    monkeypatch.setenv("NBA_SHEET_ETR_COOLDOWN_FILE", str(tmp_path / "etr_cooldown.json"))
