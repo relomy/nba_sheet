@@ -123,3 +123,26 @@ The focused regression checks are:
 ```bash
 uv run --locked pytest tests/test_etr_service.py tests/test_check_etr.py tests/test_etr_parser.py
 ```
+
+## Discord alerts
+
+The updater posts to the lineup webhook (the same one as lineup notifications)
+when ETR is unavailable near the slate. Alerts are sent only from 60 min before
+first tip until last tip, and only by the updater: `check_etr` never sends one.
+The text names the failure category and the UTC time ETR will next be tried. It
+never includes credentials, cookies, webhook URLs or page bodies.
+
+- `ETR is failing: <category>. Projections are stale. Next ETR attempt: <time>.`
+  (`ETR is blocked: account_blocked. ...` for the block page). Sent once per
+  episode, an episode being the failures since the last usable fetch. An episode
+  that began before the window alerts on the first run after the window opens.
+- `ETR is stale going into lock: the pre-tip attempt failed (<category>). Next ETR attempt: <time>.`
+  Sent once per slate when the pre-tip attempt fails.
+- `ETR has recovered: usable projections were fetched.` Sent only if a failure
+  alert was sent for that episode. A recovery outside the window clears the
+  marker without a message.
+
+The state file holds the markers `alerted` and `stale_alerted_slate`; a missing
+or invalid value means "not alerted". A failed send is logged and never affects
+the run or ETR timing. It leaves the marker unset, so the next run inside the
+window tries again.

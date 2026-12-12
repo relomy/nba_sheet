@@ -117,6 +117,8 @@ def test_state_holds_only_cooldown_fields(tmp_path) -> None:
         "login_do_not_contact_before",
         "pre_tip_attempt_slate",
         "pre_tip_attempt_failed",
+        "alerted",
+        "stale_alerted_slate",
     }
 
 

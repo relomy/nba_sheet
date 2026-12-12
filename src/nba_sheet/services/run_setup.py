@@ -8,6 +8,7 @@ import requests
 from dfs_common.discord import WebhookSender
 
 from nba_sheet import config as app_config
+from nba_sheet.services.etr_alerts import send_etr_alerts
 from nba_sheet.services.etr_cooldown import (
     ACCOUNT_BLOCKED,
     AFTER_LAST_TIP,
@@ -237,12 +238,14 @@ def _fetch_etr_update(services: Services, last_updated_etr: datetime | None, log
             logger.info("ETR fetch skipped: minimum fetch interval has not elapsed; next fetch allowed at %s", until)
         else:
             logger.info("ETR fetch skipped: category=%s resume_at=%s", decision.category, until)
+        send_etr_alerts(services.etr_cooldown, services.bot, logger)
         return ProviderUpdate(changed=False, updated_at=last_updated_etr, metadata={"response": None})
     etr_provider = EtrProvider(services.etr_service, logger)
     etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr)
     _record_etr_outcome(services.etr_cooldown, etr_update, etr_provider.failure_category, logger)
     if not etr_update.metadata.get("response"):
         logger.warning("Failed to retrieve ETR projections.")
+    send_etr_alerts(services.etr_cooldown, services.bot, logger)
     return etr_update
 
 

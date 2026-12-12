@@ -64,6 +64,16 @@ class CooldownDecision:
 
 
 @dataclass(frozen=True)
+class AlertView:
+    """What the alerts read: the state as of this run, the slate window, now, and the next resume decision."""
+
+    state: CooldownState
+    window: SlateWindow | None
+    now: datetime
+    next_attempt: CooldownDecision
+
+
+@dataclass(frozen=True)
 class CooldownState:
     """The persisted cooldown. Every field is validated on its own, so one bad field loses only itself."""
 
@@ -75,6 +85,8 @@ class CooldownState:
     login_do_not_contact_before: datetime | None = None
     pre_tip_attempt_slate: str | None = None  # slate_key of the slate whose pre-tip attempt was used
     pre_tip_attempt_failed: bool = False  # that attempt ended in a failure
+    alerted: bool = False  # a failure alert was sent for the current episode (cleared on recovery)
+    stale_alerted_slate: str | None = None  # slate_key whose stale-into-lock alert was sent
 
     @classmethod
     def from_json(cls, raw: dict[str, Any], source: Path) -> CooldownState:
@@ -99,6 +111,8 @@ class CooldownState:
             login_do_not_contact_before=field("login_do_not_contact_before", _aware, None),
             pre_tip_attempt_slate=field("pre_tip_attempt_slate", _text, None),
             pre_tip_attempt_failed=field("pre_tip_attempt_failed", _flag, False),
+            alerted=field("alerted", _flag, False),
+            stale_alerted_slate=field("stale_alerted_slate", _text, None),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -115,6 +129,8 @@ class CooldownState:
             "login_do_not_contact_before": iso(self.login_do_not_contact_before),
             "pre_tip_attempt_slate": self.pre_tip_attempt_slate,
             "pre_tip_attempt_failed": self.pre_tip_attempt_failed,
+            "alerted": self.alerted,
+            "stale_alerted_slate": self.stale_alerted_slate,
         }
 
 
@@ -256,6 +272,16 @@ class EtrCooldown:
         window = self._slate_window(self._clock())
         state = self._state if self._override_slate else self._load()
         return window is not None and state.pre_tip_attempt_slate == window.slate_key and state.pre_tip_attempt_failed
+
+    def alert_view(self) -> AlertView:
+        """The inputs for deciding which alert is due, as of this run."""
+        now = self._clock()
+        window = self._slate_window(now)
+        return AlertView(self._state, window, now, decide(self._load(), now, window))
+
+    def record_alert(self, **changes: Any) -> bool:
+        """Persist the alert markers (`alerted`, `stale_alerted_slate`). False when the state could not be written."""
+        return self._update(**changes)
 
     def record_success(self) -> bool:
         """Clear the cooldown. False when the state could not be written."""

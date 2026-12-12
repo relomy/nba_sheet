@@ -54,6 +54,9 @@ class NullCooldown:
     def record_failure(self, _category: str) -> bool:
         return True
 
+    def alert_view(self) -> None:
+        return None
+
 
 def services(**overrides: Any) -> Services:
     """Services with placeholder objects; override only what a test uses."""
