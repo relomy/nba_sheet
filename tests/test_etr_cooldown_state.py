@@ -222,3 +222,74 @@ def test_later_of_cooldown_and_interval_is_reported(tmp_path) -> None:
     clock.now = _at(0, 10)
     decision = _interval_cooldown(tmp_path, clock).begin()
     assert (decision.category, decision.until) == ("interval_not_elapsed", _at(1))
+
+
+def _write_raw(tmp_path, **fields) -> None:
+    state = {"version": 1, "failure_count": 0, "last_category": None, "last_attempt_at": None}
+    (tmp_path / "etr_cooldown.json").write_text(json.dumps({**state, **fields}))
+
+
+def _scenarios() -> dict[str, dict]:
+    soon, later = (T0 + timedelta(hours=2)).isoformat(), (T0 + timedelta(hours=5)).isoformat()
+    recent = (T0 - timedelta(minutes=3)).isoformat()
+    old = (T0 - timedelta(hours=3)).isoformat()
+    return {
+        "empty": {},
+        "cooldown": {"do_not_contact_before": soon, "last_category": "account_blocked"},
+        "interval": {"last_attempt_at": recent},
+        "interval_elapsed": {"last_attempt_at": old},
+        "expired_cooldown": {"do_not_contact_before": (T0 - timedelta(minutes=1)).isoformat()},
+        "cooldown_beats_interval": {
+            "do_not_contact_before": later,
+            "last_category": "error",
+            "last_attempt_at": recent,
+        },
+        "interval_beats_cooldown": {
+            "do_not_contact_before": (T0 - timedelta(minutes=1)).isoformat(),
+            "last_attempt_at": recent,
+        },
+    }
+
+
+@pytest.mark.parametrize("name", list(_scenarios()))
+def test_peek_decides_exactly_as_begin(tmp_path, name) -> None:
+    _write_raw(tmp_path, **_scenarios()[name])
+    peeked = _cooldown(tmp_path).peek()
+    assert _cooldown(tmp_path).begin() == peeked
+
+
+@pytest.mark.parametrize("name", list(_scenarios()))
+def test_peek_never_writes_the_state_file(tmp_path, name) -> None:
+    _write_raw(tmp_path, **_scenarios()[name])
+    path = tmp_path / "etr_cooldown.json"
+    os.utime(path, (1, 1))
+    before = path.read_bytes()
+    _cooldown(tmp_path).peek()
+    _cooldown(tmp_path).peek_login()
+    assert path.read_bytes() == before
+    assert path.stat().st_mtime == 1
+
+
+def test_peek_with_no_file_creates_none(tmp_path) -> None:
+    assert _cooldown(tmp_path).peek().allowed is True
+    assert not (tmp_path / "etr_cooldown.json").exists()
+
+
+def test_peek_reports_interval_category_and_resume_time(tmp_path) -> None:
+    _write_raw(tmp_path, last_attempt_at=(T0 - timedelta(minutes=3)).isoformat())
+    decision = _cooldown(tmp_path).peek()
+    assert (decision.allowed, decision.category) == (False, "interval_not_elapsed")
+    assert decision.until == T0 + timedelta(minutes=57)
+
+
+def test_peek_login_reports_login_backoff_category_and_resume_time(tmp_path) -> None:
+    until = T0 + timedelta(hours=1)
+    _write_raw(tmp_path, login_failure_count=1, login_do_not_contact_before=until.isoformat())
+    decision = _cooldown(tmp_path).peek_login()
+    assert (decision.allowed, decision.category, decision.until) == (False, "requests_login_failed", until)
+
+
+def test_peek_login_allows_when_backoff_over_or_absent(tmp_path) -> None:
+    assert _cooldown(tmp_path).peek_login().allowed is True
+    _write_raw(tmp_path, login_do_not_contact_before=(T0 - timedelta(seconds=1)).isoformat())
+    assert _cooldown(tmp_path).peek_login().allowed is True

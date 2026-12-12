@@ -12,6 +12,12 @@ from nba_sheet.services.implementations.etr_service import EtrService
 from tests.etr_helpers import PROJECTION_HTML
 
 
+@pytest.fixture(autouse=True)
+def _isolated_cooldown_state(monkeypatch, tmp_path):
+    """Point check_etr at an empty state file so a stray repo-root file cannot leak in."""
+    monkeypatch.setenv("NBA_SHEET_ETR_COOLDOWN_FILE", str(tmp_path / "etr_cooldown.json"))
+
+
 def test_rendered_html_diagnostic_uses_explicit_path(monkeypatch, tmp_path, capsys):
     output = tmp_path / "debug.html"
     monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "u", "etr_password": "p"})

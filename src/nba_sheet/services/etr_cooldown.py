@@ -21,6 +21,7 @@ COOLDOWN_BLOCK = COOLDOWN_CAP
 ACCOUNT_BLOCKED = "account_blocked"
 STATE_WRITE_FAILED = "state_write_failed"
 INTERVAL_NOT_ELAPSED = "interval_not_elapsed"
+LOGIN_FAILED = "requests_login_failed"
 # (first local hour of the window, minimum minutes between ETR contact attempts), ascending by hour.
 FETCH_INTERVALS = ((0, timedelta(minutes=60)), (10, timedelta(minutes=15)), (18, timedelta(minutes=5)))
 
@@ -43,6 +44,30 @@ class CooldownDecision:
     allowed: bool
     category: str | None = None
     until: datetime | None = None
+
+
+def decide(state: dict[str, Any], now: datetime, local_tz: tzinfo | None) -> CooldownDecision:
+    """Pure: may ETR be contacted at `now`? The later of the cooldown and the minimum interval wins."""
+    until_raw = state["do_not_contact_before"]
+    until = datetime.fromisoformat(until_raw) if until_raw else None
+    category = state["last_category"]
+    last_raw = state["last_attempt_at"]
+    if last_raw:
+        interval_until = datetime.fromisoformat(last_raw) + fetch_interval(now.astimezone(local_tz))
+        if interval_until > now and (until is None or interval_until > until):
+            until, category = interval_until, INTERVAL_NOT_ELAPSED
+    if until is not None and now < until:
+        return CooldownDecision(False, category, until)
+    return CooldownDecision(True)
+
+
+def decide_login(state: dict[str, Any], now: datetime) -> CooldownDecision:
+    """Pure: may the requests login run at `now`, given its own failure backoff?"""
+    until_raw = state["login_do_not_contact_before"]
+    until = datetime.fromisoformat(until_raw) if until_raw else None
+    if until is not None and now < until:
+        return CooldownDecision(False, LOGIN_FAILED, until)
+    return CooldownDecision(True)
 
 
 class EtrCooldown:
@@ -101,16 +126,9 @@ class EtrCooldown:
         """May ETR be contacted now? If so, record the attempt time first (fail closed if that cannot be saved)."""
         self._state = self._load()
         now = self._clock()
-        until_raw = self._state["do_not_contact_before"]
-        until = datetime.fromisoformat(until_raw) if until_raw else None
-        category = self._state["last_category"]
-        last_raw = self._state["last_attempt_at"]
-        if last_raw:
-            interval_until = datetime.fromisoformat(last_raw) + fetch_interval(now.astimezone(self._local_tz))
-            if interval_until > now and (until is None or interval_until > until):
-                until, category = interval_until, INTERVAL_NOT_ELAPSED
-        if until is not None and now < until:
-            return CooldownDecision(False, category, until)
+        decision = decide(self._state, now, self._local_tz)
+        if not decision.allowed:
+            return decision
         self._state["last_attempt_at"] = now.isoformat()
         if not self._save():
             return CooldownDecision(False, STATE_WRITE_FAILED, None)
@@ -118,8 +136,7 @@ class EtrCooldown:
 
     def login_allowed(self) -> bool:
         """May the requests login run? It has its own failure counter, separate from the overall cooldown."""
-        until_raw = self._state["login_do_not_contact_before"]
-        return until_raw is None or self._clock() >= datetime.fromisoformat(until_raw)
+        return decide_login(self._state, self._clock()).allowed
 
     def record_login_success(self) -> None:
         self._state.update(login_failure_count=0, login_do_not_contact_before=None)
@@ -132,13 +149,12 @@ class EtrCooldown:
         self._save()
 
     def peek(self) -> CooldownDecision:
-        """Report whether a cooldown is active without writing any state (for diagnostics)."""
-        state = self._load()
-        until_raw = state["do_not_contact_before"]
-        until = datetime.fromisoformat(until_raw) if until_raw else None
-        if until is not None and self._clock() < until:
-            return CooldownDecision(False, state["last_category"], until)
-        return CooldownDecision(True)
+        """The decision `begin` would make now (cooldown or minimum interval), without writing any state."""
+        return decide(self._load(), self._clock(), self._local_tz)
+
+    def peek_login(self) -> CooldownDecision:
+        """Whether the requests login is in its own backoff now, without writing any state."""
+        return decide_login(self._load(), self._clock())
 
     def record_success(self) -> None:
         self._state.update(failure_count=0, last_category=None, do_not_contact_before=None)

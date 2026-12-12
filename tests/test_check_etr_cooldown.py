@@ -153,3 +153,35 @@ def test_expired_cooldown_is_not_reported(mode, state_path, monkeypatch, tmp_pat
     _write_state(state_path, until=datetime.now(timezone.utc) - timedelta(minutes=1))
     RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
     assert "cooldown" not in json.loads(capsys.readouterr().out)
+
+
+def _write_raw(path, **fields) -> None:
+    base = {"version": 1, "failure_count": 0, "last_category": None, "last_attempt_at": None}
+    path.write_text(json.dumps({**base, **fields}))
+
+
+@pytest.mark.parametrize("mode", RUNNERS)
+def test_interval_not_elapsed_is_reported_with_resume_time(
+    mode, state_path, monkeypatch, tmp_path, capsys, caplog
+) -> None:
+    last = datetime.now(timezone.utc)
+    _write_raw(state_path, last_attempt_at=last.isoformat())
+    caplog.set_level(logging.WARNING)
+    RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
+    cooldown = json.loads(capsys.readouterr().out)["cooldown"]
+    assert cooldown["active"] is True
+    assert cooldown["category"] == "interval_not_elapsed"
+    assert datetime.fromisoformat(cooldown["until"]) > last
+    assert "interval_not_elapsed" in caplog.text and cooldown["until"] in caplog.text
+
+
+@pytest.mark.parametrize("mode", RUNNERS)
+def test_login_backoff_is_reported_with_resume_time(mode, state_path, monkeypatch, tmp_path, capsys, caplog) -> None:
+    until = _future()
+    _write_raw(state_path, login_failure_count=2, login_do_not_contact_before=until.isoformat())
+    caplog.set_level(logging.WARNING)
+    RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
+    result = json.loads(capsys.readouterr().out)
+    assert result["login_cooldown"] == {"active": True, "category": "requests_login_failed", "until": until.isoformat()}
+    assert "cooldown" not in result
+    assert "requests_login_failed" in caplog.text and until.isoformat() in caplog.text

@@ -64,11 +64,20 @@ When a check fails, its JSON output can include these fields:
 - `exception_class` and `exception_message`: set when an exception was raised.
   The message is cut to 200 characters and has the ETR username and password
   removed.
-- `cooldown`: present only while an ETR cooldown is active, as
-  `{"active": true, "category": ..., "until": ...}`. `until` is the UTC time the
-  updater may contact ETR again. A warning with the same category and time is
-  logged. When no cooldown is active, or the state file is missing or
-  unreadable, the key is absent.
+- `cooldown`: present only while the updater would skip every ETR call, as
+  `{"active": true, "category": ..., "until": ...}`. `category` is the failure
+  that started the cooldown, or `interval_not_elapsed` when the minimum fetch
+  interval has not yet passed since the last attempt. When both apply, the later
+  resume time is reported, as the updater does. `until` is the UTC time the
+  updater may contact ETR again.
+- `login_cooldown`: present only while the requests login is in its own backoff,
+  in the same shape with `category` `requests_login_failed`. The updater skips
+  only the requests login then and still uses the browser fallback.
+
+Each active block also logs a warning with the same category and time. When no
+block is active, or the state file is missing or unreadable, the keys are
+absent. The updater and `check_etr` share one decision function, so they
+cannot disagree about whether a block is active.
 
 `check_etr` only reads the cooldown state file (default `etr_cooldown.json`
 beside the other state files; `NBA_SHEET_ETR_COOLDOWN_FILE` overrides it). It

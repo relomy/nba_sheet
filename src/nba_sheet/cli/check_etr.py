@@ -33,13 +33,14 @@ logger = logging.getLogger(__name__)
 
 
 def _report_cooldown(result: dict[str, object]) -> None:
-    """Read the persisted ETR cooldown and report it when active. Never writes it."""
-    decision = EtrCooldown(etr_cooldown_path(), lambda: datetime.now(timezone.utc)).peek()
-    if decision.allowed:
-        return
-    until = decision.until.isoformat() if decision.until else None
-    result["cooldown"] = {"active": True, "category": decision.category, "until": until}
-    logger.warning("ETR cooldown is active: category=%s, resumes at %s.", decision.category, until)
+    """Read the persisted ETR cooldown and report each block the updater honours. Never writes it."""
+    cooldown = EtrCooldown(etr_cooldown_path(), lambda: datetime.now(timezone.utc))
+    for key, decision in (("cooldown", cooldown.peek()), ("login_cooldown", cooldown.peek_login())):
+        if decision.allowed:
+            continue
+        until = decision.until.isoformat() if decision.until else None
+        result[key] = {"active": True, "category": decision.category, "until": until}
+        logger.warning("ETR %s is active: category=%s, resumes at %s.", key.replace("_", " "), decision.category, until)
 
 
 def _usable_rows(service: EtrService, text: str) -> int:
