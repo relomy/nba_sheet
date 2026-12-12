@@ -21,6 +21,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 from nba_sheet.paths import repo_file
+from nba_sheet.services.implementations.etr.classifier import ERROR_CATEGORY, EtrPageCategory, classify_etr_page
 
 LOGIN_URL = "https://establishtherun.com/wp-login.php"
 ACCOUNT_URL = "https://establishtherun.com/my-account/"
@@ -34,6 +35,24 @@ logger = logging.getLogger(__name__)
 
 class BrowserLoginError(RuntimeError):
     """Raised when the browser cannot reach the login form or login is rejected."""
+
+
+class EtrAccountBlockedError(BrowserLoginError):
+    """Raised when ETR shows the "unusually high activity" account page."""
+
+
+def browser_failure_category(exc: Exception) -> str:
+    """Map a browser exception to a failure category name; unknown exceptions are `error`."""
+    if isinstance(exc, EtrAccountBlockedError):
+        return EtrPageCategory.ACCOUNT_BLOCKED.value
+    if isinstance(exc, BrowserLoginError):
+        return EtrPageCategory.SIGN_IN_REQUIRED.value
+    return ERROR_CATEGORY
+
+
+def _check_not_blocked(html: str, where: str) -> None:
+    if classify_etr_page(html) is EtrPageCategory.ACCOUNT_BLOCKED:
+        raise EtrAccountBlockedError(f"ETR account blocked page seen at {where}.")
 
 
 @dataclass(frozen=True)
@@ -87,13 +106,16 @@ def log_in(page: Any, username: str, password: str) -> None:
             f"Login failed: still on the login page: url={page.url!r} title={page.title()!r} "
             f"screenshot={screenshot}. Check ETR credentials."
         )
+    _check_not_blocked(page.content(), "post-login page")
     logger.info("Browser login succeeded: url=%s", page.url)
 
 
 def _account_logged_in(page: Any) -> bool:
     """Check login state on the account page; the projections page loads for logged-out visitors too."""
     page.goto(ACCOUNT_URL, wait_until="domcontentloaded")
-    return "You are logged in to" in page.content()
+    html = page.content()
+    _check_not_blocked(html, "account check")
+    return "You are logged in to" in html
 
 
 def _load_projections(
@@ -108,6 +130,7 @@ def _load_projections(
     html = page.content()
     if debug_html_path is not None:
         debug_html_path.write_text(html, encoding="utf-8")
+    _check_not_blocked(html, "projections page")
     return html
 
 
