@@ -50,7 +50,7 @@ def test_extract_json_rows_message_only() -> None:
     soup = BeautifulSoup(script, "html.parser")
     try:
         extract_json_rows(soup)
-        assert False, "Expected ProjectionsNotAvailable"
+        raise AssertionError("Expected ProjectionsNotAvailable")
     except ProjectionsNotAvailable:
         assert True
 

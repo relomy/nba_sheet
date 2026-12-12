@@ -100,8 +100,12 @@ def test_tied_movers_left_out_get_a_tied_note() -> None:
 
 def test_tied_movers_are_ordered_by_after_count_then_name() -> None:
     names = ["Ann", "Bob", "Cal", "Dan"]
-    previous = _snapshot([(f"First {name}", "AAA", "PG", before) for name, before in zip(names, (0, 2, 1, 1))])
-    current = _snapshot([(f"First {name}", "AAA", "PG", after) for name, after in zip(names, (2, 4, 3, 3))])
+    previous = _snapshot(
+        [(f"First {name}", "AAA", "PG", before) for name, before in zip(names, (0, 2, 1, 1), strict=False)]
+    )
+    current = _snapshot(
+        [(f"First {name}", "AAA", "PG", after) for name, after in zip(names, (2, 4, 3, 3), strict=False)]
+    )
 
     assert _render(previous, current)[-4:] == [
         "+ Bob AAA PG ■■■■□ 2→4",

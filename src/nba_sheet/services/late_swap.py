@@ -32,9 +32,7 @@ def _can_fill(slot: str, primaries: list[str]) -> bool:
         return any(p in ("PG", "SG") for p in primaries)
     if slot == "F":
         return any(p in ("SF", "PF") for p in primaries)
-    if slot == "UTIL":
-        return True
-    return False
+    return slot == "UTIL"
 
 
 def _slots_multiset(lineup: Sequence[Mapping[str, object]]) -> list[str]:
@@ -338,7 +336,7 @@ def _fill_remaining_constrained(
         )
         if not candidates:
             return True
-        i, player, primaries = min(
+        i, player, _primaries = min(
             candidates,
             key=lambda c: (
                 len(c[2]),

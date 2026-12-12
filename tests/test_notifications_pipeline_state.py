@@ -62,10 +62,12 @@ def test_first_run_bootstraps_regardless_of_threshold() -> None:
     )
 
     assert bot.messages == [
-        "**ETR Opto** 100.0\n-# ETR n/a · FL n/a\n```diff\n"
-        "  POS PLAYER  TM SAL  PTS\n"
-        "+ PG  A       T  5.0 50.0\n"
-        "+ SG  B       T  5.1 50.0\n```",
+        (
+            "**ETR Opto** 100.0\n-# ETR n/a · FL n/a\n```diff\n"
+            "  POS PLAYER  TM SAL  PTS\n"
+            "+ PG  A       T  5.0 50.0\n"
+            "+ SG  B       T  5.1 50.0\n```"
+        ),
     ]
     assert store.load() == {METRIC: metric_state(OLD, OLD, projections={})}
 
@@ -317,10 +319,12 @@ def test_reenabled_same_players_sends_pending_bootstrap_once() -> None:
     )
 
     assert bot.messages == [
-        "**ETR Opto** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n"
-        "  POS PLAYER  TM SAL  PTS\n"
-        "  PG  A       T  5.0 50.0\n"
-        "  SG  C       T  5.1 50.2\n```"
+        (
+            "**ETR Opto** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n"
+            "  POS PLAYER  TM SAL  PTS\n"
+            "  PG  A       T  5.0 50.0\n"
+            "  SG  C       T  5.1 50.2\n```"
+        )
     ]
     assert store.load() == {METRIC: metric_state(current, current, projections={})}
 
@@ -340,9 +344,11 @@ def test_averaged_notification_says_same_as_etr_when_optos_match() -> None:
     )
 
     assert bot.messages == [
-        "**ETR/FL Averaged Opto** 79.0\n"
-        "-# ETR n/a · FL n/a\n"
-        "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
+        (
+            "**ETR/FL Averaged Opto** 79.0\n"
+            "-# ETR n/a · FL n/a\n"
+            "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
+        )
     ]
     assert store.load() == {
         METRIC: metric_state(etr_lineup, None, pending=True),

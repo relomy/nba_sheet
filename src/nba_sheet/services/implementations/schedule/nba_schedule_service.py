@@ -108,7 +108,7 @@ def _live_game_slot(game: dict) -> tuple[str, str, datetime] | None:
     if not iso_utc:
         return None
     try:
-        dt_utc = datetime.fromisoformat(iso_utc.replace("Z", "+00:00")).astimezone(UTC)
+        dt_utc = datetime.fromisoformat(iso_utc).astimezone(UTC)
     except Exception:
         return None
     home = _normalize_team_abbr(game.get("homeTeam", {}).get("teamTricode", ""))

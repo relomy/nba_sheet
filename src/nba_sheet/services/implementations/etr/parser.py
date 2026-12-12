@@ -85,7 +85,7 @@ class EtrParser:
             if not player_data:
                 continue
             player_name = player_data[0]
-            players_dict[player_name] = dict(zip(headers[1:], player_data[1:]))
+            players_dict[player_name] = dict(zip(headers[1:], player_data[1:], strict=False))
 
         return players_dict
 

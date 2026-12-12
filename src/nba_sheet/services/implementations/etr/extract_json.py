@@ -29,7 +29,7 @@ def _script_text(script) -> str:
 def _dataset_header(players: list[dict]) -> list[str]:
     present: set[str] = set()
     for p in players[:200]:
-        for k in p.keys():
+        for k in p:
             present.add(SOURCE_TO_CANON.get(k, canonicalize_header(k)))
     return build_canonical_header(present)
 
@@ -120,7 +120,7 @@ def _collect_candidates(scripts) -> list[dict]:
 
 
 def _looks_like_players_list(obj: list) -> bool:
-    return bool(obj) and isinstance(obj[0], dict) and any(key in obj[0].keys() for key in ("name", "player", "team"))
+    return bool(obj) and isinstance(obj[0], dict) and any(key in obj[0] for key in ("name", "player", "team"))
 
 
 def _search_children(children) -> list | None:

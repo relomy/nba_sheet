@@ -133,9 +133,11 @@ def test_move_chain_out_list_contains_only_the_player_who_left_the_opto() -> Non
         ]
     ]
     assert text_sender.messages == [
-        "**ETR Opto** · 1 swap · 2 moves ↗ 122.0 (+2.0)\n"
-        "-# Why: re-optimized (no projection moves among swaps) · ETR 1m · FL n/a\n"
-        f"{table}\n───\n{ledger}"
+        (
+            "**ETR Opto** · 1 swap · 2 moves ↗ 122.0 (+2.0)\n"
+            "-# Why: re-optimized (no projection moves among swaps) · ETR 1m · FL n/a\n"
+            f"{table}\n───\n{ledger}"
+        )
     ]
 
 
@@ -215,10 +217,12 @@ def test_ledger_uses_the_same_configured_shortcuts_as_the_table_and_details(tmp_
         )
 
         assert sender.messages == [
-            "**ETR Opto** · 1 swap ↗ 52.0 (+2.0)\n"
-            "-# ETR 1m · FL n/a\n"
-            "```diff\n  POS PLAYER  TM  SAL  PTS\n+ C   Greek   MIL 5.0 52.0\n\n- C   Joker   MIN 5.0 50.0\n```\n"
-            "───\n```diff\n+ IN  Greek\n- OUT Joker\n```"
+            (
+                "**ETR Opto** · 1 swap ↗ 52.0 (+2.0)\n"
+                "-# ETR 1m · FL n/a\n"
+                "```diff\n  POS PLAYER  TM  SAL  PTS\n+ C   Greek   MIL 5.0 52.0\n\n- C   Joker   MIN 5.0 50.0\n```\n"
+                "───\n```diff\n+ IN  Greek\n- OUT Joker\n```"
+            )
         ]
     finally:
         rendering._load_name_shortcuts.cache_clear()

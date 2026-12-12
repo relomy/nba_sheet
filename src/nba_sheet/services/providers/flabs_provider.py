@@ -17,7 +17,7 @@ FLABS_CSV_CACHE = "flabs_projections.csv"
 
 
 def _parse_flabs_created_date(value: str) -> datetime:
-    return datetime.fromisoformat(value.replace("Z", "+00:00"))
+    return datetime.fromisoformat(value)
 
 
 class FlabsProvider:

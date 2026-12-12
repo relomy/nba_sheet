@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 from datetime import UTC, datetime
 from pathlib import Path
-from typing import Any, TypeAlias, cast
+from typing import Any, cast
 
 from nba_sheet.services.types import LineupEntry, LineupResult, ProjectionRecord, ProjectionTable
 
@@ -21,7 +21,7 @@ TIPOFFS = {
 }
 
 # (name, team, DK Position, YPosition, DK Salary, DK Points, Minutes, Opto slot)
-Row: TypeAlias = tuple[str, str, str, str, str, float, float, str | None]
+type Row = tuple[str, str, str, str, str, float, float, str | None]
 SMALL_POOL: list[Row] = [
     ("Ava Point", "ATL", "PG", "PG", "9000", 45.0, 34.0, "PG"),
     ("Ben Shooter", "BOS", "SG", "", "7000", 35.0, 32.0, "SG"),

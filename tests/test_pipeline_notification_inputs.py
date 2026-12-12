@@ -11,7 +11,7 @@ def test_pipeline_passes_card_settings_to_notifications():
 
     run_pipeline(factory.deps(), force_update=False, last_updated_file="last.json")
 
-    settings = [c for c in factory.rec.calls if c[0] == "notify"][0][2]["settings"]
+    settings = next(c for c in factory.rec.calls if c[0] == "notify")[2]["settings"]
     assert (settings.discord_components_v2, settings.spreadsheet_id) == (True, "sheet-id")
 
 
@@ -20,7 +20,7 @@ def test_pipeline_passes_etr_and_fl_projection_tables_to_notifications():
 
     run_pipeline(factory.deps(), force_update=False, last_updated_file="last.json")
 
-    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    notify_call = next(c for c in factory.rec.calls if c[0] == "notify")
     assert notify_call[2]["etr_dict"] is factory.etr_data
     assert notify_call[2]["flabs_dict"] is factory.flabs_all
     assert notify_call[2]["combined_all_dict"] is factory.combined_all
@@ -36,7 +36,7 @@ def test_pipeline_passes_empty_fl_projection_table_to_notifications_without_flab
 
     run_pipeline(deps, force_update=False, last_updated_file="last.json")
 
-    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    notify_call = next(c for c in factory.rec.calls if c[0] == "notify")
     assert notify_call[2]["flabs_dict"] == {}
 
 
@@ -45,7 +45,7 @@ def test_pipeline_passes_notification_state_store_and_clock_to_notifications():
 
     run_pipeline(factory.deps(), force_update=False, last_updated_file="last.json")
 
-    passed = [c for c in factory.rec.calls if c[0] == "notify"][0][2]
+    passed = next(c for c in factory.rec.calls if c[0] == "notify")[2]
     assert (passed["state_store"], passed["topn_state_store"], passed["clock"]) == (
         factory.state_store,
         factory.topn_state_store,
@@ -59,7 +59,7 @@ def test_pipeline_notifications_flag_passes_through():
 
     run_pipeline(deps, force_update=False, last_updated_file="last.json")
 
-    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    notify_call = next(c for c in factory.rec.calls if c[0] == "notify")
     assert notify_call[2]["settings"].send_notifications is False
     assert notify_call[1][7] == "etr_dt"
     assert notify_call[1][8] == "flabs_dt"
@@ -85,10 +85,10 @@ def test_pipeline_passes_disabled_flabs_state_to_notifications_and_persistence()
 
     run_pipeline(deps, force_update=False, last_updated_file="last.json")
 
-    notify_call = [c for c in factory.rec.calls if c[0] == "notify"][0]
+    notify_call = next(c for c in factory.rec.calls if c[0] == "notify")
     assert notify_call[1][8] is None
     assert notify_call[1][9] == "disabled"
     assert notify_call[2]["etr_topn_analysis"] is factory.etr_topn_analysis
 
-    last = [c for c in factory.rec.calls if c[0] == "write_last"][0]
+    last = next(c for c in factory.rec.calls if c[0] == "write_last")
     assert last[1][2] is None

@@ -17,7 +17,7 @@ def list_to_dict(data: list[list[str]]) -> DictTable:
     out: dict[str, dict[str, str]] = {}
     for row in data[1:]:
         row = _fit_row(row, width)
-        rec = dict(zip(cleaned_header, row))
+        rec = dict(zip(cleaned_header, row, strict=False))
         name = rec.get("Name") or rec.get("Player") or next(iter(rec.values()), "")
         if not name:
             continue

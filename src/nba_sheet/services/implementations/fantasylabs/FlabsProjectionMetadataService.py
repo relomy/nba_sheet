@@ -70,7 +70,7 @@ class FlabsProjectionMetadataService:
             )
             created_date_source = "fallback:now_utc"
 
-        created_utc = datetime.fromisoformat(created_date.replace("Z", "+00:00"))
+        created_utc = datetime.fromisoformat(created_date)
         created_et = created_utc.astimezone(ZoneInfo("America/New_York"))
 
         month = created_et.month

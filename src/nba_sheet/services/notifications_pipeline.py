@@ -59,10 +59,7 @@ def _is_valid_topn_analysis_payload(payload: object) -> bool:
         return False
     if found_count < 0:
         return False
-    if min_lineup_diff < 0:
-        return False
-
-    return True
+    return not min_lineup_diff < 0
 
 
 def _build_no_change_messages(etr_data_available: bool, combined_dict: ProjectionTable) -> dict[str, str]:

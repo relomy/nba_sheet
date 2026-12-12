@@ -237,10 +237,12 @@ def test_failed_pending_bootstrap_send_stays_pending_and_the_next_run_resends_it
     run(next_run_bot)
 
     assert next_run_bot.messages == [
-        "**ETR Opto** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n"
-        "  POS PLAYER  TM SAL  PTS\n"
-        "  PG  A       T  5.0 50.0\n"
-        "  SG  C       T  5.1 50.2\n```"
+        (
+            "**ETR Opto** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n"
+            "  POS PLAYER  TM SAL  PTS\n"
+            "  PG  A       T  5.0 50.0\n"
+            "  SG  C       T  5.1 50.2\n```"
+        )
     ]
     assert store.load() == {METRIC: metric_state(current, current, projections={})}
 
@@ -265,8 +267,10 @@ def test_failed_state_save_after_one_metric_stops_the_run_before_the_next_metric
         )
 
     assert bot.messages == [
-        "**ETR Opto** 79.0\n-# ETR n/a · FL n/a\n```diff\n"
-        "  POS PLAYER  TM SAL  PTS\n"
-        "+ PG  A       T  5.0 40.0\n"
-        "+ SG  B       T  5.1 39.0\n```",
+        (
+            "**ETR Opto** 79.0\n-# ETR n/a · FL n/a\n```diff\n"
+            "  POS PLAYER  TM SAL  PTS\n"
+            "+ PG  A       T  5.0 40.0\n"
+            "+ SG  B       T  5.1 39.0\n```"
+        ),
     ]

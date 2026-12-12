@@ -64,27 +64,27 @@ class _Run:
         return [name for name, _ in self.calls]
 
     def deps(self, **overrides: Any) -> PipelineDeps:
-        base: dict[str, Any] = dict(
-            setup_services_and_config=lambda _force: SETUP,
-            check_update_conditions=lambda _config, _services: (True, CHECK),
-            fetch_etr_data=lambda *_args, **_kwargs: (ETR_TABLE, ETR_TABLE, True, ETR_UPDATED),
-            fetch_flabs_data=lambda *_args, **_kwargs: ({}, None),
-            get_schedule_data=lambda _updated: (TIPOFFS, {}),
-            enrich_with_schedule=lambda *_args: None,
-            write_etr_sheet=self.recorder("write_etr"),
-            process_flabs_projections=lambda *_args: ({}, {}),
-            write_flabs_sheet=self.recorder("write_flabs"),
-            create_combined_projections=lambda *_args: ([], {}, {}),
-            write_combined_sheet=self.recorder("write_combined"),
-            optimize_lineups=lambda *_args: ({"ETR DK Points": ETR_OPTO}, None),
-            handle_notifications_and_changes=self.recorder("notify"),
-            write_final_outputs=cast(FinalOutputsWriter, self.recorder("final_out")),
-            write_last_updated=self.recorder("write_last"),
-            write_browser_snapshot=self.recorder("write_snapshot"),
-            notification_state_store=InMemoryNotificationStateStore(),
-            topn_notification_state_store=InMemoryTopNNotificationStateStore(),
-            clock=self.clock,
-        )
+        base: dict[str, Any] = {
+            "setup_services_and_config": lambda _force: SETUP,
+            "check_update_conditions": lambda _config, _services: (True, CHECK),
+            "fetch_etr_data": lambda *_args, **_kwargs: (ETR_TABLE, ETR_TABLE, True, ETR_UPDATED),
+            "fetch_flabs_data": lambda *_args, **_kwargs: ({}, None),
+            "get_schedule_data": lambda _updated: (TIPOFFS, {}),
+            "enrich_with_schedule": lambda *_args: None,
+            "write_etr_sheet": self.recorder("write_etr"),
+            "process_flabs_projections": lambda *_args: ({}, {}),
+            "write_flabs_sheet": self.recorder("write_flabs"),
+            "create_combined_projections": lambda *_args: ([], {}, {}),
+            "write_combined_sheet": self.recorder("write_combined"),
+            "optimize_lineups": lambda *_args: ({"ETR DK Points": ETR_OPTO}, None),
+            "handle_notifications_and_changes": self.recorder("notify"),
+            "write_final_outputs": cast(FinalOutputsWriter, self.recorder("final_out")),
+            "write_last_updated": self.recorder("write_last"),
+            "write_browser_snapshot": self.recorder("write_snapshot"),
+            "notification_state_store": InMemoryNotificationStateStore(),
+            "topn_notification_state_store": InMemoryTopNNotificationStateStore(),
+            "clock": self.clock,
+        }
         base.update(overrides)
         return PipelineDeps(**base)
 
