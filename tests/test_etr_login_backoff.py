@@ -87,7 +87,8 @@ def test_login_failure_does_not_start_the_overall_cooldown(inv, fake_login) -> N
     assert state["do_not_contact_before"] is None
 
     inv.clock.now = T0 + timedelta(minutes=20)
-    assert inv.run()._state["last_attempt_at"] == inv.clock.now.isoformat()  # browser path still allowed
+    inv.run()
+    assert inv.state()["last_attempt_at"] == inv.clock.now.isoformat()  # browser path still allowed
 
 
 def test_login_exception_counts_as_login_failure(inv, monkeypatch) -> None:

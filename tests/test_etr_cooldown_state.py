@@ -299,3 +299,66 @@ def test_suite_never_points_the_cooldown_at_the_repo_root(tmp_path) -> None:
     from nba_sheet import config as app_config
 
     assert app_config.etr_cooldown_path().parent == tmp_path
+
+
+@pytest.mark.parametrize("bad", ["garbage", "2026-12-12T19:59:00", 7, ["x"]])
+def test_bad_last_attempt_keeps_a_valid_cooldown(tmp_path, bad) -> None:
+    until = T0 + timedelta(hours=4)
+    _write_raw(
+        tmp_path,
+        failure_count=2,
+        last_category="account_blocked",
+        do_not_contact_before=until.isoformat(),
+        last_attempt_at=bad,
+    )
+    decision = _cooldown(tmp_path).peek()
+    assert (decision.allowed, decision.category, decision.until) == (False, "account_blocked", until)
+
+
+@pytest.mark.parametrize("bad", ["garbage", "2026-12-12T19:59:00", 7])
+def test_bad_cooldown_time_keeps_a_valid_interval_and_never_raises(tmp_path, bad) -> None:
+    _write_raw(
+        tmp_path,
+        last_attempt_at=(T0 - timedelta(minutes=3)).isoformat(),
+        do_not_contact_before=bad,
+        login_do_not_contact_before=bad,
+    )
+    assert _cooldown(tmp_path).peek().category == "interval_not_elapsed"
+    assert _cooldown(tmp_path).peek_login().allowed is True
+
+
+def test_bad_login_field_keeps_a_valid_overall_cooldown(tmp_path) -> None:
+    until = T0 + timedelta(hours=4)
+    _write_raw(tmp_path, do_not_contact_before=until.isoformat(), login_failure_count="many")
+    assert _cooldown(tmp_path).peek().until == until
+
+
+def test_bad_field_is_logged(tmp_path, caplog) -> None:
+    _write_raw(tmp_path, last_attempt_at="garbage")
+    with caplog.at_level(logging.WARNING):
+        _cooldown(tmp_path).peek()
+    assert "last_attempt_at" in caplog.text
+
+
+def _failing_fsync(monkeypatch) -> None:
+    def boom(_fd):
+        raise OSError("disk full")
+
+    monkeypatch.setattr(os, "fsync", boom)
+
+
+@pytest.mark.parametrize(
+    "record",
+    [
+        lambda c: c.record_success(),
+        lambda c: c.record_failure("error"),
+        lambda c: c.record_login_success(),
+        lambda c: c.record_login_failure(),
+    ],
+)
+def test_record_reports_a_failed_write(tmp_path, monkeypatch, record) -> None:
+    cooldown = _cooldown(tmp_path)
+    cooldown.begin()
+    assert record(cooldown) is True
+    _failing_fsync(monkeypatch)
+    assert record(cooldown) is False
