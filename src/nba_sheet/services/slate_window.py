@@ -22,6 +22,10 @@ TipoffSource = Callable[[date], Mapping[str, datetime]]
 SlateWindowSource = Callable[[datetime], "SlateWindow | None"]
 
 
+class ScheduleUnavailable(Exception):
+    """The day's schedule could not be read (as opposed to a day with no games)."""
+
+
 @dataclass(frozen=True)
 class SlateWindow:
     """First and last tip (aware datetimes). `None` in place of a window means a day with no games."""
@@ -47,7 +51,7 @@ def is_after_last_tip(window: SlateWindow | None, now: datetime) -> bool:
     return window is not None and now >= window.last_tip
 
 
-def _in_window(window: SlateWindow | None, now: datetime) -> bool:
+def in_slate_window(window: SlateWindow | None, now: datetime) -> bool:
     return window is not None and window.start <= now < window.last_tip
 
 
@@ -58,16 +62,16 @@ def in_pre_tip_window(window: SlateWindow | None, now: datetime) -> bool:
 
 def fetch_interval(window: SlateWindow | None, now: datetime) -> timedelta:
     """Minimum gap between ETR contact attempts at `now`."""
-    return FETCH_INTERVAL_SLATE if _in_window(window, now) else FETCH_INTERVAL_PRE
+    return FETCH_INTERVAL_SLATE if in_slate_window(window, now) else FETCH_INTERVAL_PRE
 
 
 def cooldown_cap(window: SlateWindow | None, now: datetime) -> timedelta:
     """The longest cooldown allowed at `now`."""
-    return COOLDOWN_CAP_SLATE if _in_window(window, now) else COOLDOWN_CAP_PRE
+    return COOLDOWN_CAP_SLATE if in_slate_window(window, now) else COOLDOWN_CAP_PRE
 
 
 def clamp_resume(window: SlateWindow | None, now: datetime, until: datetime) -> datetime:
-    """Before the window opens, a resume time never extends past the window start."""
+    """Before the window opens, a resume time never extends past its start."""
     if window is not None and now < window.start:
         return min(until, window.start)
     return until
@@ -76,14 +80,14 @@ def clamp_resume(window: SlateWindow | None, now: datetime, until: datetime) -> 
 def resolve_slate_window(now: datetime, read_cache: TipoffSource, fetch_schedule: TipoffSource) -> SlateWindow | None:
     """First and last tip of the Eastern day of `now`: the schedule cache, then the schedule service, never ETR.
 
-    No games, or a schedule failure (logged), gives no window, which means the daytime rule.
+    No games gives None (the daytime rule). A schedule failure is logged at WARNING and raises ScheduleUnavailable.
     """
     slate_date = now.astimezone(_EASTERN).date()
     try:
         tipoffs = read_cache(slate_date) or fetch_schedule(slate_date)
     except Exception as exc:
-        logger.warning("Slate window unavailable (%s); using the daytime rule for ETR timing.", exc)
-        return None
+        logger.warning("Slate window unavailable (%s); ETR timing falls back to the daytime interval.", exc)
+        raise ScheduleUnavailable(str(exc)) from exc
     if not tipoffs:
         return None
     return SlateWindow(first_tip=min(tipoffs.values()), last_tip=max(tipoffs.values()))
@@ -96,5 +100,5 @@ def production_slate_window(now: datetime) -> SlateWindow | None:
     return resolve_slate_window(
         now,
         lambda day: schedule.read_cached_tipoffs(day, logger),
-        lambda day: schedule.get_team_tipoffs(day, logger=logger),
+        lambda day: schedule.get_team_tipoffs_strict(day, logger=logger),
     )

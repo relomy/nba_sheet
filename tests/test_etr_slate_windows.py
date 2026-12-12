@@ -199,16 +199,6 @@ def test_no_games_gives_no_window() -> None:
     assert resolve_slate_window(NOON, lambda _d: {}, lambda _d: {}) is None
 
 
-def test_schedule_failure_falls_back_to_the_daytime_rule_and_logs(caplog) -> None:
-    def boom(_d: date) -> dict[str, datetime]:
-        raise OSError("schedule down")
-
-    with caplog.at_level(logging.WARNING):
-        assert resolve_slate_window(NOON, lambda _d: {}, boom) is None
-    assert "daytime rule" in caplog.text
-    assert "schedule down" in caplog.text
-
-
 def test_cache_reader_reads_the_days_file_without_creating_anything(tmp_path, monkeypatch) -> None:
     from nba_sheet.services.implementations.schedule.nba_schedule_service import read_cached_tipoffs
 

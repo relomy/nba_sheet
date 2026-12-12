@@ -119,6 +119,7 @@ def test_state_holds_only_cooldown_fields(tmp_path) -> None:
         "pre_tip_attempt_failed",
         "alerted",
         "stale_alerted_slate",
+        "failing_alerted_slate",
     }
 
 

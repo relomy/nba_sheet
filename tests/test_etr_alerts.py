@@ -175,3 +175,24 @@ def test_missing_or_corrupt_marker_defaults_to_not_alerted(run) -> None:
     run.path.write_text(json.dumps(state))
     run.invoke(IN_WINDOW)
     assert len(run.bot.sent) == 1
+
+
+def test_failing_alert_is_sent_again_for_each_slate_of_a_long_outage(run) -> None:
+    run.invoke(IN_WINDOW)
+    state = run.state()
+    state.update(alerted=True, failing_alerted_slate="2026-12-11")  # alerted during yesterday's slate
+    run.path.write_text(json.dumps(state))
+    run.invoke(IN_WINDOW + 40 * MIN)
+    assert len(run.bot.sent) == 2
+    assert run.state()["failing_alerted_slate"] == "2026-12-12"
+    run.invoke(IN_WINDOW + 80 * MIN)
+    assert len(run.bot.sent) == 2
+
+
+def test_alert_does_not_repeat_when_its_marker_cannot_be_saved(run, monkeypatch, caplog) -> None:
+    monkeypatch.setattr(EtrCooldown, "record_alert", lambda *_a, **_k: False)
+    with caplog.at_level(logging.WARNING):
+        for minutes in (0, 6, 12):
+            run.invoke(IN_WINDOW + minutes * MIN)
+    assert len(run.bot.sent) <= 1
+    assert "marker" in caplog.text

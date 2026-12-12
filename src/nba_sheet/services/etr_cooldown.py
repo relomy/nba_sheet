@@ -12,12 +12,15 @@ from typing import Any, Callable
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.slate_window import (
     COOLDOWN_CAP_PRE,
+    COOLDOWN_CAP_SLATE,
+    ScheduleUnavailable,
     SlateWindow,
     SlateWindowSource,
     clamp_resume,
     cooldown_cap,
     fetch_interval,
     in_pre_tip_window,
+    in_slate_window,
     is_after_last_tip,
     no_slate_window,
 )
@@ -37,6 +40,11 @@ LOGIN_FAILED = "requests_login_failed"
 def _backoff(count: int, cap: timedelta = COOLDOWN_CAP_PRE) -> timedelta:
     """The cooldown after `count` consecutive failures: base, doubling, up to `cap`."""
     return min(COOLDOWN_BASE * COOLDOWN_FACTOR ** (count - 1), cap)
+
+
+def _cap(window: SlateWindow | None, known: bool, now: datetime) -> timedelta:
+    """The cooldown cap in force; with the schedule unknown the window may be open, so never longer than its cap."""
+    return cooldown_cap(window, now) if known else COOLDOWN_CAP_SLATE
 
 
 def _cap_level() -> int:
@@ -87,6 +95,7 @@ class CooldownState:
     pre_tip_attempt_failed: bool = False  # that attempt ended in a failure
     alerted: bool = False  # a failure alert was sent for the current episode (cleared on recovery)
     stale_alerted_slate: str | None = None  # slate_key whose stale-into-lock alert was sent
+    failing_alerted_slate: str | None = None  # slate_key whose failing alert was sent (one per slate)
 
     @classmethod
     def from_json(cls, raw: dict[str, Any], source: Path) -> CooldownState:
@@ -113,6 +122,7 @@ class CooldownState:
             pre_tip_attempt_failed=field("pre_tip_attempt_failed", _flag, False),
             alerted=field("alerted", _flag, False),
             stale_alerted_slate=field("stale_alerted_slate", _text, None),
+            failing_alerted_slate=field("failing_alerted_slate", _text, None),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -131,6 +141,7 @@ class CooldownState:
             "pre_tip_attempt_failed": self.pre_tip_attempt_failed,
             "alerted": self.alerted,
             "stale_alerted_slate": self.stale_alerted_slate,
+            "failing_alerted_slate": self.failing_alerted_slate,
         }
 
 
@@ -157,18 +168,31 @@ def _override_available(state: CooldownState, window: SlateWindow | None, now: d
     return window is not None and in_pre_tip_window(window, now) and state.pre_tip_attempt_slate != window.slate_key
 
 
-def decide(state: CooldownState, now: datetime, window: SlateWindow | None) -> CooldownDecision:
+def _stored_resume(
+    state: CooldownState, now: datetime, window: SlateWindow | None, schedule_known: bool
+) -> datetime | None:
+    """The stored resume time, clamped to the window start and, in or possibly in the window, to the slate cap."""
+    if state.do_not_contact_before is None:
+        return None
+    until = clamp_resume(window, now, state.do_not_contact_before)
+    if in_slate_window(window, now) or not schedule_known:
+        until = min(until, (state.last_attempt_at or now) + COOLDOWN_CAP_SLATE)
+    return until
+
+
+def decide(
+    state: CooldownState, now: datetime, window: SlateWindow | None, schedule_known: bool = True
+) -> CooldownDecision:
     """Pure: may ETR be contacted at `now`? The later of the cooldown and the minimum interval wins.
 
     After last tip nothing is allowed. Before the window opens, a stored resume time is clamped to its start.
+    Inside the window, or with the schedule unknown (the window may be open), a stored resume time never runs
+    past the last attempt plus the 30 min slate cap, whoever wrote it.
     In the 15 min before first tip, one attempt per slate overrides any cooldown or interval (`pre_tip_override`).
     """
     if is_after_last_tip(window, now):
         return CooldownDecision(False, AFTER_LAST_TIP, None)
-    until = state.do_not_contact_before
-    category = state.last_category
-    if until is not None:
-        until = clamp_resume(window, now, until)
+    until, category = _stored_resume(state, now, window, schedule_known), state.last_category
     if state.last_attempt_at is not None:
         interval_until = state.last_attempt_at + fetch_interval(window, now)
         if interval_until > now and (until is None or interval_until > until):
@@ -200,6 +224,16 @@ class EtrCooldown:
         self._slate_window = slate_window
         self._state = CooldownState()
         self._override_slate: str | None = None  # set when this run's attempt is the pre-tip override
+        self._lookup: tuple[SlateWindow | None, bool] | None = None  # this run's schedule lookup
+
+    def _window(self, now: datetime) -> tuple[SlateWindow | None, bool]:
+        """(window, schedule_known), looked up once per run; an unavailable schedule gives (None, False)."""
+        if self._lookup is None:
+            try:
+                self._lookup = (self._slate_window(now), True)
+            except ScheduleUnavailable:
+                self._lookup = (None, False)
+        return self._lookup
 
     def _load(self) -> CooldownState:
         try:
@@ -229,9 +263,10 @@ class EtrCooldown:
     def begin(self) -> CooldownDecision:
         """May ETR be contacted now? If so, record the attempt time first (fail closed if that cannot be saved)."""
         self._state = self._load()
+        self._lookup = None
         now = self._clock()
-        window = self._slate_window(now)
-        decision = decide(self._state, now, window)
+        window, known = self._window(now)
+        decision = decide(self._state, now, window, known)
         if not decision.allowed:
             return decision
         changes: dict[str, Any] = {"last_attempt_at": now}
@@ -239,6 +274,9 @@ class EtrCooldown:
             self._override_slate = window.slate_key
             changes.update(pre_tip_attempt_slate=self._override_slate, pre_tip_attempt_failed=False)
         if not self._update(**changes):
+            if decision.pre_tip_override:
+                logger.error("ETR pre-tip attempt proceeds although its marker could not be saved.")
+                return decision
             return CooldownDecision(False, STATE_WRITE_FAILED, None)
         return decision
 
@@ -253,15 +291,17 @@ class EtrCooldown:
     def record_login_failure(self) -> bool:
         """Back the requests login off. False when the state could not be written."""
         now = self._clock()
-        window = self._slate_window(now)
+        window, known = self._window(now)
         count = self._state.login_failure_count + 1
-        until = clamp_resume(window, now, now + _backoff(count, cooldown_cap(window, now)))
+        until = clamp_resume(window, now, now + _backoff(count, _cap(window, known, now)))
         return self._update(login_failure_count=count, login_do_not_contact_before=until)
 
     def peek(self) -> CooldownDecision:
         """The decision `begin` would make now (cooldown or minimum interval), without writing any state."""
+        self._lookup = None
         now = self._clock()
-        return decide(self._load(), now, self._slate_window(now))
+        window, known = self._window(now)
+        return decide(self._load(), now, window, known)
 
     def peek_login(self) -> CooldownDecision:
         """Whether the requests login is in its own backoff now, without writing any state."""
@@ -269,15 +309,15 @@ class EtrCooldown:
 
     def pre_tip_attempt_failed(self) -> bool:
         """Did the pre-tip attempt of the current slate fail? (Read by the alerts; False before any outcome.)"""
-        window = self._slate_window(self._clock())
+        window, _ = self._window(self._clock())
         state = self._state if self._override_slate else self._load()
         return window is not None and state.pre_tip_attempt_slate == window.slate_key and state.pre_tip_attempt_failed
 
     def alert_view(self) -> AlertView:
         """The inputs for deciding which alert is due, as of this run."""
         now = self._clock()
-        window = self._slate_window(now)
-        return AlertView(self._state, window, now, decide(self._load(), now, window))
+        window, known = self._window(now)
+        return AlertView(self._state, window, now, decide(self._load(), now, window, known))
 
     def record_alert(self, **changes: Any) -> bool:
         """Persist the alert markers (`alerted`, `stale_alerted_slate`). False when the state could not be written."""
@@ -292,8 +332,8 @@ class EtrCooldown:
     def record_failure(self, category: str) -> bool:
         """Extend the cooldown, within the cap and window in force now. False when the state could not be written."""
         now = self._clock()
-        window = self._slate_window(now)
-        cap = cooldown_cap(window, now)
+        window, known = self._window(now)
+        cap = _cap(window, known, now)
         count = self._state.failure_count + 1
         wait = _backoff(count, cap)
         if category == ACCOUNT_BLOCKED:

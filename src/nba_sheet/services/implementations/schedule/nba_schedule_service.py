@@ -200,33 +200,46 @@ def _try_live_scoreboard_for(
         return {}, {}
 
 
-def _try_stats_scoreboard_for(
-    slate_date: date, logger: logging.Logger | None
-) -> tuple[dict[str, datetime], dict[str, str]]:
+def _stats_scoreboard_raw(slate_date: date) -> tuple[dict[str, datetime], dict[str, str]]:
+>>>>>>> b33d210 (fix(etr): cap stored cooldowns in the slate window, handle an unavailable schedule, and dedupe alerts per slate)
     """
     Stats endpoint for *any* date. Pre-game it includes GAME_STATUS_TEXT like '7:30 PM ET'.
     We parse that (ET) and convert to UTC. If time is missing or it's in-progress/final, skip.
     """
     tipoffs: dict[str, datetime] = {}
     matchups: dict[str, str] = {}
+    fmt = slate_date.strftime("%m/%d/%Y")
+    team_id_map = _build_team_id_map()
+    sb = stats_scoreboard.ScoreboardV2(game_date=fmt, day_offset=0)
+    df = sb.game_header.get_data_frame()
+    for _, row in df.iterrows():
+        game = _stats_row_game(row, slate_date, team_id_map)
+        if game is not None:
+            _record_game(tipoffs, matchups, *game)
+    return tipoffs, matchups
+
+
+def _try_stats_scoreboard_for(
+    slate_date: date, logger: logging.Logger | None
+) -> tuple[dict[str, datetime], dict[str, str]]:
+    """The stats scoreboard, or nothing when it fails (so a failure reads as no games)."""
     try:
-        fmt = slate_date.strftime("%m/%d/%Y")
-        team_id_map = _build_team_id_map()
-        sb = stats_scoreboard.ScoreboardV2(game_date=fmt, day_offset=0)
-        df = sb.game_header.get_data_frame()
-        for _, row in df.iterrows():
-            game = _stats_row_game(row, slate_date, team_id_map)
-            if game is not None:
-                _record_game(tipoffs, matchups, *game)
+        return _stats_scoreboard_raw(slate_date)
     except _FETCH_ERRORS as ex:  # pragma: no cover
         if logger:
             logger.debug("stats_scoreboard fallback: %s", ex)
-    return tipoffs, matchups
+        return {}, {}
 
 
 def get_team_tipoffs(slate_date: date, logger: logging.Logger | None = None) -> dict[str, datetime]:
     """Public API: {TEAM: tipoff_utc_dt} with caching."""
     tip, _ = get_team_schedule(slate_date, logger=logger)
+    return tip
+
+
+def get_team_tipoffs_strict(slate_date: date, logger: logging.Logger | None = None) -> dict[str, datetime]:
+    """Like `get_team_tipoffs`, but a stats-endpoint failure raises (and is not cached) instead of reading as no games."""
+    tip, _ = get_team_schedule(slate_date, logger=logger, stats_fetch=lambda d, _lg: _stats_scoreboard_raw(d))
     return tip
 
 
