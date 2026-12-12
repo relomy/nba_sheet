@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import Literal
 
 from nba_sheet.services.notification_settings import DEFAULT_NOTIFICATION_SETTINGS, TopNNotificationSettings
@@ -162,7 +162,7 @@ def decide_topn_structure_notification(
 ) -> TopNStructureNotificationDecision:
     current_snapshot = build_topn_structure_snapshot(etr_topn_analysis)
     current_state = _clone_state(state)
-    now = now or datetime.now(timezone.utc)
+    now = now or datetime.now(UTC)
     exposure_move_threshold = settings.exposure_move_threshold
 
     if _is_unseeded_state(state):

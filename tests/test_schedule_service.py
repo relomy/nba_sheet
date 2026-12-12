@@ -1,6 +1,6 @@
 import json
 import logging
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 
 import requests
 from nba_api.live.nba.library.http import NBALiveHTTP
@@ -14,7 +14,7 @@ def test_live_schedule_renders_tipoff_when_cdn_requires_referer(tmp_path, monkey
     class FrozenDatetime(datetime):
         @classmethod
         def now(cls, tz=None):
-            return datetime(2026, 10, 21, 18, tzinfo=timezone.utc).astimezone(tz)
+            return datetime(2026, 10, 21, 18, tzinfo=UTC).astimezone(tz)
 
     def get_response(url, *, headers, **kwargs):
         response = requests.Response()
@@ -109,7 +109,7 @@ def test_get_team_schedule_cache_miss_fetches_and_writes(tmp_path, monkeypatch):
     def fake_cache_paths_for(_slate_date):
         return sched._CachePaths(root=cache_dir, file=cache_file)
 
-    dt = datetime(2026, 1, 3, 0, 30, tzinfo=timezone.utc)
+    dt = datetime(2026, 1, 3, 0, 30, tzinfo=UTC)
     live_tipoffs = {"NYK": dt}
     live_matchups = {"NYK": "NYK@BOS"}
 
@@ -147,7 +147,7 @@ def test_get_team_schedule_falls_back_to_stats_when_live_empty(tmp_path, monkeyp
     def live_fetch(*_args, **_kwargs):
         return ({}, {})
 
-    dt = datetime(2026, 1, 4, 1, 0, tzinfo=timezone.utc)
+    dt = datetime(2026, 1, 4, 1, 0, tzinfo=UTC)
     stats_tipoffs = {"CHI": dt}
     stats_matchups = {"CHI": "CHI@MIA"}
 

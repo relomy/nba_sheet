@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import requests
@@ -148,7 +148,7 @@ def _check_flabs_metadata(
     flabs_service = services.flabs_service
     if flabs_service is None:
         logger.warning("Skipping FLabs metadata check; not logged in.")
-        return {}, last_updated_flabs or datetime.now(timezone.utc), False
+        return {}, last_updated_flabs or datetime.now(UTC), False
     flabs_provider = FlabsProvider(flabs_service.session, logger)
     flabs_update = flabs_provider.check_update(previous_updated_at=last_updated_flabs)
     metadata = flabs_update.metadata
@@ -180,7 +180,7 @@ def _check_etr_update(
     elif last_updated_etr is not None:
         last_updated_on_etr, is_fallback = last_updated_etr, False
     else:
-        last_updated_on_etr, is_fallback = datetime.now(timezone.utc), True
+        last_updated_on_etr, is_fallback = datetime.now(UTC), True
     logger.info("ETR projections last updated: %s", last_updated_on_etr.isoformat())
     return etr_update, last_updated_on_etr, is_fallback
 

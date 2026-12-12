@@ -20,7 +20,7 @@ def load_etr_player_data() -> ProjectionTable:
     """Load the full ETR player dictionary from a JSON file."""
     if not os.path.exists(ETR_PLAYER_DATA_FILE):
         return {}
-    with open(ETR_PLAYER_DATA_FILE, "r", encoding="utf-8") as file:
+    with open(ETR_PLAYER_DATA_FILE, encoding="utf-8") as file:
         return cast(ProjectionTable, json.load(file))
 
 

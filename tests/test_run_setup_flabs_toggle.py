@@ -1,7 +1,7 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any
 
-import nba_sheet.services.run_setup as run_setup
+from nba_sheet.services import run_setup
 from nba_sheet.services.providers.models import ProviderUpdate
 from tests.typed_fixtures import run_config, services
 
@@ -59,7 +59,7 @@ def test_setup_services_skips_flabs_service_when_disabled(monkeypatch):
 
 
 def test_check_update_conditions_skips_flabs_provider_when_disabled(monkeypatch):
-    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=UTC)
 
     def fail_if_flabs_provider_used(*_args, **_kwargs):
         raise AssertionError("FLabs provider should not be used when disabled")
@@ -85,7 +85,7 @@ def test_check_update_conditions_skips_flabs_provider_when_disabled(monkeypatch)
 
 
 def test_failed_etr_fetch_keeps_previous_timestamp_without_fallback(monkeypatch):
-    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    stamp = datetime(2026, 2, 8, 12, 0, tzinfo=UTC)
     monkeypatch.setattr(run_setup.EtrProvider, "_fetch_usable_projections", lambda _self: None)
     config = run_config(force_update=True, last_updated_etr=stamp, last_updated_flabs=None)
     svc = services(flabs_disabled=True, etr_service=object())

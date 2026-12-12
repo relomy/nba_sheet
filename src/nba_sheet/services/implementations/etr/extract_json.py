@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import json
 import re as _re
-from typing import Dict, List, Optional, Set
 
 from bs4 import BeautifulSoup, Comment
 
@@ -22,23 +21,21 @@ from nba_sheet.services.implementations.etr.normalizers import (
 class ProjectionsNotAvailable(Exception):
     """ETR projections message-only payload (no data yet)."""
 
-    pass
-
 
 def _script_text(script) -> str:
     return script.string or script.get_text()
 
 
-def _dataset_header(players: List[dict]) -> List[str]:
-    present: Set[str] = set()
+def _dataset_header(players: list[dict]) -> list[str]:
+    present: set[str] = set()
     for p in players[:200]:
-        for k in p.keys():
+        for k in p:
             present.add(SOURCE_TO_CANON.get(k, canonicalize_header(k)))
     return build_canonical_header(present)
 
 
-def _dataset_record(p: dict, header: List[str]) -> Dict[str, object]:
-    rec: Dict[str, object] = {SOURCE_TO_CANON.get(k, canonicalize_header(k)): p[k] for k in p.keys()}
+def _dataset_record(p: dict, header: list[str]) -> dict[str, object]:
+    rec: dict[str, object] = {SOURCE_TO_CANON.get(k, canonicalize_header(k)): p[k] for k in p}
     if "YPosition" in header and "YPosition" not in rec and "DK Position" in rec:
         rec["YPosition"] = rec["DK Position"]
     if "DK Salary" in rec:
@@ -50,16 +47,16 @@ def _dataset_record(p: dict, header: List[str]) -> Dict[str, object]:
     return rec
 
 
-def _build_dataset_rows(players: List[dict]) -> List[List[str]]:
+def _build_dataset_rows(players: list[dict]) -> list[list[str]]:
     header = _dataset_header(players)
-    rows: List[List[str]] = [header]
+    rows: list[list[str]] = [header]
     for p in players:
         rec = _dataset_record(p, header)
         rows.append([str(rec.get(col, "")) for col in header])
     return rows
 
 
-def _extract_from_dataset_script(txt: str, logger) -> Optional[List[List[str]]]:
+def _extract_from_dataset_script(txt: str, logger) -> list[list[str]] | None:
     m = PROJECTION_DATASET_RE.search(txt)
     if not m:
         return None
@@ -84,7 +81,7 @@ def _extract_from_dataset_script(txt: str, logger) -> Optional[List[List[str]]]:
     return _build_dataset_rows(players)
 
 
-def _extract_via_dataset(scripts, logger) -> Optional[List[List[str]]]:
+def _extract_via_dataset(scripts, logger) -> list[list[str]] | None:
     for s in scripts:
         txt = _script_text(s)
         if not txt:
@@ -95,11 +92,11 @@ def _extract_via_dataset(scripts, logger) -> Optional[List[List[str]]]:
     return None
 
 
-def _parse_candidate_blob(txt: str) -> Optional[dict]:
+def _parse_candidate_blob(txt: str) -> dict | None:
     try:
         return json.loads(txt)
     except Exception:
-        m = _re.search(r"(\{.*\})", txt, flags=_re.S)
+        m = _re.search(r"(\{.*\})", txt, flags=_re.DOTALL)
         if not m:
             return None
         try:
@@ -108,8 +105,8 @@ def _parse_candidate_blob(txt: str) -> Optional[dict]:
             return None
 
 
-def _collect_candidates(scripts) -> List[dict]:
-    candidates: List[dict] = []
+def _collect_candidates(scripts) -> list[dict]:
+    candidates: list[dict] = []
     for s in scripts:
         txt = _script_text(s)
         if not txt:
@@ -123,10 +120,10 @@ def _collect_candidates(scripts) -> List[dict]:
 
 
 def _looks_like_players_list(obj: list) -> bool:
-    return bool(obj) and isinstance(obj[0], dict) and any(key in obj[0].keys() for key in ("name", "player", "team"))
+    return bool(obj) and isinstance(obj[0], dict) and any(key in obj[0] for key in ("name", "player", "team"))
 
 
-def _search_children(children) -> Optional[list]:
+def _search_children(children) -> list | None:
     for v in children:
         found = _find_players_list(v)
         if found is not None:
@@ -134,7 +131,7 @@ def _search_children(children) -> Optional[list]:
     return None
 
 
-def _find_players_list(obj: object) -> Optional[list]:
+def _find_players_list(obj: object) -> list | None:
     if isinstance(obj, dict):
         return _search_children(obj.values())
     if isinstance(obj, list):
@@ -144,7 +141,7 @@ def _find_players_list(obj: object) -> Optional[list]:
     return None
 
 
-def _players_from_blob(blob: dict) -> Optional[list]:
+def _players_from_blob(blob: dict) -> list | None:
     for k in ("players", "rows", "data"):
         val = blob.get(k)
         if isinstance(val, list) and val and isinstance(val[0], dict):
@@ -152,18 +149,18 @@ def _players_from_blob(blob: dict) -> Optional[list]:
     return _find_players_list(blob)
 
 
-def _build_generic_rows(players: list) -> tuple[List[str], List[List[str]]]:
-    key_pool: Set[str] = set()
+def _build_generic_rows(players: list) -> tuple[list[str], list[list[str]]]:
+    key_pool: set[str] = set()
     for p in players[:200]:
         key_pool.update(p.keys())
 
-    canon_keys: Dict[str, str] = {k: canonicalize_header(k) for k in key_pool}
+    canon_keys: dict[str, str] = {k: canonicalize_header(k) for k in key_pool}
     present = set(canon_keys.values())
     header = build_canonical_header(present)
 
-    rows: List[List[str]] = [header]
+    rows: list[list[str]] = [header]
     for p in players:
-        row: List[str] = []
+        row: list[str] = []
         for col in header:
             val: object = ""
             for orig, canon in canon_keys.items():
@@ -177,7 +174,7 @@ def _build_generic_rows(players: list) -> tuple[List[str], List[List[str]]]:
     return header, rows
 
 
-def _map_fpts_to_dk_points(header: List[str], rows: List[List[str]]) -> None:
+def _map_fpts_to_dk_points(header: list[str], rows: list[list[str]]) -> None:
     if "fpts" not in header:
         return
     fidx = header.index("fpts")
@@ -193,7 +190,7 @@ def _map_fpts_to_dk_points(header: List[str], rows: List[List[str]]) -> None:
             r[dk_idx] = r[fidx]
 
 
-def _apply_generic_postprocessing(header: List[str], rows: List[List[str]], logger) -> None:
+def _apply_generic_postprocessing(header: list[str], rows: list[list[str]], logger) -> None:
     try:
         if "DK Salary" in header:
             sidx = header.index("DK Salary")
@@ -208,7 +205,7 @@ def _apply_generic_postprocessing(header: List[str], rows: List[List[str]], logg
         warn(logger, "Failed generic fpts→DK Points mapping: %s", ex)
 
 
-def _extract_via_generic_scan(scripts, logger) -> Optional[List[List[str]]]:
+def _extract_via_generic_scan(scripts, logger) -> list[list[str]] | None:
     for blob in _collect_candidates(scripts):
         players = _players_from_blob(blob) if isinstance(blob, dict) else None
         if not players or not isinstance(players, list) or not isinstance(players[0], dict):
@@ -221,16 +218,16 @@ def _extract_via_generic_scan(scripts, logger) -> Optional[List[List[str]]]:
     return None
 
 
-def _commented_dataset_scripts(soup: BeautifulSoup) -> List:
+def _commented_dataset_scripts(soup: BeautifulSoup) -> list:
     """Script tags that sit inside HTML comments and mention PROJECTION_DATASET_."""
-    found: List = []
+    found: list = []
     for comment in soup.find_all(string=lambda t: isinstance(t, Comment)):
         if "PROJECTION_DATASET_" in comment:
             found.extend(BeautifulSoup(str(comment), "html.parser").find_all("script"))
     return found
 
 
-def extract_json_rows(soup: BeautifulSoup, logger=None) -> Optional[List[List[str]]]:
+def extract_json_rows(soup: BeautifulSoup, logger=None) -> list[list[str]] | None:
     """
     JSON-first path:
     1) Parse window.PROJECTION_DATASET_<id> = JSON.parse(...) string literals

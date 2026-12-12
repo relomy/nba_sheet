@@ -4,7 +4,6 @@ import logging
 import os
 import pickle
 import time
-from typing import Optional
 
 import requests
 import requests.cookies
@@ -16,7 +15,7 @@ class CookieSessionService:
     COOKIE_FILE: str
     COOKIE_EXPIRATION: int
 
-    def __init__(self, logger: Optional[logging.Logger] = None) -> None:
+    def __init__(self, logger: logging.Logger | None = None) -> None:
         self.logger = logger or logging.getLogger(__name__)
         self.session = requests.Session()
         self.is_logged_in = False

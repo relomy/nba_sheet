@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from unittest.mock import Mock
 
 import pytest
@@ -162,7 +162,7 @@ def test_pipeline_notification_send_failure_still_writes_final_outputs(caplog):
     factory.flabs_all = {}
     factory.combined_dict = {}
     factory.combined_all = {}
-    factory.etr_updated = factory.flabs_updated = datetime(2026, 2, 8, 12, 0, tzinfo=timezone.utc)
+    factory.etr_updated = factory.flabs_updated = datetime(2026, 2, 8, 12, 0, tzinfo=UTC)
 
     def optimize(a, b, c, etr_available, config, tips, matchups):
         factory.rec.record("optimize")

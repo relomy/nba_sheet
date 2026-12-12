@@ -1,6 +1,6 @@
 import errno
 import json
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from pathlib import Path
 
 import pytest
@@ -20,7 +20,7 @@ from nba_sheet.services.file_handler import (
 
 def test_read_last_updated_legacy_key(tmp_path) -> None:
     path = tmp_path / "last_updated.json"
-    stamp = datetime(2026, 1, 1, 12, 0, tzinfo=timezone.utc).isoformat()
+    stamp = datetime(2026, 1, 1, 12, 0, tzinfo=UTC).isoformat()
     with open(path, "w", encoding="utf-8") as file:
         json.dump({"last_updated": stamp}, file)
 
@@ -58,8 +58,8 @@ def test_read_last_updated_missing_file_via_injected_reader() -> None:
 
 def test_write_last_updated_round_trip(tmp_path) -> None:
     path = tmp_path / "last_updated.json"
-    etr = datetime(2026, 1, 2, 7, 30, tzinfo=timezone.utc)
-    flabs = datetime(2026, 1, 2, 8, 30, tzinfo=timezone.utc)
+    etr = datetime(2026, 1, 2, 7, 30, tzinfo=UTC)
+    flabs = datetime(2026, 1, 2, 8, 30, tzinfo=UTC)
     write_last_updated(
         str(path),
         etr_last_updated=etr,
@@ -82,8 +82,8 @@ def test_write_last_updated_uses_injected_writer() -> None:
     def fake_write(path, contents):
         calls.append((path, contents))
 
-    etr = datetime(2026, 1, 2, 7, 30, tzinfo=timezone.utc)
-    flabs = datetime(2026, 1, 2, 8, 30, tzinfo=timezone.utc)
+    etr = datetime(2026, 1, 2, 7, 30, tzinfo=UTC)
+    flabs = datetime(2026, 1, 2, 8, 30, tzinfo=UTC)
     write_last_updated(
         "last_updated.json",
         etr_last_updated=etr,

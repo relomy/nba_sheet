@@ -96,9 +96,11 @@ def _format_rows(rows: list[_Row], metric: str, names: dict[str, str]) -> list[s
             (
                 f"{marker} {cell['pos']:<3} ",
                 cell["name"],
-                f"  {pad_display(cell['team'], width['team'])} "
-                f"{pad_display(cell['tip'], width['tip']) + ' ' if show_tip else ''}"
-                f"{cell['sal']:>{width['sal']}} {cell['pts']:>{width['pts']}}{cell['suffix']}",
+                (
+                    f"  {pad_display(cell['team'], width['team'])} "
+                    f"{pad_display(cell['tip'], width['tip']) + ' ' if show_tip else ''}"
+                    f"{cell['sal']:>{width['sal']}} {cell['pts']:>{width['pts']}}{cell['suffix']}"
+                ),
             )
             for marker, cell in table
         ]

@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import re
-from typing import Mapping, Sequence, Set, Tuple
+from collections.abc import Mapping, Sequence
 
 # Canonical header order used when assembling output tables
 CANONICAL_PREFERRED_HEADERS: Sequence[str] = [
@@ -27,7 +27,7 @@ CANONICAL_PREFERRED_HEADERS: Sequence[str] = [
 ]
 
 # Variants -> canonical headers
-HEADER_ALIASES: Mapping[str, Set[str]] = {
+HEADER_ALIASES: Mapping[str, set[str]] = {
     # canonical -> possible variants seen in the wild
     "Name": {"player", "name", "player name"},
     "Team": {"team"},
@@ -68,24 +68,24 @@ SOURCE_TO_CANON: Mapping[str, str] = {
 }
 
 # Filtering defaults
-PREFERRED_SITES: Tuple[str, ...] = ("DK", "DraftKings")
-PREFERRED_SLATES: Tuple[str, ...] = ("MAIN",)
-DEFAULT_FLAGS: Tuple[object, ...] = ("true", "True", True)
+PREFERRED_SITES: tuple[str, ...] = ("DK", "DraftKings")
+PREFERRED_SLATES: tuple[str, ...] = ("MAIN",)
+DEFAULT_FLAGS: tuple[object, ...] = ("true", "True", True)
 
 # Precompiled regex for the explicit ETR JSON block
 # ETR uses either a legacy template literal or a JSON-encoded string literal.
 PROJECTION_DATASET_RE: re.Pattern[str] = re.compile(
     r'PROJECTION_DATASET_\d+\s*=\s*JSON\.parse\(\s*(?:`(?P<template>.*?)`|(?P<string>"(?:\\.|[^"\\])*"))\s*\)',
-    re.S,
+    re.DOTALL,
 )
 
 __all__ = [
     "CANONICAL_PREFERRED_HEADERS",
+    "DEFAULT_FLAGS",
     "HEADER_ALIASES",
     "POSITION_TEAM_NORMALIZATIONS",
-    "SOURCE_TO_CANON",
     "PREFERRED_SITES",
     "PREFERRED_SLATES",
-    "DEFAULT_FLAGS",
     "PROJECTION_DATASET_RE",
+    "SOURCE_TO_CANON",
 ]

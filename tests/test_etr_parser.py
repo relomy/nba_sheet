@@ -33,7 +33,7 @@ def test_parse_current_etr_json_string_literal() -> None:
 
     rows = EtrParser().parse_etr_data(html)
     assert len(rows) == 2
-    record = dict(zip(rows[0], rows[1]))
+    record = dict(zip(rows[0], rows[1], strict=False))
     assert record["Name"] == 'Player "A" \\ Café'
     assert record["Team"] == "BOS"
     assert record["DK Position"] == "PG/SG"
@@ -127,7 +127,7 @@ def test_parse_etr_data_reads_dataset_inside_html_comment() -> None:
 
     rows = EtrParser().parse_etr_data(html)
     assert len(rows) == 2
-    assert dict(zip(rows[0], rows[1]))["Name"] == "Commented Player"
+    assert dict(zip(rows[0], rows[1], strict=False))["Name"] == "Commented Player"
 
 
 def test_live_generic_projection_outweighs_commented_message() -> None:
@@ -141,5 +141,5 @@ def test_live_generic_projection_outweighs_commented_message() -> None:
     rows = EtrParser().parse_etr_data(html)
 
     assert len(rows) == 2
-    record = dict(zip(rows[0], rows[1]))
+    record = dict(zip(rows[0], rows[1], strict=False))
     assert (record["Name"], record["DK Points"]) == ("Live Player", "32.5")

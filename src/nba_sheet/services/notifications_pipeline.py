@@ -1,8 +1,9 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
-from typing import Callable, cast
+from collections.abc import Callable
+from datetime import UTC, datetime
+from typing import cast
 
 from dfs_common.discord import WebhookSender
 
@@ -58,10 +59,7 @@ def _is_valid_topn_analysis_payload(payload: object) -> bool:
         return False
     if found_count < 0:
         return False
-    if min_lineup_diff < 0:
-        return False
-
-    return True
+    return not min_lineup_diff < 0
 
 
 def _build_no_change_messages(etr_data_available: bool, combined_dict: ProjectionTable) -> dict[str, str]:
@@ -186,7 +184,7 @@ def _send_topn_and_save_state(
 
 def utc_now() -> datetime:
     """The production clock for lineup notifications."""
-    return datetime.now(timezone.utc)
+    return datetime.now(UTC)
 
 
 def handle_notifications_and_changes(

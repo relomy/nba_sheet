@@ -1,5 +1,5 @@
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 import pytest
@@ -24,8 +24,8 @@ class _EtrServiceFake:
 
 
 def test_etr_timestamp_saved_only_when_etr_rows_loaded() -> None:
-    fetched = datetime(2026, 11, 25, 22, 3, tzinfo=timezone.utc)
-    previous = datetime(2026, 11, 22, 20, 52, tzinfo=timezone.utc)
+    fetched = datetime(2026, 11, 25, 22, 3, tzinfo=UTC)
+    previous = datetime(2026, 11, 22, 20, 52, tzinfo=UTC)
 
     assert _etr_timestamp_to_save(True, fetched, previous, False) == fetched
     assert _etr_timestamp_to_save(False, fetched, previous, False) == previous
@@ -33,9 +33,9 @@ def test_etr_timestamp_saved_only_when_etr_rows_loaded() -> None:
 
 
 def test_fallback_timestamp_is_not_saved_and_later_real_update_is_detected(monkeypatch) -> None:
-    previous = datetime(2026, 11, 25, 9, 0, tzinfo=timezone.utc)
-    fallback_wall_clock = datetime(2026, 11, 25, 10, 0, tzinfo=timezone.utc)
-    real_update = datetime(2026, 11, 25, 9, 58, tzinfo=timezone.utc)
+    previous = datetime(2026, 11, 25, 9, 0, tzinfo=UTC)
+    fallback_wall_clock = datetime(2026, 11, 25, 10, 0, tzinfo=UTC)
+    real_update = datetime(2026, 11, 25, 9, 58, tzinfo=UTC)
 
     class _FallbackClock:
         @classmethod
@@ -68,11 +68,11 @@ def test_fallback_timestamp_is_not_saved_and_later_real_update_is_detected(monke
 
 @pytest.mark.parametrize(
     "previous",
-    [datetime(2026, 11, 25, 9, 0, tzinfo=timezone.utc), None],
+    [datetime(2026, 11, 25, 9, 0, tzinfo=UTC), None],
     ids=["previous-timestamp", "no-previous-timestamp"],
 )
 def test_pipeline_saves_previous_timestamp_when_etr_time_is_fallback(previous: datetime | None) -> None:
-    fallback_wall_clock = datetime(2026, 11, 25, 10, 0, tzinfo=timezone.utc)
+    fallback_wall_clock = datetime(2026, 11, 25, 10, 0, tzinfo=UTC)
     factory = DepsFactory()
     setup = factory.deps().setup_services_and_config(False)
     setup = replace(setup, config=replace(setup.config, last_updated_etr=previous))

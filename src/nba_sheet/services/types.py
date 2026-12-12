@@ -2,12 +2,12 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from datetime import datetime
-from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypeAlias, TypedDict
+from typing import TYPE_CHECKING, Any, Literal, NotRequired, TypedDict
 
 if TYPE_CHECKING:
     from nba_sheet.services.opto_comparison import OptoComparison
 
-ProjectionMetricValue: TypeAlias = str | int | float
+type ProjectionMetricValue = str | int | float
 ProjectionRecord = TypedDict(
     "ProjectionRecord",
     {
@@ -36,8 +36,8 @@ ProjectionRecord = TypedDict(
     },
     total=False,
 )
-ProjectionTable: TypeAlias = dict[str, ProjectionRecord]
-SheetValues: TypeAlias = list[list[Any]]
+type ProjectionTable = dict[str, ProjectionRecord]
+type SheetValues = list[list[Any]]
 LineupEntry = TypedDict(
     "LineupEntry",
     {
@@ -144,7 +144,7 @@ class TopNStructureDiff(TypedDict):
     exposure_movers: list[TopNExposureMove]
 
 
-TopNStructureNotificationAction: TypeAlias = Literal["send", "defer", "suppress"]
+type TopNStructureNotificationAction = Literal["send", "defer", "suppress"]
 
 
 class TopNStructureNotificationDecision(TypedDict):
@@ -157,8 +157,8 @@ class TopNStructureNotificationDecision(TypedDict):
     diff: TopNStructureDiff
 
 
-OptimalLineups: TypeAlias = dict[str, LineupResult]
-StoredLineups: TypeAlias = dict[str, LineupResult]
+type OptimalLineups = dict[str, LineupResult]
+type StoredLineups = dict[str, LineupResult]
 
 
 class PlayerProjection(TypedDict):
@@ -167,7 +167,7 @@ class PlayerProjection(TypedDict):
 
 
 # Player name -> projected points (the Metric's Projection field) and minutes.
-ProjectionSnapshot: TypeAlias = dict[str, PlayerProjection]
+type ProjectionSnapshot = dict[str, PlayerProjection]
 
 
 @dataclass(frozen=True)
@@ -193,13 +193,13 @@ class MetricNotificationState(TypedDict):
     undelivered_debug_note: str | None
 
 
-NotificationStateByMetric: TypeAlias = dict[str, MetricNotificationState]
-TeamTipoffs: TypeAlias = dict[str, datetime]
-TeamMatchups: TypeAlias = dict[str, str]
-NotifyLineups: TypeAlias = dict[str, bool]
-Config: TypeAlias = dict[str, Any]
-ScheduleRecord: TypeAlias = ProjectionRecord
-ScheduleEnrichableTable: TypeAlias = dict[str, ScheduleRecord]
+type NotificationStateByMetric = dict[str, MetricNotificationState]
+type TeamTipoffs = dict[str, datetime]
+type TeamMatchups = dict[str, str]
+type NotifyLineups = dict[str, bool]
+type Config = dict[str, Any]
+type ScheduleRecord = ProjectionRecord
+type ScheduleEnrichableTable = dict[str, ScheduleRecord]
 
 
 class LineupChange(TypedDict):
@@ -213,6 +213,6 @@ class LineupChange(TypedDict):
     no_baseline: NotRequired[bool]
 
 
-EtrFetchResult: TypeAlias = tuple[ProjectionTable, ProjectionTable, bool, datetime]
-FlabsFetchResult: TypeAlias = tuple[ProjectionTable, datetime | None]
-ScheduleResult: TypeAlias = tuple[TeamTipoffs, TeamMatchups]
+type EtrFetchResult = tuple[ProjectionTable, ProjectionTable, bool, datetime]
+type FlabsFetchResult = tuple[ProjectionTable, datetime | None]
+type ScheduleResult = tuple[TeamTipoffs, TeamMatchups]

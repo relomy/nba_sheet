@@ -30,6 +30,6 @@ def test_flabs_csv_downloader_raises_on_failure() -> None:
     downloader = FlabsCSVDownloader(_Session(_Resp(ok=False, status_code=500)))
     try:
         downloader.download({"csv_date_str": "1_1_2026"})
-        assert False, "expected failure"
+        raise AssertionError("expected failure")
     except RuntimeError:
         assert True

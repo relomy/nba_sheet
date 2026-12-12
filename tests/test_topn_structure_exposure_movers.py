@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import cast
 
 from nba_sheet.services import topn_structure_notification_state as topn_state
@@ -87,13 +87,13 @@ def test_exposure_threshold_omits_below_threshold_movers_and_reason() -> None:
     )
     state = topn_state.default_notification_state()
     state["last_sent_topn_snapshot"] = baseline
-    state["last_topn_alert_sent_at"] = datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
+    state["last_topn_alert_sent_at"] = datetime(2026, 3, 30, 9, 0, tzinfo=UTC)
 
     diff = diff_topn_structure_snapshots(baseline, current, exposure_move_threshold=5.0)
     decision = decide_topn_structure_notification(
         cast(EtrTopNAnalysis, current),
         state,
-        now=datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc),
+        now=datetime(2026, 3, 30, 10, 0, tzinfo=UTC),
         settings=TopNNotificationSettings(exposure_move_threshold=5.0),
     )
 

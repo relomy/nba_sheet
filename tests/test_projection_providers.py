@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from nba_sheet.services.providers.etr_provider import EtrProvider
@@ -26,8 +26,8 @@ class _SessionFake:
 
 
 def test_etr_provider_check_update_exposes_response_metadata(monkeypatch) -> None:
-    current = datetime(2026, 2, 8, 17, 30, tzinfo=timezone.utc)
-    previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
+    current = datetime(2026, 2, 8, 17, 30, tzinfo=UTC)
+    previous = datetime(2026, 2, 8, 17, 0, tzinfo=UTC)
 
     monkeypatch.setattr(
         "nba_sheet.services.providers.etr_provider.EtrParser.parse_projections_last_updated",
@@ -49,7 +49,7 @@ def test_etr_provider_check_update_exposes_response_metadata(monkeypatch) -> Non
 
 
 def test_etr_provider_marks_present_timestamp_as_real(monkeypatch) -> None:
-    current = datetime(2026, 2, 8, 17, 30, tzinfo=timezone.utc)
+    current = datetime(2026, 2, 8, 17, 30, tzinfo=UTC)
     monkeypatch.setattr(
         "nba_sheet.services.providers.etr_provider.EtrParser.parse_projections_last_updated",
         lambda _self, _html: current,
@@ -99,7 +99,7 @@ def test_etr_provider_fetch_returns_main_and_all_tables(monkeypatch) -> None:
 
 
 def test_flabs_provider_check_update_uses_metadata_timestamp(monkeypatch) -> None:
-    previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
+    previous = datetime(2026, 2, 8, 17, 0, tzinfo=UTC)
     current = "2026-02-08T17:30:00Z"
 
     monkeypatch.setattr(
@@ -111,12 +111,12 @@ def test_flabs_provider_check_update_uses_metadata_timestamp(monkeypatch) -> Non
     update = provider.check_update(previous_updated_at=previous)
 
     assert update.changed is True
-    assert update.updated_at == datetime(2026, 2, 8, 17, 30, tzinfo=timezone.utc)
+    assert update.updated_at == datetime(2026, 2, 8, 17, 30, tzinfo=UTC)
     assert update.metadata["csv_date_str"] == "2_8_2026"
 
 
 def test_flabs_provider_check_update_treats_fallback_timestamp_as_unchanged(monkeypatch) -> None:
-    previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
+    previous = datetime(2026, 2, 8, 17, 0, tzinfo=UTC)
     fallback_now = "2026-02-08T18:30:00Z"
 
     monkeypatch.setattr(
@@ -160,7 +160,7 @@ def test_flabs_provider_fetch_parses_csv_bytes(monkeypatch) -> None:
 
 
 def test_etr_provider_check_update_skips_when_not_logged_in(monkeypatch) -> None:
-    previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
+    previous = datetime(2026, 2, 8, 17, 0, tzinfo=UTC)
     service = _EtrServiceFake()
     service.is_logged_in = False
 
@@ -187,7 +187,7 @@ def test_etr_provider_check_update_handles_error_response_without_proceeding(mon
         def get(self, _url: str) -> _ErrorResponse:
             return _ErrorResponse()
 
-    previous = datetime(2026, 2, 8, 17, 0, tzinfo=timezone.utc)
+    previous = datetime(2026, 2, 8, 17, 0, tzinfo=UTC)
     provider = EtrProvider(etr_service=cast(Any, _ErrorEtrServiceFake()))
     monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
     update = provider.check_update(previous_updated_at=previous)

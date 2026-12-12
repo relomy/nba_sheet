@@ -5,7 +5,6 @@ import logging
 from dataclasses import dataclass
 from datetime import date, datetime, timezone
 from pathlib import Path
-from typing import Dict, Tuple
 from zoneinfo import ZoneInfo
 
 from nba_api.live.nba.endpoints import scoreboard as live_scoreboard
@@ -20,7 +19,7 @@ ET = ZoneInfo("America/New_York")
 UTC = ZoneInfo("UTC")
 
 # Optional: if you maintain any special-case tricode fixes, add here.
-TEAM_ABBR_NORMALIZATIONS: Dict[str, str] = {
+TEAM_ABBR_NORMALIZATIONS: dict[str, str] = {
     # "PHO": "PHX",
     # "BRK": "BKN",
 }
@@ -44,7 +43,7 @@ def _normalize_team_abbr(abbr: str) -> str:
     return TEAM_ABBR_NORMALIZATIONS.get(v, v)
 
 
-def _load_cached(paths_file: Path, logger: logging.Logger | None) -> Tuple[Dict[str, str], Dict[str, str]]:
+def _load_cached(paths_file: Path, logger: logging.Logger | None) -> tuple[dict[str, str], dict[str, str]]:
     try:
         if paths_file.exists() and paths_file.stat().st_size > 0:
             with paths_file.open("r", encoding="utf-8") as f:
@@ -61,8 +60,8 @@ def _load_cached(paths_file: Path, logger: logging.Logger | None) -> Tuple[Dict[
 
 def _save_cached(
     paths_file: Path,
-    tipoffs_iso: Dict[str, str],
-    matchups: Dict[str, str],
+    tipoffs_iso: dict[str, str],
+    matchups: dict[str, str],
     logger: logging.Logger | None,
 ) -> None:
     try:
@@ -78,9 +77,9 @@ def _save_cached(
             logger.warning("Failed writing schedule cache %s: %s", paths_file, ex)
 
 
-def _build_team_id_map() -> Dict[int, str]:
+def _build_team_id_map() -> dict[int, str]:
     """id -> TEAM_TRICODE (abbreviation)"""
-    id_map: Dict[int, str] = {}
+    id_map: dict[int, str] = {}
     for t in teams_static.get_teams():
         try:
             abbr = _normalize_team_abbr(str(t.get("abbreviation", "")))
@@ -93,7 +92,7 @@ def _build_team_id_map() -> Dict[int, str]:
 
 
 def _record_game(
-    tipoffs: Dict[str, datetime], matchups: Dict[str, str], home: str, away: str, dt_utc: datetime
+    tipoffs: dict[str, datetime], matchups: dict[str, str], home: str, away: str, dt_utc: datetime
 ) -> None:
     """Keep each team's earliest tipoff and its matchup."""
     matchup = f"{away}@{home}"
@@ -104,12 +103,12 @@ def _record_game(
             matchups[tm] = matchup
 
 
-def _live_game_slot(game: dict) -> Tuple[str, str, datetime] | None:
+def _live_game_slot(game: dict) -> tuple[str, str, datetime] | None:
     iso_utc = game.get("gameTimeUTC")  # e.g., '2025-10-27T23:30:00Z'
     if not iso_utc:
         return None
     try:
-        dt_utc = datetime.fromisoformat(iso_utc.replace("Z", "+00:00")).astimezone(UTC)
+        dt_utc = datetime.fromisoformat(iso_utc).astimezone(UTC)
     except Exception:
         return None
     home = _normalize_team_abbr(game.get("homeTeam", {}).get("teamTricode", ""))
@@ -119,7 +118,7 @@ def _live_game_slot(game: dict) -> Tuple[str, str, datetime] | None:
     return home, away, dt_utc
 
 
-def _stats_row_game(row, slate_date: date, team_id_map) -> Tuple[str, str, datetime] | None:
+def _stats_row_game(row, slate_date: date, team_id_map) -> tuple[str, str, datetime] | None:
     txt = str(row.get("GAME_STATUS_TEXT", "") or "").strip().upper()
     # Only handle '7:30 PM ET' style. Ignore 'FINAL', 'HALFTIME', etc.
     if not txt or "ET" not in txt or any(w in txt for w in ("FINAL", "HALF", "Q", "OT")):
@@ -147,7 +146,7 @@ def _stats_row_game(row, slate_date: date, team_id_map) -> Tuple[str, str, datet
     return home, away, dt_utc
 
 
-def _fresh_cached_schedule(paths, logger) -> Tuple[Dict[str, datetime], Dict[str, str]] | None:
+def _fresh_cached_schedule(paths, logger) -> tuple[dict[str, datetime], dict[str, str]] | None:
     cached_tip_iso, cached_matchups = _load_cached(paths.file, logger)
     cache_age = None
     if paths.file.exists():
@@ -165,7 +164,7 @@ def _fresh_cached_schedule(paths, logger) -> Tuple[Dict[str, datetime], Dict[str
 
 def _try_live_scoreboard_for(
     slate_date: date, logger: logging.Logger | None
-) -> Tuple[Dict[str, datetime], Dict[str, str]]:
+) -> tuple[dict[str, datetime], dict[str, str]]:
     """
     Live endpoint (precise gameTimeUTC). Only valid for today's slate (ET).
     Returns ({TEAM: tipoff_utc_dt}, {TEAM: 'AWY@HOME'})
@@ -177,8 +176,8 @@ def _try_live_scoreboard_for(
         sb = live_scoreboard.ScoreBoard(headers={**NBALiveHTTP.headers, "Referer": "https://www.nba.com/"})
         data = sb.get_dict()
         games = data.get("scoreboard", {}).get("games", []) or []
-        tipoffs: Dict[str, datetime] = {}
-        matchups: Dict[str, str] = {}
+        tipoffs: dict[str, datetime] = {}
+        matchups: dict[str, str] = {}
         for g in games:
             game = _live_game_slot(g)
             if game is not None:
@@ -192,13 +191,13 @@ def _try_live_scoreboard_for(
 
 def _try_stats_scoreboard_for(
     slate_date: date, logger: logging.Logger | None
-) -> Tuple[Dict[str, datetime], Dict[str, str]]:
+) -> tuple[dict[str, datetime], dict[str, str]]:
     """
     Stats endpoint for *any* date. Pre-game it includes GAME_STATUS_TEXT like '7:30 PM ET'.
     We parse that (ET) and convert to UTC. If time is missing or it's in-progress/final, skip.
     """
-    tipoffs: Dict[str, datetime] = {}
-    matchups: Dict[str, str] = {}
+    tipoffs: dict[str, datetime] = {}
+    matchups: dict[str, str] = {}
     try:
         fmt = slate_date.strftime("%m/%d/%Y")
         team_id_map = _build_team_id_map()
@@ -214,13 +213,13 @@ def _try_stats_scoreboard_for(
     return tipoffs, matchups
 
 
-def get_team_tipoffs(slate_date: date, logger: logging.Logger | None = None) -> Dict[str, datetime]:
+def get_team_tipoffs(slate_date: date, logger: logging.Logger | None = None) -> dict[str, datetime]:
     """Public API: {TEAM: tipoff_utc_dt} with caching."""
     tip, _ = get_team_schedule(slate_date, logger=logger)
     return tip
 
 
-def get_team_matchups(slate_date: date, logger: logging.Logger | None = None) -> Dict[str, str]:
+def get_team_matchups(slate_date: date, logger: logging.Logger | None = None) -> dict[str, str]:
     """Public API: {TEAM: 'AWY@HOME'} with caching."""
     _, mat = get_team_schedule(slate_date, logger=logger)
     return mat
@@ -232,7 +231,7 @@ def get_team_schedule(
     cache_paths_for=None,
     live_fetch=None,
     stats_fetch=None,
-) -> Tuple[Dict[str, datetime], Dict[str, str]]:
+) -> tuple[dict[str, datetime], dict[str, str]]:
     """
     Unified fetch with cache:
       1) load cached

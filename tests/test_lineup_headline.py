@@ -131,9 +131,11 @@ def test_averaged_same_as_etr_message_uses_the_headline() -> None:
     }
 
     assert generate_compact_change_notifications([lineup_change(change)]) == [
-        "**ETR/FL Averaged Opto** · 1 swap ↗ 57.0 (+2.0)\n"
-        "-# Why: re-optimized (no projection moves among swaps) · ETR n/a · FL n/a\n"
-        "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
+        (
+            "**ETR/FL Averaged Opto** · 1 swap ↗ 57.0 (+2.0)\n"
+            "-# Why: re-optimized (no projection moves among swaps) · ETR n/a · FL n/a\n"
+            "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
+        )
     ]
 
 
@@ -149,7 +151,9 @@ def test_averaged_first_message_same_as_etr_is_not_a_rebuild() -> None:
     }
 
     assert generate_compact_change_notifications([lineup_change(change)]) == [
-        "**ETR/FL Averaged Opto** 50.0\n"
-        "-# ETR n/a · FL n/a\n"
-        "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
+        (
+            "**ETR/FL Averaged Opto** 50.0\n"
+            "-# ETR n/a · FL n/a\n"
+            "Note: ETR/FL averaged lineup is the same as ETR (players + salary)."
+        )
     ]

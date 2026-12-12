@@ -69,7 +69,7 @@ class JsonFileNotificationStateStore:
     def load(self) -> NotificationStateByMetric:
         """Load and normalize persisted lineup notification state, or ``{}`` when there is none."""
         try:
-            with open(self.path, "r", encoding="utf-8") as file:
+            with open(self.path, encoding="utf-8") as file:
                 raw = json.load(file)
         except (FileNotFoundError, json.JSONDecodeError):
             logger.warning("No valid lineups file found. Treating as first run.")

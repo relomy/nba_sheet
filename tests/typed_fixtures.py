@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from nba_sheet.services.notification_settings import NotificationSettings
@@ -31,8 +31,8 @@ def run_config(**overrides: Any) -> RunConfig:
         "top_lineups_count": 5,
         "must_have_min_appearances": 4,
         "min_lineup_diff": 2,
-        "last_updated_etr": datetime.now(timezone.utc),
-        "last_updated_flabs": datetime.now(timezone.utc),
+        "last_updated_etr": datetime.now(UTC),
+        "last_updated_flabs": datetime.now(UTC),
         "required_players": [],
         "ignored_players": [],
         "constraint_conflicts": [],
@@ -61,7 +61,7 @@ def update_check(**overrides: Any) -> UpdateCheck:
     values: dict[str, Any] = {
         "flabs_created_dt": None,
         "flabs_changed": False,
-        "last_updated_on_etr": datetime(2026, 2, 8, 18, 0, tzinfo=timezone.utc),
+        "last_updated_on_etr": datetime(2026, 2, 8, 18, 0, tzinfo=UTC),
         "etr_updated_at_is_fallback": False,
         "etr_changed": False,
         "etr_response": None,

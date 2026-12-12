@@ -1,16 +1,15 @@
 import json
 import logging
 import re
-from typing import List, Optional
 
 from nba_sheet.services.html_parser import parse_html
 
 
 class EcrParser:
-    def __init__(self, logger: Optional[logging.Logger] = None) -> None:
+    def __init__(self, logger: logging.Logger | None = None) -> None:
         self.logger = logger
 
-    def parse_ecr_data(self, html_content: str, position: str) -> List[List[str]]:
+    def parse_ecr_data(self, html_content: str, position: str) -> list[list[str]]:
         """Parse ECR table from the HTML content.
 
         Args:
@@ -65,7 +64,7 @@ def _check_embedded_ecr_json(soup) -> None:
                 break
 
 
-def _parse_ecr_row(cols, position: str) -> List[str]:
+def _parse_ecr_row(cols, position: str) -> list[str]:
     new_cols = []
 
     for i, ele in enumerate(cols):

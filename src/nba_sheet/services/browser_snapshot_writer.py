@@ -3,8 +3,8 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from pathlib import Path
-from typing import Callable
 
 from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs, build_browser_snapshot, snapshot_json
 from nba_sheet.services.file_handler import atomic_write_text

@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
 from tests.lineup_changes_helpers import ETR_UPDATED, FLABS_UPDATED, NOW
@@ -58,7 +58,7 @@ def test_compact_notifications_data_age_uses_na_for_missing() -> None:
     message = generate_compact_change_notifications(
         [lineup_change(change)],
         etr_last_updated=None,
-        flabs_last_updated=datetime(2026, 2, 8, 11, 53, tzinfo=timezone.utc),
+        flabs_last_updated=datetime(2026, 2, 8, 11, 53, tzinfo=UTC),
         now=now,
     )[0]
     assert message.startswith("**ETR/FL Averaged Opto** 30.0\n-# ETR n/a · FL 7m\n")

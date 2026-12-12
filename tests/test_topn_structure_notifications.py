@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 from nba_sheet.services.notification_settings import TopNNotificationSettings
@@ -19,7 +19,7 @@ def test_first_run_baseline_seeds_without_sending() -> None:
     decision = decide_topn_structure_notification(
         current,
         None,
-        now=datetime(2026, 3, 30, 9, 30, tzinfo=timezone.utc),
+        now=datetime(2026, 3, 30, 9, 30, tzinfo=UTC),
     )
 
     assert decision["action"] == "suppress"
@@ -35,7 +35,7 @@ def test_no_change_without_candidate_context_uses_no_change_reason() -> None:
     decision = decide_topn_structure_notification(
         cast(EtrTopNAnalysis, current),
         state,
-        now=datetime(2026, 3, 30, 9, 30, tzinfo=timezone.utc),
+        now=datetime(2026, 3, 30, 9, 30, tzinfo=UTC),
         settings=TopNNotificationSettings(stabilization_runs=2, exposure_move_threshold=5.0),
     )
 
@@ -62,7 +62,7 @@ def test_stabilization_fingerprint_ignores_non_trigger_dimension_changes() -> No
         strong_pool=["Gamma", "Echo"],
         exposures=current["exposures"],
     )
-    now = datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 3, 30, 10, 0, tzinfo=UTC)
 
     first = decide_topn_structure_notification(
         current,
@@ -114,7 +114,7 @@ def test_stabilization_fingerprint_changes_when_trigger_payload_changes() -> Non
         strong_pool=["Gamma", "Echo"],
         exposures=current["exposures"],
     )
-    now = datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc)
+    now = datetime(2026, 3, 30, 10, 0, tzinfo=UTC)
 
     first = decide_topn_structure_notification(
         current,
@@ -151,7 +151,7 @@ def test_cooldown_defers_then_sends_when_still_significant_after_cooldown() -> N
             make_exposure("Bravo", "B", "SG", 2, 66.0, 25.0),
         ],
     )
-    start = datetime(2026, 3, 30, 10, 0, tzinfo=timezone.utc)
+    start = datetime(2026, 3, 30, 10, 0, tzinfo=UTC)
     baseline["deferred_cooldown"] = {
         "snapshot": build_topn_structure_snapshot(
             make_analysis(
@@ -197,13 +197,13 @@ def test_cooldown_reversion_suppresses() -> None:
         "snapshot": build_topn_structure_snapshot(
             make_analysis(core_locks=["Alpha"], must_haves=["Beta", "Delta"], strong_pool=["Gamma"])
         ),
-        "until": datetime(2026, 3, 30, 10, 15, tzinfo=timezone.utc),
+        "until": datetime(2026, 3, 30, 10, 15, tzinfo=UTC),
     }
 
     decision = decide_topn_structure_notification(
         cast(EtrTopNAnalysis, reverted),
         state,
-        now=datetime(2026, 3, 30, 10, 16, tzinfo=timezone.utc),
+        now=datetime(2026, 3, 30, 10, 16, tzinfo=UTC),
         settings=TopNNotificationSettings(cooldown_minutes=15, stabilization_runs=2, exposure_move_threshold=5.0),
     )
 

@@ -231,7 +231,7 @@ class JsonFileTopNNotificationStateStore:
     def load(self) -> TopNStructureNotificationState:
         """Load and normalize persisted Top-N state, or the default state when there is none."""
         try:
-            with open(self.path, "r", encoding="utf-8") as file:
+            with open(self.path, encoding="utf-8") as file:
                 raw_state = json.load(file)
         except (FileNotFoundError, json.JSONDecodeError, TypeError, ValueError):
             logger.warning("No valid Top-N notification state found. Treating as first run.")

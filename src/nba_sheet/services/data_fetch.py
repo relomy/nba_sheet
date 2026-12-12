@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
-from datetime import date, datetime, timezone
+from datetime import UTC, date, datetime
 from zoneinfo import ZoneInfo
 
 from nba_sheet import config as app_config
@@ -36,8 +36,8 @@ FLABS_CSV_CACHE = str(app_config.flabs_csv_cache_path())
 def _cache_age_seconds(path: str) -> float | None:
     if not os.path.exists(path):
         return None
-    cache_dt = datetime.fromtimestamp(os.path.getmtime(path), timezone.utc)
-    return (datetime.now(timezone.utc) - cache_dt).total_seconds()
+    cache_dt = datetime.fromtimestamp(os.path.getmtime(path), UTC)
+    return (datetime.now(UTC) - cache_dt).total_seconds()
 
 
 def _etr_tables(

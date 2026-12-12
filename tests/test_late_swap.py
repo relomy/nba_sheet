@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 import pytest
 
@@ -23,8 +23,8 @@ def test_rebalance_for_late_swap_prefers_earliest_for_least_flex() -> None:
         {"Name": "Late Any", "Team": "BBB", "Position": "PG", "Eligible": "PG/SG"},
     ]
     team_tipoffs = {
-        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc),
-        "BBB": datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
+        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=UTC),
+        "BBB": datetime(2026, 1, 1, 20, 0, tzinfo=UTC),
     }
     result = rebalance_for_late_swap(lineup, team_tipoffs)
     positions = {p["Name"]: p["Position"] for p in result}
@@ -39,8 +39,8 @@ def test_rebalance_for_late_swap_quiet_mode_suppresses_position_change_logs(capl
         {"Name": "Late Any", "Team": "BBB", "Position": "PG", "Eligible": "PG/SG"},
     ]
     team_tipoffs = {
-        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc),
-        "BBB": datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
+        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=UTC),
+        "BBB": datetime(2026, 1, 1, 20, 0, tzinfo=UTC),
     }
     caplog.set_level(logging.INFO)
 
@@ -59,8 +59,8 @@ def test_rebalance_for_late_swap_default_mode_keeps_logging_and_rebalances(caplo
         {"Name": "Late Any", "Team": "BBB", "Position": "PG", "Eligible": "PG/SG"},
     ]
     team_tipoffs = {
-        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc),
-        "BBB": datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
+        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=UTC),
+        "BBB": datetime(2026, 1, 1, 20, 0, tzinfo=UTC),
     }
     caplog.set_level(logging.INFO)
 
@@ -78,8 +78,8 @@ def test_rebalance_for_late_swap_rejects_invalid_log_mode() -> None:
         {"Name": "Late Any", "Team": "BBB", "Position": "PG", "Eligible": "PG/SG"},
     ]
     team_tipoffs = {
-        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc),
-        "BBB": datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
+        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=UTC),
+        "BBB": datetime(2026, 1, 1, 20, 0, tzinfo=UTC),
     }
 
     with pytest.raises(ValueError):
@@ -90,7 +90,7 @@ def test_rebalance_for_late_swap_returns_original_on_ineligible() -> None:
     lineup = [
         {"Name": "Player A", "Team": "AAA", "Position": "PG", "Eligible": ""},
     ]
-    team_tipoffs = {"AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc)}
+    team_tipoffs = {"AAA": datetime(2026, 1, 1, 18, 0, tzinfo=UTC)}
     result = rebalance_for_late_swap(lineup, team_tipoffs)
     assert result == lineup
 
@@ -105,8 +105,8 @@ def test_rebalance_for_late_swap_infeasible_slot_returns_original() -> None:
         {"Name": "Player B", "Team": "BBB", "Position": "SG", "Eligible": "PG"},
     ]
     team_tipoffs = {
-        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc),
-        "BBB": datetime(2026, 1, 1, 19, 0, tzinfo=timezone.utc),
+        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=UTC),
+        "BBB": datetime(2026, 1, 1, 19, 0, tzinfo=UTC),
     }
     result = rebalance_for_late_swap(lineup, team_tipoffs)
     assert result == lineup
@@ -117,7 +117,7 @@ def test_rebalance_for_late_swap_allows_same_tipoff_in_fallback() -> None:
         {"Name": "SG Only", "Team": "AAA", "Position": "PG", "Eligible": "SG"},
         {"Name": "PG Only", "Team": "AAA", "Position": "UTIL", "Eligible": "PG"},
     ]
-    team_tipoffs = {"AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc)}
+    team_tipoffs = {"AAA": datetime(2026, 1, 1, 18, 0, tzinfo=UTC)}
     result = rebalance_for_late_swap(lineup, team_tipoffs)
     positions = {p["Name"]: p["Position"] for p in result}
     assert positions["PG Only"] == "PG"
@@ -136,14 +136,14 @@ def test_rebalance_for_late_swap_locks_tight_pg_slot() -> None:
         {"Name": "Util Any", "Team": "HHH", "Position": "UTIL", "Eligible": "PF"},
     ]
     team_tipoffs = {
-        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=timezone.utc),
-        "BBB": datetime(2026, 1, 1, 18, 30, tzinfo=timezone.utc),
-        "CCC": datetime(2026, 1, 1, 19, 0, tzinfo=timezone.utc),
-        "DDD": datetime(2026, 1, 1, 19, 30, tzinfo=timezone.utc),
-        "EEE": datetime(2026, 1, 1, 20, 0, tzinfo=timezone.utc),
-        "FFF": datetime(2026, 1, 1, 20, 30, tzinfo=timezone.utc),
-        "GGG": datetime(2026, 1, 1, 21, 0, tzinfo=timezone.utc),
-        "HHH": datetime(2026, 1, 1, 21, 30, tzinfo=timezone.utc),
+        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=UTC),
+        "BBB": datetime(2026, 1, 1, 18, 30, tzinfo=UTC),
+        "CCC": datetime(2026, 1, 1, 19, 0, tzinfo=UTC),
+        "DDD": datetime(2026, 1, 1, 19, 30, tzinfo=UTC),
+        "EEE": datetime(2026, 1, 1, 20, 0, tzinfo=UTC),
+        "FFF": datetime(2026, 1, 1, 20, 30, tzinfo=UTC),
+        "GGG": datetime(2026, 1, 1, 21, 0, tzinfo=UTC),
+        "HHH": datetime(2026, 1, 1, 21, 30, tzinfo=UTC),
     }
     result = rebalance_for_late_swap(lineup, team_tipoffs)
     positions = {p["Name"]: p["Position"] for p in result}
@@ -210,10 +210,10 @@ def test_rebalance_for_late_swap_real_lineup_tight_pg() -> None:
         },
     ]
     team_tipoffs = {
-        "ATL": datetime(2026, 1, 31, 19, 0, tzinfo=timezone.utc),
-        "PHI": datetime(2026, 1, 31, 19, 30, tzinfo=timezone.utc),
-        "CHI": datetime(2026, 1, 31, 20, 0, tzinfo=timezone.utc),
-        "MIA": datetime(2026, 1, 31, 20, 0, tzinfo=timezone.utc),
+        "ATL": datetime(2026, 1, 31, 19, 0, tzinfo=UTC),
+        "PHI": datetime(2026, 1, 31, 19, 30, tzinfo=UTC),
+        "CHI": datetime(2026, 1, 31, 20, 0, tzinfo=UTC),
+        "MIA": datetime(2026, 1, 31, 20, 0, tzinfo=UTC),
     }
     result = rebalance_for_late_swap(lineup, team_tipoffs)
     positions = {p["Name"]: p["Position"] for p in result}

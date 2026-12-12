@@ -58,16 +58,18 @@ def test_old_state_without_snapshot_loads_without_resending_then_first_message_h
     notify(sender, store, {ETR: new_opto}, etr_dict=TABLE_B)
 
     assert sender.messages == [
-        "**ETR Opto** · 1 swap ↘ 53.5 (−1.5)\n"
-        "-# ETR n/a · FL n/a\n"
-        "```diff\n"
-        "  POS PLAYER  TM  SAL  PTS\n"
-        "  PG  Ace     MIN 5.0 31.5\n"
-        "+ SG  Eff     MIN 5.0 22.0\n"
-        "\n"
-        "- SG  Bee     MIN 5.0 25.0\n"
-        "```"
-        "\n───\n```diff\n+ IN  Eff\n- OUT Bee\n```"
+        (
+            "**ETR Opto** · 1 swap ↘ 53.5 (−1.5)\n"
+            "-# ETR n/a · FL n/a\n"
+            "```diff\n"
+            "  POS PLAYER  TM  SAL  PTS\n"
+            "  PG  Ace     MIN 5.0 31.5\n"
+            "+ SG  Eff     MIN 5.0 22.0\n"
+            "\n"
+            "- SG  Bee     MIN 5.0 25.0\n"
+            "```"
+            "\n───\n```diff\n+ IN  Eff\n- OUT Bee\n```"
+        )
     ]
     assert store.load() == {
         ETR: {
@@ -150,18 +152,20 @@ def test_unsent_run_keeps_baseline_so_next_message_measures_since_last_notificat
     # Total change and added/removed are all measured against run 1, the last
     # notification, not the unsent run 2 (Ace + Dee, Eff at 22.0 / 29 min).
     assert sender.messages[1:] == [
-        "🚨 **ETR Opto** · 1 swap ↘ 55.5 (−40.5)\n"
-        "-# ETR n/a · FL n/a\n"
-        "```diff\n"
-        "  POS PLAYER  TM  SAL  PTS\n"
-        "  PG  Ace     MIN 5.0 31.5\n"
-        "+ SG  Eff     MIN 5.0 24.0\n"
-        "\n"
-        "- SG  Bee     MIN 5.0 25.0\n"
-        "- SF  Cee     MIN 5.0 20.0\n"
-        "- PF  Hal     MIN 5.0 21.0\n"
-        "```"
-        "\n───\n```diff\n+ IN  Eff\n- OUT Bee · Cee · Hal\n```"
+        (
+            "🚨 **ETR Opto** · 1 swap ↘ 55.5 (−40.5)\n"
+            "-# ETR n/a · FL n/a\n"
+            "```diff\n"
+            "  POS PLAYER  TM  SAL  PTS\n"
+            "  PG  Ace     MIN 5.0 31.5\n"
+            "+ SG  Eff     MIN 5.0 24.0\n"
+            "\n"
+            "- SG  Bee     MIN 5.0 25.0\n"
+            "- SF  Cee     MIN 5.0 20.0\n"
+            "- PF  Hal     MIN 5.0 21.0\n"
+            "```"
+            "\n───\n```diff\n+ IN  Eff\n- OUT Bee · Cee · Hal\n```"
+        )
     ]
 
 
@@ -186,18 +190,20 @@ def test_bootstrap_compares_against_previous_run_opto_with_no_player_deltas() ->
     # The total change and the diff rows are against the previous run's Opto, not an empty baseline.
     # The ledger has no Player delta lines; the swap is named and the total change is against the previous Opto.
     assert sender.messages == [
-        "🚨 **ETR Opto** · 1 swap ↗ 103.5 (+7.5)\n"
-        "-# ETR n/a · FL n/a\n"
-        "```diff\n"
-        "  POS PLAYER  TM  SAL  PTS\n"
-        "  PG  Ace     MIN 5.0 31.5\n"
-        "  SG  Bee     MIN 5.0 25.0\n"
-        "  SF  Cee     MIN 5.0 19.0\n"
-        "+ PF  Dee     MIN 5.0 28.0\n"
-        "\n"
-        "- PF  Hal     MIN 5.0 21.0\n"
-        "```"
-        "\n───\n```diff\n+ IN  Dee\n- OUT Hal\n```"
+        (
+            "🚨 **ETR Opto** · 1 swap ↗ 103.5 (+7.5)\n"
+            "-# ETR n/a · FL n/a\n"
+            "```diff\n"
+            "  POS PLAYER  TM  SAL  PTS\n"
+            "  PG  Ace     MIN 5.0 31.5\n"
+            "  SG  Bee     MIN 5.0 25.0\n"
+            "  SF  Cee     MIN 5.0 19.0\n"
+            "+ PF  Dee     MIN 5.0 28.0\n"
+            "\n"
+            "- PF  Hal     MIN 5.0 21.0\n"
+            "```"
+            "\n───\n```diff\n+ IN  Dee\n- OUT Hal\n```"
+        )
     ]
     saved = store.load()[ETR]
     assert saved["last_notified_lineup"] == new_opto

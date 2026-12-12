@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from typing import List, Optional
 
 from nba_sheet.services.implementations.etr.constants import (
     CANONICAL_PREFERRED_HEADERS,
@@ -37,23 +36,23 @@ def normalize_team(val: str) -> str:
     return POSITION_TEAM_NORMALIZATIONS.get(v, v)
 
 
-def build_canonical_header(present_fields: set[str]) -> List[str]:
-    header: List[str] = [h for h in CANONICAL_PREFERRED_HEADERS if h in present_fields]
+def build_canonical_header(present_fields: set[str]) -> list[str]:
+    header: list[str] = [h for h in CANONICAL_PREFERRED_HEADERS if h in present_fields]
     header += [h for h in present_fields if h not in set(header)]
     return header
 
 
 # tiny logging wrappers
-def dbg(logger: Optional[logging.Logger], msg: str, *args) -> None:
+def dbg(logger: logging.Logger | None, msg: str, *args) -> None:
     if logger is not None:
         logger.debug(msg, *args)
 
 
-def warn(logger: Optional[logging.Logger], msg: str, *args) -> None:
+def warn(logger: logging.Logger | None, msg: str, *args) -> None:
     if logger is not None:
         logger.warning(msg, *args)
 
 
-def err(logger: Optional[logging.Logger], msg: str, *args) -> None:
+def err(logger: logging.Logger | None, msg: str, *args) -> None:
     if logger is not None:
         logger.error(msg, *args)

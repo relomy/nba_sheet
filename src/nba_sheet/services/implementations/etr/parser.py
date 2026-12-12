@@ -1,8 +1,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
-from typing import Dict, List, Optional
+from datetime import UTC, datetime
 
 from nba_sheet.services.html_parser import parse_html
 from nba_sheet.services.implementations.etr.assemble import list_to_dict
@@ -18,12 +17,12 @@ from nba_sheet.services.implementations.etr.normalizers import dbg, err
 class EtrParser:
     """Public façade that orchestrates extraction (JSON-first), filtering, and utilities."""
 
-    def __init__(self, logger: Optional[logging.Logger] = None) -> None:
+    def __init__(self, logger: logging.Logger | None = None) -> None:
         self.logger = logger or logging.getLogger(__name__)
         if not self.logger.handlers:
             self.logger.addHandler(logging.NullHandler())
 
-    def parse_etr_data(self, html_content: str, filter_slates: bool = True) -> List[List[str]]:
+    def parse_etr_data(self, html_content: str, filter_slates: bool = True) -> list[list[str]]:
         """
         JSON-first parser: try embedded PROJECTION_DATASET JSON, then generic JSON,
         then fall back to legacy HTML table. Returns [header, *rows].
@@ -31,20 +30,20 @@ class EtrParser:
         rows, from_json = self._extract_rows(html_content)
         return self._filter_rows(rows, filter_slates) if from_json else rows
 
-    def parse_etr_tables(self, html_content: str) -> tuple[List[List[str]], List[List[str]]]:
+    def parse_etr_tables(self, html_content: str) -> tuple[list[list[str]], list[list[str]]]:
         """Return MAIN and all-slate tables from the same extraction."""
         rows, from_json = self._extract_rows(html_content)
         if from_json:
             return self._filter_rows(rows, True), self._filter_rows(rows, False)
         return rows, rows
 
-    def _filter_rows(self, rows: List[List[str]], filter_slates: bool) -> List[List[str]]:
+    def _filter_rows(self, rows: list[list[str]], filter_slates: bool) -> list[list[str]]:
         dbg(self.logger, "Parsed embedded JSON (pre-filter rows: %d).", len(rows) - 1)
         filtered = filter_and_collapse(rows[0], rows[1:], filter_slates=filter_slates)
         dbg(self.logger, "After DK/MAIN/default filter: %d rows.", len(filtered) - 1)
         return filtered
 
-    def _extract_rows(self, html_content: str) -> tuple[List[List[str]], bool]:
+    def _extract_rows(self, html_content: str) -> tuple[list[list[str]], bool]:
         soup = parse_html(html_content)
 
         # JSON first
@@ -68,7 +67,7 @@ class EtrParser:
         err(self.logger, "Failed to parse projections: no table or JSON found.")
         return [], False
 
-    def parse_injury_table(self, html_content: str) -> Dict[str, Dict[str, str]]:
+    def parse_injury_table(self, html_content: str) -> dict[str, dict[str, str]]:
         """Parse the NBA Injuries table and return {player_name: {col: val}}."""
         soup = parse_html(html_content)
         table = soup.find("table", {"aria-label": "NBA Injuries"})
@@ -79,18 +78,18 @@ class EtrParser:
         header_row = table.find("thead").find("tr")
         headers = [th.text.strip() for th in header_row.find_all("th")]
 
-        players_dict: Dict[str, Dict[str, str]] = {}
+        players_dict: dict[str, dict[str, str]] = {}
         for row in table.find("tbody").find_all("tr"):
             cols = row.find_all("td")
             player_data = [col.text.strip() for col in cols]
             if not player_data:
                 continue
             player_name = player_data[0]
-            players_dict[player_name] = dict(zip(headers[1:], player_data[1:]))
+            players_dict[player_name] = dict(zip(headers[1:], player_data[1:], strict=False))
 
         return players_dict
 
-    def parse_projections_last_updated(self, html_content: str) -> Optional[datetime]:
+    def parse_projections_last_updated(self, html_content: str) -> datetime | None:
         """Extract the 'Projections Last Updated' timestamp from ETR HTML."""
         try:
             soup = parse_html(html_content)
@@ -105,12 +104,12 @@ class EtrParser:
                 return None
 
             dt = datetime.strptime(ts, "%Y-%m-%dT%H:%M:%S%z")
-            return dt.astimezone(timezone.utc)
+            return dt.astimezone(UTC)
         except Exception as ex:
             err(self.logger, "Error parsing 'Projections Last Updated': %s", ex)
             return None
 
     # expose the utility for callers that need dict form
     @staticmethod
-    def list_to_dict(data: List[List[str]]) -> Dict[str, Dict[str, str]]:
+    def list_to_dict(data: list[list[str]]) -> dict[str, dict[str, str]]:
         return list_to_dict(data)

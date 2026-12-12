@@ -1,6 +1,6 @@
 # services/implementations/fantasylabs/FlabsProjectionMetadataService.py
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
 
@@ -60,7 +60,7 @@ class FlabsProjectionMetadataService:
                 keys,
             )
             created_date = (
-                datetime.now(timezone.utc)
+                datetime.now(UTC)
                 .replace(microsecond=0)
                 .isoformat()
                 .replace(
@@ -70,7 +70,7 @@ class FlabsProjectionMetadataService:
             )
             created_date_source = "fallback:now_utc"
 
-        created_utc = datetime.fromisoformat(created_date.replace("Z", "+00:00"))
+        created_utc = datetime.fromisoformat(created_date)
         created_et = created_utc.astimezone(ZoneInfo("America/New_York"))
 
         month = created_et.month

@@ -2,7 +2,7 @@
 
 import logging
 from dataclasses import replace
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import Any, cast
 
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
@@ -22,14 +22,14 @@ from tests.lineup_notification_helpers import (
 )
 from tests.typed_fixtures import run_config, services, update_check
 
-ETR_UPDATED = datetime(2026, 12, 4, 21, 30, tzinfo=timezone.utc)
+ETR_UPDATED = datetime(2026, 12, 4, 21, 30, tzinfo=UTC)
 ETR_TABLE: ProjectionTable = {"Alpha": {"Name": "Alpha"}}
 ETR_OPTO: LineupResult = {
     "Lineup": [{"Name": "Alpha", "Position": "PG"}],
     "Total ETR DK Points": 50.0,
     "Total Salary": 9000,
 }
-TIPOFFS = {"BOS": datetime(2026, 12, 5, 0, 0, tzinfo=timezone.utc)}
+TIPOFFS = {"BOS": datetime(2026, 12, 5, 0, 0, tzinfo=UTC)}
 
 
 class _SheetFake:
@@ -51,7 +51,7 @@ CHECK = update_check(etr_changed=True, last_updated_on_etr=ETR_UPDATED)
 class _Run:
     def __init__(self) -> None:
         self.calls: list[tuple[str, tuple[Any, ...]]] = []
-        self.clock = FixedClock(datetime(2026, 12, 4, 22, 0, tzinfo=timezone.utc))
+        self.clock = FixedClock(datetime(2026, 12, 4, 22, 0, tzinfo=UTC))
 
     def recorder(self, name: str, result: Any = None):
         def record(*args: Any, **_kwargs: Any) -> Any:
@@ -64,27 +64,27 @@ class _Run:
         return [name for name, _ in self.calls]
 
     def deps(self, **overrides: Any) -> PipelineDeps:
-        base: dict[str, Any] = dict(
-            setup_services_and_config=lambda _force: SETUP,
-            check_update_conditions=lambda _config, _services: (True, CHECK),
-            fetch_etr_data=lambda *_args, **_kwargs: (ETR_TABLE, ETR_TABLE, True, ETR_UPDATED),
-            fetch_flabs_data=lambda *_args, **_kwargs: ({}, None),
-            get_schedule_data=lambda _updated: (TIPOFFS, {}),
-            enrich_with_schedule=lambda *_args: None,
-            write_etr_sheet=self.recorder("write_etr"),
-            process_flabs_projections=lambda *_args: ({}, {}),
-            write_flabs_sheet=self.recorder("write_flabs"),
-            create_combined_projections=lambda *_args: ([], {}, {}),
-            write_combined_sheet=self.recorder("write_combined"),
-            optimize_lineups=lambda *_args: ({"ETR DK Points": ETR_OPTO}, None),
-            handle_notifications_and_changes=self.recorder("notify"),
-            write_final_outputs=cast(FinalOutputsWriter, self.recorder("final_out")),
-            write_last_updated=self.recorder("write_last"),
-            write_browser_snapshot=self.recorder("write_snapshot"),
-            notification_state_store=InMemoryNotificationStateStore(),
-            topn_notification_state_store=InMemoryTopNNotificationStateStore(),
-            clock=self.clock,
-        )
+        base: dict[str, Any] = {
+            "setup_services_and_config": lambda _force: SETUP,
+            "check_update_conditions": lambda _config, _services: (True, CHECK),
+            "fetch_etr_data": lambda *_args, **_kwargs: (ETR_TABLE, ETR_TABLE, True, ETR_UPDATED),
+            "fetch_flabs_data": lambda *_args, **_kwargs: ({}, None),
+            "get_schedule_data": lambda _updated: (TIPOFFS, {}),
+            "enrich_with_schedule": lambda *_args: None,
+            "write_etr_sheet": self.recorder("write_etr"),
+            "process_flabs_projections": lambda *_args: ({}, {}),
+            "write_flabs_sheet": self.recorder("write_flabs"),
+            "create_combined_projections": lambda *_args: ([], {}, {}),
+            "write_combined_sheet": self.recorder("write_combined"),
+            "optimize_lineups": lambda *_args: ({"ETR DK Points": ETR_OPTO}, None),
+            "handle_notifications_and_changes": self.recorder("notify"),
+            "write_final_outputs": cast(FinalOutputsWriter, self.recorder("final_out")),
+            "write_last_updated": self.recorder("write_last"),
+            "write_browser_snapshot": self.recorder("write_snapshot"),
+            "notification_state_store": InMemoryNotificationStateStore(),
+            "topn_notification_state_store": InMemoryTopNNotificationStateStore(),
+            "clock": self.clock,
+        }
         base.update(overrides)
         return PipelineDeps(**base)
 

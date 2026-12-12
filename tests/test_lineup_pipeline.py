@@ -1,5 +1,5 @@
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from nba_sheet.services.lineup_pipeline import _finalize_lineup_for_output
 from nba_sheet.services.types import LineupResult
@@ -34,7 +34,7 @@ def test_finalize_lineup_for_output_does_not_mutate_input() -> None:
         lineup_result,
         "DK Points",
         {"Player A": {"YPosition": "PG"}},
-        {"AAA": datetime(2026, 1, 1, 0, 0, tzinfo=timezone.utc)},
+        {"AAA": datetime(2026, 1, 1, 0, 0, tzinfo=UTC)},
         {"AAA": "AAA@BBB"},
         logging.getLogger(__name__),
     )

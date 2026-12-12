@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import cast
 
 import pytest
@@ -75,7 +75,7 @@ def test_topn_send_decision_is_not_saved_when_notifications_are_off() -> None:
     store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
 
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
-    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=UTC))
 
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
@@ -94,7 +94,7 @@ def test_topn_send_decision_is_not_saved_when_notifications_are_off() -> None:
     saved_topn_state = topn_store.load()
     assert bot.messages == []
     assert saved_topn_state["last_sent_topn_snapshot"] == build_topn_structure_snapshot(baseline_topn)
-    assert saved_topn_state["last_topn_alert_sent_at"] == datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
+    assert saved_topn_state["last_topn_alert_sent_at"] == datetime(2026, 3, 30, 9, 0, tzinfo=UTC)
     assert saved_topn_state["pending_stabilization"] == topn_state.default_stabilization_state()
     assert saved_topn_state["deferred_cooldown"] == topn_state.default_cooldown_state()
 
@@ -103,7 +103,7 @@ def test_topn_send_failure_keeps_its_saved_state_so_the_next_run_decides_again(c
     store = InMemoryNotificationStateStore({METRIC: metric_state(OLD, OLD)})
 
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
-    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=UTC))
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
     def run(bot: RecordingSender) -> None:
@@ -125,7 +125,7 @@ def test_topn_send_failure_keeps_its_saved_state_so_the_next_run_decides_again(c
     assert _failure_lines(caplog) == ["NOTIFICATION_FAILURE notification=Top-N error=send 1 failed"]
     saved_topn_state = topn_store.load()
     assert saved_topn_state["last_sent_topn_snapshot"] == build_topn_structure_snapshot(baseline_topn)
-    assert saved_topn_state["last_topn_alert_sent_at"] == datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
+    assert saved_topn_state["last_topn_alert_sent_at"] == datetime(2026, 3, 30, 9, 0, tzinfo=UTC)
 
     next_run_bot = RecordingSender()
     run(next_run_bot)
@@ -169,7 +169,7 @@ def test_failed_metric_send_keeps_its_baseline_and_the_next_run_resends_it(caplo
     new: OptimalLineups = {METRIC: new_etr, AVERAGED_METRIC: new_averaged, FL_METRIC: new_fl}
     notify_lineups = {METRIC: True, AVERAGED_METRIC: True, FL_METRIC: True}
     baseline_topn = _topn_analysis(core_locks=["Alpha"], must_haves=["Beta"], strong_pool=["Gamma"])
-    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc))
+    topn_store = _seed_topn_state(baseline_topn, alert_sent_at=datetime(2026, 3, 30, 9, 0, tzinfo=UTC))
     current_topn = _topn_analysis(core_locks=["Alpha", "Delta"], must_haves=["Beta"], strong_pool=["Gamma"])
 
     def run(bot: RecordingSender) -> None:
@@ -237,10 +237,12 @@ def test_failed_pending_bootstrap_send_stays_pending_and_the_next_run_resends_it
     run(next_run_bot)
 
     assert next_run_bot.messages == [
-        "**ETR Opto** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n"
-        "  POS PLAYER  TM SAL  PTS\n"
-        "  PG  A       T  5.0 50.0\n"
-        "  SG  C       T  5.1 50.2\n```"
+        (
+            "**ETR Opto** ↗ 100.2 (+0.0)\n-# ETR n/a · FL n/a\n```diff\n"
+            "  POS PLAYER  TM SAL  PTS\n"
+            "  PG  A       T  5.0 50.0\n"
+            "  SG  C       T  5.1 50.2\n```"
+        )
     ]
     assert store.load() == {METRIC: metric_state(current, current, projections={})}
 
@@ -265,8 +267,10 @@ def test_failed_state_save_after_one_metric_stops_the_run_before_the_next_metric
         )
 
     assert bot.messages == [
-        "**ETR Opto** 79.0\n-# ETR n/a · FL n/a\n```diff\n"
-        "  POS PLAYER  TM SAL  PTS\n"
-        "+ PG  A       T  5.0 40.0\n"
-        "+ SG  B       T  5.1 39.0\n```",
+        (
+            "**ETR Opto** 79.0\n-# ETR n/a · FL n/a\n```diff\n"
+            "  POS PLAYER  TM SAL  PTS\n"
+            "+ PG  A       T  5.0 40.0\n"
+            "+ SG  B       T  5.1 39.0\n```"
+        ),
     ]

@@ -53,7 +53,9 @@ def test_failed_primary_text_keeps_baseline_and_retries_the_complete_primary(
     assert saved["undelivered"] is True
     assert saved["last_notified_lineup"] != new
     old_names, new_names = stress_names("Old", 8, False), stress_names("New", 8, False)
-    assert saved["last_notified_projections"] == dict.fromkeys(old_names + new_names, {"points": 40.0, "minutes": 30.0})
+    assert saved["last_notified_projections"] == {
+        key: {"points": 40.0, "minutes": 30.0} for key in old_names + new_names
+    }
     assert topn_store.load()["last_sent_topn_snapshot"] == topn_state.normalize_topn_snapshot(analysis)
 
     retry_sender, retry_payloads = captured_webhook(monkeypatch)
@@ -72,9 +74,9 @@ def test_failed_primary_text_keeps_baseline_and_retries_the_complete_primary(
 
     assert retry_payloads == [{"content": expected[0]}]
     assert_delivered(store, new)
-    assert store.load()[ETR]["last_notified_projections"] == dict.fromkeys(
-        old_names, {"points": -959.9, "minutes": 129.5}
-    ) | dict.fromkeys(new_names, {"points": 1039.9, "minutes": 129.5})
+    assert store.load()[ETR]["last_notified_projections"] == {
+        key: {"points": -959.9, "minutes": 129.5} for key in old_names
+    } | {key: {"points": 1039.9, "minutes": 129.5} for key in new_names}
 
 
 def test_rate_limited_chunk_uses_the_existing_adapter_retry(monkeypatch: pytest.MonkeyPatch) -> None:

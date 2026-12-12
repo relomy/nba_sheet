@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import cast
 
 from dfs_common.discord import WebhookSender
@@ -59,7 +59,7 @@ def _seed(players: list[Player], *, requested: int = 5, found: int | None = None
     state["last_sent_topn_snapshot"] = topn_state.normalize_topn_snapshot(
         _analysis(players, requested=requested, found=found)
     )
-    state["last_topn_alert_sent_at"] = datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
+    state["last_topn_alert_sent_at"] = datetime(2026, 3, 30, 9, 0, tzinfo=UTC)
     return InMemoryTopNNotificationStateStore(state)
 
 

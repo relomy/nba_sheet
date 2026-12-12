@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 
 from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.topn_structure_notifications import build_topn_structure_snapshot
@@ -89,5 +89,5 @@ def make_baseline_state() -> topn_state.TopNStructureNotificationState:
             ],
         )
     )
-    state["last_topn_alert_sent_at"] = datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
+    state["last_topn_alert_sent_at"] = datetime(2026, 3, 30, 9, 0, tzinfo=UTC)
     return state

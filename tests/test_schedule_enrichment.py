@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from typing import cast
 
 import nba_sheet.services.projections_pipeline as projections_module
@@ -17,7 +17,7 @@ def test_enrich_with_schedule_sets_tipoff_fields():
             "DK Points": 40,
         }
     }
-    tip = datetime(2026, 1, 2, 1, 30, tzinfo=timezone.utc)
+    tip = datetime(2026, 1, 2, 1, 30, tzinfo=UTC)
     tipoffs = {"LAL": tip}
     matchups = {"LAL": "LAL@BOS"}
 
@@ -79,7 +79,7 @@ def test_process_flabs_projections_enriches_tipoff(tmp_path, monkeypatch):
             "DK Points": 42,
         }
     }
-    tip = datetime(2026, 1, 2, 1, 0, tzinfo=timezone.utc)
+    tip = datetime(2026, 1, 2, 1, 0, tzinfo=UTC)
     tipoffs = {"LAL": tip}
     matchups = {"LAL": "LAL@BOS"}
 

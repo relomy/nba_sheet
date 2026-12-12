@@ -1,7 +1,8 @@
 """Shared fakes for the run_pipeline tests: a recorded PipelineDeps bundle."""
 
+from collections.abc import Callable
 from datetime import datetime
-from typing import Any, Callable, cast
+from typing import Any, cast
 
 from dfs_common.discord import WebhookSender
 
@@ -116,27 +117,27 @@ class DepsFactory:
 
     def deps(self, allow_updates=True, **overrides):
         fns = {**self._fns_0(allow_updates), **self._fns_1(), **self._fns_2()}
-        base: dict[str, Any] = dict(
-            setup_services_and_config=fns["setup"],
-            check_update_conditions=fns["check"],
-            fetch_etr_data=fns["fetch_etr"],
-            fetch_flabs_data=fns["fetch_flabs"],
-            get_schedule_data=fns["schedule"],
-            enrich_with_schedule=fns["enrich"],
-            write_etr_sheet=fns["write_etr"],
-            process_flabs_projections=fns["process"],
-            write_flabs_sheet=fns["write_flabs"],
-            create_combined_projections=fns["create_combined"],
-            write_combined_sheet=fns["write_combined"],
-            optimize_lineups=fns["optimize"],
-            handle_notifications_and_changes=cast(HandleNotificationsAndChanges, fns["notify"]),
-            write_final_outputs=cast(FinalOutputsWriter, fns["final_out"]),
-            write_last_updated=fns["write_last"],
-            write_browser_snapshot=lambda *_args: None,
-            notification_state_store=self.state_store,
-            topn_notification_state_store=self.topn_state_store,
-            clock=self.clock,
-        )
+        base: dict[str, Any] = {
+            "setup_services_and_config": fns["setup"],
+            "check_update_conditions": fns["check"],
+            "fetch_etr_data": fns["fetch_etr"],
+            "fetch_flabs_data": fns["fetch_flabs"],
+            "get_schedule_data": fns["schedule"],
+            "enrich_with_schedule": fns["enrich"],
+            "write_etr_sheet": fns["write_etr"],
+            "process_flabs_projections": fns["process"],
+            "write_flabs_sheet": fns["write_flabs"],
+            "create_combined_projections": fns["create_combined"],
+            "write_combined_sheet": fns["write_combined"],
+            "optimize_lineups": fns["optimize"],
+            "handle_notifications_and_changes": cast(HandleNotificationsAndChanges, fns["notify"]),
+            "write_final_outputs": cast(FinalOutputsWriter, fns["final_out"]),
+            "write_last_updated": fns["write_last"],
+            "write_browser_snapshot": lambda *_args: None,
+            "notification_state_store": self.state_store,
+            "topn_notification_state_store": self.topn_state_store,
+            "clock": self.clock,
+        }
         base.update(overrides)
         return PipelineDeps(**base)
 

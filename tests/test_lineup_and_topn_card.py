@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from typing import cast
 
 import pytest
@@ -116,7 +116,7 @@ def _analysis(players: list[Player]) -> EtrTopNAnalysis:
 def _seed_topn(previous: list[Player] = TOPN_BASELINE) -> InMemoryTopNNotificationStateStore:
     state = topn_state.default_notification_state()
     state["last_sent_topn_snapshot"] = topn_state.normalize_topn_snapshot(_analysis(previous))
-    state["last_topn_alert_sent_at"] = datetime(2026, 3, 30, 9, 0, tzinfo=timezone.utc)
+    state["last_topn_alert_sent_at"] = datetime(2026, 3, 30, 9, 0, tzinfo=UTC)
     return InMemoryTopNNotificationStateStore(state)
 
 
