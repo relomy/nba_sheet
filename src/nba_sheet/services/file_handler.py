@@ -1,3 +1,4 @@
+import contextlib
 import json
 import os
 from collections.abc import Callable
@@ -88,10 +89,8 @@ def atomic_write_text(path: str | Path, contents: str) -> None:
             os.fsync(file.fileno())
         os.replace(tmp_path, target)
     except BaseException:
-        try:
+        with contextlib.suppress(OSError):  # best-effort cleanup; the original error is re-raised
             tmp_path.unlink(missing_ok=True)
-        except BaseException:
-            pass
         raise
 
 

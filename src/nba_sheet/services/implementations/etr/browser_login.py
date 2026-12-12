@@ -17,6 +17,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import IO, Any
 
+from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 from nba_sheet.paths import repo_file
@@ -47,23 +48,21 @@ def acquire_lock(path: str) -> IO[Any] | None:
 
     The caller must close the returned file to release the lock.
     """
-    handle = open(path, "w")
-    try:
-        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-    except BlockingIOError:
-        handle.close()
-        return None
-    except OSError:
-        handle.close()
-        raise
-    return handle
+    with contextlib.ExitStack() as stack:
+        handle = stack.enter_context(open(path, "w"))
+        try:
+            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            return None  # the stack closes the handle
+        stack.pop_all()  # locked: hand the open file to the caller
+        return handle
 
 
 def _save_debug_screenshot(page: Any) -> str:
     try:
         page.screenshot(path=DEBUG_SCREENSHOT_PATH)
         return DEBUG_SCREENSHOT_PATH
-    except Exception as exc:  # the screenshot is diagnostics only
+    except (PlaywrightError, OSError) as exc:  # the screenshot is diagnostics only
         return f"(screenshot failed: {exc})"
 
 

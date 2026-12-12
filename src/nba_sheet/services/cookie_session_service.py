@@ -30,7 +30,7 @@ class CookieSessionService:
             with open(self.COOKIE_FILE, "wb") as fp:
                 pickle.dump((self.session.cookies, time.time()), fp)
             self.logger.info("Cookies saved successfully.")
-        except Exception as ex:  # pragma: no cover
+        except (OSError, pickle.PicklingError, TypeError, AttributeError) as ex:  # pragma: no cover
             self.logger.error("Failed to save cookies: %s", ex)
 
     def load_cookies(self) -> bool:
@@ -46,7 +46,7 @@ class CookieSessionService:
                     cookies, timestamp = pickle.load(fp)
 
                 if not isinstance(cookies, requests.cookies.RequestsCookieJar) or not isinstance(timestamp, float):
-                    raise ValueError("Invalid cookie file format.")
+                    raise TypeError("Invalid cookie file format.")
 
                 if time.time() - timestamp < self.COOKIE_EXPIRATION:
                     self.session.cookies.update(cookies)
@@ -55,7 +55,7 @@ class CookieSessionService:
                         return True
                 else:
                     self.logger.info("Cookies have expired.")
-            except (pickle.UnpicklingError, ValueError, EOFError) as ex:
+            except (pickle.UnpicklingError, ValueError, TypeError, EOFError) as ex:
                 self.logger.error("Error loading cookies: %s", ex)
                 self.logger.warning("Cookie file is invalid or corrupted. It will be ignored.")
                 os.remove(self.COOKIE_FILE)
