@@ -46,7 +46,7 @@ The tip-off of a player's game, after which they can't be swapped.
 A renewal of NBA Sheet's access to ETR, confirmed when the cron job's environment can retrieve usable DraftKings projections.
 
 **ETR cooldown**:
-The persisted period (kept in `etr_cooldown.json`, path override `NBA_SHEET_ETR_COOLDOWN_FILE`) during which NBA Sheet makes no ETR network calls and keeps the previous ETR cache. A failed fetch starts 1 h, doubling to a 12 h cap; an account-blocked page starts 12 h; usable projections clear it; `--force-update` does not bypass it. Deleting the state file resets the cooldown.
+The persisted period (kept in `etr_cooldown.json`, path override `NBA_SHEET_ETR_COOLDOWN_FILE`) during which NBA Sheet makes no ETR network calls and keeps the previous ETR cache. A failed fetch starts 1 h, doubling to a 12 h cap; an account-blocked page starts 12 h; usable projections clear it; `--force-update` does not bypass it. Deleting the state file resets the cooldown. On top of it, a minimum fetch interval since the last ETR contact attempt (60 min from 00:00-09:59, 15 min from 10:00-17:59, 5 min from 18:00-23:59, Pi local time, the window of the moment of the check) also skips ETR; `--force-update` does not bypass it, and when both apply the later resume time is reported.
 
 **Lineup notification run**:
 One pass, within a pipeline run, over every Metric's new Opto: decide whether its lineup notification sends, send it (with any Top-N update), and record the Metric's notification state.

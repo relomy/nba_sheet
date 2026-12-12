@@ -155,3 +155,19 @@ def test_login_is_skipped_while_cooldown_active(monkeypatch) -> None:
     assert calls == []
     setup_mod._login_etr("u", "p", logging.getLogger("t"), CooldownDecision(True))
     assert calls == ["login"]
+
+
+def test_interval_skip_logs_reason_and_next_time_and_force_update_does_not_bypass(run, caplog) -> None:
+    run.invoke()
+    assert run.fetches == 1
+    run.clock.now = T0 + timedelta(minutes=1)
+    run.path.write_text(
+        json.dumps({**run.state(), "do_not_contact_before": None, "failure_count": 0, "last_category": None})
+    )
+    caplog.clear()
+    with caplog.at_level(logging.INFO):
+        run.invoke(force_update=True)
+    assert run.fetches == 1
+    skipped = [r.getMessage() for r in caplog.records if "ETR fetch skipped" in r.getMessage()]
+    assert skipped and "interval has not elapsed" in skipped[0]
+    assert datetime.fromisoformat(run.state()["last_attempt_at"]) == T0

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import datetime, timedelta, tzinfo
 from pathlib import Path
 from typing import Any, Callable
 
@@ -20,6 +20,14 @@ COOLDOWN_CAP = timedelta(hours=12)
 COOLDOWN_BLOCK = COOLDOWN_CAP
 ACCOUNT_BLOCKED = "account_blocked"
 STATE_WRITE_FAILED = "state_write_failed"
+INTERVAL_NOT_ELAPSED = "interval_not_elapsed"
+# (first local hour of the window, minimum minutes between ETR contact attempts), ascending by hour.
+FETCH_INTERVALS = ((0, timedelta(minutes=60)), (10, timedelta(minutes=15)), (18, timedelta(minutes=5)))
+
+
+def fetch_interval(local_now: datetime) -> timedelta:
+    """The minimum gap between ETR contact attempts for the local hour of `local_now`."""
+    return [gap for start, gap in FETCH_INTERVALS if local_now.hour >= start][-1]
 
 
 def _cap_level() -> int:
@@ -40,9 +48,11 @@ class CooldownDecision:
 class EtrCooldown:
     """Read the state once in `begin`, write it in `begin` and again when the outcome is recorded."""
 
-    def __init__(self, path: str | Path, clock: Callable[[], datetime]) -> None:
+    def __init__(self, path: str | Path, clock: Callable[[], datetime], local_tz: tzinfo | None = None) -> None:
+        """`local_tz` picks the fetch-interval window; None means the machine's local zone."""
         self._path = Path(path)
         self._clock = clock
+        self._local_tz = local_tz
         self._state = self._empty()
 
     @staticmethod
@@ -64,6 +74,8 @@ class EtrCooldown:
             if state["do_not_contact_before"] is not None:
                 datetime.fromisoformat(state["do_not_contact_before"])
             int(state["failure_count"])
+            if state["last_attempt_at"] is not None:
+                datetime.fromisoformat(state["last_attempt_at"])
             return state
         except FileNotFoundError:
             return self._empty()
@@ -86,8 +98,14 @@ class EtrCooldown:
         now = self._clock()
         until_raw = self._state["do_not_contact_before"]
         until = datetime.fromisoformat(until_raw) if until_raw else None
+        category = self._state["last_category"]
+        last_raw = self._state["last_attempt_at"]
+        if last_raw:
+            interval_until = datetime.fromisoformat(last_raw) + fetch_interval(now.astimezone(self._local_tz))
+            if interval_until > now and (until is None or interval_until > until):
+                until, category = interval_until, INTERVAL_NOT_ELAPSED
         if until is not None and now < until:
-            return CooldownDecision(False, self._state["last_category"], until)
+            return CooldownDecision(False, category, until)
         self._state["last_attempt_at"] = now.isoformat()
         if not self._save():
             return CooldownDecision(False, STATE_WRITE_FAILED, None)

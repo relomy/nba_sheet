@@ -8,7 +8,7 @@ import requests
 from dfs_common.discord import WebhookSender
 
 from nba_sheet import config as app_config
-from nba_sheet.services.etr_cooldown import CooldownDecision, EtrCooldown
+from nba_sheet.services.etr_cooldown import INTERVAL_NOT_ELAPSED, CooldownDecision, EtrCooldown
 from nba_sheet.services.file_handler import read_last_updated
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
@@ -186,7 +186,10 @@ def _fetch_etr_update(services: Services, last_updated_etr: datetime | None, log
     decision = services.etr_decision
     if not decision.allowed:
         until = decision.until.isoformat() if decision.until else "unknown"
-        logger.info("ETR fetch skipped: category=%s resume_at=%s", decision.category, until)
+        if decision.category == INTERVAL_NOT_ELAPSED:
+            logger.info("ETR fetch skipped: minimum fetch interval has not elapsed; next fetch allowed at %s", until)
+        else:
+            logger.info("ETR fetch skipped: category=%s resume_at=%s", decision.category, until)
         return ProviderUpdate(changed=False, updated_at=last_updated_etr, metadata={"response": None})
     etr_provider = EtrProvider(services.etr_service, logger)
     etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr)
