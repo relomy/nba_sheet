@@ -46,6 +46,16 @@ class EtrParser:
             return self._filter_rows(rows, True), self._filter_rows(rows, False)
         return rows, rows
 
+    def is_not_published(self, html_content: str) -> bool:
+        """Is this the message-only "projections not yet available" payload?"""
+        try:
+            extract_json_rows(parse_html(html_content))
+        except ProjectionsNotAvailable:
+            return True
+        except (ValueError, TypeError, KeyError, IndexError, AttributeError):
+            return False
+        return False
+
     def _filter_rows(self, rows: list[list[str]], filter_slates: bool) -> list[list[str]]:
         dbg(self.logger, "Parsed embedded JSON (pre-filter rows: %d).", len(rows) - 1)
         filtered = filter_and_collapse(rows[0], rows[1:], filter_slates=filter_slates)

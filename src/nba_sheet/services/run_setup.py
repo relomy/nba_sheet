@@ -220,10 +220,17 @@ def _record_etr_outcome(
             _warn_unrecorded(cooldown.record_browser_delivery(), "fetch outcome", logger)
         else:
             _warn_unrecorded(cooldown.record_success(), "fetch outcome", logger)
+    elif update.metadata.get("not_published"):
+        _warn_unrecorded(cooldown.record_success(), "fetch outcome", logger)  # ETR answered: contact succeeded
     elif failure is not None:
         _warn_unrecorded(cooldown.record_failure(failure), "fetch outcome", logger)
     else:
         _warn_unrecorded(cooldown.release_pre_tip(), "pre-tip release", logger)
+
+
+def _warn_if_no_projections(update: ProviderUpdate, logger: logging.Logger) -> None:
+    if not update.metadata.get("response") and not update.metadata.get("not_published"):
+        logger.warning("Failed to retrieve ETR projections.")
 
 
 def _fetch_etr_update(services: Services, last_updated_etr: datetime | None, logger: logging.Logger) -> ProviderUpdate:
@@ -242,8 +249,7 @@ def _fetch_etr_update(services: Services, last_updated_etr: datetime | None, log
     etr_provider = EtrProvider(services.etr_service, logger)
     etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr)
     _record_etr_outcome(services.etr_cooldown, etr_update, etr_provider.failure_category, logger)
-    if not etr_update.metadata.get("response"):
-        logger.warning("Failed to retrieve ETR projections.")
+    _warn_if_no_projections(etr_update, logger)
     send_etr_alerts(services.etr_cooldown, services.bot, logger)
     return etr_update
 
