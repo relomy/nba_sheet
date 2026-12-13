@@ -3,13 +3,13 @@
 from collections.abc import Sequence
 from typing import Any
 
-from dfs_common.sheets import SheetClient, get_first_sheet_name, normalize_range
+from dfs_common.sheets import SheetClient, normalize_range
 
 
 class DfsSheetRepository:
     def __init__(self, client: SheetClient) -> None:
         self._client = client
-        self.default_sheet_name = get_first_sheet_name(self._client.service, self._client.spreadsheet_id)
+        self.default_sheet_name = self._client.get_first_sheet_name()
 
     def _normalize_range(self, cell_range: str, sheet_name: str | None) -> str:
         return normalize_range(cell_range, sheet_name or self.default_sheet_name)
