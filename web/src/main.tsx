@@ -36,9 +36,11 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
   const [customLineup, setCustomLineup] = useState<LineupPick[] | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
   const userActivity = React.useRef<UserActivity>("none");
+  const [newerAvailable, setNewerAvailable] = useState(false);
   const recordActivity = (activity: Exclude<UserActivity, "none">) => {
     // Replacing the example is final: opening the optimizer afterwards doesn't make it the example again.
     if (userActivity.current !== "replaced") userActivity.current = activity;
+    if (activity === "replaced") setNewerAvailable(false);
   };
   /** Puts a snapshot on screen, whether the user imported it or the late fetch delivered it. */
   const showSnapshot = useCallback((next: SlateSnapshot) => {
@@ -57,7 +59,9 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
       // nothing and stays true for as long as the example is what the user is working with.
       switch (result.status) {
         case "loaded":
+          // Never swap under an active user: tell them instead, and a reload picks it up.
           if (userActivity.current === "none") showSnapshot(result.snapshot);
+          else if (userActivity.current === "optimizing") setNewerAvailable(true);
           break;
         case "failed":
           // Never displaces an error the user's own action raised.
@@ -127,9 +131,12 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
     const link = document.createElement("a"); link.href = url; link.download = filename; link.click(); URL.revokeObjectURL(url);
   };
 
-  if (route === "customize") return <Optimizer initialPlayers={players} onBack={() => setRoute("overview")} onPlayersChange={onPlayersChange} onPoolChanged={onPoolChanged} onSolved={onSolved} theme={theme} onThemeChange={onThemeChange} />;
+  // Both routes render it first, so its appearance never remounts the page beside it.
+  const updateNotice = newerAvailable && <div className="update-notice" role="status">A newer snapshot is available, reload to load it.</div>;
 
-  return <main className="app-shell">
+  if (route === "customize") return <>{updateNotice}<Optimizer initialPlayers={players} onBack={() => setRoute("overview")} onPlayersChange={onPlayersChange} onPoolChanged={onPoolChanged} onSolved={onSolved} theme={theme} onThemeChange={onThemeChange} /></>;
+
+  return <>{updateNotice}<main className="app-shell">
     <header className="topbar"><a className="brand" href="#top"><div className="brand-mark"><Activity size={18} /></div><span>slate<span className="brand-dot">.</span></span></a><div className="topbar-right"><button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>{theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}<span>{theme === "dark" ? "Light" : "Dark"}</span></button></div></header>
     <div className="page-wrap" id="top">
       <section className="slate-header overview-header"><div><div className="eyebrow"><span className="eyebrow-rule" /> NBA <span className="eyebrow-sep">/</span> DRAFTKINGS</div><h1>{snapshot?.slate.name ?? "Slate overview"}</h1><p>{isSynthetic ? "Classic · synthetic example" : snapshot ? `${snapshot.slate.contestType} · ${formatDate(snapshot.slate.date)} · ${snapshot.metric}` : "A recommendation-first home for your saved slate."}</p></div><div className="overview-actions"><button className="secondary-btn" onClick={() => fileRef.current?.click()}><FileUp size={15} /> Import snapshot</button><input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importFile} /></div></section>
@@ -157,7 +164,7 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
       {customLineup && snapshot && <section className="panel compare-panel"><div className="panel-heading"><div><div className="section-overline">03 <span>/</span> PERSONAL COMPARISON</div><h2>Published recommendation vs. your solve</h2></div><button className="outline-action" onClick={() => void copyLineup(customLineup)}><Copy size={15} /> Copy personal lineup</button></div><div className="compare-summary"><div><span>Published</span><strong>{snapshot.recommendation.points.toFixed(1)} pts</strong></div><div><span>Personal browser solve</span><strong>{customLineup.reduce((sum, pick) => sum + pick.player.projection, 0).toFixed(1)} pts</strong></div><div><span>Point difference</span><strong>{(customLineup.reduce((sum, pick) => sum + pick.player.projection, 0) - snapshot.recommendation.points).toFixed(1)} pts</strong></div></div><p>The published lineup remains unchanged. This solve uses your current local locks, exclusions, and projection edits.</p></section>}
       <footer className="page-footer"><span>SLATE <span className="footer-dot">/</span> RECOMMENDATION + PERSONAL WORKSPACE</span><span>Local browser state · No DraftKings upload connection</span></footer>
     </div>
-  </main>;
+  </main></>;
 }
 
 const root = createRoot(document.getElementById("root")!);

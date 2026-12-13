@@ -5,6 +5,7 @@ import etrGoldenSnapshot from "../fixtures/etr-golden-snapshot.json";
 const EXAMPLE = "Synthetic example snapshot";
 const PUBLISHED = "Saved pipeline snapshot";
 const NOTICE = "Couldn't load the latest snapshot; showing the example.";
+const NEWER = "A newer snapshot is available, reload to load it.";
 
 beforeEach(() => {
   vi.resetModules();
@@ -73,16 +74,34 @@ describe("opening the dashboard", () => {
 });
 
 describe("a late published snapshot", () => {
-  it("does not replace the pool of someone in the optimizer", async () => {
+  it("does not replace the pool of someone in the optimizer, and says a newer one is available", async () => {
     const answer = await startApp();
     await click("Customize this slate");
     await click("Exclude Nikola Jokic");
+    const search = screen.getByRole<HTMLInputElement>("textbox", { name: "Search players" });
+    await act(async () => { fireEvent.change(search, { target: { value: "Jokic" } }); });
+    expect(screen.queryByText(NEWER)).toBeNull();
 
     await answer(published());
 
+    expect(screen.getByText(NEWER)).toBeDefined();
     expect(screen.getByRole("button", { name: "Include Nikola Jokic" })).toBeDefined();
+    // The optimizer was not remounted: its own state survives the notice appearing.
+    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Search players" }).value).toBe("Jokic");
     await click(/Slate overview/);
     expect(screen.getByText(EXAMPLE)).toBeDefined();
+    expect(screen.getByText(NEWER)).toBeDefined();
+  });
+
+  it("drops the newer-snapshot notice once the user replaces the example", async () => {
+    const answer = await startApp();
+    await click("Customize this slate");
+    await answer(published());
+    await click(/Slate overview/);
+
+    await importSnapshot(etrGoldenSnapshot);
+
+    expect(screen.queryByText(NEWER)).toBeNull();
   });
 
   it("does not replace an imported snapshot", async () => {
@@ -92,6 +111,7 @@ describe("a late published snapshot", () => {
     await answer(published());
 
     expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Imported slate");
+    expect(screen.queryByText(NEWER)).toBeNull();
   });
 
   it("does not bring back an example the user hid", async () => {
@@ -101,6 +121,7 @@ describe("a late published snapshot", () => {
     await answer(published());
 
     expect(screen.getByText("No published snapshot loaded")).toBeDefined();
+    expect(screen.queryByText(NEWER)).toBeNull();
   });
 
   it("still arrives after an import that was rejected, clearing that error as an import would", async () => {

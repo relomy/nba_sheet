@@ -2,10 +2,12 @@
 
 The browser shows one complete saved slate snapshot as JSON. It opens on the
 synthetic example and fetches the published one from `/api/snapshot`
-(`docs/deploy-dashboard.md`), which replaces the example unless the user has
-already opened the optimizer, imported a file or hidden the example. If none is
-published (404) the example stays; any other failure also shows a notice, which
-for a snapshot that fails validation is the reason. A snapshot can also be
+(`docs/deploy-dashboard.md`), which replaces the example as an import would,
+unless the user has already opened the optimizer, imported a file or hidden the
+example. Someone who only opened the optimizer is told a newer snapshot is
+available and can reload to load it. If none is published (404) the example
+stays; any other failure also shows a notice, which for a snapshot that fails
+validation is the reason. A snapshot can also be
 imported from a local file. Both go through the same validation. The dashboard
 keeps the recommendation immutable and uses the matching pool for personal
 optimizer work.
