@@ -14,6 +14,15 @@ from nba_sheet.services.implementations.etr.filters import filter_and_collapse
 from nba_sheet.services.implementations.etr.normalizers import dbg, err
 
 
+def _injury_record(headers: list[str], player_data: list[str]) -> dict[str, str]:
+    if len(player_data) != len(headers):
+        raise ValueError(
+            f"NBA Injuries table row for {player_data[0]!r} has {len(player_data)} cells "
+            f"but the header has {len(headers)} columns."
+        )
+    return dict(zip(headers[1:], player_data[1:], strict=True))
+
+
 class EtrParser:
     """Public façade that orchestrates extraction (JSON-first), filtering, and utilities."""
 
@@ -85,7 +94,7 @@ class EtrParser:
             if not player_data:
                 continue
             player_name = player_data[0]
-            players_dict[player_name] = dict(zip(headers[1:], player_data[1:], strict=False))
+            players_dict[player_name] = _injury_record(headers, player_data)
 
         return players_dict
 
