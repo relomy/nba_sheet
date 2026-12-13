@@ -188,8 +188,8 @@ wheels = [
 
 [[package]]
 name = "dfs-common"
-version = "0.2.0"
-source = { git = "https://github.com/relomy/dfs-common?tag=v0.2.0#5dce677237fae56617c7da223f0a2764a1845efe" }
+version = "0.2.1"
+source = { git = "https://github.com/relomy/dfs-common?tag=v0.2.1#bfa9c6e7afee817b366b8eca6b34273cdc0f9959" }
 dependencies = [
     { name = "cryptography" },
     { name = "google-api-python-client" },
@@ -451,7 +451,7 @@ requires-dist = [
     { name = "apscheduler", specifier = "==3.*" },
     { name = "bs4" },
     { name = "cryptography", specifier = ">=51.0.1" },
-    { name = "dfs-common", git = "https://github.com/relomy/dfs-common?tag=v0.2.0" },
+    { name = "dfs-common", git = "https://github.com/relomy/dfs-common?tag=v0.2.1" },
     { name = "google-api-python-client" },
     { name = "google-auth" },
     { name = "html5lib" },

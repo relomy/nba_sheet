@@ -80,6 +80,7 @@ relative to the repo root). It defaults to `browser_snapshot.json` in the repo r
 **Google Sheets Credentials**
 - Google Sheets access loads service-account credentials from `client_secret.json` in the repository root. (`services/sheets_service.py:build_dfs_sheet_service`)
 - The Sheets API scopes include `spreadsheets` and `drive`. (`dfs_common/sheets.py:DEFAULT_SCOPES`)
+- Every Sheets request retries transient errors (5xx, 429, connection and timeout errors) up to 5 times with exponential backoff, waiting at most 62 s in total, before the run fails. (`services/sheets_service.py:SHEETS_NUM_RETRIES`)
 
 **Sheet Service Construction**
 Use the repo factory to construct the sheet service in one call:
