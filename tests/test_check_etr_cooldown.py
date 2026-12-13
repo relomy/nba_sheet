@@ -2,7 +2,7 @@ import json
 import logging
 import os
 from contextlib import nullcontext
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
@@ -40,7 +40,7 @@ def state_path(monkeypatch, tmp_path):
 
 
 def _future() -> datetime:
-    return datetime.now(timezone.utc) + timedelta(hours=3)
+    return datetime.now(UTC) + timedelta(hours=3)
 
 
 def _run_rendered(monkeypatch, tmp_path, fetch) -> int:
@@ -150,7 +150,7 @@ def test_corrupt_state_does_not_break_check(mode, contents, state_path, monkeypa
 
 @pytest.mark.parametrize("mode", RUNNERS)
 def test_expired_cooldown_is_not_reported(mode, state_path, monkeypatch, tmp_path, capsys) -> None:
-    _write_state(state_path, until=datetime.now(timezone.utc) - timedelta(minutes=1))
+    _write_state(state_path, until=datetime.now(UTC) - timedelta(minutes=1))
     RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
     assert "cooldown" not in json.loads(capsys.readouterr().out)
 
@@ -164,14 +164,14 @@ def _write_raw(path, **fields) -> None:
 def test_interval_not_elapsed_is_reported_with_resume_time(
     mode, state_path, monkeypatch, tmp_path, capsys, caplog
 ) -> None:
-    last = datetime.now(timezone.utc)
+    last = datetime.now(UTC)
     _write_raw(state_path, last_attempt_at=last.isoformat())
     caplog.set_level(logging.WARNING)
     RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
     cooldown = json.loads(capsys.readouterr().out)["cooldown"]
     assert cooldown["active"] is True
     assert cooldown["category"] == "interval_not_elapsed"
-    assert datetime.fromisoformat(cooldown["until"]) > last
+    assert datetime.fromisoformat(cooldown["until"]).astimezone(UTC) > last
     assert "interval_not_elapsed" in caplog.text and cooldown["until"] in caplog.text
 
 

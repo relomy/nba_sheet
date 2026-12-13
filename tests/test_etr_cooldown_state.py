@@ -1,13 +1,13 @@
 import json
 import logging
 import os
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
 from nba_sheet.services.etr_cooldown import EtrCooldown
 
-T0 = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
+T0 = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
 
 
 class _Clock:

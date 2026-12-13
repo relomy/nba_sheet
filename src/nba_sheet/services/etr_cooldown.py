@@ -4,10 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any, Callable
+from typing import Any
 
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.slate_window import (
@@ -252,7 +253,7 @@ class EtrCooldown:
             self._path.parent.mkdir(parents=True, exist_ok=True)
             atomic_write_text(self._path, json.dumps(self._state.to_json(), indent=2))
             return True
-        except Exception as exc:
+        except (OSError, TypeError, ValueError) as exc:
             logger.error("Failed to write ETR cooldown state to %s: %s", self._path, exc)
             return False
 

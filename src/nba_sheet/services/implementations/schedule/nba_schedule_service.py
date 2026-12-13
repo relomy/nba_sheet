@@ -154,7 +154,7 @@ def read_cached_tipoffs(slate_date: date, logger: logging.Logger | None = None) 
     cached_tip_iso, _ = _load_cached(paths_file, logger)
     try:
         return {k: datetime.fromisoformat(v).astimezone(UTC) for k, v in cached_tip_iso.items()}
-    except Exception as ex:
+    except (ValueError, TypeError, AttributeError) as ex:
         if logger:
             logger.warning("Unreadable tipoff in schedule cache %s: %s", paths_file, ex)
         return {}
@@ -201,7 +201,6 @@ def _try_live_scoreboard_for(
 
 
 def _stats_scoreboard_raw(slate_date: date) -> tuple[dict[str, datetime], dict[str, str]]:
->>>>>>> b33d210 (fix(etr): cap stored cooldowns in the slate window, handle an unavailable schedule, and dedupe alerts per slate)
     """
     Stats endpoint for *any* date. Pre-game it includes GAME_STATUS_TEXT like '7:30 PM ET'.
     We parse that (ET) and convert to UTC. If time is missing or it's in-progress/final, skip.

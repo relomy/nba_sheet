@@ -1,6 +1,6 @@
 import json
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -8,7 +8,6 @@ import nba_sheet.services.run_setup as setup_mod
 from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, EtrCooldown
 from nba_sheet.services.slate_window import SlateWindow
 
-UTC = timezone.utc
 FIRST = datetime(2026, 12, 12, 23, 0, tzinfo=UTC)
 LAST = datetime(2026, 12, 13, 3, 0, tzinfo=UTC)
 WINDOW = SlateWindow(first_tip=FIRST, last_tip=LAST)

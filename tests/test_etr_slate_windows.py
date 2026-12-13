@@ -1,13 +1,12 @@
 import json
 import logging
-from datetime import date, datetime, timedelta, timezone
+from datetime import UTC, date, datetime, timedelta
 
 import pytest
 
 from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, AFTER_LAST_TIP, EtrCooldown
 from nba_sheet.services.slate_window import SlateWindow, resolve_slate_window
 
-UTC = timezone.utc
 NOON = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
 FIRST = datetime(2026, 12, 12, 23, 0, tzinfo=UTC)
 LAST = datetime(2026, 12, 13, 3, 0, tzinfo=UTC)

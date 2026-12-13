@@ -1,6 +1,6 @@
 import json
 import logging
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 
 import pytest
 
@@ -10,8 +10,8 @@ from nba_sheet.services.providers import etr_provider
 from tests.etr_helpers import PROJECTION_HTML
 from tests.typed_fixtures import run_config, services
 
-T0 = datetime(2026, 12, 12, 12, 0, tzinfo=timezone.utc)
-PREVIOUS = datetime(2026, 12, 11, 1, 34, tzinfo=timezone.utc)
+T0 = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
+PREVIOUS = datetime(2026, 12, 11, 1, 34, tzinfo=UTC)
 BLOCK = "<p>We’ve noticed unusually high activity on this account.</p>"
 SIGN_IN = "<html>wp-login</html>"
 

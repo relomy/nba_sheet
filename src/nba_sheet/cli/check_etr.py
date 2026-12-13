@@ -5,7 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
-from datetime import datetime, timezone
+from datetime import UTC, datetime
 from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -35,7 +35,7 @@ logger = logging.getLogger(__name__)
 
 def _report_cooldown(result: dict[str, object]) -> None:
     """Read the persisted ETR cooldown and report each block the updater honours. Never writes it."""
-    cooldown = EtrCooldown(etr_cooldown_path(), lambda: datetime.now(timezone.utc), production_slate_window)
+    cooldown = EtrCooldown(etr_cooldown_path(), lambda: datetime.now(UTC), production_slate_window)
     for key, decision in (("cooldown", cooldown.peek()), ("login_cooldown", cooldown.peek_login())):
         if decision.allowed:
             continue

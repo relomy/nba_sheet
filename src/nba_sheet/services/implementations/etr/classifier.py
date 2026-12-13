@@ -2,10 +2,10 @@
 
 from __future__ import annotations
 
-from enum import Enum
+from enum import StrEnum
 
 
-class EtrPageCategory(str, Enum):
+class EtrPageCategory(StrEnum):
     ACCOUNT_BLOCKED = "account_blocked"
     CLOUDFLARE_CHALLENGE = "cloudflare_challenge"
     SIGN_IN_REQUIRED = "sign_in_required"

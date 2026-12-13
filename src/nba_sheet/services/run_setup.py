@@ -117,9 +117,7 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
             logger.error("FantasyLabs Login failed; continuing without FLabs data.")
             flabs_service = None
 
-    etr_cooldown = EtrCooldown(
-        app_config.etr_cooldown_path(), lambda: datetime.now(timezone.utc), production_slate_window
-    )
+    etr_cooldown = EtrCooldown(app_config.etr_cooldown_path(), lambda: datetime.now(UTC), production_slate_window)
     etr_decision = etr_cooldown.begin()
     etr_service, etr_decision = _login_etr(etr_username, etr_password, logger, etr_decision, etr_cooldown)
 
