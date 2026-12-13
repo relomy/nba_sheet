@@ -4,14 +4,12 @@ from __future__ import annotations
 
 import logging
 import os
-from dataclasses import astuple, dataclass
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Protocol
 
 # The dashboard Worker reads this key; renaming it breaks the Worker silently.
 SNAPSHOT_KEY = "browser_snapshot.json"
-# In R2Settings field order.
-R2_ENV_NAMES = ("R2_BUCKET", "R2_ACCOUNT_ID", "R2_ACCESS_KEY_ID", "R2_SECRET_ACCESS_KEY")
 
 logger = logging.getLogger(__name__)
 
@@ -24,18 +22,18 @@ class ObjectStoreClient(Protocol):
 
 @dataclass(frozen=True)
 class R2Settings:
-    bucket: str
-    account_id: str
-    access_key_id: str
-    secret_access_key: str
+    bucket: str = field(metadata={"env": "R2_BUCKET"})
+    account_id: str = field(metadata={"env": "R2_ACCOUNT_ID"})
+    access_key_id: str = field(metadata={"env": "R2_ACCESS_KEY_ID"})
+    secret_access_key: str = field(metadata={"env": "R2_SECRET_ACCESS_KEY"})
 
     @classmethod
     def from_env(cls) -> R2Settings:
         """Read the settings, stripped; an unset one is an empty string."""
-        return cls(*(os.getenv(name, "").strip() for name in R2_ENV_NAMES))
+        return cls(**{f.name: os.getenv(f.metadata["env"], "").strip() for f in fields(cls)})
 
     def unset_names(self) -> list[str]:
-        return [name for name, value in zip(R2_ENV_NAMES, astuple(self), strict=True) if not value]
+        return [f.metadata["env"] for f in fields(self) if not getattr(self, f.name)]
 
 
 def r2_client(settings: R2Settings) -> ObjectStoreClient:
