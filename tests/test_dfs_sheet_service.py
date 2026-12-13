@@ -26,7 +26,7 @@ class FakeService:
     def values(self):
         return self
 
-    def get(self, spreadsheetId=None, range=None):
+    def get(self, spreadsheetId=None, range=None, fields=None):
         self._action = "get"
         self._range = range
         return self
