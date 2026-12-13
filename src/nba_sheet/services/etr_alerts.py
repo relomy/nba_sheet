@@ -3,16 +3,36 @@
 from __future__ import annotations
 
 import logging
-from datetime import UTC
+from datetime import datetime
+from zoneinfo import ZoneInfo
 
 from dfs_common.discord import WebhookSender
 
-from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, AlertView, EtrCooldown
+from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, LOGIN_FAILED, AlertView, EtrCooldown
 from nba_sheet.services.notification_delivery import deliver
 from nba_sheet.services.slate_window import in_slate_window
 
 _ALERT_ERRORS = (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError)
+_EASTERN = ZoneInfo("America/New_York")
+_REASONS = {
+    ACCOUNT_BLOCKED: "ETR blocked the account for unusually high activity",
+    "cloudflare_challenge": "Cloudflare challenged the request",
+    "sign_in_required": "ETR sign-in is required",
+    "unusable_projections": "ETR returned no usable projections",
+    LOGIN_FAILED: "ETR login failed",
+}
 RECOVERED = "ETR has recovered: usable projections were fetched."
+
+
+def format_et(moment: datetime) -> str:
+    """A time of day in US Eastern, like `5:40 PM ET`."""
+    local = moment.astimezone(_EASTERN)
+    return f"{local.hour % 12 or 12}:{local:%M %p} ET"
+
+
+def failure_reason(category: str | None) -> str:
+    """Plain wording for a failure category; an unknown one keeps its raw name."""
+    return _REASONS.get(category or "") or f"ETR failed for an unexpected reason ({category or 'unknown'})"
 
 
 def _next_attempt(view: AlertView) -> str:
@@ -21,19 +41,20 @@ def _next_attempt(view: AlertView) -> str:
         return "on the next run"
     if decision.until is None:
         return "none today"
-    return decision.until.astimezone(UTC).strftime("%Y-%m-%d %H:%M UTC")
+    return format_et(decision.until)
 
 
 def _failing(view: AlertView) -> str:
-    category = view.state.last_category or "unknown"
+    category = view.state.last_category
     label = "blocked" if category == ACCOUNT_BLOCKED else "failing"
-    return f"ETR is {label}: {category}. Projections are stale. Next ETR attempt: {_next_attempt(view)}."
+    return (
+        f"ETR is {label}: {failure_reason(category)}. Projections are stale. Next ETR attempt: {_next_attempt(view)}."
+    )
 
 
 def _stale(view: AlertView) -> str:
-    category = view.state.last_category or "unknown"
     return (
-        f"ETR is stale going into lock: the pre-tip attempt failed ({category}). "
+        f"ETR is stale going into lock: the pre-tip attempt failed ({failure_reason(view.state.last_category)}). "
         f"Next ETR attempt: {_next_attempt(view)}."
     )
 

@@ -129,14 +129,25 @@ uv run --locked pytest tests/test_etr_service.py tests/test_check_etr.py tests/t
 The updater posts to the lineup webhook (the same one as lineup notifications)
 when ETR is unavailable near the slate. Alerts are sent only from 60 min before
 first tip until last tip, and only by the updater: `check_etr` never sends one.
-The text names the failure category and the UTC time ETR will next be tried. It
+The text gives a plain-wording reason and the time ETR will next be tried in US
+Eastern (for example `5:40 PM ET`), or `on the next run` or `none today`. It
 never includes credentials, cookies, webhook URLs or page bodies.
 
-- `ETR is failing: <category>. Projections are stale. Next ETR attempt: <time>.`
-  (`ETR is blocked: account_blocked. ...` for the block page). Sent once per
+| Category in the log and state file | Wording in the alert |
+| --- | --- |
+| `account_blocked` | ETR blocked the account for unusually high activity |
+| `cloudflare_challenge` | Cloudflare challenged the request |
+| `sign_in_required` | ETR sign-in is required |
+| `unusable_projections` | ETR returned no usable projections |
+| `requests_login_failed` | ETR login failed |
+| anything else (for example `error`) | ETR failed for an unexpected reason (`<category>`) |
+
+- `ETR is failing: <reason>. Projections are stale. Next ETR attempt: <time>.`
+  (`ETR is blocked: ETR blocked the account for unusually high activity. ...`
+  for the block page). Sent once per
   episode, an episode being the failures since the last usable fetch. An episode
   that began before the window alerts on the first run after the window opens.
-- `ETR is stale going into lock: the pre-tip attempt failed (<category>). Next ETR attempt: <time>.`
+- `ETR is stale going into lock: the pre-tip attempt failed (<reason>). Next ETR attempt: <time>.`
   Sent once per slate when the pre-tip attempt fails.
 - `ETR has recovered: usable projections were fetched.` Sent only if a failure
   alert was sent for that episode. A recovery outside the window clears the

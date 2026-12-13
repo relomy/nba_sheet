@@ -6,6 +6,7 @@ import pytest
 from dfs_common.discord import WebhookSendError
 
 import nba_sheet.services.run_setup as setup_mod
+from nba_sheet.services.etr_alerts import failure_reason, format_et
 from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.providers import etr_provider
 from nba_sheet.services.slate_window import SlateWindow
@@ -75,7 +76,7 @@ def run(tmp_path, monkeypatch) -> _Run:
 def test_failure_inside_window_alerts_once_per_episode(run) -> None:
     run.invoke(IN_WINDOW)
     assert run.bot.sent == [
-        "ETR is failing: sign_in_required. Projections are stale. Next ETR attempt: 2026-12-12 22:40 UTC."
+        "ETR is failing: ETR sign-in is required. Projections are stale. Next ETR attempt: 5:40 PM ET."
     ]
     run.invoke(IN_WINDOW + 6 * MIN)
     run.invoke(IN_WINDOW + 40 * MIN)  # a second failure in the same episode
@@ -99,13 +100,19 @@ def test_episode_begun_before_window_alerts_when_window_opens_and_only_once(run)
 def test_blocked_alert_names_category(run) -> None:
     run.html = BLOCK
     run.invoke(IN_WINDOW)
-    assert run.bot.sent[0].startswith("ETR is blocked: account_blocked.")
+    assert run.bot.sent[0] == (
+        "ETR is blocked: ETR blocked the account for unusually high activity. "
+        "Projections are stale. Next ETR attempt: 5:40 PM ET."
+    )
 
 
 def test_failed_pre_tip_attempt_sends_stale_alert_once(run) -> None:
     run.invoke(FIRST - 30 * MIN)  # failure alert; the 30 min cooldown runs into the pre-tip window
     run.invoke(IN_PRE_TIP)  # pre-tip override fails
-    assert run.bot.sent[1].startswith("ETR is stale going into lock: the pre-tip attempt failed (sign_in_required).")
+    assert run.bot.sent[1] == (
+        "ETR is stale going into lock: the pre-tip attempt failed (ETR sign-in is required). "
+        "Next ETR attempt: 6:20 PM ET."
+    )
     run.invoke(IN_PRE_TIP + 6 * MIN)
     assert len(run.bot.sent) == 2
 
@@ -195,3 +202,35 @@ def test_alert_does_not_repeat_when_its_marker_cannot_be_saved(run, monkeypatch,
             run.invoke(IN_WINDOW + minutes * MIN)
     assert len(run.bot.sent) <= 1
     assert "marker" in caplog.text
+
+
+@pytest.mark.parametrize(
+    ("category", "reason"),
+    [
+        ("account_blocked", "ETR blocked the account for unusually high activity"),
+        ("cloudflare_challenge", "Cloudflare challenged the request"),
+        ("sign_in_required", "ETR sign-in is required"),
+        ("unusable_projections", "ETR returned no usable projections"),
+        ("requests_login_failed", "ETR login failed"),
+        ("error", "ETR failed for an unexpected reason (error)"),
+        ("something_new", "ETR failed for an unexpected reason (something_new)"),
+    ],
+)
+def test_failure_reason_uses_plain_wording(category, reason) -> None:
+    assert failure_reason(category) == reason
+
+
+def test_missing_category_reads_as_unknown() -> None:
+    assert failure_reason(None) == "ETR failed for an unexpected reason (unknown)"
+
+
+@pytest.mark.parametrize(
+    ("moment", "text"),
+    [
+        (datetime(2026, 12, 12, 22, 40, tzinfo=UTC), "5:40 PM ET"),  # EST
+        (datetime(2026, 7, 1, 16, 5, tzinfo=UTC), "12:05 PM ET"),  # EDT
+        (datetime(2026, 12, 12, 5, 0, tzinfo=UTC), "12:00 AM ET"),
+    ],
+)
+def test_times_are_shown_in_eastern(moment, text) -> None:
+    assert format_et(moment) == text
