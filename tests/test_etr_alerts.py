@@ -216,8 +216,8 @@ def test_alert_does_not_repeat_when_its_marker_cannot_be_saved(run, monkeypatch,
         ("sign_in_required", "ETR sign-in is required"),
         ("unusable_projections", "ETR returned no usable projections"),
         ("requests_login_failed", "ETR login failed"),
-        ("error", "ETR failed for an unexpected reason (error)"),
-        ("something_new", "ETR failed for an unexpected reason (something_new)"),
+        ("error", "ETR failed with an unexpected error"),
+        ("something_new", "ETR failed with an unexpected error"),
     ],
 )
 def test_failure_reason_uses_plain_wording(category, reason) -> None:
@@ -225,7 +225,7 @@ def test_failure_reason_uses_plain_wording(category, reason) -> None:
 
 
 def test_missing_category_reads_as_unknown() -> None:
-    assert failure_reason(None) == "ETR failed for an unexpected reason (unknown)"
+    assert failure_reason(None) == "ETR failed with an unexpected error"
 
 
 @pytest.mark.parametrize(

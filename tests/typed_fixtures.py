@@ -54,6 +54,9 @@ class NullCooldown:
     def record_failure(self, _category: str) -> bool:
         return True
 
+    def release_pre_tip(self) -> bool:
+        return True
+
     def alert_view(self) -> None:
         return None
 

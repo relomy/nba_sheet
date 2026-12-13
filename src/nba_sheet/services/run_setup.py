@@ -218,11 +218,13 @@ def _login_etr(
 def _record_etr_outcome(
     cooldown: EtrCooldown, update: ProviderUpdate, failure: str | None, logger: logging.Logger
 ) -> None:
-    """A usable fetch clears the cooldown; a categorised failure extends it; a lock-held skip changes nothing."""
+    """A usable fetch clears the cooldown; a categorised failure extends it; a lock-held skip hands back the override."""
     if update.metadata.get("response"):
         _warn_unrecorded(cooldown.record_success(), "fetch outcome", logger)
     elif failure is not None:
         _warn_unrecorded(cooldown.record_failure(failure), "fetch outcome", logger)
+    else:
+        _warn_unrecorded(cooldown.release_pre_tip(), "pre-tip release", logger)
 
 
 def _fetch_etr_update(services: Services, last_updated_etr: datetime | None, logger: logging.Logger) -> ProviderUpdate:

@@ -64,28 +64,32 @@ When a check fails, its JSON output can include these fields:
 - `exception_class` and `exception_message`: set when an exception was raised.
   The message is cut to 200 characters and has the ETR username and password
   removed.
-- `cooldown`: present only while the updater would skip every ETR call, as
-  `{"active": true, "category": ..., "until": ...}`. `category` is the failure
-  that started the cooldown, or `interval_not_elapsed` when the minimum fetch
-  interval has not yet passed since the last attempt. `after_last_tip` means every game today
-  has tipped off, so ETR is skipped until the next day (`until` is null). The
-  interval is 5 min from 60 min before first tip until last tip and 15 min
+- `cooldown`: present only while a failure cooldown stops the updater from
+  calling ETR, as `{"active": true, "category": ..., "until": ...}`. `category`
+  is the failure that started it and `until` is the UTC time the updater may
+  contact ETR again. It is logged as a warning.
+- `fetch_interval`: present when the minimum fetch interval since the last
+  attempt has not yet passed, as `{"elapsed": false, "until": ...}`. This is a
+  normal schedule state, not a failure: it is logged at INFO, not as a cooldown.
+  The interval is 5 min from 60 min before first tip until last tip and 15 min
   otherwise; first and last tip come from the schedule cache or the NBA schedule
   service, so `check_etr` may read the schedule (never ETR) to give the same
-  answer as the updater. A schedule failure falls back to the 15 min rule and is
-  logged. When both apply, the later resume time is reported, as the updater does. `until` is the UTC time the
-  updater may contact ETR again.
+  answer as the updater. A schedule failure falls back to the 15 min interval,
+  caps cooldowns at 30 min, and is logged. When a cooldown and the interval both
+  apply, the later resume time is reported, as the updater does.
+- `after_last_tip`: `true` when every game today has tipped off, so the updater
+  skips ETR until the next day. Logged at INFO; there is no `until`.
   In the 15 min before first tip, the updater makes one attempt per slate that
   overrides any cooldown or minimum interval (and the requests-login cooldown).
-  `check_etr` reports that decision, so no `cooldown` key appears while the
+  `check_etr` reports that decision, so none of these keys appears while the
   override is still unused; it never uses the override up (the updater's marker
   is `pre_tip_attempt_slate` in the state file).
 - `login_cooldown`: present only while the requests login is in its own backoff,
   in the same shape with `category` `requests_login_failed`. The updater skips
   only the requests login then and still uses the browser fallback.
 
-Each active block also logs a warning with the same category and time. When no
-block is active, or the state file is missing or unreadable, the keys are
+An active cooldown or login cooldown also logs a warning with the same category
+and time. When none is active, or the state file is missing or unreadable, the keys are
 absent. The updater and `check_etr` share one decision function, so they
 cannot disagree about whether a block is active.
 
@@ -140,7 +144,7 @@ never includes credentials, cookies, webhook URLs or page bodies.
 | `sign_in_required` | ETR sign-in is required |
 | `unusable_projections` | ETR returned no usable projections |
 | `requests_login_failed` | ETR login failed |
-| anything else (for example `error`) | ETR failed for an unexpected reason (`<category>`) |
+| anything else (for example `error`) | ETR failed with an unexpected error |
 
 - `ETR is failing: <reason>. Projections are stale. Next ETR attempt: <time>.`
   (`ETR is blocked: ETR blocked the account for unusually high activity. ...`
@@ -153,7 +157,7 @@ never includes credentials, cookies, webhook URLs or page bodies.
   alert was sent for that episode. A recovery outside the window clears the
   marker without a message.
 
-The state file holds the markers `alerted` and `stale_alerted_slate`; a missing
+The state file holds the markers `alerted`, `stale_alerted_slate` and `failing_alerted_slate`; a missing
 or invalid value means "not alerted". A failed send is logged and never affects
 the run or ETR timing. It leaves the marker unset, so the next run inside the
 window tries again.

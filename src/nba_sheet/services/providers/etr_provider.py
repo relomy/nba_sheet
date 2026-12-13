@@ -51,12 +51,14 @@ class EtrProvider:
         self._logger = logger or logging.getLogger(__name__)
         self._parser = EtrParser()
         self._failures: dict[str, tuple[str, str]] = {}
+        self._lock_held = False  # the browser fallback was skipped because another run holds the lock
 
     def _fetch_html_with_browser(self) -> str | None:
         try:
             lock = acquire_lock(LOCK_PATH)
             if lock is None:
                 self._logger.info("Another ETR browser login is running; skipping browser fallback.")
+                self._lock_held = True
                 return None
             with lock:
                 return fetch_projections_html(
@@ -136,7 +138,8 @@ class EtrProvider:
     @property
     def failure_category(self) -> str | None:
         """The last fetch's failure category; None after a success or a lock-held skip."""
-        return self._pick_failure_category()
+        category = self._pick_failure_category()
+        return None if self._lock_held and category != ACCOUNT_BLOCKED else category
 
     def _log_failure(self) -> None:
         failure = self._pick_failure()
@@ -145,6 +148,7 @@ class EtrProvider:
 
     def check_update(self, previous_updated_at: datetime | None) -> ProviderUpdate:
         self._failures.clear()
+        self._lock_held = False
         projections = self._fetch_usable_projections()
         if projections is None:
             self._log_failure()

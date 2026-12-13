@@ -139,6 +139,20 @@ def test_lock_held_is_logged_but_not_a_failure(monkeypatch, tmp_path, caplog) ->
     assert not [r for r in caplog.records if r.name == "etr-test" and r.levelno >= logging.WARNING]
 
 
+def test_lock_held_skip_hides_the_requests_failure(monkeypatch, tmp_path) -> None:
+    response = SimpleNamespace(status_code=200, text="<html>wp-login</html>", headers={})
+    service = SimpleNamespace(is_logged_in=True, username="u", password="p", get=lambda _url: response)
+    monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
+    held = acquire_lock(str(tmp_path / "etr.lock"))
+    assert held is not None
+    provider = EtrProvider(cast(Any, service), logger=logging.getLogger("etr-test"))
+    try:
+        provider.check_update(previous_updated_at=None)
+    finally:
+        held.close()
+    assert provider.failure_category is None
+
+
 def test_logs_exclude_page_bodies_and_credentials(monkeypatch, tmp_path, caplog) -> None:
     html = f"<html>{SECRET_BODY}</html>"
     provider = _provider(monkeypatch, tmp_path, lambda *_a, **_k: html)

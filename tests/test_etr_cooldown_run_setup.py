@@ -7,6 +7,7 @@ import pytest
 import nba_sheet.services.run_setup as setup_mod
 from nba_sheet.services.etr_cooldown import CooldownDecision, EtrCooldown
 from nba_sheet.services.providers import etr_provider
+from nba_sheet.services.slate_window import SlateWindow
 from tests.etr_helpers import PROJECTION_HTML
 from tests.typed_fixtures import run_config, services
 
@@ -40,7 +41,8 @@ class _Etr:
 class _Run:
     """One cron invocation at the run-setup seam, with fake clock, state path and browser."""
 
-    def __init__(self, tmp_path, monkeypatch, clock: _Clock) -> None:
+    def __init__(self, tmp_path, monkeypatch, clock: _Clock, slate=None) -> None:
+        self.slate = slate
         self.path = tmp_path / "etr_cooldown.json"
         self.clock = clock
         self.fetches = 0
@@ -58,7 +60,7 @@ class _Run:
         return self.html
 
     def invoke(self, force_update: bool = False):
-        cooldown = EtrCooldown(self.path, self.clock)
+        cooldown = EtrCooldown(self.path, self.clock, *([self.slate] if self.slate else []))
         decision = cooldown.begin()
         etr = _Etr()
         svc = services(etr_service=etr, flabs_disabled=True, etr_cooldown=cooldown, etr_decision=decision)
@@ -179,3 +181,21 @@ def test_unrecorded_outcome_is_logged_as_an_error(run, monkeypatch, caplog) -> N
     with caplog.at_level(logging.ERROR):
         run.invoke()
     assert "could not be recorded" in caplog.text
+
+
+def test_lock_held_skip_keeps_the_pre_tip_attempt_for_the_slate(tmp_path, monkeypatch) -> None:
+    first = T0 + timedelta(minutes=10)
+    window = SlateWindow(first_tip=first, last_tip=first + timedelta(hours=4))
+    run = _Run(tmp_path, monkeypatch, _Clock(), lambda _now: window)
+    run.invoke()  # an ordinary failed attempt starts a cooldown
+    run.clock.now = T0 + timedelta(minutes=2)  # inside the 15 min pre-tip window, cooldown active
+    run.lock_held = True
+    run.invoke()
+    assert run.fetches == 1
+    assert run.state()["pre_tip_attempt_slate"] is None
+
+    run.lock_held = False
+    run.clock.now = T0 + timedelta(minutes=3)
+    run.invoke()
+    assert run.fetches == 2
+    assert run.state()["pre_tip_attempt_slate"] == window.slate_key

@@ -30,8 +30,8 @@ def format_et(moment: datetime) -> str:
 
 
 def failure_reason(category: str | None) -> str:
-    """Plain wording for a failure category; an unknown one keeps its raw name."""
-    return _REASONS.get(category or "") or f"ETR failed for an unexpected reason ({category or 'unknown'})"
+    """Plain wording for a failure category; the raw label of an unknown one is never shown."""
+    return _REASONS.get(category or "") or "ETR failed with an unexpected error"
 
 
 def _next_attempt(view: AlertView) -> str:

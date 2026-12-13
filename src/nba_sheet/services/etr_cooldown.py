@@ -225,6 +225,7 @@ class EtrCooldown:
         self._slate_window = slate_window
         self._state = CooldownState()
         self._override_slate: str | None = None  # set when this run's attempt is the pre-tip override
+        self._before_override: tuple[str | None, bool] = (None, False)  # the pre-tip marker before this run's override
         self._lookup: tuple[SlateWindow | None, bool] | None = None  # this run's schedule lookup
 
     def _window(self, now: datetime) -> tuple[SlateWindow | None, bool]:
@@ -273,6 +274,7 @@ class EtrCooldown:
         changes: dict[str, Any] = {"last_attempt_at": now}
         if window is not None and decision.pre_tip_override:
             self._override_slate = window.slate_key
+            self._before_override = (self._state.pre_tip_attempt_slate, self._state.pre_tip_attempt_failed)
             changes.update(pre_tip_attempt_slate=self._override_slate, pre_tip_attempt_failed=False)
         if not self._update(**changes):
             if decision.pre_tip_override:
@@ -323,6 +325,14 @@ class EtrCooldown:
     def record_alert(self, **changes: Any) -> bool:
         """Persist the alert markers (`alerted`, `stale_alerted_slate`). False when the state could not be written."""
         return self._update(**changes)
+
+    def release_pre_tip(self) -> bool:
+        """Give back this run's pre-tip override when ETR was never contacted, so the slate keeps its real attempt."""
+        if not self._override_slate:
+            return True
+        self._override_slate = None
+        slate, failed = self._before_override
+        return self._update(pre_tip_attempt_slate=slate, pre_tip_attempt_failed=failed)
 
     def record_success(self) -> bool:
         """Clear the cooldown. False when the state could not be written."""

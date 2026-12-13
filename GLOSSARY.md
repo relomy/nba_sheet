@@ -49,7 +49,13 @@ A renewal of NBA Sheet's access to ETR, confirmed when the cron job's environmen
 The persisted period (kept in `etr_cooldown.json`, path override `NBA_SHEET_ETR_COOLDOWN_FILE`) during which NBA Sheet makes no ETR network calls and keeps the previous ETR cache. A failed fetch starts 1 h, doubling to the cap in force; an account-blocked page starts the cap in force; usable projections clear it; `--force-update` does not bypass it. Deleting the state file resets the cooldown. On top of it, a minimum fetch interval since the last ETR contact attempt (the interval of the moment of the check) also skips ETR; `--force-update` does not bypass it, and when both apply the later resume time is reported. Interval and cap follow the **Slate window**.
 
 **Slate window**:
-The span from 60 min before the day's first tip until its last tip (Eastern slate date; first and last tip come from the schedule cache, then the NBA schedule service, never ETR). Inside it the ETR fetch interval is 5 min and the cooldown cap 30 min. Before it the interval is 15 min, the cap 4 h, and a cooldown resume time never extends past the window start. After last tip ETR is skipped until the next day. A day with no games, or a schedule failure (logged), uses the before-window rule with no window.
+The span from 60 min before the day's first tip until its last tip (Eastern slate date; first and last tip come from the schedule cache, then the NBA schedule service, never ETR). Inside it the ETR fetch interval is 5 min and the cooldown cap 30 min. Before it the interval is 15 min, the cap 4 h, and a cooldown resume time never extends past the window start. After last tip ETR is skipped until the next day. A day with no games uses the before-window rule with no window. When the schedule is unavailable (logged at WARNING) the interval is 15 min and the cooldown is capped at 30 min, because the window may be open.
+
+**Pre-tip attempt**:
+The one ETR attempt per slate allowed in the 15 min before first tip, which overrides any cooldown, minimum fetch interval or requests-login cooldown. A run that skips ETR because another browser login holds the lock does not use it up. Its marker is `pre_tip_attempt_slate` in `etr_cooldown.json`.
+
+**Alert marker**:
+A field in `etr_cooldown.json` that records an ETR Discord alert already sent (`alerted`, `stale_alerted_slate`, `failing_alerted_slate`), so each alert is sent once per slate. A recovery clears the markers.
 
 **Lineup notification run**:
 One pass, within a pipeline run, over every Metric's new Opto: decide whether its lineup notification sends, send it (with any Top-N update), and record the Metric's notification state.

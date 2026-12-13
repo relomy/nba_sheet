@@ -161,18 +161,34 @@ def _write_raw(path, **fields) -> None:
 
 
 @pytest.mark.parametrize("mode", RUNNERS)
-def test_interval_not_elapsed_is_reported_with_resume_time(
+def test_interval_not_elapsed_is_a_fetch_interval_not_a_cooldown(
     mode, state_path, monkeypatch, tmp_path, capsys, caplog
 ) -> None:
     last = datetime.now(UTC)
     _write_raw(state_path, last_attempt_at=last.isoformat())
-    caplog.set_level(logging.WARNING)
+    caplog.set_level(logging.INFO)
     RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
-    cooldown = json.loads(capsys.readouterr().out)["cooldown"]
-    assert cooldown["active"] is True
-    assert cooldown["category"] == "interval_not_elapsed"
-    assert datetime.fromisoformat(cooldown["until"]).astimezone(UTC) > last
-    assert "interval_not_elapsed" in caplog.text and cooldown["until"] in caplog.text
+    result = json.loads(capsys.readouterr().out)
+    assert "cooldown" not in result
+    assert result["fetch_interval"]["elapsed"] is False
+    assert datetime.fromisoformat(result["fetch_interval"]["until"]).astimezone(UTC) > last
+    assert not [r for r in caplog.records if r.name == check_etr.logger.name and r.levelno >= logging.WARNING]
+    assert "cooldown" not in caplog.text
+
+
+@pytest.mark.parametrize("mode", RUNNERS)
+def test_after_last_tip_is_reported_as_such_without_a_warning(
+    mode, state_path, monkeypatch, tmp_path, capsys, caplog
+) -> None:
+    from nba_sheet.services.etr_cooldown import CooldownDecision
+
+    monkeypatch.setattr(check_etr.EtrCooldown, "peek", lambda _self: CooldownDecision(False, "after_last_tip", None))
+    caplog.set_level(logging.INFO)
+    RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
+    result = json.loads(capsys.readouterr().out)
+    assert "cooldown" not in result
+    assert result["after_last_tip"] is True
+    assert not [r for r in caplog.records if r.name == check_etr.logger.name and r.levelno >= logging.WARNING]
 
 
 @pytest.mark.parametrize("mode", RUNNERS)

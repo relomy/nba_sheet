@@ -14,7 +14,7 @@ import requests
 from dotenv import load_dotenv
 
 from nba_sheet.config import etr_cooldown_path, load_config
-from nba_sheet.services.etr_cooldown import EtrCooldown
+from nba_sheet.services.etr_cooldown import AFTER_LAST_TIP, INTERVAL_NOT_ELAPSED, EtrCooldown
 from nba_sheet.services.implementations.etr.browser_login import (
     LOCK_PATH,
     acquire_lock,
@@ -30,18 +30,31 @@ from nba_sheet.services.slate_window import production_slate_window
 logger = logging.getLogger(__name__)
 
 _MESSAGE_LIMIT = 200
-logger = logging.getLogger(__name__)
 
 
 def _report_cooldown(result: dict[str, object]) -> None:
-    """Read the persisted ETR cooldown and report each block the updater honours. Never writes it."""
+    """Read the persisted ETR state and report what holds the updater back. Never writes it.
+
+    A failure cooldown is a `cooldown` warning; the minimum fetch interval and the end of the slate are
+    ordinary schedule states, reported as `fetch_interval` and `after_last_tip` without a warning.
+    """
     cooldown = EtrCooldown(etr_cooldown_path(), lambda: datetime.now(UTC), production_slate_window)
-    for key, decision in (("cooldown", cooldown.peek()), ("login_cooldown", cooldown.peek_login())):
-        if decision.allowed:
-            continue
-        until = decision.until.isoformat() if decision.until else None
-        result[key] = {"active": True, "category": decision.category, "until": until}
-        logger.warning("ETR %s is active: category=%s, resumes at %s.", key.replace("_", " "), decision.category, until)
+    decision = cooldown.peek()
+    until = decision.until.isoformat() if decision.until else None
+    if decision.category == AFTER_LAST_TIP:
+        result["after_last_tip"] = True
+        logger.info("ETR is skipped until tomorrow: every game today has tipped off.")
+    elif decision.category == INTERVAL_NOT_ELAPSED:
+        result["fetch_interval"] = {"elapsed": False, "until": until}
+        logger.info("ETR minimum fetch interval has not elapsed; next fetch allowed at %s.", until)
+    elif not decision.allowed:
+        result["cooldown"] = {"active": True, "category": decision.category, "until": until}
+        logger.warning("ETR cooldown is active: category=%s, resumes at %s.", decision.category, until)
+    login = cooldown.peek_login()
+    if not login.allowed:
+        login_until = login.until.isoformat() if login.until else None
+        result["login_cooldown"] = {"active": True, "category": login.category, "until": login_until}
+        logger.warning("ETR login cooldown is active: category=%s, resumes at %s.", login.category, login_until)
 
 
 def _usable_rows(service: EtrService, text: str) -> int:
