@@ -21,8 +21,11 @@ run `uv sync --all-groups` if it reports a stale `.venv`.
 
 CI runs this script as its single quality step (after `uv sync --locked
 --all-groups`, so `--local` sees a current `.venv`) with `QUALITY_BASE_REF` set
-to the pull request base SHA; the checkout uses `fetch-depth: 0` so the ratchet
-can read that history.
+to `origin/<base branch>` on pull requests (the freshly fetched base, not the
+base SHA recorded when the PR was last pushed, so later changes on main are not
+blamed on the PR) and `origin/main` on push, where the ratchet compares main with
+itself and is a no-op. The checkout uses `fetch-depth: 0` so that ref and its
+history are available.
 
 To upgrade py-standard, change the `@vX.Y.Z` tag in `scripts/check-quality.sh`
 and the version quoted in this document. `.github/workflows/ci.yml` carries no

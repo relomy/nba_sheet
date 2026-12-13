@@ -51,8 +51,9 @@ jobs:
 
       - name: Quality checks
         env:
-          # Ratchet base: the PR base commit; fetch-depth 0 provides its history.
-          QUALITY_BASE_REF: ${{ github.event.pull_request.base.sha || 'origin/main' }}
+          # Ratchet base: the freshly fetched base branch (the checkout is the merge
+          # ref against current main); fetch-depth 0 provides origin/<base_ref>.
+          QUALITY_BASE_REF: ${{ github.base_ref && format('origin/{0}', github.base_ref) || 'origin/main' }}
         run: sh scripts/check-quality.sh
 
       - name: Pytest
