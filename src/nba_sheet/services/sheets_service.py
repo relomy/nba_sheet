@@ -9,6 +9,9 @@ from nba_sheet import config as app_config
 from nba_sheet.services.dfs_sheet_repository import DfsSheetRepository
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 
+# Retries for transient Sheets API errors (5xx, 429); backoff waits at most 62 s.
+SHEETS_NUM_RETRIES = 5
+
 
 def make_sheet_client(
     spreadsheet_id: str | None = None,
@@ -26,6 +29,7 @@ def make_sheet_client(
         service=service,
         credentials_provider=credentials_provider,
         logger=logger,
+        num_retries=SHEETS_NUM_RETRIES,
     )
 
 

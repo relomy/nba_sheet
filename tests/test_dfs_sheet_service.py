@@ -6,7 +6,7 @@ from dfs_common.sheets import SheetClient
 from nba_sheet.services.dfs_sheet_repository import DfsSheetRepository
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
-from nba_sheet.services.sheets_service import build_dfs_sheet_service
+from nba_sheet.services.sheets_service import SHEETS_NUM_RETRIES, build_dfs_sheet_service, make_sheet_client
 
 
 class FakeService:
@@ -42,7 +42,7 @@ class FakeService:
         self._range = range
         return self
 
-    def execute(self):
+    def execute(self, num_retries=0):  # mirrors googleapiclient HttpRequest.execute
         if self._action == "get":
             if self._range is None:
                 return {"sheets": self.sheets_metadata}
@@ -178,6 +178,12 @@ def test_build_dfs_sheet_service_uses_injected_service():
     sheet.write_values_to_sheet_range([["X"]], "A1", sheet_name="Sheet1")
 
     assert service.updated[0][0] == "Sheet1!A1"
+
+
+def test_make_sheet_client_retries_transient_sheets_errors():
+    client = make_sheet_client(spreadsheet_id="sheet-id", service=FakeService())
+
+    assert client.num_retries == SHEETS_NUM_RETRIES == 5
 
 
 @pytest.mark.parametrize("spreadsheet_id", [None, ""])
