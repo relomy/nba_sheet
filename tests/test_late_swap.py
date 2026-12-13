@@ -234,4 +234,34 @@ def test_rebalance_for_late_swap_returns_original_lineup_on_unexpected_error(mon
         result = rebalance_for_late_swap(lineup, {})
 
     assert result is lineup
-    assert "ZeroDivisionError" in caplog.text
+    assert [(r.name, r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("nba_sheet.services.late_swap", "ERROR", "Late-swap rebalancing failed; returning original lineup.")
+    ]
+    assert caplog.records[0].exc_info is not None
+    assert caplog.records[0].exc_info[0] is ZeroDivisionError
+
+
+def test_rebalance_for_late_swap_returns_swapped_lineup_when_change_logging_fails(monkeypatch, caplog) -> None:
+    from nba_sheet.services import late_swap
+
+    def boom(*_args, **_kwargs):
+        raise ZeroDivisionError("log boom")
+
+    monkeypatch.setattr(late_swap, "_log_late_swap_changes", boom)
+    lineup = [
+        {"Name": "Early PG", "Team": "AAA", "Position": "UTIL", "Eligible": "PG"},
+        {"Name": "Late Any", "Team": "BBB", "Position": "PG", "Eligible": "PG/SG"},
+    ]
+    team_tipoffs = {
+        "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=UTC),
+        "BBB": datetime(2026, 1, 1, 20, 0, tzinfo=UTC),
+    }
+
+    with caplog.at_level(logging.WARNING):
+        result = rebalance_for_late_swap(lineup, team_tipoffs)
+
+    assert {p["Name"]: p["Position"] for p in result} == {"Early PG": "PG", "Late Any": "UTIL"}
+    assert [(r.name, r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("nba_sheet.services.late_swap", "WARNING", "Late-swap change-log failed; returning swapped lineup.")
+    ]
+    assert caplog.records[0].exc_info is not None

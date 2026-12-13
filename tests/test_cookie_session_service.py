@@ -26,4 +26,6 @@ def test_save_cookies_logs_pickling_failures_instead_of_raising(monkeypatch, tmp
     with caplog.at_level(logging.ERROR):
         service.save_cookies()
 
-    assert "Failed to save cookies" in caplog.text
+    assert [(r.name, r.levelname, r.getMessage()) for r in caplog.records] == [
+        ("nba_sheet.services.cookie_session_service", "ERROR", f"Failed to save cookies: {error}")
+    ]

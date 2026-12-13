@@ -9,9 +9,6 @@ from typing import cast
 FLEX_PRIORITY = ["UTIL", "G", "F", "PG", "SG", "SF", "PF", "C"]  # most → least flexible
 HARD_SLOTS = {"PG", "SG", "SF", "PF", "C"}
 
-# What the optional change-logging can raise on malformed player rows; it is logged and ignored.
-_LATE_SWAP_ERRORS = (KeyError, IndexError, TypeError, ValueError, AttributeError)
-
 
 class LateSwapLogMode(StrEnum):
     QUIET = "quiet"
@@ -500,8 +497,9 @@ def _finalize_late_swap[P: Mapping[str, object]](
     # Sanity check passed; print BEFORE → AFTER when a slot actually changed
     try:
         _log_late_swap_changes(lineup, assigned, logger, log_position_changes, debug_details)
-    except _LATE_SWAP_ERRORS as ex:
-        logger.warning("Late-swap change-log failed: %s", ex)
+    except Exception:
+        # Change-logging is diagnostic only: never discard a computed swap over it.
+        logger.warning("Late-swap change-log failed; returning swapped lineup.", exc_info=True)
 
     # ``assigned`` holds copies of the lineup's own players with only "Position" reassigned.
     return cast(list[P], assigned)
