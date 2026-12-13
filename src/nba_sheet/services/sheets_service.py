@@ -16,17 +16,17 @@ SHEETS_NUM_RETRIES = 5
 def make_sheet_client(
     spreadsheet_id: str | None = None,
     *,
-    service: Any | None = None,
+    session: Any | None = None,
     credentials_provider: Any | None = None,
     logger: logging.Logger | None = None,
 ) -> SheetClient:
     if not spreadsheet_id:
         raise ValueError("spreadsheet_id is required; set SPREADSHEET_ID or spreadsheet_id in config.json")
-    if credentials_provider is None and service is None:
+    if credentials_provider is None and session is None:
         credentials_provider = service_account_provider(str(app_config.service_account_path()))
     return SheetClient(
         spreadsheet_id=spreadsheet_id,
-        service=service,
+        session=session,
         credentials_provider=credentials_provider,
         logger=logger,
         num_retries=SHEETS_NUM_RETRIES,
@@ -36,13 +36,13 @@ def make_sheet_client(
 def build_dfs_sheet_service(
     *,
     spreadsheet_id: str | None = None,
-    service: Any | None = None,
+    session: Any | None = None,
     credentials_provider: Any | None = None,
     logger: logging.Logger | None = None,
 ) -> DfsSheetService:
     client = make_sheet_client(
         spreadsheet_id=spreadsheet_id,
-        service=service,
+        session=session,
         credentials_provider=credentials_provider,
         logger=logger,
     )
