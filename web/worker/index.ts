@@ -12,7 +12,7 @@ const SNAPSHOT_KEY = "browser_snapshot.json";
 
 type KeysFor = (teamDomain: string) => JWTVerifyGetKey;
 
-async function hasAccess(request: Request, env: Env, keysFor: KeysFor): Promise<boolean> {
+async function verifyAccessOrLogDenial(request: Request, env: Env, keysFor: KeysFor): Promise<boolean> {
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
   const { ACCESS_TEAM_DOMAIN: issuer, ACCESS_AUD: audience } = env;
   // Fail closed: jose skips the issuer or audience check when its expected value is undefined.
@@ -31,7 +31,7 @@ export function createWorker(keysFor: KeysFor) {
   return {
     async fetch(request: Request, env: Env): Promise<Response> {
       if (new URL(request.url).pathname !== "/api/snapshot") return env.ASSETS.fetch(request);
-      if (!(await hasAccess(request, env, keysFor))) return new Response("Forbidden", { status: 403 });
+      if (!(await verifyAccessOrLogDenial(request, env, keysFor))) return new Response("Forbidden", { status: 403 });
       if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405, headers: { allow: "GET" } });
       const object = await env.SNAPSHOT_BUCKET.get(SNAPSHOT_KEY);
       if (!object) return new Response("Not Found", { status: 404 });
@@ -40,4 +40,16 @@ export function createWorker(keysFor: KeysFor) {
   };
 }
 
-export default createWorker((teamDomain) => createRemoteJWKSet(new URL(`${teamDomain}/cdn-cgi/access/certs`)));
+// jose caches fetched keys inside each key set, so keep one per team domain for the isolate's lifetime.
+const remoteKeys = new Map<string, JWTVerifyGetKey>();
+
+function remoteKeysFor(teamDomain: string): JWTVerifyGetKey {
+  let keys = remoteKeys.get(teamDomain);
+  if (!keys) {
+    keys = createRemoteJWKSet(new URL(`${teamDomain}/cdn-cgi/access/certs`));
+    remoteKeys.set(teamDomain, keys);
+  }
+  return keys;
+}
+
+export default createWorker(remoteKeysFor);

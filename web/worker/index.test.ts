@@ -132,8 +132,22 @@ describe("the deployed Worker", () => {
     expect(certs.mock.calls.map(([url]) => url)).toEqual([`${TEAM_DOMAIN}/cdn-cgi/access/certs`]);
   });
 
+  it("fetches a team's keys once and reuses them on later requests", async () => {
+    const team = "https://cached-team.cloudflareaccess.com";
+    const certs = vi.fn(async (_url: string) => Response.json(jwks));
+    vi.stubGlobal("fetch", certs);
+    const env = fakeEnv({ ACCESS_TEAM_DOMAIN: team });
+
+    const first = await deployed.fetch(snapshotRequest(await accessToken({ iss: team })), env);
+    const second = await deployed.fetch(snapshotRequest(await accessToken({ iss: team })), env);
+
+    expect([first.status, second.status]).toEqual([404, 404]);
+    expect(certs.mock.calls.map(([url]) => url)).toEqual([`${team}/cdn-cgi/access/certs`]);
+  });
+
   it.each([
-    ["the keys cannot be fetched", {}, "fetch failed"],
+    // A team no earlier test verified against, so no keys are cached for it.
+    ["the keys cannot be fetched", { ACCESS_TEAM_DOMAIN: "https://unreachable-team.cloudflareaccess.com" }, "fetch failed"],
     ["the team domain is not a URL", { ACCESS_TEAM_DOMAIN: "example-team.cloudflareaccess.com" }, "Invalid URL"],
   ])("answers 403 and logs why when %s, and never reads R2", async (_label, settings, reason) => {
     vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed"); }));
