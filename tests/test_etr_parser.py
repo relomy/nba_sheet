@@ -1,5 +1,7 @@
 import json
 
+import pytest
+
 from nba_sheet.services.implementations.etr.parser import EtrParser
 
 
@@ -143,3 +145,14 @@ def test_live_generic_projection_outweighs_commented_message() -> None:
     assert len(rows) == 2
     record = dict(zip(rows[0], rows[1], strict=False))
     assert (record["Name"], record["DK Points"]) == ("Live Player", "32.5")
+
+
+def test_parse_injury_table_raises_on_row_header_length_mismatch() -> None:
+    html = """
+    <table aria-label="NBA Injuries">
+      <thead><tr><th>Player</th><th>Status</th><th>Note</th></tr></thead>
+      <tbody><tr><td>Player A</td><td>Out</td></tr></tbody>
+    </table>
+    """
+    with pytest.raises(ValueError, match="Player A.*2 cells.*3 columns"):
+        EtrParser().parse_injury_table(html)
