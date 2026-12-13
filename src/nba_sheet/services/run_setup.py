@@ -217,7 +217,7 @@ def _record_etr_outcome(
     response = update.metadata.get("response")
     if response:
         if update.metadata.get("via_browser"):
-            cooldown.record_browser_delivery()
+            _warn_unrecorded(cooldown.record_browser_delivery(), "fetch outcome", logger)
         else:
             _warn_unrecorded(cooldown.record_success(), "fetch outcome", logger)
     elif failure is not None:

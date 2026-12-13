@@ -80,7 +80,6 @@ class AlertView:
     window: SlateWindow | None
     now: datetime
     next_attempt: CooldownDecision
-    browser_delivered: bool = False  # the browser fallback supplied this run's projections
 
 
 @dataclass(frozen=True)
@@ -96,6 +95,7 @@ class CooldownState:
     alerted: bool = False  # a failure alert was sent for the current episode (cleared on recovery)
     stale_alerted_slate: str | None = None  # slate_key whose stale-into-lock alert was sent
     failing_alerted_slate: str | None = None  # slate_key whose failing alert was sent (one per slate)
+    browser_delivered: bool = False  # the last outcome was a browser delivery, so projections are fresh
 
     @classmethod
     def from_json(cls, raw: dict[str, Any], source: Path) -> CooldownState:
@@ -121,6 +121,7 @@ class CooldownState:
             alerted=field("alerted", _flag, False),
             stale_alerted_slate=field("stale_alerted_slate", _text, None),
             failing_alerted_slate=field("failing_alerted_slate", _text, None),
+            browser_delivered=field("browser_delivered", _flag, False),
         )
 
     def to_json(self) -> dict[str, Any]:
@@ -138,6 +139,7 @@ class CooldownState:
             "alerted": self.alerted,
             "stale_alerted_slate": self.stale_alerted_slate,
             "failing_alerted_slate": self.failing_alerted_slate,
+            "browser_delivered": self.browser_delivered,
         }
 
 
@@ -215,7 +217,6 @@ class EtrCooldown:
         self._before_override: tuple[str | None, bool] = (None, False)  # the pre-tip marker before this run's override
         self._lookup: tuple[SlateWindow | None, bool] | None = None  # this run's schedule lookup
         self._attempt_base: int | None = None  # failure_count before this run's first failure; one attempt counts once
-        self._browser_delivered = False  # this run's projections came from the browser fallback
 
     def _window(self, now: datetime) -> tuple[SlateWindow | None, bool]:
         """(window, schedule_known), looked up once per run; an unavailable schedule gives (None, False)."""
@@ -256,7 +257,6 @@ class EtrCooldown:
         self._state = self._load()
         self._lookup = None
         self._attempt_base = None
-        self._browser_delivered = False
         now = self._clock()
         window, known = self._window(now)
         decision = decide(self._state, now, window, known)
@@ -292,7 +292,7 @@ class EtrCooldown:
         now = self._clock()
         window, known = self._window(now)
         next_attempt = decide(self._load(), now, window, known)
-        return AlertView(self._state, window, now, next_attempt, self._browser_delivered)
+        return AlertView(self._state, window, now, next_attempt)
 
     def record_alert(self, **changes: Any) -> bool:
         """Persist the alert markers (`alerted`, `stale_alerted_slate`). False when the state could not be written."""
@@ -309,12 +309,19 @@ class EtrCooldown:
     def record_success(self) -> bool:
         """Clear the cooldown. False when the state could not be written."""
         return self._update(
-            failure_count=0, last_category=None, do_not_contact_before=None, pre_tip_attempt_failed=False
+            failure_count=0,
+            last_category=None,
+            do_not_contact_before=None,
+            pre_tip_attempt_failed=False,
+            browser_delivered=False,
         )
 
-    def record_browser_delivery(self) -> None:
-        """The browser supplied this run's projections: the alerts treat it as recovery; the cooldown is untouched."""
-        self._browser_delivered = True
+    def record_browser_delivery(self) -> bool:
+        """The browser supplied the projections: alerts treat it as recovery; the cooldown is untouched.
+
+        Stays set until the next success or failure. False when the state could not be written.
+        """
+        return self._update(browser_delivered=True)
 
     def record_login_failure(self) -> bool:
         """The requests login failed: start or extend the shared cooldown, whatever the browser fallback then does."""
@@ -338,7 +345,7 @@ class EtrCooldown:
         if category == ACCOUNT_BLOCKED:
             count, wait = max(count, _cap_level()), cap
         until = clamp_resume(window, now, now + wait)
-        changes: dict[str, Any] = {}
+        changes: dict[str, Any] = {"browser_delivered": False}
         if self._override_slate and outcome_known:
             changes["pre_tip_attempt_failed"] = True
         return self._update(failure_count=count, last_category=category, do_not_contact_before=until, **changes)

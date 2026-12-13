@@ -170,7 +170,9 @@ never includes credentials, cookies, webhook URLs or page bodies.
   alert was sent for that episode. A recovery outside the window clears the
   marker without a message. A run whose projections came from the browser
   fallback also counts as a recovery, although the requests login still fails
-  and the cooldown stays active; no failing or stale alert is sent in that run.
+  and the cooldown stays active. The state file's `browser_delivered` records
+  it, so no failing or stale alert is sent in that run or in the cooldown-skipped
+  runs after it, until the next failure or requests success.
 
 The state file holds the markers `alerted`, `stale_alerted_slate` and `failing_alerted_slate`; a missing
 or invalid value means "not alerted". A failed send is logged and never affects

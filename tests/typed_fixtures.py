@@ -51,8 +51,8 @@ class NullCooldown:
     def record_success(self) -> bool:
         return True
 
-    def record_browser_delivery(self) -> None:
-        return None
+    def record_browser_delivery(self) -> bool:
+        return True
 
     def record_failure(self, _category: str) -> bool:
         return True

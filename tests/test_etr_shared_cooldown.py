@@ -7,10 +7,10 @@ from datetime import timedelta
 import pytest
 
 from nba_sheet.services.etr_alerts import RECOVERED
-from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, LOGIN_FAILED
+from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, LOGIN_FAILED, EtrCooldown
 from nba_sheet.services.implementations.etr.browser_login import BrowserResponse
 from nba_sheet.services.slate_window import SlateWindow
-from tests.etr_helpers import PREVIOUS, SIGN_IN, T0, EtrRun
+from tests.etr_helpers import PREVIOUS, SIGN_IN, T0, EtrRun, FakeClock
 
 
 @pytest.fixture
@@ -117,6 +117,20 @@ def test_login_failure_with_browser_success_and_no_prior_alert_sends_nothing(sla
     assert slate_run.sent == []
 
 
+def test_cooldown_skipped_run_after_browser_delivery_sends_nothing_until_a_later_failure(slate_run) -> None:
+    slate_run.invoke()  # login fails, the browser delivers
+    assert slate_run.state()["browser_delivered"] is True
+    slate_run.clock.now = T0 + timedelta(minutes=10)
+    assert slate_run.invoke().etr_response is None  # skipped by the shared cooldown
+    assert slate_run.sent == []
+    slate_run.clock.now = slate_run.until()
+    slate_run.browser_html = SIGN_IN
+    slate_run.invoke()  # the browser now fails
+    assert slate_run.state()["browser_delivered"] is False
+    assert len(slate_run.sent) == 1
+    assert "ETR is failing" in slate_run.sent[0]
+
+
 def test_browser_delivery_after_a_failing_alert_sends_recovered_once_and_keeps_the_cooldown(slate_run) -> None:
     slate_run.browser_html = SIGN_IN
     slate_run.invoke()
@@ -172,3 +186,11 @@ def test_state_file_from_before_the_shared_cooldown_loads(run) -> None:
     )
     run.invoke()
     assert run.etr.logins == 1
+
+
+def test_state_file_without_browser_delivered_loads_as_false(tmp_path) -> None:
+    path = tmp_path / "etr_cooldown.json"
+    path.write_text(json.dumps({"version": 1, "failure_count": 2}))
+    cooldown = EtrCooldown(path, FakeClock())
+    cooldown.begin()
+    assert cooldown.alert_view().state.browser_delivered is False
