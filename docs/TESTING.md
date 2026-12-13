@@ -15,7 +15,7 @@ scripts/check-quality.sh
 
 `scripts/check-quality.sh` is the single source for the py-standard, format, lint,
 type, complexity-floor, and ratchet commands; the pre-commit hook runs it too.
-Its first step is `py-standard-check --local .` (py-standard v0.3.0), which checks
+Its first step is `py-standard-check --local .` (py-standard v0.3.1), which checks
 the Ruff config, ty settings and tool pins, and compares `.venv` with `uv.lock`;
 run `uv sync --all-groups` if it reports a stale `.venv`.
 
