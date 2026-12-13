@@ -28,6 +28,16 @@ initial request before submitting the login form. Cookie initialization and
 credential acceptance are separate checks: a working preflight does not establish
 that the login succeeded or that projections can be parsed.
 
+The requests path (`EtrService`) uses a Chrome-impersonating HTTP client
+(`curl_cffi`, `impersonate="chrome"`) rather than `python-requests`. Cloudflare
+fingerprints python-requests' TLS and HTTP behavior and answers it with a 403
+`cf-mitigated: challenge`, even with a Chrome User-Agent. The impersonating client
+passes without a `cf_clearance` cookie, so none is stored or needed. The cookie
+file keeps its format and 14-day expiry; a file written by the older requests
+client still loads, and an unreadable or incompatible one is discarded with a
+warning, costing one login. The `--chromium` probe below still uses python-requests
+with the browser's cookies.
+
 Compare effective configuration settings when another host works, including
 environment overrides and the selected configuration file. Do not publish
 credentials or password hashes in logs.

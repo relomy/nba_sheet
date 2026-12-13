@@ -5,7 +5,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-import requests
+from curl_cffi import requests as curl_requests
 
 from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.browser_login import (
@@ -254,7 +254,7 @@ def test_signed_in_requests_failure_uses_browser_projections(monkeypatch, tmp_pa
     def get(url):
         assert url == ETR_PROJECTIONS_URL
         if status is None:
-            raise requests.ConnectionError("offline")
+            raise curl_requests.RequestsError("offline")
         return SimpleNamespace(status_code=status, text=body)
 
     service = SimpleNamespace(is_logged_in=True, username="user", password="secret", get=get)

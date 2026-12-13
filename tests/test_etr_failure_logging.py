@@ -3,6 +3,7 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
+from curl_cffi import requests as curl_requests
 
 from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.browser_login import (
@@ -107,6 +108,26 @@ def test_each_failure_logs_one_categorised_warning(monkeypatch, tmp_path, caplog
 
 def test_requests_cloudflare_header_is_classified(monkeypatch, tmp_path, caplog) -> None:
     response = SimpleNamespace(status_code=200, text="<html></html>", headers={"cf-mitigated": "challenge"})
+    service = SimpleNamespace(is_logged_in=True, username="u", password="p", get=lambda _url: response)
+    monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
+    held = acquire_lock(str(tmp_path / "etr.lock"))
+    assert held is not None
+    provider = EtrProvider(cast(Any, service), logger=logging.getLogger("etr-test"))
+
+    with caplog.at_level(logging.INFO, logger="etr-test"):
+        try:
+            provider.check_update(previous_updated_at=None)
+        finally:
+            held.close()
+
+    assert "ETR fetch failed: category=cloudflare_challenge" in caplog.text
+
+
+def test_curl_cffi_response_cloudflare_header_is_classified(monkeypatch, tmp_path, caplog) -> None:
+    response = curl_requests.Response()
+    response.status_code = 200
+    response.content = b"<html></html>"
+    response.headers["cf-mitigated"] = "challenge"
     service = SimpleNamespace(is_logged_in=True, username="u", password="p", get=lambda _url: response)
     monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
     held = acquire_lock(str(tmp_path / "etr.lock"))

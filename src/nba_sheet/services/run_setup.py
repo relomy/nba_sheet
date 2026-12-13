@@ -4,7 +4,6 @@ import logging
 from datetime import UTC, datetime
 from typing import Any, cast
 
-import requests
 from dfs_common.discord import WebhookSender
 
 from nba_sheet import config as app_config
@@ -17,7 +16,7 @@ from nba_sheet.services.etr_cooldown import (
     EtrCooldown,
 )
 from nba_sheet.services.file_handler import read_last_updated
-from nba_sheet.services.implementations.etr_service import EtrService
+from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS, EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
 from nba_sheet.services.pipeline_types import ConstraintState, PipelineSetup, RunConfig, Services, UpdateCheck
 from nba_sheet.services.player_constraints import resolve_player_constraint_conflicts
@@ -169,7 +168,7 @@ def _check_flabs_metadata(
 def _try_login(service: EtrService, logger: logging.Logger) -> bool:
     try:
         service.login()
-    except (requests.RequestException, OSError) as exc:
+    except (*ETR_HTTP_ERRORS, OSError) as exc:
         logger.warning("ETR requests login failed: %s", exc)
     logged_in = bool(getattr(service, "is_logged_in", True))
     if not logged_in:
