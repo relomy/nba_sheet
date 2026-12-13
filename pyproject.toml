@@ -23,6 +23,7 @@ dependencies = [
   "dfs-common",
   "cryptography>=51.0.1",
   "playwright",
+  "boto3>=1.44.23",
 ]
 
 [dependency-groups]
