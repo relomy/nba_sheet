@@ -51,19 +51,19 @@ class CookieSessionService:
             try:
                 with open(self.COOKIE_FILE, "rb") as fp:
                     cookies, timestamp = pickle.load(fp)
-
                 if not isinstance(cookies, self.COOKIE_JAR_TYPES) or not isinstance(timestamp, float):
                     raise TypeError("Invalid cookie file format.")
-
-                if time.time() - timestamp < self.COOKIE_EXPIRATION:
-                    self.session.cookies.update(cookies)
-                    if self.verify_login():
-                        self.is_logged_in = True
-                        return True
-                else:
-                    self.logger.info("Cookies have expired.")
             except (pickle.UnpicklingError, ValueError, TypeError, EOFError, AttributeError, ImportError) as ex:
                 self.logger.error("Error loading cookies: %s", ex)
                 self.logger.warning("Cookie file is invalid or corrupted. It will be ignored.")
                 os.remove(self.COOKIE_FILE)
+                return False
+
+            if time.time() - timestamp >= self.COOKIE_EXPIRATION:
+                self.logger.info("Cookies have expired.")
+                return False
+            self.session.cookies.update(cookies)
+            if self.verify_login():
+                self.is_logged_in = True
+                return True
         return False

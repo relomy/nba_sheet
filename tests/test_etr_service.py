@@ -1,4 +1,3 @@
-import logging
 import os
 import pickle
 import time
@@ -202,17 +201,18 @@ def test_incompatible_pickle_is_discarded_without_crashing(tmp_path, monkeypatch
     assert "ignored" in caplog.text
 
 
-def test_try_login_catches_curl_cffi_network_errors(monkeypatch, caplog) -> None:
-    from nba_sheet.services import run_setup
-
+def test_a_bug_after_loading_is_not_swallowed_as_a_corrupt_file(tmp_path, monkeypatch) -> None:
     service = EtrService("u", "p")
+    cookie_file = tmp_path / "cookies.pkl"
+    monkeypatch.setattr(service, "COOKIE_FILE", str(cookie_file))
+    cookie_file.write_bytes(pickle.dumps((curl_requests.Cookies(), time.time())))
 
-    def boom() -> None:
-        raise curl_requests.RequestsError("tls handshake failed")
+    def broken() -> bool:
+        raise AttributeError("bug in verify_login")
 
-    monkeypatch.setattr(service, "login", boom)
+    monkeypatch.setattr(service, "verify_login", broken)
 
-    with caplog.at_level("WARNING"):
-        assert run_setup._try_login(service, logging.getLogger("t")) is False
+    with pytest.raises(AttributeError):
+        service.load_cookies()
 
-    assert "ETR requests login failed" in caplog.text
+    assert cookie_file.exists()

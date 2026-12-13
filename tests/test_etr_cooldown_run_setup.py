@@ -3,9 +3,11 @@ import logging
 from datetime import UTC, datetime, timedelta
 
 import pytest
+from curl_cffi import requests as curl_requests
 
 import nba_sheet.services.run_setup as setup_mod
 from nba_sheet.services.etr_cooldown import CooldownDecision, EtrCooldown
+from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.providers import etr_provider
 from nba_sheet.services.slate_window import SlateWindow
 from tests.etr_helpers import PROJECTION_HTML
@@ -15,6 +17,10 @@ T0 = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
 PREVIOUS = datetime(2026, 12, 11, 1, 34, tzinfo=UTC)
 BLOCK = "<p>We’ve noticed unusually high activity on this account.</p>"
 SIGN_IN = "<html>wp-login</html>"
+
+
+def _raise_curl_error() -> None:
+    raise curl_requests.RequestsError("tls handshake failed")
 
 
 class _Clock:
@@ -158,6 +164,29 @@ def test_login_is_skipped_while_cooldown_active(monkeypatch, tmp_path) -> None:
     assert calls == []
     setup_mod._login_etr("u", "p", logging.getLogger("t"), CooldownDecision(True), cooldown)
     assert calls == ["login"]
+
+
+def test_try_login_catches_curl_cffi_network_errors(monkeypatch, caplog) -> None:
+    service = EtrService("u", "p")
+    monkeypatch.setattr(service, "login", _raise_curl_error)
+
+    with caplog.at_level(logging.WARNING):
+        assert setup_mod._try_login(service, logging.getLogger("t")) is False
+
+    assert "ETR requests login failed" in caplog.text
+
+
+def test_curl_cffi_login_error_records_a_login_failure(monkeypatch, tmp_path) -> None:
+    monkeypatch.setattr(EtrService, "login", lambda _self: _raise_curl_error())
+    path = tmp_path / "etr_cooldown.json"
+    cooldown = EtrCooldown(path, _Clock())
+
+    service, decision = setup_mod._login_etr("u", "p", logging.getLogger("t"), CooldownDecision(True), cooldown)
+
+    assert service.is_logged_in is False and decision.allowed
+    state = json.loads(path.read_text())
+    assert state["login_failure_count"] == 1
+    assert not cooldown.login_allowed()
 
 
 def test_interval_skip_logs_reason_and_next_time_and_force_update_does_not_bypass(run, caplog) -> None:

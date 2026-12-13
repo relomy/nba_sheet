@@ -19,7 +19,7 @@ from nba_sheet.services.implementations.etr.browser_login import (
 )
 from nba_sheet.services.implementations.etr.classifier import classify_etr_page
 from nba_sheet.services.implementations.etr.parser import EtrParser
-from nba_sheet.services.implementations.etr_service import EtrService
+from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS, EtrService
 from nba_sheet.services.projections.normalize import get_metric_float, get_position, get_salary_int, get_team
 from nba_sheet.services.providers.models import ProviderFetchResult, ProviderUpdate
 from nba_sheet.services.types import ProjectionRecord, ProjectionTable
@@ -86,7 +86,7 @@ class EtrProvider:
             if getattr(response, "status_code", 200) == 200:
                 return response
             self._logger.warning("ETR projection request returned HTTP %s.", response.status_code)
-        except curl_requests.RequestsError as exc:
+        except ETR_HTTP_ERRORS as exc:
             self._logger.warning("ETR projection request failed: %s", exc)
         return None
 

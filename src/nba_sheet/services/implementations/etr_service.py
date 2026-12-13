@@ -1,13 +1,15 @@
 import logging
-from collections.abc import Mapping
-from typing import Any
 
 import requests.cookies
+from curl_cffi import CurlError
 from curl_cffi import requests as curl_requests
 
 from nba_sheet import config as app_config
 from nba_sheet.services.cookie_session_service import CookieSessionService
 from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, classify_etr_page
+
+# curl_cffi's base error: RequestsError, Timeout, SessionClosed, ImpersonateError and the rest derive from it.
+ETR_HTTP_ERRORS = (CurlError,)
 
 
 class EtrService(CookieSessionService):
@@ -18,6 +20,7 @@ class EtrService(CookieSessionService):
     # Cloudflare challenges python-requests' TLS/HTTP fingerprint, so ETR uses a Chrome-impersonating client.
     # A pickle written by the old requests-based code (a RequestsCookieJar) still loads into it.
     COOKIE_JAR_TYPES = (curl_requests.Cookies, requests.cookies.RequestsCookieJar)
+    session: curl_requests.Session
 
     def _new_session(self) -> curl_requests.Session:
         return curl_requests.Session(impersonate="chrome")
@@ -86,7 +89,7 @@ class EtrService(CookieSessionService):
         response = self.session.get(url)
         return response
 
-    def post(self, url: str, data: Mapping[str, Any] | None = None) -> curl_requests.Response:
+    def post(self, url: str, data: dict[str, str] | None = None) -> curl_requests.Response:
         """Perform a POST request with the stored session."""
         # Perform a POST request to the specified URL with stored session cookies
         if not self.is_logged_in:
