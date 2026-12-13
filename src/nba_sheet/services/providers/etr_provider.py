@@ -51,6 +51,7 @@ class EtrProvider:
         self._logger = logger or logging.getLogger(__name__)
         self._parser = EtrParser()
         self._failures: dict[str, tuple[str, str]] = {}
+        self._not_published: set[str] = set()  # paths that got ETR's "projections not yet available" page
         self._lock_held = False  # the browser fallback was skipped because another run holds the lock
 
     def _fetch_html_with_browser(self) -> str | None:
@@ -100,8 +101,12 @@ class EtrProvider:
         return None
 
     def _note_unusable(self, html: str | None, cf_mitigated: str | None, source: str) -> None:
-        if html is not None:
-            self._failures[source] = (classify_etr_page(html, cf_mitigated).value, f"source={source}")
+        if html is None:
+            return
+        if self._parser.is_not_published(html):
+            self._not_published.add(source)  # no failure: it must not hide the real one that led here
+            return
+        self._failures[source] = (classify_etr_page(html, cf_mitigated).value, f"source={source}")
 
     def _fetch_usable_via_requests(self) -> tuple[curl_requests.Response, ProviderFetchResult] | None:
         response = self._fetch_requests_response()
@@ -122,6 +127,9 @@ class EtrProvider:
             return via_requests
         if self._pick_failure_category() == ACCOUNT_BLOCKED:
             return None  # a block page ends the fetch; do not make more calls on a blocked account
+        if self.not_published:
+            self._logger.info("ETR projections not published yet; keeping cached projections.")
+            return None  # ETR answered over requests; the browser would see the same page
         return self._fetch_usable_via_browser()
 
     def _pick_failure(self) -> tuple[str, str] | None:
@@ -136,6 +144,11 @@ class EtrProvider:
         return failure[0] if failure is not None else None
 
     @property
+    def not_published(self) -> bool:
+        """The requests path got ETR's "projections not yet available" page: a contact with no data yet."""
+        return "requests" in self._not_published
+
+    @property
     def failure_category(self) -> str | None:
         """The last fetch's failure category; None after a success or a lock-held skip."""
         category = self._pick_failure_category()
@@ -148,6 +161,7 @@ class EtrProvider:
 
     def check_update(self, previous_updated_at: datetime | None) -> ProviderUpdate:
         self._failures.clear()
+        self._not_published.clear()
         self._lock_held = False
         projections = self._fetch_usable_projections()
         if projections is None:
@@ -155,7 +169,7 @@ class EtrProvider:
             return ProviderUpdate(
                 changed=False,
                 updated_at=previous_updated_at,
-                metadata={"response": None},
+                metadata={"response": None, "not_published": self.not_published},
             )
 
         response, fetched = projections
