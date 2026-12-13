@@ -73,7 +73,7 @@ def test_get_team_schedule_cache_hit_uses_cache(tmp_path, monkeypatch):
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache_file = cache_dir / f"{slate_date.isoformat()}.json"
 
-    tipoffs_iso = {"LAL": "2026-01-02T01:30:00+00:00"}
+    tipoffs_iso = {"LAL": "2026-01-03T00:30:00+00:00"}
     matchups = {"LAL": "LAL@BOS"}
     cache_file.write_text(
         json.dumps({"tipoffs": tipoffs_iso, "matchups": matchups}),
@@ -96,7 +96,7 @@ def test_get_team_schedule_cache_hit_uses_cache(tmp_path, monkeypatch):
         stats_fetch=stats_fetch,
     )
 
-    assert tipoffs["LAL"].isoformat() == "2026-01-02T01:30:00+00:00"
+    assert tipoffs["LAL"].isoformat() == "2026-01-03T00:30:00+00:00"
     assert got_matchups == matchups
 
 
@@ -171,7 +171,7 @@ def test_get_team_schedule_normalizes_tipoff_to_utc_from_cache(tmp_path, monkeyp
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache_file = cache_dir / f"{slate_date.isoformat()}.json"
 
-    tipoffs_iso = {"LAL": "2026-01-05T03:30:00+00:00"}
+    tipoffs_iso = {"LAL": "2026-01-06T03:30:00+00:00"}
     matchups = {"LAL": "LAL@BOS"}
     cache_file.write_text(
         json.dumps({"tipoffs": tipoffs_iso, "matchups": matchups}),
@@ -195,7 +195,7 @@ def test_get_team_schedule_normalizes_tipoff_to_utc_from_cache(tmp_path, monkeyp
     )
 
     assert tipoffs["LAL"].tzinfo is not None
-    assert tipoffs["LAL"].isoformat() == "2026-01-05T03:30:00+00:00"
+    assert tipoffs["LAL"].isoformat() == "2026-01-06T03:30:00+00:00"
     assert got_matchups == matchups
 
 

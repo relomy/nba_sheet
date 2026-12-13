@@ -148,29 +148,57 @@ def _stats_row_game(row, slate_date: date, team_id_map) -> tuple[str, str, datet
     return home, away, dt_utc
 
 
+def _only_slate_day(
+    slate_date: date, tipoffs: dict[str, datetime], matchups: dict[str, str]
+) -> tuple[dict[str, datetime], dict[str, str]]:
+    """Keep tipoffs whose Eastern date is `slate_date` (not UTC: a 10:30 PM ET tip is next-day UTC), and their matchups."""
+    kept = {tm: dt for tm, dt in tipoffs.items() if dt.astimezone(ET).date() == slate_date}
+    return kept, {tm: m for tm, m in matchups.items() if tm in kept}
+
+
 def read_cached_tipoffs(slate_date: date, logger: logging.Logger | None = None) -> dict[str, datetime]:
-    """{TEAM: tipoff_utc_dt} from the day's cache file as it stands: no age check, no network, no writes."""
+    """{TEAM: tipoff_utc_dt} from the day's cache file: no age check, no network, no writes. Other days' games are dropped."""
     paths_file = app_config.schedule_cache_dir_path() / f"{slate_date.isoformat()}.json"
     cached_tip_iso, _ = _load_cached(paths_file, logger)
     try:
-        return {k: datetime.fromisoformat(v).astimezone(UTC) for k, v in cached_tip_iso.items()}
+        tipoffs = {k: datetime.fromisoformat(v).astimezone(UTC) for k, v in cached_tip_iso.items()}
     except (ValueError, TypeError, AttributeError) as ex:
         if logger:
             logger.warning("Unreadable tipoff in schedule cache %s: %s", paths_file, ex)
         return {}
+    return _only_slate_day(slate_date, tipoffs, {})[0]
 
 
-def _fresh_cached_schedule(paths, logger) -> tuple[dict[str, datetime], dict[str, str]] | None:
+def _cache_age_seconds(path: Path) -> float | None:
+    if not path.exists():
+        return None
+    return (datetime.now(UTC) - datetime.fromtimestamp(path.stat().st_mtime, UTC)).total_seconds()
+
+
+def _fresh_cached_schedule(slate_date: date, paths, logger) -> tuple[dict[str, datetime], dict[str, str]] | None:
     cached_tip_iso, cached_matchups = _load_cached(paths.file, logger)
-    cache_age = None
-    if paths.file.exists():
-        cache_dt = datetime.fromtimestamp(paths.file.stat().st_mtime, UTC)
-        cache_age = (datetime.now(UTC) - cache_dt).total_seconds()
+    cache_age = _cache_age_seconds(paths.file)
     if cached_tip_iso and cached_matchups and cache_age is not None and cache_age <= 3600:
         with contextlib.suppress(ValueError, TypeError):  # unreadable cached times: refetch
             tipoffs = {k: datetime.fromisoformat(v).astimezone(UTC) for k, v in cached_tip_iso.items()}
-            return tipoffs, cached_matchups
+            tipoffs, matchups = _only_slate_day(slate_date, tipoffs, cached_matchups)
+            if tipoffs:  # a wrong-day cache (e.g. yesterday's games) is a miss
+                return tipoffs, matchups
     return None
+
+
+def _live_board_games(board: dict, slate_date: date) -> tuple[dict[str, datetime], dict[str, str]]:
+    """The live board's games on `slate_date` (ET). Just after midnight the board still holds last night's games."""
+    board_date = board.get("gameDate")
+    if board_date and board_date != slate_date.isoformat():
+        return {}, {}
+    tipoffs: dict[str, datetime] = {}
+    matchups: dict[str, str] = {}
+    for g in board.get("games", []) or []:
+        game = _live_game_slot(g)
+        if game is not None:
+            _record_game(tipoffs, matchups, *game)
+    return _only_slate_day(slate_date, tipoffs, matchups)
 
 
 def _try_live_scoreboard_for(
@@ -185,15 +213,7 @@ def _try_live_scoreboard_for(
     try:
         # The live CDN rejects requests without an nba.com Referer.
         sb = live_scoreboard.ScoreBoard(headers={**NBALiveHTTP.headers, "Referer": "https://www.nba.com/"})
-        data = sb.get_dict()
-        games = data.get("scoreboard", {}).get("games", []) or []
-        tipoffs: dict[str, datetime] = {}
-        matchups: dict[str, str] = {}
-        for g in games:
-            game = _live_game_slot(g)
-            if game is not None:
-                _record_game(tipoffs, matchups, *game)
-        return tipoffs, matchups
+        return _live_board_games(sb.get_dict().get("scoreboard", {}), slate_date)
     except _FETCH_ERRORS as ex:  # pragma: no cover
         if logger:
             logger.debug("live_scoreboard fallback: %s", ex)
@@ -263,7 +283,7 @@ def get_team_schedule(
       4) save cache
     """
     paths = (cache_paths_for or _cache_paths_for)(slate_date)
-    cached = _fresh_cached_schedule(paths, logger)
+    cached = _fresh_cached_schedule(slate_date, paths, logger)
     if cached is not None:
         return cached
 
