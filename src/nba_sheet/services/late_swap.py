@@ -9,10 +9,6 @@ from typing import cast
 FLEX_PRIORITY = ["UTIL", "G", "F", "PG", "SG", "SF", "PF", "C"]  # most → least flexible
 HARD_SLOTS = {"PG", "SG", "SF", "PF", "C"}
 
-# What the pure lineup computation can raise on malformed player rows; on any of these the original
-# lineup is kept and the failure logged.
-_LATE_SWAP_ERRORS = (KeyError, IndexError, TypeError, ValueError, AttributeError)
-
 
 class LateSwapLogMode(StrEnum):
     QUIET = "quiet"
@@ -476,12 +472,9 @@ def rebalance_for_late_swap[P: Mapping[str, object]](
 
         _warn_fallback_failed(logger)
         return lineup
-    except _LATE_SWAP_ERRORS as e:
-        logger = logger or logging.getLogger(__name__)
-        logger.error(
-            "Late-swap rebalancing failed with exception: %s; returning original lineup.",
-            e,
-        )
+    except Exception:
+        # A bad swap must never lose the lineup: keep the original on any error.
+        logger.exception("Late-swap rebalancing failed; returning original lineup.")
         return lineup
 
 
@@ -504,8 +497,9 @@ def _finalize_late_swap[P: Mapping[str, object]](
     # Sanity check passed; print BEFORE → AFTER when a slot actually changed
     try:
         _log_late_swap_changes(lineup, assigned, logger, log_position_changes, debug_details)
-    except _LATE_SWAP_ERRORS as ex:
-        logger.warning("Late-swap change-log failed: %s", ex)
+    except Exception:
+        # Change-logging is diagnostic only: never discard a computed swap over it.
+        logger.warning("Late-swap change-log failed; returning swapped lineup.", exc_info=True)
 
     # ``assigned`` holds copies of the lineup's own players with only "Position" reassigned.
     return cast(list[P], assigned)

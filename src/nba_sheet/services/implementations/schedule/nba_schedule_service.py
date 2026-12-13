@@ -19,8 +19,8 @@ from nba_sheet import config as app_config
 ET = ZoneInfo("America/New_York")
 
 # What a scoreboard fetch can raise: network/IO failures (requests errors are OSErrors), bad JSON or
-# unexpected payload shapes. Callers fall back to the next source.
-_FETCH_ERRORS = (OSError, ValueError, KeyError, TypeError, AttributeError)
+# unexpected payload shapes (including nba_api result-set indexing). Callers fall back to the next source.
+_FETCH_ERRORS = (OSError, ValueError, KeyError, IndexError, TypeError, AttributeError)
 
 # Optional: if you maintain any special-case tricode fixes, add here.
 TEAM_ABBR_NORMALIZATIONS: dict[str, str] = {
