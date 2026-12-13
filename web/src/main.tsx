@@ -18,7 +18,10 @@ function exportCsv(picks: LineupPick[]): string {
   return ["Slot,Player,Team,Eligibility,Salary,Projection", ...picks.map(({ slot, player }) => [slot, player.name, player.team, player.positions.join("/"), player.salary, player.projection].map((value) => `"${String(value).replaceAll('"', '""')}"`).join(","))].join("\n");
 }
 
-function App({ published }: { published: Promise<PublishedSnapshot> }) {
+/** What the user has done with the example, so a late response can't undo it. */
+type UserActivity = "none" | "optimizing" | "replaced";
+
+function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapshot> }) {
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
       const saved = localStorage.getItem("baseline-theme");
@@ -32,22 +35,35 @@ function App({ published }: { published: Promise<PublishedSnapshot> }) {
   const [copied, setCopied] = useState(false);
   const [customLineup, setCustomLineup] = useState<LineupPick[] | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
-  // What the user has done with the example, so a late response can't undo it.
-  const userActivity = React.useRef<"none" | "optimizing" | "replaced">("none");
+  const userActivity = React.useRef<UserActivity>("none");
+  const recordActivity = (activity: Exclude<UserActivity, "none">) => {
+    // Replacing the example is final: opening the optimizer afterwards doesn't make it the example again.
+    if (userActivity.current !== "replaced") userActivity.current = activity;
+  };
 
   useEffect(() => {
     let ignore = false;
-    void published.then((result) => {
+    void publishedSnapshot.then((result) => {
       if (ignore) return;
-      if (result.status === "loaded" && userActivity.current === "none") {
-        setSnapshot(result.snapshot);
-        setPlayers(restorePersonalState(result.snapshot, localStorage));
+      // The branches differ on purpose: a swap would discard optimizer work, while a failure notice changes
+      // nothing and stays true for as long as the example is what the user is working with.
+      switch (result.status) {
+        case "loaded":
+          if (userActivity.current === "none") {
+            setSnapshot(result.snapshot);
+            setPlayers(restorePersonalState(result.snapshot, localStorage));
+          }
+          break;
+        case "failed":
+          // Never displaces an error the user's own action raised.
+          if (userActivity.current !== "replaced") setError((current) => current || result.notice);
+          break;
+        case "unpublished":
+          break; // Nothing uploaded yet, so the example is the right thing to show.
       }
-      // The notice says the example is showing, and never displaces an error the user's own action raised.
-      if (result.status === "failed" && userActivity.current !== "replaced") setError((current) => current || result.notice);
     });
     return () => { ignore = true; };
-  }, [published]);
+  }, [publishedSnapshot]);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("baseline-theme", theme); } catch { /* Theme still applies for this session. */ } }, [theme]);
   useEffect(() => {
@@ -67,7 +83,7 @@ function App({ published }: { published: Promise<PublishedSnapshot> }) {
   const loadSnapshot = (value: unknown) => {
     try {
       const next = parseSnapshot(value);
-      userActivity.current = "replaced";
+      recordActivity("replaced");
       setSnapshot(next);
       setPlayers(restorePersonalState(next, localStorage));
       setCustomLineup(null);
@@ -86,12 +102,12 @@ function App({ published }: { published: Promise<PublishedSnapshot> }) {
   };
 
   const openOptimizer = () => {
-    if (userActivity.current === "none") userActivity.current = "optimizing";
+    recordActivity("optimizing");
     setRoute("customize");
   };
 
   const clearSnapshot = () => {
-    userActivity.current = "replaced";
+    recordActivity("replaced");
     setSnapshot(null);
     setPlayers(slate);
     setCustomLineup(null);
@@ -150,6 +166,6 @@ if (prototypeEnabled) {
     root.render(<React.StrictMode><SlatePrototype snapshot={syntheticSlate} /></React.StrictMode>);
   });
 } else {
-  root.render(<React.StrictMode><App published={fetchSnapshot()} /></React.StrictMode>);
+  root.render(<React.StrictMode><App publishedSnapshot={fetchSnapshot()} /></React.StrictMode>);
 }
 if (import.meta.hot) import.meta.hot.dispose(() => root.unmount());
