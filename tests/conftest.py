@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -31,8 +32,14 @@ def _no_schedule_lookup_for_etr_timing(monkeypatch: pytest.MonkeyPatch) -> None:
     """ETR timing must not read the schedule cache or call the NBA schedule service in tests."""
     from nba_sheet.services.slate_window import no_slate_window
 
-    monkeypatch.setattr("nba_sheet.services.run_setup.production_slate_window", no_slate_window)
-    monkeypatch.setattr("nba_sheet.cli.check_etr.production_slate_window", no_slate_window)
+    for module_name in ("nba_sheet.services.run_setup", "nba_sheet.cli.check_etr"):
+        try:
+            module = importlib.import_module(module_name)
+        except ModuleNotFoundError:
+            # These modules import dfs-common, which the optimizer-drift CI job does not
+            # install. A module that cannot be imported cannot be used, so it needs no stub.
+            continue
+        monkeypatch.setattr(module, "production_slate_window", no_slate_window)
 
 
 @pytest.fixture(autouse=True)
