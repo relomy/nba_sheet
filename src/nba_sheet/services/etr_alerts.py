@@ -58,15 +58,22 @@ def _stale(view: AlertView) -> str:
     )
 
 
+def _recovered(view: AlertView) -> tuple[str, dict] | None:
+    if not view.state.alerted:
+        return None
+    # A recovery outside the window clears the marker without a message.
+    text = RECOVERED if in_slate_window(view.window, view.now) else ""
+    return text, {"alerted": False, "stale_alerted_slate": None, "failing_alerted_slate": None}
+
+
 def _due(view: AlertView, pre_tip_failed: bool) -> tuple[str, dict] | None:
-    """The one alert due now as (text, marker changes), or None. Sends only inside the slate window."""
+    """The one alert due now as (text, marker changes), or None. Sends only inside the slate window.
+
+    A recovery is a zero failure count or a browser delivery as the last outcome (the cooldown stays).
+    """
     state, window = view.state, view.window
-    if state.failure_count == 0:
-        if not state.alerted:
-            return None
-        # A recovery outside the window clears the marker without a message.
-        text = RECOVERED if in_slate_window(window, view.now) else ""
-        return text, {"alerted": False, "stale_alerted_slate": None, "failing_alerted_slate": None}
+    if state.failure_count == 0 or state.browser_delivered:
+        return _recovered(view)
     if window is None or not in_slate_window(window, view.now):
         return None
     if pre_tip_failed and state.stale_alerted_slate != window.slate_key:

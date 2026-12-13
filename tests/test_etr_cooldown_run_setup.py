@@ -1,6 +1,7 @@
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from curl_cffi import requests as curl_requests
@@ -34,14 +35,15 @@ class _Clock:
 class _Etr:
     username = "user"
     password = "pw"
-    is_logged_in = False
 
-    def __init__(self) -> None:
+    def __init__(self, html: str | None) -> None:
+        self.html = html
+        self.is_logged_in = html is not None
         self.gets = 0
 
     def get(self, _url):
         self.gets += 1
-        raise AssertionError("requests path must not run")
+        return SimpleNamespace(status_code=200, text=self.html, headers={})
 
 
 class _Run:
@@ -53,6 +55,7 @@ class _Run:
         self.clock = clock
         self.fetches = 0
         self.html: str | None = SIGN_IN
+        self.requests_html: str | None = None  # a usable requests page clears the cooldown; the browser does not
         self.lock_held = False
         monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
         monkeypatch.setattr(etr_provider, "fetch_projections_html", self._fetch)
@@ -68,11 +71,11 @@ class _Run:
     def invoke(self, force_update: bool = False):
         cooldown = EtrCooldown(self.path, self.clock, *([self.slate] if self.slate else []))
         decision = cooldown.begin()
-        etr = _Etr()
+        etr = _Etr(self.requests_html)
         svc = services(etr_service=etr, flabs_disabled=True, etr_cooldown=cooldown, etr_decision=decision)
         config = run_config(last_updated_etr=PREVIOUS, force_update=force_update)
         result = setup_mod.check_update_conditions(config, svc)
-        assert etr.gets == 0
+        assert (etr.gets == 0) == (self.requests_html is None)
         return result
 
     def state(self) -> dict:
@@ -133,7 +136,7 @@ def test_resumes_exactly_at_resume_time(run) -> None:
 def test_usable_projections_clear_the_cooldown(run) -> None:
     run.invoke()
     run.clock.now = _until(run)
-    run.html = PROJECTION_HTML
+    run.requests_html = PROJECTION_HTML
     run.invoke()
     state = run.state()
     assert state["failure_count"] == 0
@@ -185,8 +188,9 @@ def test_curl_cffi_login_error_records_a_login_failure(monkeypatch, tmp_path) ->
 
     assert service.is_logged_in is False and decision.allowed
     state = json.loads(path.read_text())
-    assert state["login_failure_count"] == 1
-    assert not cooldown.login_allowed()
+    assert state["failure_count"] == 1
+    assert state["last_category"] == "requests_login_failed"
+    assert state["do_not_contact_before"] is not None
 
 
 def test_interval_skip_logs_reason_and_next_time_and_force_update_does_not_bypass(run, caplog) -> None:

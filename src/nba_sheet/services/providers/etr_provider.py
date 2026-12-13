@@ -169,7 +169,11 @@ class EtrProvider:
         return ProviderUpdate(
             changed=changed,
             updated_at=last_updated_on_etr,
-            metadata={"response": response, "projections": fetched},
+            metadata={
+                "response": response,
+                "projections": fetched,
+                "via_browser": isinstance(response, BrowserResponse),
+            },
             updated_at_is_fallback=updated_at_is_fallback,
         )
 
