@@ -168,7 +168,9 @@ never includes credentials, cookies, webhook URLs or page bodies.
   Sent once per slate when the pre-tip attempt fails.
 - `ETR has recovered: usable projections were fetched.` Sent only if a failure
   alert was sent for that episode. A recovery outside the window clears the
-  marker without a message.
+  marker without a message. A run whose projections came from the browser
+  fallback also counts as a recovery, although the requests login still fails
+  and the cooldown stays active; no failing or stale alert is sent in that run.
 
 The state file holds the markers `alerted`, `stale_alerted_slate` and `failing_alerted_slate`; a missing
 or invalid value means "not alerted". A failed send is logged and never affects

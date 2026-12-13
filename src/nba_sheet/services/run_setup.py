@@ -16,7 +16,6 @@ from nba_sheet.services.etr_cooldown import (
     EtrCooldown,
 )
 from nba_sheet.services.file_handler import read_last_updated
-from nba_sheet.services.implementations.etr.browser_login import BrowserResponse
 from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS, EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
 from nba_sheet.services.pipeline_types import ConstraintState, PipelineSetup, RunConfig, Services, UpdateCheck
@@ -212,11 +211,14 @@ def _record_etr_outcome(
 ) -> None:
     """A usable requests fetch clears the cooldown; a browser fetch leaves it as the login left it.
 
-    A categorised failure extends the cooldown; a lock-held skip hands back the override.
+    A browser fetch tells the alerts it delivered. A categorised failure extends the cooldown;
+    a lock-held skip hands back the override.
     """
     response = update.metadata.get("response")
     if response:
-        if not isinstance(response, BrowserResponse):
+        if update.metadata.get("via_browser"):
+            cooldown.record_browser_delivery()
+        else:
             _warn_unrecorded(cooldown.record_success(), "fetch outcome", logger)
     elif failure is not None:
         _warn_unrecorded(cooldown.record_failure(failure), "fetch outcome", logger)

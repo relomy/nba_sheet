@@ -2,105 +2,35 @@
 and the browser fallback; a failed requests login starts it even when the browser then succeeds."""
 
 import json
-import logging
-from datetime import UTC, datetime, timedelta
-from types import SimpleNamespace
+from datetime import timedelta
 
 import pytest
 
-import nba_sheet.services.run_setup as setup_mod
-from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, LOGIN_FAILED, EtrCooldown
+from nba_sheet.services.etr_alerts import RECOVERED
+from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, LOGIN_FAILED
 from nba_sheet.services.implementations.etr.browser_login import BrowserResponse
-from nba_sheet.services.providers import etr_provider
 from nba_sheet.services.slate_window import SlateWindow
-from tests.etr_helpers import PROJECTION_HTML
-from tests.typed_fixtures import run_config, services
-
-T0 = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
-PREVIOUS = datetime(2026, 12, 11, 1, 34, tzinfo=UTC)
-SIGN_IN = "<html>wp-login</html>"
-
-
-class _Clock:
-    def __init__(self) -> None:
-        self.now = T0
-
-    def __call__(self) -> datetime:
-        return self.now
-
-
-class _FakeEtr:
-    """Stands in for EtrService: login and the projections GET succeed or fail on demand."""
-
-    login_ok = False
-    blocked = False
-    logins = 0
-    gets = 0
-    page = PROJECTION_HTML
-
-    def __init__(self, username: str, password: str) -> None:
-        self.username, self.password = username, password
-        self.is_logged_in = False
-        self.account_blocked = False
-
-    def login(self) -> None:
-        type(self).logins += 1
-        self.is_logged_in = type(self).login_ok
-        self.account_blocked = type(self).blocked
-
-    def get(self, _url):
-        type(self).gets += 1
-        return SimpleNamespace(status_code=200, text=type(self).page, headers={})
-
-
-class _Run:
-    """One cron invocation at the run-setup seam: fake clock, state file, requests service and browser."""
-
-    def __init__(self, tmp_path, monkeypatch, slate=None) -> None:
-        _FakeEtr.login_ok, _FakeEtr.blocked, _FakeEtr.logins, _FakeEtr.gets = False, False, 0, 0
-        _FakeEtr.page = PROJECTION_HTML
-        self.path = tmp_path / "etr_cooldown.json"
-        self.clock = _Clock()
-        self.slate = slate
-        self.browser_starts = 0
-        self.browser_html = PROJECTION_HTML
-        self.lock_held = False
-        self.bot = None
-        monkeypatch.setattr(setup_mod, "EtrService", _FakeEtr)
-        monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
-        monkeypatch.setattr(etr_provider, "fetch_projections_html", self._browser)
-        real_acquire = etr_provider.acquire_lock
-        monkeypatch.setattr(etr_provider, "acquire_lock", lambda path: None if self.lock_held else real_acquire(path))
-
-    def _browser(self, *_args) -> str:
-        self.browser_starts += 1
-        return self.browser_html
-
-    def invoke(self):
-        cooldown = EtrCooldown(self.path, self.clock, *([self.slate] if self.slate else []))
-        decision = cooldown.begin()
-        service, decision = setup_mod._login_etr("u", "p", logging.getLogger("t"), decision, cooldown)
-        extra = {"bot": self.bot} if self.bot else {}
-        svc = services(etr_service=service, flabs_disabled=True, etr_cooldown=cooldown, etr_decision=decision, **extra)
-        return setup_mod.check_update_conditions(run_config(last_updated_etr=PREVIOUS), svc)[1]
-
-    def state(self) -> dict:
-        return json.loads(self.path.read_text())
-
-    def until(self) -> datetime:
-        return datetime.fromisoformat(self.state()["do_not_contact_before"])
+from tests.etr_helpers import PREVIOUS, SIGN_IN, T0, EtrRun
 
 
 @pytest.fixture
 def run(tmp_path, monkeypatch):
-    return _Run(tmp_path, monkeypatch)
+    return EtrRun(tmp_path, monkeypatch)
+
+
+@pytest.fixture
+def slate_run(tmp_path, monkeypatch):
+    """A run whose clock is inside the slate window, where alerts are sent."""
+    window = SlateWindow(first_tip=T0 - timedelta(hours=1), last_tip=T0 + timedelta(hours=5))
+    return EtrRun(tmp_path, monkeypatch, lambda _now: window)
 
 
 def test_login_failure_with_browser_success_starts_cooldown_and_returns_browser_projections(run) -> None:
     check = run.invoke()
     assert isinstance(check.etr_response, BrowserResponse)
     assert check.etr_projections is not None
-    assert _FakeEtr.gets == 0  # the requests GET needs a login
+    assert list(check.etr_projections.records) == ["Player A"]
+    assert run.etr.gets == 0  # the requests GET needs a login
     assert run.browser_starts == 1
     state = run.state()
     assert state["failure_count"] == 1
@@ -112,7 +42,7 @@ def test_browser_is_not_started_while_the_cooldown_is_active(run) -> None:
     run.invoke()
     run.clock.now = T0 + timedelta(minutes=30)
     check = run.invoke()
-    assert (_FakeEtr.logins, _FakeEtr.gets, run.browser_starts) == (1, 0, 1)
+    assert (run.etr.logins, run.etr.gets, run.browser_starts) == (1, 0, 1)
     assert check.etr_response is None
     assert check.last_updated_on_etr == PREVIOUS  # previous cache kept
 
@@ -122,7 +52,7 @@ def test_login_failure_cooldown_steps_one_two_four_hours(run) -> None:
         run.invoke()
         assert run.until() - run.clock.now == timedelta(hours=hours)
         run.clock.now = run.until()
-    assert (_FakeEtr.logins, run.browser_starts) == (4, 4)
+    assert (run.etr.logins, run.browser_starts) == (4, 4)
 
 
 def test_browser_failing_after_login_failure_counts_one_failure_with_the_browser_category(run) -> None:
@@ -135,7 +65,7 @@ def test_browser_failing_after_login_failure_counts_one_failure_with_the_browser
 
 
 def test_block_page_from_the_login_uses_the_block_cooldown_without_the_browser(run) -> None:
-    _FakeEtr.blocked = True
+    run.etr.blocked = True
     run.invoke()
     assert run.browser_starts == 0
     assert run.state()["last_category"] == ACCOUNT_BLOCKED
@@ -145,7 +75,7 @@ def test_block_page_from_the_login_uses_the_block_cooldown_without_the_browser(r
 def test_requests_success_clears_the_cooldown(run) -> None:
     run.invoke()
     run.clock.now = run.until()
-    _FakeEtr.login_ok = True
+    run.etr.login_ok = True
     check = run.invoke()
     assert not isinstance(check.etr_response, BrowserResponse)
     assert run.browser_starts == 1  # only the first run's fallback
@@ -156,8 +86,8 @@ def test_requests_success_clears_the_cooldown(run) -> None:
 def test_browser_success_after_a_working_login_does_not_clear_the_cooldown(run) -> None:
     run.invoke()
     run.clock.now = run.until()
-    _FakeEtr.login_ok = True
-    _FakeEtr.page = SIGN_IN  # the requests GET is unusable, so the browser supplies the projections
+    run.etr.login_ok = True
+    run.etr.page = SIGN_IN  # the requests GET is unusable, so the browser supplies the projections
     check = run.invoke()
     assert isinstance(check.etr_response, BrowserResponse)
     assert run.state()["failure_count"] == 1
@@ -170,32 +100,60 @@ def test_lock_held_after_login_failure_keeps_the_login_cooldown(run) -> None:
     assert run.state()["last_category"] == LOGIN_FAILED
 
 
-def test_login_failure_with_browser_success_sends_no_stale_projections_alert(tmp_path, monkeypatch) -> None:
-    first = T0 + timedelta(hours=1)
-    window = SlateWindow(first_tip=first, last_tip=first + timedelta(hours=4))
-    run = _Run(tmp_path, monkeypatch, lambda _now: window)
-    sent: list[str] = []
-    run.bot = SimpleNamespace(send_message=sent.append)
-    run.invoke()
-    assert run.state()["last_category"] == LOGIN_FAILED
-    assert sent == []
+def test_lock_held_after_alert_is_not_a_delivery(slate_run) -> None:
+    slate_run.browser_html = SIGN_IN
+    slate_run.invoke()
+    assert len(slate_run.sent) == 1
+    slate_run.clock.now = slate_run.until()
+    slate_run.lock_held = True
+    slate_run.invoke()
+    assert len(slate_run.sent) == 1  # no recovery
+    assert slate_run.state()["alerted"] is True
+
+
+def test_login_failure_with_browser_success_and_no_prior_alert_sends_nothing(slate_run) -> None:
+    slate_run.invoke()
+    assert slate_run.state()["last_category"] == LOGIN_FAILED
+    assert slate_run.sent == []
+
+
+def test_browser_delivery_after_a_failing_alert_sends_recovered_once_and_keeps_the_cooldown(slate_run) -> None:
+    slate_run.browser_html = SIGN_IN
+    slate_run.invoke()
+    assert len(slate_run.sent) == 1
+    assert "ETR is failing" in slate_run.sent[0]
+    assert slate_run.state()["alerted"] is True
+
+    slate_run.browser_html = slate_run.etr.page  # the browser now delivers; the requests login still fails
+    slate_run.clock.now = slate_run.until()
+    slate_run.invoke()
+    assert slate_run.sent[1:] == [RECOVERED]
+    state = slate_run.state()
+    assert state["failure_count"] > 0
+    assert state["do_not_contact_before"] is not None
+    assert state["last_category"] == LOGIN_FAILED
+    assert (state["alerted"], state["stale_alerted_slate"], state["failing_alerted_slate"]) == (False, None, None)
+
+    slate_run.clock.now = slate_run.until()
+    slate_run.invoke()
+    assert slate_run.sent[1:] == [RECOVERED]  # a further browser success sends nothing
 
 
 def test_pre_tip_attempt_overrides_the_shared_cooldown_once(tmp_path, monkeypatch) -> None:
     first = T0 + timedelta(minutes=10)
     window = SlateWindow(first_tip=first, last_tip=first + timedelta(hours=4))
-    run = _Run(tmp_path, monkeypatch, lambda _now: window)
+    run = EtrRun(tmp_path, monkeypatch, lambda _now: window)
     run.clock.now = T0 - timedelta(minutes=20)
     run.invoke()  # login failure inside the slate window, before the pre-tip window, starts a cooldown
     assert run.browser_starts == 1
     run.clock.now = T0 - timedelta(minutes=4)
     assert run.clock.now < run.until()
     run.invoke()  # pre-tip override: login and browser run despite the cooldown
-    assert (_FakeEtr.logins, run.browser_starts) == (2, 2)
+    assert (run.etr.logins, run.browser_starts) == (2, 2)
     assert run.state()["pre_tip_attempt_slate"] == window.slate_key
     run.clock.now = T0 - timedelta(minutes=3)
     run.invoke()  # the override is used up
-    assert (_FakeEtr.logins, run.browser_starts) == (2, 2)
+    assert (run.etr.logins, run.browser_starts) == (2, 2)
 
 
 def test_state_file_from_before_the_shared_cooldown_loads(run) -> None:
@@ -213,4 +171,4 @@ def test_state_file_from_before_the_shared_cooldown_loads(run) -> None:
         )
     )
     run.invoke()
-    assert _FakeEtr.logins == 1
+    assert run.etr.logins == 1

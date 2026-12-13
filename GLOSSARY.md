@@ -55,7 +55,7 @@ The span from 60 min before the day's first tip until its last tip (Eastern slat
 The one ETR attempt per slate allowed in the 15 min before first tip, which overrides any cooldown or minimum fetch interval. A run that skips ETR because another browser login holds the lock does not use it up. Its marker is `pre_tip_attempt_slate` in `etr_cooldown.json`.
 
 **Alert marker**:
-A field in `etr_cooldown.json` that records an ETR Discord alert already sent (`alerted`, `stale_alerted_slate`, `failing_alerted_slate`), so each alert is sent once per slate. A recovery clears the markers.
+A field in `etr_cooldown.json` that records an ETR Discord alert already sent (`alerted`, `stale_alerted_slate`, `failing_alerted_slate`), so each alert is sent once per slate. A recovery clears the markers, including a run whose projections came from the browser fallback (the cooldown stays).
 
 **Lineup notification run**:
 One pass, within a pipeline run, over every Metric's new Opto: decide whether its lineup notification sends, send it (with any Top-N update), and record the Metric's notification state.

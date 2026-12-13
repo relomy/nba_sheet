@@ -35,7 +35,7 @@ ACCOUNT_BLOCKED = "account_blocked"
 STATE_WRITE_FAILED = "state_write_failed"
 INTERVAL_NOT_ELAPSED = "interval_not_elapsed"
 AFTER_LAST_TIP = "after_last_tip"
-LOGIN_FAILED = "requests_login_failed"  # the requests login failed; the shared cooldown's category
+LOGIN_FAILED = "requests_login_failed"
 
 
 def _backoff(count: int, cap: timedelta = COOLDOWN_CAP_PRE) -> timedelta:
@@ -80,6 +80,7 @@ class AlertView:
     window: SlateWindow | None
     now: datetime
     next_attempt: CooldownDecision
+    browser_delivered: bool = False  # the browser fallback supplied this run's projections
 
 
 @dataclass(frozen=True)
@@ -214,6 +215,7 @@ class EtrCooldown:
         self._before_override: tuple[str | None, bool] = (None, False)  # the pre-tip marker before this run's override
         self._lookup: tuple[SlateWindow | None, bool] | None = None  # this run's schedule lookup
         self._attempt_base: int | None = None  # failure_count before this run's first failure; one attempt counts once
+        self._browser_delivered = False  # this run's projections came from the browser fallback
 
     def _window(self, now: datetime) -> tuple[SlateWindow | None, bool]:
         """(window, schedule_known), looked up once per run; an unavailable schedule gives (None, False)."""
@@ -254,6 +256,7 @@ class EtrCooldown:
         self._state = self._load()
         self._lookup = None
         self._attempt_base = None
+        self._browser_delivered = False
         now = self._clock()
         window, known = self._window(now)
         decision = decide(self._state, now, window, known)
@@ -288,7 +291,8 @@ class EtrCooldown:
         """The inputs for deciding which alert is due, as of this run."""
         now = self._clock()
         window, known = self._window(now)
-        return AlertView(self._state, window, now, decide(self._load(), now, window, known))
+        next_attempt = decide(self._load(), now, window, known)
+        return AlertView(self._state, window, now, next_attempt, self._browser_delivered)
 
     def record_alert(self, **changes: Any) -> bool:
         """Persist the alert markers (`alerted`, `stale_alerted_slate`). False when the state could not be written."""
@@ -307,6 +311,10 @@ class EtrCooldown:
         return self._update(
             failure_count=0, last_category=None, do_not_contact_before=None, pre_tip_attempt_failed=False
         )
+
+    def record_browser_delivery(self) -> None:
+        """The browser supplied this run's projections: the alerts treat it as recovery; the cooldown is untouched."""
+        self._browser_delivered = True
 
     def record_login_failure(self) -> bool:
         """The requests login failed: start or extend the shared cooldown, whatever the browser fallback then does."""
