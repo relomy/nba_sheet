@@ -188,8 +188,9 @@ def test_curl_cffi_login_error_records_a_login_failure(monkeypatch, tmp_path) ->
 
     assert service.is_logged_in is False and decision.allowed
     state = json.loads(path.read_text())
-    assert state["login_failure_count"] == 1
-    assert not cooldown.login_allowed()
+    assert state["failure_count"] == 1
+    assert state["last_category"] == "requests_login_failed"
+    assert state["do_not_contact_before"] is not None
 
 
 def test_interval_skip_logs_reason_and_next_time_and_force_update_does_not_bypass(run, caplog) -> None:
