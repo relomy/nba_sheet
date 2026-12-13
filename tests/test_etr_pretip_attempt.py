@@ -220,7 +220,7 @@ class _FakeLogin:
         type(self).attempts += 1
 
 
-def test_override_also_bypasses_the_requests_login_cooldown(tmp_path, clock, slate, monkeypatch) -> None:
+def test_override_also_bypasses_a_login_failure_cooldown(tmp_path, clock, slate, monkeypatch) -> None:
     _FakeLogin.attempts = 0
     monkeypatch.setattr(setup_mod, "EtrService", _FakeLogin)
     _blocked_by_cooldown(tmp_path, clock, slate)
@@ -228,7 +228,7 @@ def test_override_also_bypasses_the_requests_login_cooldown(tmp_path, clock, sla
     cooldown = _cooldown(tmp_path, clock, slate)
     cooldown.begin()
     cooldown.record_login_failure()
-    assert not cooldown.login_allowed()
+    assert not _cooldown(tmp_path, clock, slate).peek().allowed
 
     clock.now = IN_PRE_TIP
     cooldown = _cooldown(tmp_path, clock, slate)

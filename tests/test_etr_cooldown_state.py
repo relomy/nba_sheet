@@ -113,8 +113,6 @@ def test_state_holds_only_cooldown_fields(tmp_path) -> None:
         "last_category",
         "last_attempt_at",
         "do_not_contact_before",
-        "login_failure_count",
-        "login_do_not_contact_before",
         "pre_tip_attempt_slate",
         "pre_tip_attempt_failed",
         "alerted",
@@ -212,7 +210,6 @@ def test_peek_never_writes_the_state_file(tmp_path, name) -> None:
     os.utime(path, (1, 1))
     before = path.read_bytes()
     _cooldown(tmp_path).peek()
-    _cooldown(tmp_path).peek_login()
     assert path.read_bytes() == before
     assert path.stat().st_mtime == 1
 
@@ -229,17 +226,18 @@ def test_peek_reports_interval_category_and_resume_time(tmp_path) -> None:
     assert decision.until == T0 + timedelta(minutes=12)
 
 
-def test_peek_login_reports_login_backoff_category_and_resume_time(tmp_path) -> None:
-    until = T0 + timedelta(hours=1)
-    _write_raw(tmp_path, login_failure_count=1, login_do_not_contact_before=until.isoformat())
-    decision = _cooldown(tmp_path).peek_login()
-    assert (decision.allowed, decision.category, decision.until) == (False, "requests_login_failed", until)
+def test_login_failure_is_reported_by_peek_as_the_shared_cooldown(tmp_path) -> None:
+    cooldown = _cooldown(tmp_path)
+    cooldown.begin()
+    cooldown.record_login_failure()
+    decision = _cooldown(tmp_path).peek()
+    assert (decision.allowed, decision.category) == (False, "requests_login_failed")
+    assert decision.until == T0 + timedelta(hours=1)
 
 
-def test_peek_login_allows_when_backoff_over_or_absent(tmp_path) -> None:
-    assert _cooldown(tmp_path).peek_login().allowed is True
-    _write_raw(tmp_path, login_do_not_contact_before=(T0 - timedelta(seconds=1)).isoformat())
-    assert _cooldown(tmp_path).peek_login().allowed is True
+def test_old_login_counter_fields_are_ignored(tmp_path) -> None:
+    _write_raw(tmp_path, login_failure_count=2, login_do_not_contact_before=(T0 + timedelta(hours=3)).isoformat())
+    assert _cooldown(tmp_path).peek().allowed is True
 
 
 def test_suite_never_points_the_cooldown_at_the_repo_root(tmp_path) -> None:
@@ -268,16 +266,8 @@ def test_bad_cooldown_time_keeps_a_valid_interval_and_never_raises(tmp_path, bad
         tmp_path,
         last_attempt_at=(T0 - timedelta(minutes=3)).isoformat(),
         do_not_contact_before=bad,
-        login_do_not_contact_before=bad,
     )
     assert _cooldown(tmp_path).peek().category == "interval_not_elapsed"
-    assert _cooldown(tmp_path).peek_login().allowed is True
-
-
-def test_bad_login_field_keeps_a_valid_overall_cooldown(tmp_path) -> None:
-    until = T0 + timedelta(hours=4)
-    _write_raw(tmp_path, do_not_contact_before=until.isoformat(), login_failure_count="many")
-    assert _cooldown(tmp_path).peek().until == until
 
 
 def test_bad_field_is_logged(tmp_path, caplog) -> None:
@@ -299,7 +289,6 @@ def _failing_fsync(monkeypatch) -> None:
     [
         lambda c: c.record_success(),
         lambda c: c.record_failure("error"),
-        lambda c: c.record_login_success(),
         lambda c: c.record_login_failure(),
     ],
 )

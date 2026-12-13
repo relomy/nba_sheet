@@ -1,6 +1,7 @@
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
 from dfs_common.discord import WebhookSendError
@@ -46,9 +47,17 @@ class _Bot:
 
 
 class _Etr:
+    """The requests service: logged out (the browser supplies projections) unless `html` is the requests page."""
+
     username = "user"
     password = "secret-pw"
-    is_logged_in = False
+
+    def __init__(self, html: str | None = None) -> None:
+        self.html = html
+        self.is_logged_in = html is not None
+
+    def get(self, _url):
+        return SimpleNamespace(status_code=200, text=self.html, headers={})
 
 
 class _Run:
@@ -56,6 +65,7 @@ class _Run:
         self.path = tmp_path / "etr_cooldown.json"
         self.now = BEFORE_WINDOW
         self.html = SIGN_IN
+        self.requests_html: str | None = None  # a usable requests page clears the cooldown; the browser does not
         self.bot = _Bot()
         monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
         monkeypatch.setattr(etr_provider, "fetch_projections_html", lambda *_a: self.html)
@@ -64,7 +74,11 @@ class _Run:
         self.now = at
         cooldown = EtrCooldown(self.path, lambda: self.now, lambda _now: WINDOW)
         svc = services(
-            etr_service=_Etr(), flabs_disabled=True, bot=self.bot, etr_cooldown=cooldown, etr_decision=cooldown.begin()
+            etr_service=_Etr(self.requests_html),
+            flabs_disabled=True,
+            bot=self.bot,
+            etr_cooldown=cooldown,
+            etr_decision=cooldown.begin(),
         )
         setup_mod.check_update_conditions(run_config(last_updated_etr=PREVIOUS, force_update=True), svc)
 
@@ -123,7 +137,7 @@ def test_failed_pre_tip_attempt_sends_stale_alert_once(run) -> None:
 
 def test_recovery_only_after_a_failure_alert(run) -> None:
     run.invoke(IN_WINDOW)
-    run.html = PROJECTION_HTML
+    run.requests_html = PROJECTION_HTML
     run.invoke(IN_WINDOW + 40 * MIN)
     assert run.bot.sent[-1] == "ETR has recovered: usable projections were fetched."
     assert run.state()["alerted"] is False
@@ -133,7 +147,7 @@ def test_recovery_only_after_a_failure_alert(run) -> None:
 
 def test_no_recovery_when_no_alert_was_sent(run) -> None:
     run.invoke(BEFORE_WINDOW)
-    run.html = PROJECTION_HTML
+    run.requests_html = PROJECTION_HTML
     run.invoke(FIRST - 70 * MIN + 16 * MIN)
     assert run.bot.sent == []
     run.invoke(FIRST - 20 * MIN)

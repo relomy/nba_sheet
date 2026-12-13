@@ -35,7 +35,7 @@ ACCOUNT_BLOCKED = "account_blocked"
 STATE_WRITE_FAILED = "state_write_failed"
 INTERVAL_NOT_ELAPSED = "interval_not_elapsed"
 AFTER_LAST_TIP = "after_last_tip"
-LOGIN_FAILED = "requests_login_failed"
+LOGIN_FAILED = "requests_login_failed"  # the requests login failed; the shared cooldown's category
 
 
 def _backoff(count: int, cap: timedelta = COOLDOWN_CAP_PRE) -> timedelta:
@@ -90,8 +90,6 @@ class CooldownState:
     last_category: str | None = None
     last_attempt_at: datetime | None = None
     do_not_contact_before: datetime | None = None
-    login_failure_count: int = 0
-    login_do_not_contact_before: datetime | None = None
     pre_tip_attempt_slate: str | None = None  # slate_key of the slate whose pre-tip attempt was used
     pre_tip_attempt_failed: bool = False  # that attempt ended in a failure
     alerted: bool = False  # a failure alert was sent for the current episode (cleared on recovery)
@@ -117,8 +115,6 @@ class CooldownState:
             last_category=field("last_category", _text, None),
             last_attempt_at=field("last_attempt_at", _aware, None),
             do_not_contact_before=field("do_not_contact_before", _aware, None),
-            login_failure_count=field("login_failure_count", _count, 0),
-            login_do_not_contact_before=field("login_do_not_contact_before", _aware, None),
             pre_tip_attempt_slate=field("pre_tip_attempt_slate", _text, None),
             pre_tip_attempt_failed=field("pre_tip_attempt_failed", _flag, False),
             alerted=field("alerted", _flag, False),
@@ -136,8 +132,6 @@ class CooldownState:
             "last_category": self.last_category,
             "last_attempt_at": iso(self.last_attempt_at),
             "do_not_contact_before": iso(self.do_not_contact_before),
-            "login_failure_count": self.login_failure_count,
-            "login_do_not_contact_before": iso(self.login_do_not_contact_before),
             "pre_tip_attempt_slate": self.pre_tip_attempt_slate,
             "pre_tip_attempt_failed": self.pre_tip_attempt_failed,
             "alerted": self.alerted,
@@ -205,14 +199,6 @@ def decide(
     return CooldownDecision(True)
 
 
-def decide_login(state: CooldownState, now: datetime) -> CooldownDecision:
-    """Pure: may the requests login run at `now`, given its own failure backoff?"""
-    until = state.login_do_not_contact_before
-    if until is not None and now < until:
-        return CooldownDecision(False, LOGIN_FAILED, until)
-    return CooldownDecision(True)
-
-
 class EtrCooldown:
     """Read the state once in `begin`, write it in `begin` and again when the outcome is recorded."""
 
@@ -227,6 +213,7 @@ class EtrCooldown:
         self._override_slate: str | None = None  # set when this run's attempt is the pre-tip override
         self._before_override: tuple[str | None, bool] = (None, False)  # the pre-tip marker before this run's override
         self._lookup: tuple[SlateWindow | None, bool] | None = None  # this run's schedule lookup
+        self._attempt_base: int | None = None  # failure_count before this run's first failure; one attempt counts once
 
     def _window(self, now: datetime) -> tuple[SlateWindow | None, bool]:
         """(window, schedule_known), looked up once per run; an unavailable schedule gives (None, False)."""
@@ -266,6 +253,7 @@ class EtrCooldown:
         """May ETR be contacted now? If so, record the attempt time first (fail closed if that cannot be saved)."""
         self._state = self._load()
         self._lookup = None
+        self._attempt_base = None
         now = self._clock()
         window, known = self._window(now)
         decision = decide(self._state, now, window, known)
@@ -283,32 +271,12 @@ class EtrCooldown:
             return CooldownDecision(False, STATE_WRITE_FAILED, None)
         return decision
 
-    def login_allowed(self) -> bool:
-        """May the requests login run? It has its own failure counter, separate from the overall cooldown."""
-        return decide_login(self._state, self._clock()).allowed
-
-    def record_login_success(self) -> bool:
-        """Clear the login counter. False when the state could not be written."""
-        return self._update(login_failure_count=0, login_do_not_contact_before=None)
-
-    def record_login_failure(self) -> bool:
-        """Back the requests login off. False when the state could not be written."""
-        now = self._clock()
-        window, known = self._window(now)
-        count = self._state.login_failure_count + 1
-        until = clamp_resume(window, now, now + _backoff(count, _cap(window, known, now)))
-        return self._update(login_failure_count=count, login_do_not_contact_before=until)
-
     def peek(self) -> CooldownDecision:
         """The decision `begin` would make now (cooldown or minimum interval), without writing any state."""
         self._lookup = None
         now = self._clock()
         window, known = self._window(now)
         return decide(self._load(), now, window, known)
-
-    def peek_login(self) -> CooldownDecision:
-        """Whether the requests login is in its own backoff now, without writing any state."""
-        return decide_login(self._load(), self._clock())
 
     def pre_tip_attempt_failed(self) -> bool:
         """Did the pre-tip attempt of the current slate fail? (Read by the alerts; False before any outcome.)"""
@@ -340,17 +308,29 @@ class EtrCooldown:
             failure_count=0, last_category=None, do_not_contact_before=None, pre_tip_attempt_failed=False
         )
 
+    def record_login_failure(self) -> bool:
+        """The requests login failed: start or extend the shared cooldown, whatever the browser fallback then does."""
+        return self._fail(LOGIN_FAILED, outcome_known=False)
+
     def record_failure(self, category: str) -> bool:
-        """Extend the cooldown, within the cap and window in force now. False when the state could not be written."""
+        """Extend the cooldown, within the cap and window in force now. False when the state could not be written.
+
+        Failures within one attempt (a login failure, then the browser's) count once; the later category wins.
+        """
+        return self._fail(category, outcome_known=True)
+
+    def _fail(self, category: str, *, outcome_known: bool) -> bool:
         now = self._clock()
         window, known = self._window(now)
         cap = _cap(window, known, now)
-        count = self._state.failure_count + 1
+        if self._attempt_base is None:
+            self._attempt_base = self._state.failure_count
+        count = self._attempt_base + 1
         wait = _backoff(count, cap)
         if category == ACCOUNT_BLOCKED:
             count, wait = max(count, _cap_level()), cap
         until = clamp_resume(window, now, now + wait)
         changes: dict[str, Any] = {}
-        if self._override_slate:
+        if self._override_slate and outcome_known:
             changes["pre_tip_attempt_failed"] = True
         return self._update(failure_count=count, last_category=category, do_not_contact_before=until, **changes)

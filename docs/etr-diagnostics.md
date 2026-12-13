@@ -90,15 +90,18 @@ When a check fails, its JSON output can include these fields:
 - `after_last_tip`: `true` when every game today has tipped off, so the updater
   skips ETR until the next day. Logged at INFO; there is no `until`.
   In the 15 min before first tip, the updater makes one attempt per slate that
-  overrides any cooldown or minimum interval (and the requests-login cooldown).
+  overrides any cooldown or minimum interval.
   `check_etr` reports that decision, so none of these keys appears while the
   override is still unused; it never uses the override up (the updater's marker
   is `pre_tip_attempt_slate` in the state file).
-- `login_cooldown`: present only while the requests login is in its own backoff,
-  in the same shape with `category` `requests_login_failed`. The updater skips
-  only the requests login then and still uses the browser fallback.
 
-An active cooldown or login cooldown also logs a warning with the same category
+The cooldown is shared (amends #187 story 12): a failed requests login starts or
+extends it with `category` `requests_login_failed`, even if the browser fallback
+then supplies projections, and while it is active the updater skips every ETR
+call, the browser fallback included. Only a usable requests-path fetch clears
+it. There is no separate `login_cooldown` key.
+
+An active cooldown also logs a warning with the same category
 and time. When none is active, or the state file is missing or unreadable, the keys are
 absent. The updater and `check_etr` share one decision function, so they
 cannot disagree about whether a block is active.

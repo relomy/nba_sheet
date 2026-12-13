@@ -16,6 +16,7 @@ from nba_sheet.services.etr_cooldown import (
     EtrCooldown,
 )
 from nba_sheet.services.file_handler import read_last_updated
+from nba_sheet.services.implementations.etr.browser_login import BrowserResponse
 from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS, EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
 from nba_sheet.services.pipeline_types import ConstraintState, PipelineSetup, RunConfig, Services, UpdateCheck
@@ -181,11 +182,6 @@ def _warn_unrecorded(saved: bool, what: str, logger: logging.Logger) -> None:
         logger.error("ETR %s could not be recorded; the next run may contact ETR sooner than intended.", what)
 
 
-def _login_permitted(decision: CooldownDecision, cooldown: EtrCooldown) -> bool:
-    """The requests login runs outside its own cooldown, or under the once-per-slate pre-tip override."""
-    return decision.pre_tip_override or cooldown.login_allowed()
-
-
 def _login_etr(
     username: str,
     password: str,
@@ -193,33 +189,35 @@ def _login_etr(
     decision: CooldownDecision,
     cooldown: EtrCooldown,
 ) -> tuple[EtrService, CooldownDecision]:
-    """Requests login, skipped under the overall cooldown or its own login cooldown.
+    """Requests login, skipped while the shared cooldown denies ETR contact.
 
-    Returns the service and the decision to use for the fetch: a block page seen by the login starts the
-    overall cooldown, which also stops the browser fallback in this run.
+    A failed login starts or extends the shared cooldown even if the browser fallback then succeeds.
+    Returns the service and the decision to use for the fetch: a block page seen by the login stops the
+    browser fallback in this run.
     """
     service = EtrService(username, password)
     if not decision.allowed:
         return service, decision
-    if not _login_permitted(decision, cooldown):
-        logger.info("ETR requests login skipped: login cooldown active; using the browser fallback.")
-        return service, decision
     if _try_login(service, logger):
-        _warn_unrecorded(cooldown.record_login_success(), "login outcome", logger)
         return service, decision
-    _warn_unrecorded(cooldown.record_login_failure(), "login outcome", logger)
     if service.account_blocked:
         _warn_unrecorded(cooldown.record_failure(ACCOUNT_BLOCKED), "account block", logger)
         return service, cooldown.peek()
+    _warn_unrecorded(cooldown.record_login_failure(), "login outcome", logger)
     return service, decision
 
 
 def _record_etr_outcome(
     cooldown: EtrCooldown, update: ProviderUpdate, failure: str | None, logger: logging.Logger
 ) -> None:
-    """A usable fetch clears the cooldown; a categorised failure extends it; a lock-held skip hands back the override."""
-    if update.metadata.get("response"):
-        _warn_unrecorded(cooldown.record_success(), "fetch outcome", logger)
+    """A usable requests fetch clears the cooldown; a browser fetch leaves it as the login left it.
+
+    A categorised failure extends the cooldown; a lock-held skip hands back the override.
+    """
+    response = update.metadata.get("response")
+    if response:
+        if not isinstance(response, BrowserResponse):
+            _warn_unrecorded(cooldown.record_success(), "fetch outcome", logger)
     elif failure is not None:
         _warn_unrecorded(cooldown.record_failure(failure), "fetch outcome", logger)
     else:

@@ -192,12 +192,17 @@ def test_after_last_tip_is_reported_as_such_without_a_warning(
 
 
 @pytest.mark.parametrize("mode", RUNNERS)
-def test_login_backoff_is_reported_with_resume_time(mode, state_path, monkeypatch, tmp_path, capsys, caplog) -> None:
+def test_login_failure_cooldown_is_reported_as_the_shared_cooldown(
+    mode, state_path, monkeypatch, tmp_path, capsys, caplog
+) -> None:
     until = _future()
-    _write_raw(state_path, login_failure_count=2, login_do_not_contact_before=until.isoformat())
+    _write_raw(
+        state_path, failure_count=1, last_category="requests_login_failed", do_not_contact_before=until.isoformat()
+    )
     caplog.set_level(logging.WARNING)
     RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
     result = json.loads(capsys.readouterr().out)
-    assert result["login_cooldown"] == {"active": True, "category": "requests_login_failed", "until": until.isoformat()}
-    assert "cooldown" not in result
+    assert result["cooldown"] == {"active": True, "category": "requests_login_failed", "until": until.isoformat()}
+    assert "login_cooldown" not in result
+    assert "browser fallback" not in caplog.text
     assert "requests_login_failed" in caplog.text and until.isoformat() in caplog.text

@@ -92,7 +92,6 @@ def test_schedule_is_looked_up_once_per_run(tmp_path) -> None:
 
     cooldown = EtrCooldown(tmp_path / "etr_cooldown.json", _Clock(START + 10 * MIN), source)
     cooldown.begin()
-    cooldown.login_allowed()
     cooldown.record_login_failure()
     cooldown.record_failure("error")
     cooldown.pre_tip_attempt_failed()

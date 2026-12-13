@@ -80,9 +80,16 @@ def _due(view: AlertView, pre_tip_failed: bool) -> tuple[str, dict] | None:
     return None
 
 
+def _alert_due(view: AlertView, pre_tip_failed: bool) -> tuple[str, dict] | None:
+    """`_due`, except that a failed requests login alone is never alerted: the browser may have supplied projections."""
+    if view.state.last_category == LOGIN_FAILED:
+        return None
+    return _due(view, pre_tip_failed)
+
+
 def _send(cooldown: EtrCooldown, bot: WebhookSender, logger: logging.Logger) -> None:
     view = cooldown.alert_view()
-    due = _due(view, cooldown.pre_tip_attempt_failed())
+    due = _alert_due(view, cooldown.pre_tip_attempt_failed())
     if due is None:
         return
     text, changes = due

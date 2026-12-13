@@ -50,11 +50,6 @@ def _report_cooldown(result: dict[str, object]) -> None:
     elif not decision.allowed:
         result["cooldown"] = {"active": True, "category": decision.category, "until": until}
         logger.warning("ETR cooldown is active: category=%s, resumes at %s.", decision.category, until)
-    login = cooldown.peek_login()
-    if not login.allowed:
-        login_until = login.until.isoformat() if login.until else None
-        result["login_cooldown"] = {"active": True, "category": login.category, "until": login_until}
-        logger.warning("ETR login cooldown is active: category=%s, resumes at %s.", login.category, login_until)
 
 
 def _usable_rows(service: EtrService, text: str) -> int:
