@@ -25,6 +25,10 @@ IN_WINDOW = FIRST - 50 * MIN
 IN_PRE_TIP = FIRST - 10 * MIN
 
 
+class _UnexpectedError(Exception):
+    """An exception type the alert path does not anticipate."""
+
+
 class _Bot:
     """Fake WebhookSender: records messages; `fail` raises a send error, `crash` an unexpected one."""
 
@@ -35,7 +39,7 @@ class _Bot:
 
     def send_message(self, message: str) -> None:
         if self.crash:
-            raise RuntimeError("socket exploded")
+            raise _UnexpectedError("socket exploded")
         if self.fail:
             raise WebhookSendError("discord down")
         self.sent.append(message)

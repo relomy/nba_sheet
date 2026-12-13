@@ -12,7 +12,6 @@ from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, LOGIN_FAILED, Alert
 from nba_sheet.services.notification_delivery import deliver
 from nba_sheet.services.slate_window import in_slate_window
 
-_ALERT_ERRORS = (OSError, RuntimeError, ValueError, TypeError, KeyError, AttributeError)
 _EASTERN = ZoneInfo("America/New_York")
 _REASONS = {
     ACCOUNT_BLOCKED: "ETR blocked the account for unusually high activity",
@@ -105,5 +104,5 @@ def send_etr_alerts(cooldown: EtrCooldown, bot: WebhookSender, logger: logging.L
     """Send the alert due now, if any. Never raises: an alert problem must not change the run or ETR behaviour."""
     try:
         _send(cooldown, bot, logger)
-    except _ALERT_ERRORS as exc:  # the class only: some exception texts embed the webhook URL
+    except Exception as exc:  # noqa: BLE001 - never raises; log the class only, as texts can embed the webhook URL
         logger.warning("ETR alert skipped after %s.", type(exc).__name__)
