@@ -145,19 +145,46 @@ describe("the deployed Worker", () => {
     expect(certs.mock.calls.map(([url]) => url)).toEqual([`${team}/cdn-cgi/access/certs`]);
   });
 
+  // Each case uses a team no other test verified against, so no keys are cached for it.
   it.each([
-    // A team no earlier test verified against, so no keys are cached for it.
-    ["the keys cannot be fetched", { ACCESS_TEAM_DOMAIN: "https://unreachable-team.cloudflareaccess.com" }, "fetch failed"],
-    ["the team domain is not a URL", { ACCESS_TEAM_DOMAIN: "example-team.cloudflareaccess.com" }, "Invalid URL"],
-  ])("answers 403 and logs why when %s, and never reads R2", async (_label, settings, reason) => {
-    vi.stubGlobal("fetch", vi.fn(async () => { throw new TypeError("fetch failed"); }));
-    const env = fakeEnv(settings);
+    ["the network fails", "offline-team", async () => { throw new TypeError("fetch failed"); }, "fetch failed"],
+    ["the certs endpoint errors", "erroring-team", async () => new Response("oops", { status: 500 }), "Expected 200 OK from the JSON Web Key Set HTTP response"],
+    ["the certs are not JSON", "garbled-team", async () => new Response("<!doctype html>"), "Failed to parse the JSON Web Key Set HTTP response as JSON"],
+    ["the certs are not a key set", "keyless-team", async () => Response.json({}), "JSON Web Key Set malformed"],
+  ])("answers 503 without reading R2 when %s", async (_label, name, certs, reason) => {
+    const team = `https://${name}.cloudflareaccess.com`;
+    vi.stubGlobal("fetch", vi.fn(certs));
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const env = fakeEnv({ ACCESS_TEAM_DOMAIN: team });
+
+    const response = await deployed.fetch(snapshotRequest(await accessToken({ iss: team })), env);
+
+    expect(response.status).toBe(503);
+    expect(env.SNAPSHOT_BUCKET.get).not.toHaveBeenCalled();
+    expect(vi.mocked(console.error).mock.calls).toEqual([[`ACCESS_KEYS_UNAVAILABLE reason=${reason}`]]);
+    expect(console.warn).not.toHaveBeenCalled();
+  });
+
+  it("answers 403, not 503, when the fetched keys hold none for the token", async () => {
+    const team = "https://rotated-team.cloudflareaccess.com";
+    vi.stubGlobal("fetch", vi.fn(async () => Response.json({ keys: [] })));
+    const env = fakeEnv({ ACCESS_TEAM_DOMAIN: team });
+
+    const response = await deployed.fetch(snapshotRequest(await accessToken({ iss: team })), env);
+
+    expect(response.status).toBe(403);
+    expect(env.SNAPSHOT_BUCKET.get).not.toHaveBeenCalled();
+    expect(vi.mocked(console.warn).mock.calls).toEqual([["ACCESS_DENIED reason=no applicable key found in the JSON Web Key Set"]]);
+  });
+
+  it("answers 403 and logs why when the team domain is not a URL, and never reads R2", async () => {
+    const env = fakeEnv({ ACCESS_TEAM_DOMAIN: "example-team.cloudflareaccess.com" });
 
     const response = await deployed.fetch(snapshotRequest(await accessToken()), env);
 
     expect(response.status).toBe(403);
     expect(env.SNAPSHOT_BUCKET.get).not.toHaveBeenCalled();
-    expect(vi.mocked(console.warn).mock.calls).toEqual([[`ACCESS_DENIED reason=${reason}`]]);
+    expect(vi.mocked(console.warn).mock.calls).toEqual([["ACCESS_DENIED reason=Invalid URL"]]);
   });
 });
 

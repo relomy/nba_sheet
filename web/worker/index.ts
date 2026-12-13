@@ -1,4 +1,4 @@
-import { createRemoteJWKSet, jwtVerify, type JWTVerifyGetKey } from "jose";
+import { createRemoteJWKSet, errors, jwtVerify, type JWTVerifyGetKey } from "jose";
 
 export type Env = {
   ASSETS: { fetch(request: Request): Promise<Response> };
@@ -12,18 +12,35 @@ const SNAPSHOT_KEY = "browser_snapshot.json";
 
 type KeysFor = (teamDomain: string) => JWTVerifyGetKey;
 
-async function verifyAccessOrLogDenial(request: Request, env: Env, keysFor: KeysFor): Promise<boolean> {
+/** `denied` is the request's or the settings' fault; `keys-unavailable` means the token could not be judged. */
+type AccessOutcome =
+  | { status: "ok" }
+  | { status: "denied"; reason?: string }
+  | { status: "keys-unavailable"; reason: string };
+
+async function verifyAccess(request: Request, env: Env, keysFor: KeysFor): Promise<AccessOutcome> {
   const token = request.headers.get("Cf-Access-Jwt-Assertion");
   const { ACCESS_TEAM_DOMAIN: issuer, ACCESS_AUD: audience } = env;
   // Fail closed: jose skips the issuer or audience check when its expected value is undefined.
-  if (!token || !issuer || !audience) return false;
+  if (!token || !issuer || !audience) return { status: "denied" };
+  let keysUnavailable = false;
   try {
-    await jwtVerify(token, keysFor(issuer), { algorithms: ["RS256"], issuer, audience, requiredClaims: ["exp"] });
-    return true;
+    const keys = keysFor(issuer);
+    const lookUpKey: JWTVerifyGetKey = async (header, jws) => {
+      try {
+        return await keys(header, jws);
+      } catch (error) {
+        // Keys that hold no single match condemn the token; any other lookup failure is on the keys' side.
+        keysUnavailable = !(error instanceof errors.JWKSNoMatchingKey || error instanceof errors.JWKSMultipleMatchingKeys);
+        throw error;
+      }
+    };
+    await jwtVerify(token, lookUpKey, { algorithms: ["RS256"], issuer, audience, requiredClaims: ["exp"] });
+    return { status: "ok" };
   } catch (error) {
     // Only the message: jose errors also carry the token's claims, which include the user's email.
-    console.warn(`ACCESS_DENIED reason=${error instanceof Error ? error.message : String(error)}`);
-    return false;
+    const reason = error instanceof Error ? error.message : String(error);
+    return { status: keysUnavailable ? "keys-unavailable" : "denied", reason };
   }
 }
 
@@ -31,7 +48,15 @@ export function createWorker(keysFor: KeysFor) {
   return {
     async fetch(request: Request, env: Env): Promise<Response> {
       if (new URL(request.url).pathname !== "/api/snapshot") return env.ASSETS.fetch(request);
-      if (!(await verifyAccessOrLogDenial(request, env, keysFor))) return new Response("Forbidden", { status: 403 });
+      const access = await verifyAccess(request, env, keysFor);
+      if (access.status === "keys-unavailable") {
+        console.error(`ACCESS_KEYS_UNAVAILABLE reason=${access.reason}`);
+        return new Response("Service Unavailable", { status: 503 });
+      }
+      if (access.status === "denied") {
+        if (access.reason) console.warn(`ACCESS_DENIED reason=${access.reason}`);
+        return new Response("Forbidden", { status: 403 });
+      }
       if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405, headers: { allow: "GET" } });
       const object = await env.SNAPSHOT_BUCKET.get(SNAPSHOT_KEY);
       if (!object) return new Response("Not Found", { status: 404 });

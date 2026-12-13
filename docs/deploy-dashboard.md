@@ -32,11 +32,13 @@ alone; the static bundle holds no real data.
 | `/api/snapshot` request | Response |
 | --- | --- |
 | No or invalid token, or either variable missing or empty | 403, without reading R2 |
+| The team's signing keys cannot be fetched or read | 503, without reading R2 |
 | Valid token, method other than `GET` | 405 |
 | Valid token, no snapshot object | 404 |
 | Valid token | 200, the object as JSON with `Cache-Control: no-store` |
 
-A rejected token logs `ACCESS_DENIED reason=<why>` (`npx wrangler tail`). The
+A rejected token logs `ACCESS_DENIED reason=<why>`; unavailable keys log
+`ACCESS_KEYS_UNAVAILABLE reason=<why>` (`npx wrangler tail`). The
 dashboard shows its synthetic example on any non-200 response, with a notice
 that loading failed unless the response is 404 (nothing published yet).
 
