@@ -104,8 +104,8 @@ npx wrangler deploy --dry-run
 `dist/` is generated output and stays out of git. The worker's SPA fallback
 serves `index.html` for client-side routes.
 
-`npm run dev` runs no Worker, so the app shows the synthetic example and the
-load-failure notice.
+`npm run dev` runs no Worker; the dev server answers `/api/*` with 404, so the
+app shows the synthetic example as if nothing were published.
 `npx wrangler dev` runs the built app with the Worker, which answers 403 without
 a valid Access token.
 
