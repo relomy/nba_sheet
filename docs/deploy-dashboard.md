@@ -37,7 +37,8 @@ alone; the static bundle holds no real data.
 | Valid token | 200, the object as JSON with `Cache-Control: no-store` |
 
 A rejected token logs `ACCESS_DENIED reason=<why>` (`npx wrangler tail`). The
-dashboard shows its synthetic example on any non-200 response.
+dashboard shows its synthetic example on any non-200 response, with a notice
+that loading failed unless the response is 404 (nothing published yet).
 
 ## Bindings
 
@@ -103,7 +104,8 @@ npx wrangler deploy --dry-run
 `dist/` is generated output and stays out of git. The worker's SPA fallback
 serves `index.html` for client-side routes.
 
-`npm run dev` runs no Worker, so the app shows the synthetic example.
+`npm run dev` runs no Worker, so the app shows the synthetic example and the
+load-failure notice.
 `npx wrangler dev` runs the built app with the Worker, which answers 403 without
 a valid Access token.
 

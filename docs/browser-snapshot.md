@@ -1,11 +1,14 @@
 # Browser snapshot contract
 
-The browser shows one complete saved slate snapshot as JSON. On load it fetches
-the published one from `/api/snapshot` (`docs/deploy-dashboard.md`); without one
-it shows the synthetic example, and a snapshot that fails validation also shows
-the reason. A snapshot can also be imported from a local file. Both go through
-the same validation. The dashboard keeps the recommendation immutable and uses
-the matching pool for personal optimizer work.
+The browser shows one complete saved slate snapshot as JSON. It opens on the
+synthetic example and fetches the published one from `/api/snapshot`
+(`docs/deploy-dashboard.md`), which replaces the example unless the user has
+already opened the optimizer, imported a file or hidden the example. If none is
+published (404) the example stays; any other failure also shows a notice, which
+for a snapshot that fails validation is the reason. A snapshot can also be
+imported from a local file. Both go through the same validation. The dashboard
+keeps the recommendation immutable and uses the matching pool for personal
+optimizer work.
 
 ## Required shape
 

@@ -1,35 +1,47 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import etrGoldenSnapshot from "../fixtures/etr-golden-snapshot.json";
 import { fetchSnapshot } from "./snapshot-loader";
 
-afterEach(() => vi.unstubAllGlobals());
+const UNREACHABLE = { status: "failed", notice: "Couldn't load the latest snapshot; showing the example." };
+
+beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
+afterEach(() => {
+  vi.restoreAllMocks();
+  vi.unstubAllGlobals();
+});
 
 describe("loading the published snapshot", () => {
   it("loads a valid /api/snapshot response as a real snapshot", async () => {
     const fetched = vi.fn(async (_url: string, _init?: RequestInit) => Response.json(etrGoldenSnapshot));
     vi.stubGlobal("fetch", fetched);
 
-    const { snapshot, error } = await fetchSnapshot();
+    const result = await fetchSnapshot();
 
     expect(fetched.mock.calls.map(([url]) => url)).toEqual(["/api/snapshot"]);
-    expect(snapshot.snapshotId).toBe("draftkings-classic-nba-main-2026-12-04");
-    expect(snapshot.source).toEqual({ name: "ETR", updatedAt: "2026-12-04T19:05:00Z" });
-    expect(error).toBe("");
+    expect(result).toMatchObject({
+      status: "loaded",
+      snapshot: { snapshotId: "draftkings-classic-nba-main-2026-12-04", source: { name: "ETR", updatedAt: "2026-12-04T19:05:00Z" } },
+    });
+    expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("reports nothing published on a 404, without logging a failure", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Not Found", { status: 404 })));
+
+    expect(await fetchSnapshot()).toEqual({ status: "unpublished" });
+    expect(console.error).not.toHaveBeenCalled();
   });
 
   it.each([
-    ["the request is refused (403)", async () => new Response("Forbidden", { status: 403 })],
-    ["nothing has been uploaded (404)", async () => new Response("Not Found", { status: 404 })],
-    ["an error status carries a valid snapshot", async () => Response.json(etrGoldenSnapshot, { status: 500 })],
-    ["the network fails", async () => { throw new TypeError("Failed to fetch"); }],
-    ["the body is not JSON", async () => new Response("<!doctype html>")],
-  ])("keeps the synthetic example, with no error message, when %s", async (_label, respond) => {
+    ["the request is refused (403)", async () => new Response("Forbidden", { status: 403 }), "HTTP 403"],
+    ["an error status carries a valid snapshot", async () => Response.json(etrGoldenSnapshot, { status: 500 }), "HTTP 500"],
+    ["the network fails", async () => { throw new TypeError("Failed to fetch"); }, "Failed to fetch"],
+    ["the body is not JSON", async () => new Response("<!doctype html>"), "is not valid JSON"],
+  ])("reports and logs a failure when %s", async (_label, respond, reason) => {
     vi.stubGlobal("fetch", vi.fn(respond));
 
-    const { snapshot, error } = await fetchSnapshot();
-
-    expect(snapshot.snapshotId).toBe("synthetic-practice-example");
-    expect(error).toBe("");
+    expect(await fetchSnapshot()).toEqual(UNREACHABLE);
+    expect(vi.mocked(console.error).mock.calls).toEqual([["SNAPSHOT_LOAD_FAILED", expect.objectContaining({ message: expect.stringContaining(reason) })]]);
   });
 
   it("gives up on a request that never answers", async () => {
@@ -37,18 +49,13 @@ describe("loading the published snapshot", () => {
       init?.signal?.addEventListener("abort", () => reject(init.signal!.reason));
     })));
 
-    const { snapshot, error } = await fetchSnapshot(10);
-
-    expect(snapshot.snapshotId).toBe("synthetic-practice-example");
-    expect(error).toBe("");
+    expect(await fetchSnapshot(10)).toEqual(UNREACHABLE);
   });
 
-  it("keeps the synthetic example and reports why when the parser rejects the snapshot", async () => {
+  it("reports and logs why the parser rejects a snapshot", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...etrGoldenSnapshot, schemaVersion: 2 })));
 
-    const { snapshot, error } = await fetchSnapshot();
-
-    expect(snapshot.snapshotId).toBe("synthetic-practice-example");
-    expect(error).toBe("Unsupported snapshot schema. Expected version 1.");
+    expect(await fetchSnapshot()).toEqual({ status: "failed", notice: "Unsupported snapshot schema. Expected version 1." });
+    expect(vi.mocked(console.error).mock.calls).toEqual([["SNAPSHOT_LOAD_FAILED", expect.objectContaining({ message: "Unsupported snapshot schema. Expected version 1." })]]);
   });
 });

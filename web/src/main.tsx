@@ -6,7 +6,7 @@ import { slate } from "./slate";
 import { money, type LineupPick, type Player } from "./model";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
 import { restorePersonalState, savePersonalState } from "./personal-state";
-import { fetchSnapshot, syntheticSlate } from "./snapshot-loader";
+import { fetchSnapshot, syntheticSlate, type PublishedSnapshot } from "./snapshot-loader";
 import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
 import "./style.css";
 
@@ -18,20 +18,36 @@ function exportCsv(picks: LineupPick[]): string {
   return ["Slot,Player,Team,Eligibility,Salary,Projection", ...picks.map(({ slot, player }) => [slot, player.name, player.team, player.positions.join("/"), player.salary, player.projection].map((value) => `"${String(value).replaceAll('"', '""')}"`).join(","))].join("\n");
 }
 
-function App({ initial }: { initial: Awaited<ReturnType<typeof fetchSnapshot>> }) {
+function App({ published }: { published: Promise<PublishedSnapshot> }) {
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
       const saved = localStorage.getItem("baseline-theme");
       return saved === "light" || saved === "dark" ? saved : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     } catch { return "light"; }
   });
-  const [snapshot, setSnapshot] = useState<SlateSnapshot | null>(initial.snapshot);
-  const [players, setPlayers] = useState<Player[]>(() => restorePersonalState(initial.snapshot, localStorage));
+  const [snapshot, setSnapshot] = useState<SlateSnapshot | null>(syntheticSlate);
+  const [players, setPlayers] = useState<Player[]>(() => restorePersonalState(syntheticSlate, localStorage));
   const [route, setRoute] = useState<"overview" | "customize">("overview");
-  const [error, setError] = useState(initial.error);
+  const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [customLineup, setCustomLineup] = useState<LineupPick[] | null>(null);
   const fileRef = React.useRef<HTMLInputElement>(null);
+  // What the user has done with the example, so a late response can't undo it.
+  const userActivity = React.useRef<"none" | "optimizing" | "replaced">("none");
+
+  useEffect(() => {
+    let ignore = false;
+    void published.then((result) => {
+      if (ignore) return;
+      if (result.status === "loaded" && userActivity.current === "none") {
+        setSnapshot(result.snapshot);
+        setPlayers(restorePersonalState(result.snapshot, localStorage));
+      }
+      // The notice says the example is showing, and never displaces an error the user's own action raised.
+      if (result.status === "failed" && userActivity.current !== "replaced") setError((current) => current || result.notice);
+    });
+    return () => { ignore = true; };
+  }, [published]);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("baseline-theme", theme); } catch { /* Theme still applies for this session. */ } }, [theme]);
   useEffect(() => {
@@ -51,6 +67,7 @@ function App({ initial }: { initial: Awaited<ReturnType<typeof fetchSnapshot>> }
   const loadSnapshot = (value: unknown) => {
     try {
       const next = parseSnapshot(value);
+      userActivity.current = "replaced";
       setSnapshot(next);
       setPlayers(restorePersonalState(next, localStorage));
       setCustomLineup(null);
@@ -66,6 +83,19 @@ function App({ initial }: { initial: Awaited<ReturnType<typeof fetchSnapshot>> }
     event.target.value = "";
     if (!file) return;
     try { loadSnapshot(JSON.parse(await file.text())); } catch { setError("This file is not valid snapshot JSON."); }
+  };
+
+  const openOptimizer = () => {
+    if (userActivity.current === "none") userActivity.current = "optimizing";
+    setRoute("customize");
+  };
+
+  const clearSnapshot = () => {
+    userActivity.current = "replaced";
+    setSnapshot(null);
+    setPlayers(slate);
+    setCustomLineup(null);
+    setError("");
   };
 
   const copyLineup = async (picks: LineupPick[]) => {
@@ -98,13 +128,13 @@ function App({ initial }: { initial: Awaited<ReturnType<typeof fetchSnapshot>> }
           {snapshot ? <>
             <div className="baseline-summary"><div><strong>{snapshot.recommendation.points.toFixed(1)}</strong><span>projected points</span></div><div><strong>{money(snapshot.recommendation.salary)}</strong><span>salary · {money(snapshot.slate.salaryCap)} cap</span></div><div><strong>{snapshot.players.length}</strong><span>players in source pool</span></div></div>
             <div className="baseline-list">{baseline.map(({ slot, player }) => <div className="baseline-row" key={slot}><span className="slot-code">{slot}</span><span className="team-mark" aria-label={player.team}>{player.team}</span><div className="baseline-player"><strong>{player.name}</strong><span>{player.positions.join(" / ")}</span></div><div className="baseline-values"><strong>{money(player.salary)}</strong><span>{player.projection.toFixed(1)} pts</span></div></div>)}</div>
-            <div className="recommendation-actions"><button className="primary-action" onClick={() => setRoute("customize")}><ArrowUpRight size={16} /> Customize this slate</button><button className="outline-action" onClick={() => void copyLineup(baseline)}>{copied ? <Check size={15} /> : <Copy size={15} />} {copied ? "Copied" : "Copy lineup"}</button><button className="outline-action" onClick={() => downloadLineup(baseline, "recommended-lineup.csv")}><ArrowDownToLine size={15} /> Export CSV</button></div>
+            <div className="recommendation-actions"><button className="primary-action" onClick={openOptimizer}><ArrowUpRight size={16} /> Customize this slate</button><button className="outline-action" onClick={() => void copyLineup(baseline)}>{copied ? <Check size={15} /> : <Copy size={15} />} {copied ? "Copied" : "Copy lineup"}</button><button className="outline-action" onClick={() => downloadLineup(baseline, "recommended-lineup.csv")}><ArrowDownToLine size={15} /> Export CSV</button></div>
             <p className="baseline-note">{isSynthetic ? "This example is for trying the display and optimizer only; it is not pipeline output." : "The imported recommendation stays fixed for comparison. Your pool edits and browser solve are personal and local to this snapshot."}</p>
           </> : <div className="no-baseline"><div className="empty-mark"><Activity size={18} /></div><strong>Recommendation unavailable</strong><p>The sample player pool is for exploring the optimizer. No published lineup or source timestamps are included.</p><button className="secondary-btn" onClick={() => loadSnapshot(syntheticExample)}>Preview synthetic recommendation example</button></div>}
         </section>
         <aside className="panel context-panel"><div className="section-overline">02 <span>/</span> SLATE DETAILS</div><h2>Data at a glance</h2><div className="detail-list"><div><span>Source</span><strong>{snapshot?.source.name ?? "Not connected"}</strong></div><div><span>Projection metric</span><strong>{snapshot?.metric ?? "Not available"}</strong></div><div><span>Source update</span><strong>{snapshot && !isSynthetic ? formatDate(snapshot.source.updatedAt) : "Not available"}</strong></div><div><span>Player pool</span><strong>{snapshot ? `${snapshot.players.length} players` : `${slate.length} sample players`}</strong></div><div><span>Slate salary cap</span><strong>{money(snapshot?.slate.salaryCap ?? 50000)}</strong></div></div>
           <div className="context-callout">{snapshot && !isSynthetic ? sourceAgeHours! < -0.1 ? "The source timestamp is ahead of this device clock; freshness could not be established." : sourceAgeHours! > 24 ? "This snapshot's source timestamp is over 24 hours old. Verify the slate before using it." : sourceAgeHours! > 6 ? "The source timestamp is several hours old. Check for late news before relying on it." : "The source timestamp is recent. Confirm player availability before making decisions." : "Use Import snapshot to load a pipeline export. The browser does not publish results."}</div>
-          {snapshot && <button className="text-action" onClick={() => { setSnapshot(null); setPlayers(slate); setCustomLineup(null); setError(""); }}>{isSynthetic ? "Hide example recommendation" : "Clear imported snapshot"}</button>}
+          {snapshot && <button className="text-action" onClick={clearSnapshot}>{isSynthetic ? "Hide example recommendation" : "Clear imported snapshot"}</button>}
         </aside>
       </div>
       {customLineup && snapshot && <section className="panel compare-panel"><div className="panel-heading"><div><div className="section-overline">03 <span>/</span> PERSONAL COMPARISON</div><h2>Published recommendation vs. your solve</h2></div><button className="outline-action" onClick={() => void copyLineup(customLineup)}><Copy size={15} /> Copy personal lineup</button></div><div className="compare-summary"><div><span>Published</span><strong>{snapshot.recommendation.points.toFixed(1)} pts</strong></div><div><span>Personal browser solve</span><strong>{customLineup.reduce((sum, pick) => sum + pick.player.projection, 0).toFixed(1)} pts</strong></div><div><span>Point difference</span><strong>{(customLineup.reduce((sum, pick) => sum + pick.player.projection, 0) - snapshot.recommendation.points).toFixed(1)} pts</strong></div></div><p>The published lineup remains unchanged. This solve uses your current local locks, exclusions, and projection edits.</p></section>}
@@ -120,7 +150,6 @@ if (prototypeEnabled) {
     root.render(<React.StrictMode><SlatePrototype snapshot={syntheticSlate} /></React.StrictMode>);
   });
 } else {
-  // Render once the fetch settles, so a late response can't replace a snapshot the user is already working in.
-  void fetchSnapshot().then((initial) => root.render(<React.StrictMode><App initial={initial} /></React.StrictMode>));
+  root.render(<React.StrictMode><App published={fetchSnapshot()} /></React.StrictMode>);
 }
 if (import.meta.hot) import.meta.hot.dispose(() => root.unmount());
