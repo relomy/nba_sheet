@@ -14,6 +14,7 @@ from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.slate_window import (
     COOLDOWN_CAP_PRE,
     COOLDOWN_CAP_SLATE,
+    INTERVAL_SLACK,
     ScheduleUnavailable,
     SlateWindow,
     SlateWindowSource,
@@ -193,7 +194,7 @@ def decide(
     until, category = _stored_resume(state, now, window, schedule_known), state.last_category
     if state.last_attempt_at is not None:
         interval_until = state.last_attempt_at + fetch_interval(window, now)
-        if interval_until > now and (until is None or interval_until > until):
+        if interval_until - INTERVAL_SLACK > now and (until is None or interval_until > until):
             until, category = interval_until, INTERVAL_NOT_ELAPSED
     if until is not None and now < until:
         if _override_available(state, window, now):

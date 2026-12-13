@@ -48,11 +48,22 @@ def test_slate_window_starts_sixty_minutes_before_first_tip() -> None:
 def test_interval_follows_the_slate(tmp_path, now, window, gap) -> None:
     clock = _Clock(now)
     assert _cooldown(tmp_path, clock, window).begin().allowed
-    clock.now = now + gap - timedelta(seconds=1)
+    clock.now = now + gap - 2 * MIN
     decision = _cooldown(tmp_path, clock, window).begin()
     assert (decision.allowed, decision.category, decision.until) == (False, "interval_not_elapsed", now + gap)
     clock.now = now + gap
     assert _cooldown(tmp_path, clock, window).begin().allowed
+
+
+@pytest.mark.parametrize(("now", "gap"), [(NOON, 15 * MIN), (START, 5 * MIN)])
+def test_interval_tolerates_cron_start_jitter(tmp_path, now, gap) -> None:
+    clock = _Clock(now)
+    assert _cooldown(tmp_path, clock).begin().allowed
+    clock.now = now + gap - 2 * MIN
+    decision = _cooldown(tmp_path, clock).begin()
+    assert (decision.allowed, decision.category) == (False, "interval_not_elapsed")
+    clock.now = now + gap - timedelta(seconds=2)
+    assert _cooldown(tmp_path, clock).begin().allowed
 
 
 def test_interval_of_the_moment_of_the_check_applies(tmp_path) -> None:
