@@ -40,6 +40,14 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
     // Replacing the example is final: opening the optimizer afterwards doesn't make it the example again.
     if (userActivity.current !== "replaced") userActivity.current = activity;
   };
+  /** Puts a snapshot on screen, whether the user imported it or the late fetch delivered it. */
+  const showSnapshot = useCallback((next: SlateSnapshot) => {
+    setSnapshot(next);
+    setPlayers(restorePersonalState(next, localStorage));
+    setCustomLineup(null);
+    setRoute("overview");
+    setError("");
+  }, []);
 
   useEffect(() => {
     let ignore = false;
@@ -49,10 +57,7 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
       // nothing and stays true for as long as the example is what the user is working with.
       switch (result.status) {
         case "loaded":
-          if (userActivity.current === "none") {
-            setSnapshot(result.snapshot);
-            setPlayers(restorePersonalState(result.snapshot, localStorage));
-          }
+          if (userActivity.current === "none") showSnapshot(result.snapshot);
           break;
         case "failed":
           // Never displaces an error the user's own action raised.
@@ -63,7 +68,7 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
       }
     });
     return () => { ignore = true; };
-  }, [publishedSnapshot]);
+  }, [publishedSnapshot, showSnapshot]);
 
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("baseline-theme", theme); } catch { /* Theme still applies for this session. */ } }, [theme]);
   useEffect(() => {
@@ -84,11 +89,7 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
     try {
       const next = parseSnapshot(value);
       recordActivity("replaced");
-      setSnapshot(next);
-      setPlayers(restorePersonalState(next, localStorage));
-      setCustomLineup(null);
-      setRoute("overview");
-      setError("");
+      showSnapshot(next);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not read this snapshot.");
     }

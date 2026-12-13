@@ -103,14 +103,15 @@ describe("a late published snapshot", () => {
     expect(screen.getByText("No published snapshot loaded")).toBeDefined();
   });
 
-  it("still arrives after an import that was rejected, keeping that error", async () => {
+  it("still arrives after an import that was rejected, clearing that error as an import would", async () => {
     const answer = await startApp();
     await importSnapshot({ schemaVersion: 2 });
+    expect(screen.getByRole("alert").textContent).toContain("Unsupported snapshot schema. Expected version 1.");
 
     await answer(published());
 
     expect(screen.getByText(PUBLISHED)).toBeDefined();
-    expect(screen.getByRole("alert").textContent).toContain("Unsupported snapshot schema. Expected version 1.");
+    expect(screen.queryByRole("alert")).toBeNull();
   });
 
   it("reports no failure over a snapshot the user imported", async () => {
