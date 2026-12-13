@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+from datetime import UTC, datetime
 from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -12,22 +13,81 @@ from tempfile import TemporaryDirectory
 import requests
 from dotenv import load_dotenv
 
-from nba_sheet.config import load_config
-from nba_sheet.services.implementations.etr.browser_login import LOCK_PATH, acquire_lock, fetch_projections_html
+from nba_sheet.config import etr_cooldown_path, load_config
+from nba_sheet.services.etr_cooldown import AFTER_LAST_TIP, INTERVAL_NOT_ELAPSED, EtrCooldown
+from nba_sheet.services.implementations.etr.browser_login import (
+    LOCK_PATH,
+    acquire_lock,
+    browser_failure_category,
+    fetch_projections_html,
+)
+from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, classify_etr_page
 from nba_sheet.services.implementations.etr.parser import EtrParser
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.providers.etr_provider import ETR_PROJECTIONS_URL, EtrProvider, usable_projection
+from nba_sheet.services.slate_window import production_slate_window
 
 logger = logging.getLogger(__name__)
 
+_MESSAGE_LIMIT = 200
+
+
+def _report_cooldown(result: dict[str, object]) -> None:
+    """Read the persisted ETR state and report what holds the updater back. Never writes it.
+
+    A failure cooldown is a `cooldown` warning; the minimum fetch interval and the end of the slate are
+    ordinary schedule states, reported as `fetch_interval` and `after_last_tip` without a warning.
+    """
+    cooldown = EtrCooldown(etr_cooldown_path(), lambda: datetime.now(UTC), production_slate_window)
+    decision = cooldown.peek()
+    until = decision.until.isoformat() if decision.until else None
+    if decision.category == AFTER_LAST_TIP:
+        result["after_last_tip"] = True
+        logger.info("ETR is skipped until tomorrow: every game today has tipped off.")
+    elif decision.category == INTERVAL_NOT_ELAPSED:
+        result["fetch_interval"] = {"elapsed": False, "until": until}
+        logger.info("ETR minimum fetch interval has not elapsed; next fetch allowed at %s.", until)
+    elif not decision.allowed:
+        result["cooldown"] = {"active": True, "category": decision.category, "until": until}
+        logger.warning("ETR cooldown is active: category=%s, resumes at %s.", decision.category, until)
+    login = cooldown.peek_login()
+    if not login.allowed:
+        login_until = login.until.isoformat() if login.until else None
+        result["login_cooldown"] = {"active": True, "category": login.category, "until": login_until}
+        logger.warning("ETR login cooldown is active: category=%s, resumes at %s.", login.category, login_until)
+
+
+def _usable_rows(service: EtrService, text: str) -> int:
+    projections = EtrProvider(service).fetch(text, include_all=False)
+    return sum(usable_projection(record) for record in projections.records.values())
+
+
+def _record_page_category(result: dict[str, object], text: str, cf_mitigated: str | None = None) -> None:
+    """Add the classifier category when the fetched page has no usable rows."""
+    category = classify_etr_page(text, cf_mitigated, has_usable_rows=bool(result["usable_rows"]))
+    if category is not EtrPageCategory.USABLE:
+        result["category"] = category.value
+
+
+def _record_exception(result: dict[str, object], exc: Exception, service: EtrService) -> None:
+    message = str(exc)
+    for secret in (service.username, service.password):
+        if secret:
+            message = message.replace(secret, "***")
+    result["category"] = browser_failure_category(exc)
+    result["exception_class"] = type(exc).__name__
+    result["exception_message"] = message[:_MESSAGE_LIMIT]
+
 
 def _record_chromium_response(response: requests.Response, result: dict[str, object]) -> None:
-    challenged = response.headers.get("cf-mitigated") == "challenge"
+    cf_mitigated = response.headers.get("cf-mitigated")
+    category = classify_etr_page(response.text, cf_mitigated)
     result["status"] = response.status_code
-    result["cloudflare_challenge"] = challenged
-    if response.status_code == 200 and not challenged:
-        projections = EtrProvider(EtrService("", "")).fetch(response.text, include_all=False)
-        result["usable_rows"] = sum(usable_projection(record) for record in projections.records.values())
+    if response.status_code == 200 and category is not EtrPageCategory.ACCOUNT_BLOCKED and cf_mitigated != "challenge":
+        result["usable_rows"] = _usable_rows(EtrService("", ""), response.text)
+        category = classify_etr_page(response.text, cf_mitigated, has_usable_rows=bool(result["usable_rows"]))
+    result["cloudflare_challenge"] = category is EtrPageCategory.CLOUDFLARE_CHALLENGE
+    _record_page_category(result, response.text, cf_mitigated)
 
 
 def _chromium_login_cookies(profile: str | None):
@@ -44,6 +104,7 @@ def _chromium_login_cookies(profile: str | None):
 def _check_chromium(profile: str | None) -> int:
     """Probe the existing ETR login without touching the updater cache."""
     result: dict[str, object] = {"url": ETR_PROJECTIONS_URL, "usable_rows": 0}
+    _report_cooldown(result)
     try:
         cookies = _chromium_login_cookies(profile)
         if not cookies:
@@ -69,6 +130,7 @@ def _check_chromium(profile: str | None) -> int:
 def _check_rendered_html(path: Path) -> int:
     service = _configured_service()
     result: dict[str, object] = {"url": ETR_PROJECTIONS_URL, "usable_rows": 0}
+    _report_cooldown(result)
     try:
         lock = acquire_lock(LOCK_PATH)
         if lock is None:
@@ -78,12 +140,12 @@ def _check_rendered_html(path: Path) -> int:
                 html = fetch_projections_html(
                     service.username, service.password, ETR_PROJECTIONS_URL, debug_html_path=path
                 )
-            projections = EtrProvider(service).fetch(html, include_all=False)
-            result["usable_rows"] = sum(usable_projection(record) for record in projections.records.values())
-    except Exception:
-        # Diagnostic CLI: any failure becomes a JSON error code; the traceback goes to the log.
+            result["usable_rows"] = _usable_rows(service, html)
+            _record_page_category(result, html)
+    except Exception as exc:
+        # Diagnostic CLI: any failure becomes JSON fields; the traceback goes to the log.
         logger.exception("Rendered projection check failed")
-        result["error"] = "rendered_projection_check_failed"
+        _record_exception(result, exc, service)
     print(json.dumps(result, sort_keys=True))
     return 0 if result["usable_rows"] else 1
 
@@ -98,6 +160,7 @@ def main() -> int:
     service = _configured_service()
     url = ETR_PROJECTIONS_URL
     result: dict[str, object] = {"url": url, "authenticated": False}
+    _report_cooldown(result)
     with TemporaryDirectory(prefix="nba-sheet-etr-check-") as directory:
         service.COOKIE_FILE = str(Path(directory) / "cookies.pkl")
         service.login()
@@ -110,6 +173,7 @@ def main() -> int:
             projections = EtrProvider(service).fetch(response.text, include_all=False)
             result["projection_rows"] = len(projections.records)
             result["usable_rows"] = sum(usable_projection(record) for record in projections.records.values())
+            _record_page_category(result, response.text, response.headers.get("cf-mitigated"))
             updated = parser.parse_projections_last_updated(response.text)
             result["updated_at"] = updated.isoformat() if updated else None
     print(json.dumps(result, sort_keys=True))

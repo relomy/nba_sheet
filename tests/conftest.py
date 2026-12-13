@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import importlib
 import sys
 from collections.abc import Iterator
 from pathlib import Path
@@ -24,3 +25,24 @@ def _isolate_name_shortcuts(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> 
     _clear_loaded_name_shortcuts()
     yield
     _clear_loaded_name_shortcuts()
+
+
+@pytest.fixture(autouse=True)
+def _no_schedule_lookup_for_etr_timing(monkeypatch: pytest.MonkeyPatch) -> None:
+    """ETR timing must not read the schedule cache or call the NBA schedule service in tests."""
+    from nba_sheet.services.slate_window import no_slate_window
+
+    for module_name in ("nba_sheet.services.run_setup", "nba_sheet.cli.check_etr"):
+        try:
+            module = importlib.import_module(module_name)
+        except ModuleNotFoundError:
+            # These modules import dfs-common, which the optimizer-drift CI job does not
+            # install. A module that cannot be imported cannot be used, so it needs no stub.
+            continue
+        monkeypatch.setattr(module, "production_slate_window", no_slate_window)
+
+
+@pytest.fixture(autouse=True)
+def _isolate_etr_cooldown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep every test's ETR cooldown state out of the repo root, where it would leak between runs."""
+    monkeypatch.setenv("NBA_SHEET_ETR_COOLDOWN_FILE", str(tmp_path / "etr_cooldown.json"))

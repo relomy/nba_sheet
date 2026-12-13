@@ -53,6 +53,61 @@ uv run --locked python -m nba_sheet.cli.check_etr --rendered-html /path/to/etr-d
 This uses the updater's persistent browser profile and lock. The output file may
 contain authenticated page data. The updater itself does not write this HTML.
 
+## Failure fields and the ETR cooldown
+
+When a check fails, its JSON output can include these fields:
+
+- `category`: why the fetch failed, from the same classifier the updater logs:
+  `account_blocked` (ETR's "unusually high activity" page), `cloudflare_challenge`,
+  `sign_in_required`, `unusable_projections`, or `error` for an exception that
+  fits none of these.
+- `exception_class` and `exception_message`: set when an exception was raised.
+  The message is cut to 200 characters and has the ETR username and password
+  removed.
+- `cooldown`: present only while a failure cooldown stops the updater from
+  calling ETR, as `{"active": true, "category": ..., "until": ...}`. `category`
+  is the failure that started it and `until` is the UTC time the updater may
+  contact ETR again. It is logged as a warning.
+- `fetch_interval`: present when the minimum fetch interval since the last
+  attempt has not yet passed, as `{"elapsed": false, "until": ...}`. This is a
+  normal schedule state, not a failure: it is logged at INFO, not as a cooldown.
+  The interval is 5 min from 60 min before first tip until last tip and 15 min
+  otherwise; first and last tip come from the schedule cache or the NBA schedule
+  service, so `check_etr` may read the schedule (never ETR) to give the same
+  answer as the updater. A schedule failure falls back to the 15 min interval,
+  caps cooldowns at 30 min, and is logged. When a cooldown and the interval both
+  apply, the later resume time is reported, as the updater does.
+- `after_last_tip`: `true` when every game today has tipped off, so the updater
+  skips ETR until the next day. Logged at INFO; there is no `until`.
+  In the 15 min before first tip, the updater makes one attempt per slate that
+  overrides any cooldown or minimum interval (and the requests-login cooldown).
+  `check_etr` reports that decision, so none of these keys appears while the
+  override is still unused; it never uses the override up (the updater's marker
+  is `pre_tip_attempt_slate` in the state file).
+- `login_cooldown`: present only while the requests login is in its own backoff,
+  in the same shape with `category` `requests_login_failed`. The updater skips
+  only the requests login then and still uses the browser fallback.
+
+An active cooldown or login cooldown also logs a warning with the same category
+and time. When none is active, or the state file is missing or unreadable, the keys are
+absent. The updater and `check_etr` share one decision function, so they
+cannot disagree about whether a block is active.
+
+`check_etr` only reads the cooldown state file (default `etr_cooldown.json`
+beside the other state files; `NBA_SHEET_ETR_COOLDOWN_FILE` overrides it). It
+never writes it, and an active cooldown does not stop the check from running.
+A failing check therefore never starts, extends or clears a cooldown.
+
+Every probe counts as ETR activity. Each mode contacts ETR (a login, a
+projections request, or a browser session), and ETR can count these against the
+account just as it counts updater traffic. While a cooldown is active, and
+especially after `account_blocked`, do not run `check_etr` repeatedly; wait for
+the `until` time.
+
+To reset the cooldown after ETR lifts the account flag, delete the state file.
+The next updater run then behaves as if there were no history and does a full
+fetch.
+
 The authenticated page also changed its embedded projection data from a
 backtick-delimited `JSON.parse` argument to an escaped, double-quoted JSON string.
 The parser supports both forms by decoding the outer JSON string when present,
@@ -72,3 +127,37 @@ The focused regression checks are:
 ```bash
 uv run --locked pytest tests/test_etr_service.py tests/test_check_etr.py tests/test_etr_parser.py
 ```
+
+## Discord alerts
+
+The updater posts to the lineup webhook (the same one as lineup notifications)
+when ETR is unavailable near the slate. Alerts are sent only from 60 min before
+first tip until last tip, and only by the updater: `check_etr` never sends one.
+The text gives a plain-wording reason and the time ETR will next be tried in US
+Eastern (for example `5:40 PM ET`), or `on the next run` or `none today`. It
+never includes credentials, cookies, webhook URLs or page bodies.
+
+| Category in the log and state file | Wording in the alert |
+| --- | --- |
+| `account_blocked` | ETR blocked the account for unusually high activity |
+| `cloudflare_challenge` | Cloudflare challenged the request |
+| `sign_in_required` | ETR sign-in is required |
+| `unusable_projections` | ETR returned no usable projections |
+| `requests_login_failed` | ETR login failed |
+| anything else (for example `error`) | ETR failed with an unexpected error |
+
+- `ETR is failing: <reason>. Projections are stale. Next ETR attempt: <time>.`
+  (`ETR is blocked: ETR blocked the account for unusually high activity. ...`
+  for the block page). Sent once per
+  episode, an episode being the failures since the last usable fetch. An episode
+  that began before the window alerts on the first run after the window opens.
+- `ETR is stale going into lock: the pre-tip attempt failed (<reason>). Next ETR attempt: <time>.`
+  Sent once per slate when the pre-tip attempt fails.
+- `ETR has recovered: usable projections were fetched.` Sent only if a failure
+  alert was sent for that episode. A recovery outside the window clears the
+  marker without a message.
+
+The state file holds the markers `alerted`, `stale_alerted_slate` and `failing_alerted_slate`; a missing
+or invalid value means "not alerted". A failed send is logged and never affects
+the run or ETR timing. It leaves the marker unset, so the next run inside the
+window tries again.

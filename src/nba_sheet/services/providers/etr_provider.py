@@ -8,13 +8,16 @@ from typing import cast
 import requests
 from playwright.sync_api import Error as PlaywrightError
 
+from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED
 from nba_sheet.services.implementations.etr.browser_login import (
     LOCK_PATH,
     BrowserLoginError,
     BrowserResponse,
     acquire_lock,
+    browser_failure_category,
     fetch_projections_html,
 )
+from nba_sheet.services.implementations.etr.classifier import classify_etr_page
 from nba_sheet.services.implementations.etr.parser import EtrParser
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.projections.normalize import get_metric_float, get_position, get_salary_int, get_team
@@ -22,6 +25,7 @@ from nba_sheet.services.providers.models import ProviderFetchResult, ProviderUpd
 from nba_sheet.services.types import ProjectionRecord, ProjectionTable
 
 ETR_PROJECTIONS_URL = "https://establishtherun.com/draftkings-nba-projections/"
+_DETAIL_LIMIT = 200
 
 
 def usable_projection(record: ProjectionRecord) -> bool:
@@ -36,17 +40,25 @@ def usable_projection(record: ProjectionRecord) -> bool:
     )
 
 
+def _cf_mitigated(response: object) -> str | None:
+    headers = getattr(response, "headers", None)
+    return headers.get("cf-mitigated") if headers is not None else None
+
+
 class EtrProvider:
     def __init__(self, etr_service: EtrService, logger: logging.Logger | None = None) -> None:
         self._etr_service = etr_service
         self._logger = logger or logging.getLogger(__name__)
         self._parser = EtrParser()
+        self._failures: dict[str, tuple[str, str]] = {}
+        self._lock_held = False  # the browser fallback was skipped because another run holds the lock
 
     def _fetch_html_with_browser(self) -> str | None:
         try:
             lock = acquire_lock(LOCK_PATH)
             if lock is None:
                 self._logger.info("Another ETR browser login is running; skipping browser fallback.")
+                self._lock_held = True
                 return None
             with lock:
                 return fetch_projections_html(
@@ -59,7 +71,11 @@ class EtrProvider:
             BrowserLoginError,
             OSError,
         ) as exc:  # browser, login and lock-file errors are non-fatal
-            self._logger.warning("ETR browser login failed: %s", exc)
+            category = browser_failure_category(exc)
+            detail = f"exception={type(exc).__name__}"
+            if category != "error":
+                detail = f"{detail} detail={str(exc)[:_DETAIL_LIMIT]!r}"
+            self._failures["browser"] = (category, detail)
             return None
 
     def _fetch_requests_response(self) -> requests.Response | None:
@@ -74,27 +90,68 @@ class EtrProvider:
             self._logger.warning("ETR projection request failed: %s", exc)
         return None
 
-    def _usable_result(self, html: str | None) -> ProviderFetchResult | None:
-        if html:
-            fetched = self.fetch(html)
-            if any(usable_projection(record) for record in fetched.records.values()):
-                return fetched
+    def _usable_result(
+        self, html: str | None, cf_mitigated: str | None = None, *, source: str = "browser"
+    ) -> ProviderFetchResult | None:
+        fetched = self.fetch(html) if html else None
+        if fetched is not None and any(usable_projection(record) for record in fetched.records.values()):
+            return fetched
+        self._note_unusable(html, cf_mitigated, source)
         return None
 
+    def _note_unusable(self, html: str | None, cf_mitigated: str | None, source: str) -> None:
+        if html is not None:
+            self._failures[source] = (classify_etr_page(html, cf_mitigated).value, f"source={source}")
+
+    def _fetch_usable_via_requests(self) -> tuple[requests.Response, ProviderFetchResult] | None:
+        response = self._fetch_requests_response()
+        if response is None:
+            return None
+        fetched = self._usable_result(response.text, _cf_mitigated(response), source="requests")
+        return (response, fetched) if fetched is not None else None
+
+    def _fetch_usable_via_browser(self) -> tuple[BrowserResponse, ProviderFetchResult] | None:
+        self._logger.info("ETR requests path supplied no usable projections; trying Chromium.")
+        html = self._fetch_html_with_browser()
+        fetched = self._usable_result(html)
+        return (BrowserResponse(text=html), fetched) if html is not None and fetched is not None else None
+
     def _fetch_usable_projections(self) -> tuple[requests.Response | BrowserResponse, ProviderFetchResult] | None:
-        response: requests.Response | BrowserResponse | None = self._fetch_requests_response()
-        fetched = self._usable_result(response.text) if response is not None else None
-        if fetched is None:
-            self._logger.info("ETR requests path supplied no usable projections; trying Chromium.")
-            html = self._fetch_html_with_browser()
-            response = BrowserResponse(text=html) if html is not None else None
-            fetched = self._usable_result(html)
-        return (response, fetched) if response is not None and fetched is not None else None
+        via_requests = self._fetch_usable_via_requests()
+        if via_requests is not None:
+            return via_requests
+        if self._pick_failure_category() == ACCOUNT_BLOCKED:
+            return None  # a block page ends the fetch; do not make more calls on a blocked account
+        return self._fetch_usable_via_browser()
+
+    def _pick_failure(self) -> tuple[str, str] | None:
+        """An account block from either path wins; otherwise the browser's failure, then the requests one."""
+        for failure in self._failures.values():
+            if failure[0] == ACCOUNT_BLOCKED:
+                return failure
+        return self._failures.get("browser") or self._failures.get("requests")
+
+    def _pick_failure_category(self) -> str | None:
+        failure = self._pick_failure()
+        return failure[0] if failure is not None else None
+
+    @property
+    def failure_category(self) -> str | None:
+        """The last fetch's failure category; None after a success or a lock-held skip."""
+        category = self._pick_failure_category()
+        return None if self._lock_held and category != ACCOUNT_BLOCKED else category
+
+    def _log_failure(self) -> None:
+        failure = self._pick_failure()
+        if failure is not None:
+            self._logger.warning("ETR fetch failed: category=%s %s", *failure)
 
     def check_update(self, previous_updated_at: datetime | None) -> ProviderUpdate:
+        self._failures.clear()
+        self._lock_held = False
         projections = self._fetch_usable_projections()
         if projections is None:
-            self._logger.warning("Failed to retrieve usable ETR projections.")
+            self._log_failure()
             return ProviderUpdate(
                 changed=False,
                 updated_at=previous_updated_at,
