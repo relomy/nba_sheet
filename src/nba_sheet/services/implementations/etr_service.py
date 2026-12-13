@@ -2,7 +2,8 @@ import logging
 from collections.abc import Mapping
 from typing import Any
 
-import requests
+import requests.cookies
+from curl_cffi import requests as curl_requests
 
 from nba_sheet import config as app_config
 from nba_sheet.services.cookie_session_service import CookieSessionService
@@ -14,6 +15,12 @@ class EtrService(CookieSessionService):
 
     COOKIE_FILE = str(app_config.etr_cookie_path())
     COOKIE_EXPIRATION = 14 * 24 * 60 * 60  # 14 days in seconds (WordPress session lifetime)
+    # Cloudflare challenges python-requests' TLS/HTTP fingerprint, so ETR uses a Chrome-impersonating client.
+    # A pickle written by the old requests-based code (a RequestsCookieJar) still loads into it.
+    COOKIE_JAR_TYPES = (curl_requests.Cookies, requests.cookies.RequestsCookieJar)
+
+    def _new_session(self) -> curl_requests.Session:
+        return curl_requests.Session(impersonate="chrome")
 
     def __init__(self, username: str, password: str, logger: logging.Logger | None = None) -> None:
         service_logger = logger or logging.getLogger("services.etr.cookie_session")
@@ -22,7 +29,7 @@ class EtrService(CookieSessionService):
         self.account_url = "https://establishtherun.com/my-account/"
         self.username = username
         self.password = password
-        self.account_blocked = False  # a requests response showed ETR's "unusually high activity" page
+        self.account_blocked = False  # an HTTP response showed ETR's "unusually high activity" page
 
     def _note_page(self, text: str) -> None:
         if classify_etr_page(text) is EtrPageCategory.ACCOUNT_BLOCKED:
@@ -71,7 +78,7 @@ class EtrService(CookieSessionService):
         self._note_page(account_response.text)
         return "You are logged in to" in account_response.text
 
-    def get(self, url: str) -> requests.Response:
+    def get(self, url: str) -> curl_requests.Response:
         """Perform a GET request with the stored session."""
         # Perform a GET request to the specified URL with stored session cookies
         if not self.is_logged_in:
@@ -79,7 +86,7 @@ class EtrService(CookieSessionService):
         response = self.session.get(url)
         return response
 
-    def post(self, url: str, data: Mapping[str, Any] | None = None) -> requests.Response:
+    def post(self, url: str, data: Mapping[str, Any] | None = None) -> curl_requests.Response:
         """Perform a POST request with the stored session."""
         # Perform a POST request to the specified URL with stored session cookies
         if not self.is_logged_in:

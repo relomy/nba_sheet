@@ -4,7 +4,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Any, cast
 
-import requests
+from curl_cffi import requests as curl_requests
 from dfs_common.discord import WebhookSender
 
 from nba_sheet import config as app_config
@@ -169,7 +169,7 @@ def _check_flabs_metadata(
 def _try_login(service: EtrService, logger: logging.Logger) -> bool:
     try:
         service.login()
-    except (requests.RequestException, OSError) as exc:
+    except (curl_requests.RequestsError, OSError) as exc:
         logger.warning("ETR requests login failed: %s", exc)
     logged_in = bool(getattr(service, "is_logged_in", True))
     if not logged_in:

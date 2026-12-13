@@ -5,7 +5,7 @@ import math
 from datetime import UTC, datetime
 from typing import cast
 
-import requests
+from curl_cffi import requests as curl_requests
 from playwright.sync_api import Error as PlaywrightError
 
 from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED
@@ -78,7 +78,7 @@ class EtrProvider:
             self._failures["browser"] = (category, detail)
             return None
 
-    def _fetch_requests_response(self) -> requests.Response | None:
+    def _fetch_requests_response(self) -> curl_requests.Response | None:
         if not getattr(self._etr_service, "is_logged_in", True):
             return None
         try:
@@ -86,7 +86,7 @@ class EtrProvider:
             if getattr(response, "status_code", 200) == 200:
                 return response
             self._logger.warning("ETR projection request returned HTTP %s.", response.status_code)
-        except requests.RequestException as exc:
+        except curl_requests.RequestsError as exc:
             self._logger.warning("ETR projection request failed: %s", exc)
         return None
 
@@ -103,7 +103,7 @@ class EtrProvider:
         if html is not None:
             self._failures[source] = (classify_etr_page(html, cf_mitigated).value, f"source={source}")
 
-    def _fetch_usable_via_requests(self) -> tuple[requests.Response, ProviderFetchResult] | None:
+    def _fetch_usable_via_requests(self) -> tuple[curl_requests.Response, ProviderFetchResult] | None:
         response = self._fetch_requests_response()
         if response is None:
             return None
@@ -116,7 +116,7 @@ class EtrProvider:
         fetched = self._usable_result(html)
         return (BrowserResponse(text=html), fetched) if html is not None and fetched is not None else None
 
-    def _fetch_usable_projections(self) -> tuple[requests.Response | BrowserResponse, ProviderFetchResult] | None:
+    def _fetch_usable_projections(self) -> tuple[curl_requests.Response | BrowserResponse, ProviderFetchResult] | None:
         via_requests = self._fetch_usable_via_requests()
         if via_requests is not None:
             return via_requests
