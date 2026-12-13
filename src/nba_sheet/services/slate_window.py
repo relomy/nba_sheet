@@ -13,6 +13,7 @@ logger = logging.getLogger(__name__)
 SLATE_LEAD = timedelta(minutes=60)
 FETCH_INTERVAL_SLATE = timedelta(minutes=5)
 FETCH_INTERVAL_PRE = timedelta(minutes=15)
+INTERVAL_SLACK = timedelta(seconds=30)  # cron start-time jitter must not make a run one interval later skip
 COOLDOWN_CAP_SLATE = timedelta(minutes=30)
 COOLDOWN_CAP_PRE = timedelta(hours=4)
 PRE_TIP_WINDOW = timedelta(minutes=15)
