@@ -14,6 +14,7 @@ from nba_sheet.services.topn_structure_notifications import (
     render_topn_structure_notification,
 )
 from nba_sheet.services.types import PlayerDeltas
+from tests.clock_lock import FIXED_NOW
 from tests.lineup_notification_helpers import (
     assert_code_block_lines_fit_budget,
     assert_components_fit_discord_limits,
@@ -55,6 +56,7 @@ def test_worst_case_lineup_message_fits_the_budget() -> None:
         [lineup_change(change)],
         required_players=["Jaylin Williams"],
         ignored_players=["Patrick Williams"],
+        now=FIXED_NOW,
     )
 
     assert_code_block_lines_fit_budget(message)

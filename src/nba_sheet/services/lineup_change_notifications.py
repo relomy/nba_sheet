@@ -32,7 +32,7 @@ def _compute_data_age(
     etr_last_updated: datetime | None,
     flabs_last_updated: datetime | None,
     flabs_status: str,
-    now: datetime | None,
+    now: datetime,
 ) -> str:
     etr_age = format_relative_age(etr_last_updated, now)
     if flabs_status == "disabled":
@@ -308,7 +308,7 @@ def _context(
     etr_last_updated: datetime | None,
     flabs_last_updated: datetime | None,
     flabs_status: str,
-    now: datetime | None,
+    now: datetime,
 ) -> _Context:
     return _Context(
         data_age=_compute_data_age(etr_last_updated, flabs_last_updated, flabs_status, now),
@@ -352,7 +352,8 @@ def generate_compact_change_notifications(
     etr_last_updated: datetime | None = None,
     flabs_last_updated: datetime | None = None,
     flabs_status: str = "available",
-    now: datetime | None = None,
+    *,
+    now: datetime,
 ) -> list[str]:
     """The stage 1 text of each change's lineup notification."""
     context = _context(

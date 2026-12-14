@@ -11,6 +11,7 @@ from nba_sheet.services.dfs_sheet_repository import DfsSheetRepository
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
 from nba_sheet.services.sheets_service import SHEETS_NUM_RETRIES, build_dfs_sheet_service, make_sheet_client
+from tests.clock_lock import FIXED_NOW
 
 _SPREADSHEET_URL = "https://sheets.googleapis.com/v4/spreadsheets/sheet-id"
 
@@ -59,7 +60,7 @@ def _make_service(values_by_range=None):
     session = FakeSession(values_by_range=values_by_range)
     client = SheetClient(spreadsheet_id="sheet-id", session=session)
     repo = DfsSheetRepository(client)
-    return DfsSheetService(repo), session
+    return DfsSheetService(repo, now=lambda: FIXED_NOW), session
 
 
 def test_get_ignored_and_required_players_reads_expected_ranges():
@@ -170,7 +171,7 @@ def test_add_last_updated_timestamp_writes_cell():
 
 def test_build_dfs_sheet_service_uses_injected_session():
     session = FakeSession()
-    sheet = build_dfs_sheet_service(session=session, spreadsheet_id="sheet-id")
+    sheet = build_dfs_sheet_service(session=session, spreadsheet_id="sheet-id", now=lambda: FIXED_NOW)
 
     sheet.write_values_to_sheet_range([["X"]], "A1", sheet_name="Sheet1")
 
@@ -186,4 +187,4 @@ def test_make_sheet_client_retries_transient_sheets_errors():
 @pytest.mark.parametrize("spreadsheet_id", [None, ""])
 def test_build_dfs_sheet_service_requires_spreadsheet_id(spreadsheet_id):
     with pytest.raises(ValueError, match="SPREADSHEET_ID"):
-        build_dfs_sheet_service(session=FakeSession(), spreadsheet_id=spreadsheet_id)
+        build_dfs_sheet_service(session=FakeSession(), spreadsheet_id=spreadsheet_id, now=lambda: FIXED_NOW)

@@ -6,6 +6,7 @@ import pytest
 from nba_sheet.services import data_fetch
 from nba_sheet.services.providers.models import ProviderFetchResult
 from nba_sheet.services.types import ProjectionTable
+from tests.clock_lock import FIXED_NOW
 from tests.typed_fixtures import update_check
 
 
@@ -62,7 +63,11 @@ def test_fetch_etr_data_normalizes_provider_output(monkeypatch, preparsed) -> No
     )
 
     data_dict, data_all, available, _updated = data_fetch.fetch_etr_data(
-        check, cast(Any, _EtrServiceFake()), force_update=False, constraints_changed=False
+        check,
+        cast(Any, _EtrServiceFake()),
+        force_update=False,
+        constraints_changed=False,
+        now=FIXED_NOW,
     )
 
     assert available is True
@@ -131,11 +136,15 @@ def test_fetch_flabs_data_returns_empty_and_none_timestamp_when_disabled(monkeyp
 
 
 def test_fetch_etr_data_handles_missing_or_failed_response(monkeypatch) -> None:
-    monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path: None)
+    monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path, _now: None)
     check = update_check(last_updated_on_etr=datetime(2026, 2, 8, 18, 0, tzinfo=UTC))
 
     data_dict, data_all, available, _updated = data_fetch.fetch_etr_data(
-        check, cast(Any, _EtrServiceFake()), force_update=False, constraints_changed=False
+        check,
+        cast(Any, _EtrServiceFake()),
+        force_update=False,
+        constraints_changed=False,
+        now=FIXED_NOW,
     )
 
     assert available is False
@@ -145,12 +154,16 @@ def test_fetch_etr_data_handles_missing_or_failed_response(monkeypatch) -> None:
 
 def test_fetch_etr_data_uses_fresh_cache_when_transports_fail(monkeypatch) -> None:
     previous = datetime(2026, 2, 8, 18, 0, tzinfo=UTC)
-    monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path: 30)
+    monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path, _now: 30)
     monkeypatch.setattr(data_fetch, "load_etr_player_data", lambda: {"Player A": {"DK Points": "32"}})
     check = update_check(last_updated_on_etr=previous)
 
     main, all_slates, available, updated_at = data_fetch.fetch_etr_data(
-        check, cast(Any, _EtrServiceFake()), force_update=False, constraints_changed=False
+        check,
+        cast(Any, _EtrServiceFake()),
+        force_update=False,
+        constraints_changed=False,
+        now=FIXED_NOW,
     )
 
     assert main["Player A"]["DK Points"] == 32.0

@@ -46,10 +46,10 @@ def test_pipeline_passes_notification_state_store_and_clock_to_notifications():
     run_pipeline(factory.deps(), force_update=False, last_updated_file="last.json")
 
     passed = next(c for c in factory.rec.calls if c[0] == "notify")[2]
-    assert (passed["state_store"], passed["topn_state_store"], passed["clock"]) == (
+    assert (passed["state_store"], passed["topn_state_store"], passed["now"]) == (
         factory.state_store,
         factory.topn_state_store,
-        factory.clock,
+        factory.clock(),
     )
 
 

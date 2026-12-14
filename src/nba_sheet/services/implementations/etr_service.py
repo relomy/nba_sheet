@@ -5,6 +5,7 @@ from curl_cffi import CurlError
 from curl_cffi import requests as curl_requests
 
 from nba_sheet import config as app_config
+from nba_sheet.clock import Now
 from nba_sheet.services.cookie_session_service import CookieSessionService
 from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, classify_etr_page
 
@@ -25,9 +26,9 @@ class EtrService(CookieSessionService):
     def _new_session(self) -> curl_requests.Session:
         return curl_requests.Session(impersonate="chrome")
 
-    def __init__(self, username: str, password: str, logger: logging.Logger | None = None) -> None:
+    def __init__(self, username: str, password: str, logger: logging.Logger | None = None, *, now: Now) -> None:
         service_logger = logger or logging.getLogger("services.etr.cookie_session")
-        super().__init__(logger=service_logger)
+        super().__init__(logger=service_logger, now=now)  # a callable: the cookie jar is aged as time passes
         self.login_url = "https://establishtherun.com/wp-login.php"
         self.account_url = "https://establishtherun.com/my-account/"
         self.username = username

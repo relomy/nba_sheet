@@ -149,7 +149,7 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
         notify_lineups={"ETR DK Points": False},
         state_store=store,
         topn_state_store=topn_store,
-        clock=clock,
+        now=clock.now,
         etr_topn_analysis=current_topn,
         topn=TopNNotificationSettings(
             enabled=True, cooldown_minutes=15, exposure_move_threshold=5.0, stabilization_runs=2
@@ -167,7 +167,7 @@ def test_topn_notifications_defer_during_active_cooldown_then_send_after_cooldow
         notify_lineups={"ETR DK Points": False},
         state_store=store,
         topn_state_store=topn_store,
-        clock=clock,
+        now=clock.now,
         etr_topn_analysis=current_topn,
         topn=TopNNotificationSettings(
             enabled=True, cooldown_minutes=15, exposure_move_threshold=5.0, stabilization_runs=2

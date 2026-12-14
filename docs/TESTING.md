@@ -35,6 +35,18 @@ The `test` dependency group is installed by default. The `quality` group is
 not, so install all groups before running formatting, lint, type, or complexity
 checks.
 
+## Supplying time in tests
+
+`nba_sheet.clock.now` raises `RealClockRead` in tests unless time is synthetic: pass `now=` to the code under
+test, or run under `with fixed_clock(<aware datetime>):` (from `tests.clock_lock`; it also decorates a sync test,
+and the `frozen_now` fixture applies it at `FIXED_NOW`). `tests/conftest.py` installs the lock once per session, so
+a production read costs one function call. `tests/test_clock.py` is the only test that reads the real clock.
+
+Ruff's TID251 bans `datetime.datetime.now`, `datetime.datetime.utcnow`, `datetime.date.today` and `time.time` in `src/`
+and `tests/`; only `src/nba_sheet/clock.py` and its test are exempt. `time.monotonic` is fine for durations. The
+convention for production code is in the `clock.py` docstring: an entry point reads the clock once and passes `now`
+down as a value.
+
 ## Optimizer drift test and Node checks
 
 `tests/optimizer_drift/` checks that the browser solver (`web/src/solver.ts`)

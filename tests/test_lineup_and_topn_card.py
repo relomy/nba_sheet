@@ -15,7 +15,6 @@ from nba_sheet.services.notifications_pipeline import handle_notifications_and_c
 from nba_sheet.services.types import EtrTopNAnalysis, LineupEntry, LineupResult, MetricNotificationState, OptimalLineups
 from tests.lineup_notification_helpers import (
     FIXED_NOW,
-    FixedClock,
     InMemoryNotificationStateStore,
     InMemoryTopNNotificationStateStore,
     RecordingSender,
@@ -174,7 +173,7 @@ def _notify(
         combined_all_dict={},
         state_store=store,
         topn_state_store=topn_store,
-        clock=FixedClock(),
+        now=FIXED_NOW,
         etr_topn_analysis=_analysis(topn_current),
     )
 

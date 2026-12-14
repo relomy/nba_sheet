@@ -12,7 +12,7 @@ from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import EtrTopNAnalysis, LineupEntry, NotifyLineups, OptimalLineups
 from tests.lineup_notification_helpers import (
-    FixedClock,
+    FIXED_NOW,
     InMemoryTopNNotificationStateStore,
     lineup_entry,
     opto,
@@ -101,7 +101,7 @@ def run_pipeline(
         "flabs_dict": {},
         "combined_all_dict": {},
         "topn_state_store": InMemoryTopNNotificationStateStore(),
-        "clock": FixedClock(),
+        "now": FIXED_NOW,
     }
     kwargs.update(overrides)
     settings = quiet_notification_settings(

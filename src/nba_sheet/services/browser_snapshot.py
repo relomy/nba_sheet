@@ -10,7 +10,6 @@ import json
 import logging
 import re
 import unicodedata
-from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Literal
@@ -41,7 +40,7 @@ class BrowserSnapshotInputs:
     etr_opto: LineupResult | None
     etr_updated_at: datetime | None
     team_tipoffs: TeamTipoffs
-    clock: Callable[[], datetime]
+    now: datetime
     etr_updated_at_is_fallback: bool = False
 
 
@@ -181,7 +180,7 @@ def _build(inputs: BrowserSnapshotInputs, salary_cap: int) -> BrowserSnapshot:
             "salaryCap": salary_cap,
         },
         "source": {"name": SOURCE_NAME, "updatedAt": _utc_iso(etr_updated_at)},
-        "capturedAt": _utc_iso(inputs.clock()),
+        "capturedAt": _utc_iso(inputs.now),
         "metric": ETR.key,
         "players": players,
         "recommendation": recommendation,

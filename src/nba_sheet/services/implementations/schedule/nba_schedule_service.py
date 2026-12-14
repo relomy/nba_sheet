@@ -5,6 +5,7 @@ import json
 import logging
 from dataclasses import dataclass
 from datetime import UTC, date, datetime
+from functools import partial
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -169,15 +170,17 @@ def read_cached_tipoffs(slate_date: date, logger: logging.Logger | None = None) 
     return _only_slate_day(slate_date, tipoffs, {})[0]
 
 
-def _cache_age_seconds(path: Path) -> float | None:
+def _cache_age_seconds(path: Path, now: datetime) -> float | None:
     if not path.exists():
         return None
-    return (datetime.now(UTC) - datetime.fromtimestamp(path.stat().st_mtime, UTC)).total_seconds()
+    return (now - datetime.fromtimestamp(path.stat().st_mtime, UTC)).total_seconds()
 
 
-def _fresh_cached_schedule(slate_date: date, paths, logger) -> tuple[dict[str, datetime], dict[str, str]] | None:
+def _fresh_cached_schedule(
+    slate_date: date, paths, logger, now: datetime
+) -> tuple[dict[str, datetime], dict[str, str]] | None:
     cached_tip_iso, cached_matchups = _load_cached(paths.file, logger)
-    cache_age = _cache_age_seconds(paths.file)
+    cache_age = _cache_age_seconds(paths.file, now)
     if cached_tip_iso and cached_matchups and cache_age is not None and cache_age <= 3600:
         with contextlib.suppress(ValueError, TypeError):  # unreadable cached times: refetch
             tipoffs = {k: datetime.fromisoformat(v).astimezone(UTC) for k, v in cached_tip_iso.items()}
@@ -202,13 +205,13 @@ def _live_board_games(board: dict, slate_date: date) -> tuple[dict[str, datetime
 
 
 def _try_live_scoreboard_for(
-    slate_date: date, logger: logging.Logger | None
+    slate_date: date, logger: logging.Logger | None, *, now: datetime
 ) -> tuple[dict[str, datetime], dict[str, str]]:
     """
     Live endpoint (precise gameTimeUTC). Only valid for today's slate (ET).
     Returns ({TEAM: tipoff_utc_dt}, {TEAM: 'AWY@HOME'})
     """
-    if slate_date != datetime.now(tz=ET).date():
+    if slate_date != now.astimezone(ET).date():
         return {}, {}
     try:
         # The live CDN rejects requests without an nba.com Referer.
@@ -250,21 +253,23 @@ def _try_stats_scoreboard_for(
         return {}, {}
 
 
-def get_team_tipoffs(slate_date: date, logger: logging.Logger | None = None) -> dict[str, datetime]:
+def get_team_tipoffs(slate_date: date, logger: logging.Logger | None = None, *, now: datetime) -> dict[str, datetime]:
     """Public API: {TEAM: tipoff_utc_dt} with caching."""
-    tip, _ = get_team_schedule(slate_date, logger=logger)
+    tip, _ = get_team_schedule(slate_date, logger=logger, now=now)
     return tip
 
 
-def get_team_tipoffs_strict(slate_date: date, logger: logging.Logger | None = None) -> dict[str, datetime]:
+def get_team_tipoffs_strict(
+    slate_date: date, logger: logging.Logger | None = None, *, now: datetime
+) -> dict[str, datetime]:
     """Like `get_team_tipoffs`, but a stats-endpoint failure raises (and is not cached) instead of reading as no games."""
-    tip, _ = get_team_schedule(slate_date, logger=logger, stats_fetch=lambda d, _lg: _stats_scoreboard_raw(d))
+    tip, _ = get_team_schedule(slate_date, logger=logger, stats_fetch=lambda d, _lg: _stats_scoreboard_raw(d), now=now)
     return tip
 
 
-def get_team_matchups(slate_date: date, logger: logging.Logger | None = None) -> dict[str, str]:
+def get_team_matchups(slate_date: date, logger: logging.Logger | None = None, *, now: datetime) -> dict[str, str]:
     """Public API: {TEAM: 'AWY@HOME'} with caching."""
-    _, mat = get_team_schedule(slate_date, logger=logger)
+    _, mat = get_team_schedule(slate_date, logger=logger, now=now)
     return mat
 
 
@@ -274,6 +279,8 @@ def get_team_schedule(
     cache_paths_for=None,
     live_fetch=None,
     stats_fetch=None,
+    *,
+    now: datetime,
 ) -> tuple[dict[str, datetime], dict[str, str]]:
     """
     Unified fetch with cache:
@@ -283,11 +290,11 @@ def get_team_schedule(
       4) save cache
     """
     paths = (cache_paths_for or _cache_paths_for)(slate_date)
-    cached = _fresh_cached_schedule(slate_date, paths, logger)
+    cached = _fresh_cached_schedule(slate_date, paths, logger, now)
     if cached is not None:
         return cached
 
-    tipoffs, matchups = (live_fetch or _try_live_scoreboard_for)(slate_date, logger)
+    tipoffs, matchups = (live_fetch or partial(_try_live_scoreboard_for, now=now))(slate_date, logger)
     if not tipoffs:
         tipoffs, matchups = (stats_fetch or _try_stats_scoreboard_for)(slate_date, logger)
 

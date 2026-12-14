@@ -64,7 +64,7 @@ def _run(
     )
     deps = PipelineDeps(
         setup_services_and_config=lambda force_update: setup,
-        check_update_conditions=lambda _config, _services: (True, update_check(etr_changed=True)),
+        check_update_conditions=lambda _config, _services, _now: (True, update_check(etr_changed=True)),
         fetch_etr_data=lambda *_args, **_kwargs: (
             etr,
             etr,
@@ -72,7 +72,7 @@ def _run(
             cast(Any, None),
         ),  # these runs deliberately have no ETR update time
         fetch_flabs_data=lambda *_args, **_kwargs: (flabs, None),
-        get_schedule_data=lambda _updated: ({}, {}),
+        get_schedule_data=lambda _updated, _now: ({}, {}),
         enrich_with_schedule=lambda *_args: None,
         write_etr_sheet=lambda *_args: None,
         process_flabs_projections=process_flabs_projections,

@@ -11,8 +11,11 @@ from nba_sheet.services.etr_cooldown import CooldownDecision, EtrCooldown
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.providers import etr_provider
 from nba_sheet.services.slate_window import SlateWindow
+from tests.clock_lock import FIXED_NOW
 from tests.etr_helpers import PROJECTION_HTML
 from tests.typed_fixtures import run_config, services
+
+pytestmark = pytest.mark.usefixtures("frozen_now")
 
 T0 = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
 PREVIOUS = datetime(2026, 12, 11, 1, 34, tzinfo=UTC)
@@ -74,7 +77,7 @@ class _Run:
         etr = _Etr(self.requests_html)
         svc = services(etr_service=etr, flabs_disabled=True, etr_cooldown=cooldown, etr_decision=decision)
         config = run_config(last_updated_etr=PREVIOUS, force_update=force_update)
-        result = setup_mod.check_update_conditions(config, svc)
+        result = setup_mod.check_update_conditions(config, svc, now=FIXED_NOW)
         assert (etr.gets == 0) == (self.requests_html is None)
         return result
 
@@ -163,14 +166,14 @@ def test_login_is_skipped_while_cooldown_active(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(setup_mod.EtrService, "login", lambda _self: calls.append("login"))
     cooldown_decision = CooldownDecision(False)
     cooldown = EtrCooldown(tmp_path / "etr_cooldown.json", _Clock())
-    setup_mod._login_etr("u", "p", logging.getLogger("t"), cooldown_decision, cooldown)
+    setup_mod._login_etr("u", "p", logging.getLogger("t"), cooldown_decision, cooldown, now=lambda: FIXED_NOW)
     assert calls == []
-    setup_mod._login_etr("u", "p", logging.getLogger("t"), CooldownDecision(True), cooldown)
+    setup_mod._login_etr("u", "p", logging.getLogger("t"), CooldownDecision(True), cooldown, now=lambda: FIXED_NOW)
     assert calls == ["login"]
 
 
 def test_try_login_catches_curl_cffi_network_errors(monkeypatch, caplog) -> None:
-    service = EtrService("u", "p")
+    service = EtrService("u", "p", now=lambda: FIXED_NOW)
     monkeypatch.setattr(service, "login", _raise_curl_error)
 
     with caplog.at_level(logging.WARNING):
@@ -184,7 +187,9 @@ def test_curl_cffi_login_error_records_a_login_failure(monkeypatch, tmp_path) ->
     path = tmp_path / "etr_cooldown.json"
     cooldown = EtrCooldown(path, _Clock())
 
-    service, decision = setup_mod._login_etr("u", "p", logging.getLogger("t"), CooldownDecision(True), cooldown)
+    service, decision = setup_mod._login_etr(
+        "u", "p", logging.getLogger("t"), CooldownDecision(True), cooldown, now=lambda: FIXED_NOW
+    )
 
     assert service.is_logged_in is False and decision.allowed
     state = json.loads(path.read_text())

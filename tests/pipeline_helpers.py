@@ -1,6 +1,5 @@
 """Shared fakes for the run_pipeline tests: a recorded PipelineDeps bundle."""
 
-from collections.abc import Callable
 from datetime import datetime
 from typing import Any, cast
 
@@ -157,7 +156,7 @@ class DepsFactory:
                 services=services(sheet=self.sheet, bot=self.bot, flabs_service=object()),
             )
 
-        def check(config, svc):
+        def check(config, svc, _now):
             self.rec.record("check")
             return allow_updates, update_check(etr_changed=True)
 
@@ -169,7 +168,7 @@ class DepsFactory:
             self.rec.record("fetch_flabs", *args)
             return (self.flabs_raw, self.flabs_updated)
 
-        def schedule(last_updated_on_etr):
+        def schedule(last_updated_on_etr, _now):
             self.rec.record("schedule", last_updated_on_etr)
             return (self.tips, self.matchups)
 
@@ -233,7 +232,7 @@ class DepsFactory:
             settings: NotificationSettings,
             state_store: NotificationStateStore,
             topn_state_store: TopNNotificationStateStore,
-            clock: Callable[[], datetime],
+            now: datetime,
             etr_dict: ProjectionTable | None = None,
             flabs_dict: ProjectionTable | None = None,
             combined_all_dict: ProjectionTable,
@@ -254,7 +253,7 @@ class DepsFactory:
                 settings=settings,
                 state_store=state_store,
                 topn_state_store=topn_state_store,
-                clock=clock,
+                now=now,
                 etr_dict=etr_dict,
                 flabs_dict=flabs_dict,
                 combined_all_dict=combined_all_dict,

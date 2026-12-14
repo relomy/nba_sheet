@@ -6,6 +6,7 @@ from typing import Any
 from dfs_common.sheets import SheetClient, service_account_provider
 
 from nba_sheet import config as app_config
+from nba_sheet.clock import Now
 from nba_sheet.services.dfs_sheet_repository import DfsSheetRepository
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 
@@ -35,6 +36,7 @@ def make_sheet_client(
 
 def build_dfs_sheet_service(
     *,
+    now: Now,
     spreadsheet_id: str | None = None,
     session: Any | None = None,
     credentials_provider: Any | None = None,
@@ -47,4 +49,4 @@ def build_dfs_sheet_service(
         logger=logger,
     )
     repo = DfsSheetRepository(client)
-    return DfsSheetService(repo)
+    return DfsSheetService(repo, now)
