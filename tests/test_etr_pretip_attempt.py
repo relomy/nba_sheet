@@ -7,6 +7,9 @@ import pytest
 import nba_sheet.services.run_setup as setup_mod
 from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, EtrCooldown
 from nba_sheet.services.slate_window import SlateWindow
+from tests.clock_lock import FIXED_NOW
+
+pytestmark = pytest.mark.usefixtures("frozen_now")
 
 FIRST = datetime(2026, 12, 12, 23, 0, tzinfo=UTC)
 LAST = datetime(2026, 12, 13, 3, 0, tzinfo=UTC)
@@ -212,7 +215,7 @@ def test_peek_reports_the_override_and_writes_nothing(tmp_path, clock, slate) ->
 class _FakeLogin:
     attempts = 0
 
-    def __init__(self, *_args) -> None:
+    def __init__(self, *_args, **_kwargs) -> None:
         self.is_logged_in = False
         self.account_blocked = False
 
@@ -233,5 +236,5 @@ def test_override_also_bypasses_a_login_failure_cooldown(tmp_path, clock, slate,
     clock.now = IN_PRE_TIP
     cooldown = _cooldown(tmp_path, clock, slate)
     decision = cooldown.begin()
-    setup_mod._login_etr("u", "p", logging.getLogger("t"), decision, cooldown)
+    setup_mod._login_etr("u", "p", logging.getLogger("t"), decision, cooldown, now=lambda: FIXED_NOW)
     assert _FakeLogin.attempts == 1

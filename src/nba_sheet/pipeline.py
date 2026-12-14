@@ -62,7 +62,13 @@ class HandleNotificationsAndChanges(Protocol):
 
 class FetchEtrData(Protocol):
     def __call__(
-        self, check: UpdateCheck, etr_service: EtrService, *, force_update: bool, constraints_changed: bool
+        self,
+        check: UpdateCheck,
+        etr_service: EtrService,
+        *,
+        force_update: bool,
+        constraints_changed: bool,
+        now: datetime,
     ) -> EtrFetchResult: ...
 
 
@@ -76,10 +82,10 @@ class PipelineDeps(NamedTuple):
     """Callable bundle used to assemble pipeline behavior."""
 
     setup_services_and_config: Callable[[bool], PipelineSetup]
-    check_update_conditions: Callable[[RunConfig, Services], tuple[bool, UpdateCheck]]
+    check_update_conditions: Callable[[RunConfig, Services, Callable[[], datetime]], tuple[bool, UpdateCheck]]
     fetch_etr_data: FetchEtrData
     fetch_flabs_data: FetchFlabsData
-    get_schedule_data: Callable[[datetime], ScheduleResult]
+    get_schedule_data: Callable[[datetime, datetime], ScheduleResult]
     enrich_with_schedule: Callable[[ProjectionTable, ProjectionTable, TeamTipoffs, TeamMatchups], None]
     write_etr_sheet: Callable[[DfsSheetService, ProjectionTable, bool, bool, bool], None]
     process_flabs_projections: Callable[
@@ -137,7 +143,8 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     logger = logging.getLogger(__name__)
     setup = deps.setup_services_and_config(force_update)
     config, services = setup.config, setup.services
-    should_run, check = deps.check_update_conditions(config, services)
+    now = deps.clock()  # the run's start: every step below that needs the time takes this one value
+    should_run, check = deps.check_update_conditions(config, services, deps.clock)
     if not should_run:
         return
 
@@ -146,6 +153,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         services.etr_service,
         force_update=config.force_update,
         constraints_changed=config.constraints_changed,
+        now=now,
     )
     flabs_dict, flabs_created_dt = deps.fetch_flabs_data(
         check,
@@ -154,7 +162,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         force_update=config.force_update,
     )
 
-    team_tipoffs, team_matchups = deps.get_schedule_data(check.last_updated_on_etr)
+    team_tipoffs, team_matchups = deps.get_schedule_data(check.last_updated_on_etr, now)
     deps.enrich_with_schedule(data_dict, flabs_dict, team_tipoffs, team_matchups)
 
     deps.write_etr_sheet(

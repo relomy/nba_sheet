@@ -7,6 +7,7 @@ from typing import cast
 
 from dfs_common.discord import WebhookSender
 
+from nba_sheet import clock as system_clock
 from nba_sheet.services import topn_structure_notification_state as topn_notification_state
 from nba_sheet.services.lineup_card import SHEET_URL
 from nba_sheet.services.lineup_handler import NotificationStateStore, normalize_metric_state
@@ -184,7 +185,7 @@ def _send_topn_and_save_state(
 
 def utc_now() -> datetime:
     """The production clock for lineup notifications."""
-    return datetime.now(UTC)
+    return system_clock.now(UTC)
 
 
 def handle_notifications_and_changes(

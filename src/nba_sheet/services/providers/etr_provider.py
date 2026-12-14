@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import logging
 import math
-from datetime import UTC, datetime
+from collections.abc import Callable
+from datetime import datetime
 from typing import cast
 
 from curl_cffi import requests as curl_requests
@@ -159,7 +160,7 @@ class EtrProvider:
         if failure is not None:
             self._logger.warning("ETR fetch failed: category=%s %s", *failure)
 
-    def check_update(self, previous_updated_at: datetime | None) -> ProviderUpdate:
+    def check_update(self, previous_updated_at: datetime | None, now: Callable[[], datetime]) -> ProviderUpdate:
         self._failures.clear()
         self._not_published.clear()
         self._lock_held = False
@@ -177,7 +178,7 @@ class EtrProvider:
         updated_at_is_fallback = False
         if last_updated_on_etr is None:
             self._logger.warning("Could not determine ETR update time. Proceeding with update.")
-            last_updated_on_etr = datetime.now(UTC)
+            last_updated_on_etr = now()
             updated_at_is_fallback = True
         changed = previous_updated_at is None or last_updated_on_etr > previous_updated_at
         return ProviderUpdate(

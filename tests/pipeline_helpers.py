@@ -157,7 +157,7 @@ class DepsFactory:
                 services=services(sheet=self.sheet, bot=self.bot, flabs_service=object()),
             )
 
-        def check(config, svc):
+        def check(config, svc, _now):
             self.rec.record("check")
             return allow_updates, update_check(etr_changed=True)
 
@@ -169,7 +169,7 @@ class DepsFactory:
             self.rec.record("fetch_flabs", *args)
             return (self.flabs_raw, self.flabs_updated)
 
-        def schedule(last_updated_on_etr):
+        def schedule(last_updated_on_etr, _now):
             self.rec.record("schedule", last_updated_on_etr)
             return (self.tips, self.matchups)
 

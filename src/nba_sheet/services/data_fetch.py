@@ -33,11 +33,11 @@ ETR_CACHE_MAX_AGE_SECONDS = 3600
 FLABS_CSV_CACHE = str(app_config.flabs_csv_cache_path())
 
 
-def _cache_age_seconds(path: str) -> float | None:
+def _cache_age_seconds(path: str, now: datetime) -> float | None:
     if not os.path.exists(path):
         return None
     cache_dt = datetime.fromtimestamp(os.path.getmtime(path), UTC)
-    return (datetime.now(UTC) - cache_dt).total_seconds()
+    return (now - cache_dt).total_seconds()
 
 
 def _etr_tables(
@@ -55,7 +55,7 @@ def _etr_tables(
 
 
 def fetch_etr_data(
-    check: UpdateCheck, etr_service: EtrService, *, force_update: bool, constraints_changed: bool
+    check: UpdateCheck, etr_service: EtrService, *, force_update: bool, constraints_changed: bool, now: datetime
 ) -> EtrFetchResult:
     """Fetch or load cached ETR data."""
     logger = logging.getLogger(__name__)
@@ -71,7 +71,7 @@ def fetch_etr_data(
             etr_data_available = True
             save_etr_player_data(data_dict)
     else:
-        cache_age = _cache_age_seconds(ETR_CACHE_FILE)
+        cache_age = _cache_age_seconds(ETR_CACHE_FILE, now)
         if cache_age is not None and cache_age <= ETR_CACHE_MAX_AGE_SECONDS:
             data_dict = normalize_projection_table(load_etr_player_data())
             etr_data_available = bool(data_dict)
@@ -123,14 +123,14 @@ def fetch_flabs_data(
     return flabs_dict, flabs_created_dt
 
 
-def get_schedule_data(last_updated_on_etr: datetime) -> ScheduleResult:
+def get_schedule_data(last_updated_on_etr: datetime, now: datetime) -> ScheduleResult:
     """Get team tipoffs and matchups."""
     logger = logging.getLogger(__name__)
     eastern = ZoneInfo("America/New_York")
     slate_date: date = last_updated_on_etr.astimezone(eastern).date()
 
-    team_tipoffs: TeamTipoffs = get_team_tipoffs(slate_date, logger=logger)
-    team_matchups: TeamMatchups = get_team_matchups(slate_date, logger=logger)
+    team_tipoffs: TeamTipoffs = get_team_tipoffs(slate_date, logger=logger, now=now)
+    team_matchups: TeamMatchups = get_team_matchups(slate_date, logger=logger, now=now)
     return team_tipoffs, team_matchups
 
 

@@ -8,6 +8,7 @@ from nba_sheet.services.notification_settings import NotificationSettings
 from nba_sheet.services.opto_comparison import compare_optos
 from nba_sheet.services.pipeline_types import RunConfig, Services, UpdateCheck
 from nba_sheet.services.types import LineupChange, LineupResult
+from tests.clock_lock import FIXED_NOW
 
 
 def lineup_change(change: dict[str, Any]) -> LineupChange:
@@ -32,8 +33,8 @@ def run_config(**overrides: Any) -> RunConfig:
         "top_lineups_count": 5,
         "must_have_min_appearances": 4,
         "min_lineup_diff": 2,
-        "last_updated_etr": datetime.now(UTC),
-        "last_updated_flabs": datetime.now(UTC),
+        "last_updated_etr": FIXED_NOW,
+        "last_updated_flabs": FIXED_NOW,
         "required_players": [],
         "ignored_players": [],
         "constraint_conflicts": [],

@@ -4,6 +4,7 @@ from typing import Any, cast
 import nba_sheet.services.run_setup as setup_mod
 from nba_sheet.services.pipeline_types import RunConfig, Services
 from nba_sheet.services.providers.models import ProviderUpdate
+from tests.clock_lock import FIXED_NOW
 from tests.typed_fixtures import run_config, services
 
 
@@ -36,7 +37,7 @@ def test_check_update_conditions_skips_when_unchanged_constraints(monkeypatch) -
     monkeypatch.setattr(
         setup_mod.EtrProvider,
         "check_update",
-        lambda _self, previous_updated_at: ProviderUpdate(
+        lambda _self, previous_updated_at, now: ProviderUpdate(
             changed=previous_updated_at is None or stamp > previous_updated_at,
             updated_at=stamp,
             metadata={"response": _EtrServiceFake().get("")},
@@ -44,7 +45,7 @@ def test_check_update_conditions_skips_when_unchanged_constraints(monkeypatch) -
     )
 
     config, svc = _base_setup(constraints_changed=False)
-    should_run, _check = setup_mod.check_update_conditions(config, svc)
+    should_run, _check = setup_mod.check_update_conditions(config, svc, now=lambda: FIXED_NOW)
     assert should_run is False
 
 
@@ -53,7 +54,7 @@ def test_check_update_conditions_runs_when_constraints_changed(monkeypatch) -> N
     monkeypatch.setattr(
         setup_mod.EtrProvider,
         "check_update",
-        lambda _self, previous_updated_at: ProviderUpdate(
+        lambda _self, previous_updated_at, now: ProviderUpdate(
             changed=previous_updated_at is None or stamp > previous_updated_at,
             updated_at=stamp,
             metadata={"response": _EtrServiceFake().get("")},
@@ -61,7 +62,7 @@ def test_check_update_conditions_runs_when_constraints_changed(monkeypatch) -> N
     )
 
     config, svc = _base_setup(constraints_changed=True)
-    should_run, _check = setup_mod.check_update_conditions(config, svc)
+    should_run, _check = setup_mod.check_update_conditions(config, svc, now=lambda: FIXED_NOW)
     assert should_run is True
 
 
@@ -69,7 +70,7 @@ def test_check_update_conditions_skips_with_flabs_fallback_timestamp(monkeypatch
     monkeypatch.setattr(
         setup_mod.EtrProvider,
         "check_update",
-        lambda _self, previous_updated_at: ProviderUpdate(
+        lambda _self, previous_updated_at, now: ProviderUpdate(
             changed=False,
             updated_at=previous_updated_at,
             metadata={"response": _EtrServiceFake().get("")},
@@ -78,7 +79,7 @@ def test_check_update_conditions_skips_with_flabs_fallback_timestamp(monkeypatch
     monkeypatch.setattr(
         setup_mod.FlabsProvider,
         "check_update",
-        lambda _self, previous_updated_at: ProviderUpdate(
+        lambda _self, previous_updated_at, now: ProviderUpdate(
             changed=False,
             updated_at=previous_updated_at,
             metadata={
@@ -91,7 +92,7 @@ def test_check_update_conditions_skips_with_flabs_fallback_timestamp(monkeypatch
     )
 
     config, svc = _base_setup(constraints_changed=False, flabs_service=cast(Any, _FlabsServiceFake()))
-    should_run, _check = setup_mod.check_update_conditions(config, svc)
+    should_run, _check = setup_mod.check_update_conditions(config, svc, now=lambda: FIXED_NOW)
     assert should_run is False
 
 
@@ -134,7 +135,7 @@ def test_check_update_conditions_handles_etr_failure_gracefully_when_no_other_up
     monkeypatch.setattr(
         setup_mod.EtrProvider,
         "check_update",
-        lambda _self, previous_updated_at: ProviderUpdate(
+        lambda _self, previous_updated_at, now: ProviderUpdate(
             changed=False,
             updated_at=previous_updated_at,
             metadata={"response": None},
@@ -142,7 +143,7 @@ def test_check_update_conditions_handles_etr_failure_gracefully_when_no_other_up
     )
 
     config, svc = _base_setup(constraints_changed=False, flabs_disabled=True)
-    should_run, _check = setup_mod.check_update_conditions(config, svc)
+    should_run, _check = setup_mod.check_update_conditions(config, svc, now=lambda: FIXED_NOW)
     assert should_run is False
 
 
@@ -150,7 +151,7 @@ def test_check_update_conditions_allows_forced_or_constraint_runs_when_etr_fails
     monkeypatch.setattr(
         setup_mod.EtrProvider,
         "check_update",
-        lambda _self, previous_updated_at: ProviderUpdate(
+        lambda _self, previous_updated_at, now: ProviderUpdate(
             changed=False,
             updated_at=previous_updated_at,
             metadata={"response": None},
@@ -158,5 +159,5 @@ def test_check_update_conditions_allows_forced_or_constraint_runs_when_etr_fails
     )
 
     config, svc = _base_setup(constraints_changed=True, flabs_disabled=True)
-    should_run, _check = setup_mod.check_update_conditions(config, svc)
+    should_run, _check = setup_mod.check_update_conditions(config, svc, now=lambda: FIXED_NOW)
     assert should_run is True

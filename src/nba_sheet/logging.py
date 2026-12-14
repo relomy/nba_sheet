@@ -7,6 +7,7 @@ import os
 from datetime import datetime
 from pathlib import Path
 
+from nba_sheet import clock
 from nba_sheet.paths import repo_file
 
 NOISY_LIBRARY_LOGGERS = ("googleapiclient.discovery", "urllib3", "pulp.apis.core")
@@ -35,9 +36,8 @@ def _logs_dir_path() -> Path:
     return repo_file(raw)
 
 
-def _log_file_path(now: datetime | None = None) -> Path:
-    ts = now or datetime.now()
-    return _logs_dir_path() / f"{ts:%Y-%m-%d}.log"
+def _log_file_path(now: datetime) -> Path:
+    return _logs_dir_path() / f"{now:%Y-%m-%d}.log"
 
 
 def _has_marked_handler(logger: logging.Logger, kind: str) -> bool:
@@ -62,7 +62,7 @@ def configure_logging() -> logging.Logger:
 
     if not _has_marked_handler(logger, "file"):
         try:
-            log_file = _log_file_path()
+            log_file = _log_file_path(clock.now())  # naive local time: the log file is named for the local date
             log_file.parent.mkdir(parents=True, exist_ok=True)
             file_handler = logging.FileHandler(log_file, encoding="utf-8")
             file_handler.setFormatter(logging.Formatter(_FORMAT))

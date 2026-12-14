@@ -17,6 +17,7 @@ from nba_sheet.services.implementations.etr.browser_login import (
 )
 from nba_sheet.services.providers import etr_provider
 from nba_sheet.services.providers.etr_provider import ETR_PROJECTIONS_URL, EtrProvider
+from tests.clock_lock import FIXED_NOW
 from tests.etr_helpers import PROJECTION_HTML
 
 WP_ADMIN_URL = "https://establishtherun.com/wp-admin/"
@@ -171,7 +172,7 @@ def test_provider_uses_browser_html_when_cookie_login_failed(monkeypatch, tmp_pa
     )
 
     provider = EtrProvider(etr_service=cast(Any, _CookieFailedEtrService()), logger=logging.getLogger("test"))
-    update = provider.check_update(previous_updated_at=None)
+    update = provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
 
     assert calls == [("user", "secret", ETR_PROJECTIONS_URL)]
     assert update.changed is True
@@ -187,7 +188,7 @@ def test_provider_returns_no_response_when_browser_fails(monkeypatch, tmp_path) 
     monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
 
     provider = EtrProvider(etr_service=cast(Any, _CookieFailedEtrService()), logger=logging.getLogger("test"))
-    update = provider.check_update(previous_updated_at=None)
+    update = provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
 
     assert update.changed is False
     assert update.metadata["response"] is None
@@ -206,7 +207,7 @@ def test_provider_skips_browser_when_another_run_holds_lock(monkeypatch, tmp_pat
 
     provider = EtrProvider(etr_service=cast(Any, _CookieFailedEtrService()), logger=logging.getLogger("test"))
     try:
-        update = provider.check_update(previous_updated_at=None)
+        update = provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
     finally:
         held.close()
 
@@ -261,7 +262,7 @@ def test_signed_in_requests_failure_uses_browser_projections(monkeypatch, tmp_pa
     monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
     monkeypatch.setattr(etr_provider, "fetch_projections_html", lambda *_args: PROJECTION_HTML)
 
-    update = EtrProvider(cast(Any, service)).check_update(previous_updated_at=None)
+    update = EtrProvider(cast(Any, service)).check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
 
     assert update.changed is True
     assert update.metadata["response"].text == PROJECTION_HTML
@@ -273,7 +274,7 @@ def test_provider_treats_lock_io_error_as_unavailable(monkeypatch, tmp_path) -> 
     monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "missing" / "etr.lock"))
     provider = EtrProvider(cast(Any, _CookieFailedEtrService()))
 
-    update = provider.check_update(previous_updated_at=previous)
+    update = provider.check_update(previous_updated_at=previous, now=lambda: FIXED_NOW)
 
     assert (update.changed, update.updated_at, update.metadata["response"]) == (False, previous, None)
 

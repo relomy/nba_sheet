@@ -12,6 +12,8 @@ from nba_sheet.services.implementations.etr.browser_login import BrowserResponse
 from nba_sheet.services.slate_window import SlateWindow
 from tests.etr_helpers import PREVIOUS, SIGN_IN, T0, EtrRun, FakeClock
 
+pytestmark = pytest.mark.usefixtures("frozen_now")
+
 
 @pytest.fixture
 def run(tmp_path, monkeypatch):

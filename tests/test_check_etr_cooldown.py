@@ -11,7 +11,10 @@ from requests.cookies import RequestsCookieJar
 
 from nba_sheet.cli import check_etr
 from nba_sheet.services.implementations.etr_service import EtrService
+from tests.clock_lock import FIXED_NOW
 from tests.etr_helpers import PROJECTION_HTML
+
+pytestmark = pytest.mark.usefixtures("frozen_now")
 
 BLOCK_PAGE = "<html>We've noticed unusually high activity on this account. Please try again later.</html>"
 
@@ -40,7 +43,7 @@ def state_path(monkeypatch, tmp_path):
 
 
 def _future() -> datetime:
-    return datetime.now(UTC) + timedelta(hours=3)
+    return FIXED_NOW + timedelta(hours=3)
 
 
 def _run_rendered(monkeypatch, tmp_path, fetch) -> int:
@@ -150,7 +153,7 @@ def test_corrupt_state_does_not_break_check(mode, contents, state_path, monkeypa
 
 @pytest.mark.parametrize("mode", RUNNERS)
 def test_expired_cooldown_is_not_reported(mode, state_path, monkeypatch, tmp_path, capsys) -> None:
-    _write_state(state_path, until=datetime.now(UTC) - timedelta(minutes=1))
+    _write_state(state_path, until=FIXED_NOW - timedelta(minutes=1))
     RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
     assert "cooldown" not in json.loads(capsys.readouterr().out)
 
@@ -164,7 +167,7 @@ def _write_raw(path, **fields) -> None:
 def test_interval_not_elapsed_is_a_fetch_interval_not_a_cooldown(
     mode, state_path, monkeypatch, tmp_path, capsys, caplog
 ) -> None:
-    last = datetime.now(UTC)
+    last = FIXED_NOW
     _write_raw(state_path, last_attempt_at=last.isoformat())
     caplog.set_level(logging.INFO)
     RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))

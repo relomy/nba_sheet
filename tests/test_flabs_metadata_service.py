@@ -1,6 +1,7 @@
 from nba_sheet.services.implementations.fantasylabs.flabs_projection_metadata_service import (
     FlabsProjectionMetadataService,
 )
+from tests.clock_lock import FIXED_NOW
 
 
 class _Resp:
@@ -42,7 +43,7 @@ def test_flabs_metadata_service_csv_date_str() -> None:
         }
     ]
     service = FlabsProjectionMetadataService(_Session(payload), _Logger())
-    data = service.fetch()
+    data = service.fetch(now=lambda: FIXED_NOW)
     assert data["path"] == "/path"
     assert data["created_date"] == "2026-01-02T05:00:00Z"
     assert data["created_date_source"] == "CreatedDate"
@@ -58,7 +59,7 @@ def test_flabs_metadata_service_uses_updated_date_when_created_missing() -> None
         }
     ]
     service = FlabsProjectionMetadataService(_Session(payload), _Logger())
-    data = service.fetch()
+    data = service.fetch(now=lambda: FIXED_NOW)
     assert data["path"] == "/path"
     assert data["created_date"] == "2026-01-02T05:00:00Z"
     assert data["created_date_source"] == "UpdatedDate"
@@ -73,7 +74,7 @@ def test_flabs_metadata_service_falls_back_when_timestamp_fields_missing() -> No
         }
     ]
     service = FlabsProjectionMetadataService(_Session(payload), _Logger())
-    data = service.fetch()
+    data = service.fetch(now=lambda: FIXED_NOW)
     assert data["path"] == "/path"
     assert "T" in data["created_date"]
     assert data["created_date"].endswith("Z")

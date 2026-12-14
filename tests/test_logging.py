@@ -1,8 +1,9 @@
 import logging
-from datetime import datetime
 from pathlib import Path
 
 import nba_sheet.logging as logging_module
+from nba_sheet import clock
+from tests.clock_lock import FIXED_NOW, fixed_clock
 
 
 def test_configure_logging_sets_level_and_squelches_noisy_loggers(monkeypatch, tmp_path):
@@ -18,7 +19,8 @@ def test_configure_logging_sets_level_and_squelches_noisy_loggers(monkeypatch, t
         logging.getLogger("urllib3").setLevel(logging.DEBUG)
         logging.getLogger("pulp.apis.core").setLevel(logging.DEBUG)
 
-        logging_module.configure_logging()
+        with fixed_clock(FIXED_NOW):
+            logging_module.configure_logging()
 
         assert root_logger.level == logging.DEBUG
         assert len(root_logger.handlers) == 2
@@ -26,7 +28,7 @@ def test_configure_logging_sets_level_and_squelches_noisy_loggers(monkeypatch, t
 
         file_handlers = [handler for handler in root_logger.handlers if isinstance(handler, logging.FileHandler)]
         assert len(file_handlers) == 1
-        expected_filename = f"{datetime.now():%Y-%m-%d}.log"
+        expected_filename = f"{clock.wall(FIXED_NOW):%Y-%m-%d}.log"
         assert Path(file_handlers[0].baseFilename) == tmp_path / expected_filename
 
         assert logging.getLogger("googleapiclient.discovery").level == logging.INFO

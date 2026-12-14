@@ -8,6 +8,9 @@ import pytest
 
 from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.slate_window import ScheduleUnavailable, SlateWindow, resolve_slate_window
+from tests.clock_lock import FIXED_NOW
+
+pytestmark = pytest.mark.usefixtures("frozen_now")
 
 NOON = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
 FIRST = datetime(2026, 12, 12, 23, 0, tzinfo=UTC)
@@ -122,7 +125,7 @@ def test_strict_schedule_lookup_raises_instead_of_reporting_no_games(tmp_path, m
     from nba_sheet.services.implementations.schedule import nba_schedule_service as sched
 
     monkeypatch.setenv("NBA_SHEET_SCHEDULE_CACHE_DIR", str(tmp_path / "cache"))
-    monkeypatch.setattr(sched, "_try_live_scoreboard_for", lambda *_a: ({}, {}))
+    monkeypatch.setattr(sched, "_try_live_scoreboard_for", lambda *_a, **_kw: ({}, {}))
 
     def boom(**_kw):
         raise OSError("stats down")
@@ -130,6 +133,6 @@ def test_strict_schedule_lookup_raises_instead_of_reporting_no_games(tmp_path, m
     monkeypatch.setattr(sched.stats_scoreboard, "ScoreboardV2", boom)
     day = date(2026, 12, 12)
     with pytest.raises(OSError):
-        sched.get_team_tipoffs_strict(day)
+        sched.get_team_tipoffs_strict(day, now=FIXED_NOW)
     assert not (tmp_path / "cache" / "2026-12-12.json").exists()
-    assert sched.get_team_tipoffs(day) == {}  # the lenient lookup still reads a failure as no games
+    assert sched.get_team_tipoffs(day, now=FIXED_NOW) == {}  # the lenient lookup still reads a failure as no games

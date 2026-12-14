@@ -1,4 +1,6 @@
 import logging
+from collections.abc import Callable
+from datetime import datetime
 
 import requests.cookies
 from curl_cffi import CurlError
@@ -25,9 +27,11 @@ class EtrService(CookieSessionService):
     def _new_session(self) -> curl_requests.Session:
         return curl_requests.Session(impersonate="chrome")
 
-    def __init__(self, username: str, password: str, logger: logging.Logger | None = None) -> None:
+    def __init__(
+        self, username: str, password: str, logger: logging.Logger | None = None, *, now: Callable[[], datetime]
+    ) -> None:
         service_logger = logger or logging.getLogger("services.etr.cookie_session")
-        super().__init__(logger=service_logger)
+        super().__init__(logger=service_logger, now=now)
         self.login_url = "https://establishtherun.com/wp-login.php"
         self.account_url = "https://establishtherun.com/my-account/"
         self.username = username

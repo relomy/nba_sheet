@@ -3,6 +3,8 @@ import pytest
 import nba_sheet.services.run_setup as setup_mod
 from nba_sheet.services.notification_settings import NotificationSettings, TopNNotificationSettings
 
+pytestmark = pytest.mark.usefixtures("frozen_now")
+
 
 def test_load_config_uses_env_overrides(monkeypatch):
     base = {
@@ -493,14 +495,14 @@ def test_setup_services_and_config_includes_top_lineup_settings(monkeypatch):
             return []
 
     class _EtrServiceFake:
-        def __init__(self, username: str, password: str) -> None:
+        def __init__(self, username: str, password: str, *, now) -> None:
             self.username = username
             self.password = password
 
         def login(self) -> None:
             pass
 
-    monkeypatch.setattr(setup_mod, "build_dfs_sheet_service", lambda spreadsheet_id: _SheetFake())
+    monkeypatch.setattr(setup_mod, "build_dfs_sheet_service", lambda spreadsheet_id, now: _SheetFake())
     monkeypatch.setattr(setup_mod, "read_last_updated", lambda _path: {})
     monkeypatch.setattr(setup_mod, "WebhookSender", lambda webhook, chunk_messages=True: object())
     monkeypatch.setattr(setup_mod, "EtrService", _EtrServiceFake)

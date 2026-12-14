@@ -11,6 +11,8 @@ from nba_sheet.services.implementations.etr.browser_login import BrowserLoginErr
 from nba_sheet.services.implementations.etr_service import EtrService
 from tests.etr_helpers import PROJECTION_HTML
 
+pytestmark = pytest.mark.usefixtures("frozen_now")
+
 
 def test_rendered_html_diagnostic_uses_explicit_path(monkeypatch, tmp_path, capsys):
     output = tmp_path / "debug.html"

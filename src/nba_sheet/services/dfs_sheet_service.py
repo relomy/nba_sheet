@@ -1,6 +1,7 @@
 """Service layer for NBA sheet operations."""
 
 import logging
+from collections.abc import Callable
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
@@ -13,12 +14,14 @@ if TYPE_CHECKING:
 
 
 class DfsSheetService:
-    def __init__(self, repo: DfsSheetRepository) -> None:
+    def __init__(self, repo: DfsSheetRepository, now: Callable[[], datetime]) -> None:
         self._repo = repo
+        # A callable, not a value: each "Last Updated" cell is stamped when its sheet is written, later in the run.
+        self._now = now
         self._logger = logging.getLogger(__name__)
 
     def add_last_updated_timestamp(self, sheet_name: str | None = None, cell: str = "A1") -> None:
-        timestamp = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+        timestamp = self._now().strftime("%Y-%m-%d %H:%M:%S")
         values = [["Last Updated", timestamp]]
         self.write_values_to_sheet_range(values, cell, sheet_name=sheet_name)
 

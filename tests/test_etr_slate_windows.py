@@ -6,6 +6,9 @@ import pytest
 
 from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, AFTER_LAST_TIP, EtrCooldown
 from nba_sheet.services.slate_window import SlateWindow, resolve_slate_window
+from tests.clock_lock import FIXED_NOW
+
+pytestmark = pytest.mark.usefixtures("frozen_now")
 
 NOON = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
 FIRST = datetime(2026, 12, 12, 23, 0, tzinfo=UTC)
@@ -230,7 +233,7 @@ def test_after_last_tip_skip_logs_why_and_that_etr_resumes_next_day(caplog) -> N
 
     svc = services(etr_decision=CooldownDecision(False, AFTER_LAST_TIP, None))
     with caplog.at_level(logging.INFO):
-        update = setup_mod._fetch_etr_update(svc, NOON, logging.getLogger("t"))
+        update = setup_mod._fetch_etr_update(svc, NOON, logging.getLogger("t"), now=lambda: FIXED_NOW)
     assert update.changed is False
     assert "tipped off" in caplog.text
     assert "resumes the next day" in caplog.text

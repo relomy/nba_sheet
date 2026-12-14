@@ -38,7 +38,7 @@ class FakeEtrControl:
         control = self
 
         class FakeEtr:
-            def __init__(self, username: str, password: str) -> None:
+            def __init__(self, username: str, password: str, *, now) -> None:
                 self.username, self.password = username, password
                 self.is_logged_in = False
                 self.account_blocked = False
@@ -88,7 +88,7 @@ class EtrRun:
 
         cooldown = EtrCooldown(self.path, self.clock, *([self.slate] if self.slate else []))
         decision = cooldown.begin()
-        service, decision = setup_mod._login_etr("u", "p", logging.getLogger("t"), decision, cooldown)
+        service, decision = setup_mod._login_etr("u", "p", logging.getLogger("t"), decision, cooldown, self.clock)
         svc = services(
             etr_service=service,
             flabs_disabled=True,
@@ -96,7 +96,7 @@ class EtrRun:
             etr_decision=decision,
             bot=self._bot,
         )
-        return setup_mod.check_update_conditions(run_config(last_updated_etr=PREVIOUS), svc)[1]
+        return setup_mod.check_update_conditions(run_config(last_updated_etr=PREVIOUS), svc, self.clock)[1]
 
     def state(self) -> dict:
         return json.loads(self.path.read_text())

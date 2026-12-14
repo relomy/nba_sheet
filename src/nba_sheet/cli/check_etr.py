@@ -13,6 +13,7 @@ from tempfile import TemporaryDirectory
 import requests
 from dotenv import load_dotenv
 
+from nba_sheet import clock
 from nba_sheet.config import etr_cooldown_path, load_config
 from nba_sheet.services.etr_cooldown import AFTER_LAST_TIP, INTERVAL_NOT_ELAPSED, EtrCooldown
 from nba_sheet.services.implementations.etr.browser_login import (
@@ -32,13 +33,13 @@ logger = logging.getLogger(__name__)
 _MESSAGE_LIMIT = 200
 
 
-def _report_cooldown(result: dict[str, object]) -> None:
+def _report_cooldown(result: dict[str, object], now: datetime) -> None:
     """Read the persisted ETR state and report what holds the updater back. Never writes it.
 
     A failure cooldown is a `cooldown` warning; the minimum fetch interval and the end of the slate are
     ordinary schedule states, reported as `fetch_interval` and `after_last_tip` without a warning.
     """
-    cooldown = EtrCooldown(etr_cooldown_path(), lambda: datetime.now(UTC), production_slate_window)
+    cooldown = EtrCooldown(etr_cooldown_path(), lambda: now, production_slate_window)
     decision = cooldown.peek()
     until = decision.until.isoformat() if decision.until else None
     if decision.category == AFTER_LAST_TIP:
@@ -74,12 +75,12 @@ def _record_exception(result: dict[str, object], exc: Exception, service: EtrSer
     result["exception_message"] = message[:_MESSAGE_LIMIT]
 
 
-def _record_chromium_response(response: requests.Response, result: dict[str, object]) -> None:
+def _record_chromium_response(response: requests.Response, result: dict[str, object], now: datetime) -> None:
     cf_mitigated = response.headers.get("cf-mitigated")
     category = classify_etr_page(response.text, cf_mitigated)
     result["status"] = response.status_code
     if response.status_code == 200 and category is not EtrPageCategory.ACCOUNT_BLOCKED and cf_mitigated != "challenge":
-        result["usable_rows"] = _usable_rows(EtrService("", ""), response.text)
+        result["usable_rows"] = _usable_rows(EtrService("", "", now=lambda: now), response.text)
         category = classify_etr_page(response.text, cf_mitigated, has_usable_rows=bool(result["usable_rows"]))
     result["cloudflare_challenge"] = category is EtrPageCategory.CLOUDFLARE_CHALLENGE
     _record_page_category(result, response.text, cf_mitigated)
@@ -99,7 +100,8 @@ def _chromium_login_cookies(profile: str | None):
 def _check_chromium(profile: str | None) -> int:
     """Probe the existing ETR login without touching the updater cache."""
     result: dict[str, object] = {"url": ETR_PROJECTIONS_URL, "usable_rows": 0}
-    _report_cooldown(result)
+    now = clock.now(UTC)
+    _report_cooldown(result, now)
     try:
         cookies = _chromium_login_cookies(profile)
         if not cookies:
@@ -109,7 +111,7 @@ def _check_chromium(profile: str | None) -> int:
                 for cookie in cookies:
                     session.cookies.set_cookie(cookie)
                 response = session.get(ETR_PROJECTIONS_URL, timeout=20, allow_redirects=False)
-            _record_chromium_response(response, result)
+            _record_chromium_response(response, result, now)
     except ImportError:
         result["error"] = "yt_dlp_not_installed"
     except requests.RequestException:
@@ -123,9 +125,10 @@ def _check_chromium(profile: str | None) -> int:
 
 
 def _check_rendered_html(path: Path) -> int:
-    service = _configured_service()
+    now = clock.now(UTC)
+    service = _configured_service(now)
     result: dict[str, object] = {"url": ETR_PROJECTIONS_URL, "usable_rows": 0}
-    _report_cooldown(result)
+    _report_cooldown(result, now)
     try:
         lock = acquire_lock(LOCK_PATH)
         if lock is None:
@@ -145,17 +148,18 @@ def _check_rendered_html(path: Path) -> int:
     return 0 if result["usable_rows"] else 1
 
 
-def _configured_service() -> EtrService:
+def _configured_service(now: datetime) -> EtrService:
     load_dotenv()
     config = load_config()
-    return EtrService(config["etr_username"], config["etr_password"])
+    return EtrService(config["etr_username"], config["etr_password"], now=lambda: now)
 
 
 def main() -> int:
-    service = _configured_service()
+    now = clock.now(UTC)
+    service = _configured_service(now)
     url = ETR_PROJECTIONS_URL
     result: dict[str, object] = {"url": url, "authenticated": False}
-    _report_cooldown(result)
+    _report_cooldown(result, now)
     with TemporaryDirectory(prefix="nba-sheet-etr-check-") as directory:
         service.COOKIE_FILE = str(Path(directory) / "cookies.pkl")
         service.login()

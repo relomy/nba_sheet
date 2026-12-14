@@ -11,8 +11,11 @@ from nba_sheet.services.etr_alerts import failure_reason, format_et
 from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.providers import etr_provider
 from nba_sheet.services.slate_window import SlateWindow
+from tests.clock_lock import FIXED_NOW
 from tests.etr_helpers import PROJECTION_HTML
 from tests.typed_fixtures import run_config, services
+
+pytestmark = pytest.mark.usefixtures("frozen_now")
 
 FIRST = datetime(2026, 12, 12, 23, 0, tzinfo=UTC)
 LAST = datetime(2026, 12, 13, 3, 0, tzinfo=UTC)
@@ -80,7 +83,9 @@ class _Run:
             etr_cooldown=cooldown,
             etr_decision=cooldown.begin(),
         )
-        setup_mod.check_update_conditions(run_config(last_updated_etr=PREVIOUS, force_update=True), svc)
+        setup_mod.check_update_conditions(
+            run_config(last_updated_etr=PREVIOUS, force_update=True), svc, now=lambda: FIXED_NOW
+        )
 
     def state(self) -> dict:
         return json.loads(self.path.read_text())

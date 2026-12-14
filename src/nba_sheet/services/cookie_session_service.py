@@ -3,7 +3,8 @@ from __future__ import annotations
 import logging
 import os
 import pickle
-import time
+from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 import requests
@@ -18,8 +19,10 @@ class CookieSessionService:
     # Jar types a saved cookie file may hold; subclasses with another HTTP client extend this.
     COOKIE_JAR_TYPES: tuple[type, ...] = (requests.cookies.RequestsCookieJar,)
 
-    def __init__(self, logger: logging.Logger | None = None) -> None:
+    def __init__(self, logger: logging.Logger | None = None, *, now: Callable[[], datetime]) -> None:
         self.logger = logger or logging.getLogger(__name__)
+        # A callable, not a value: the service outlives one login, and a cookie is stamped and aged when it is saved or loaded.
+        self._now = now
         self.session: Any = self._new_session()
         self.is_logged_in = False
 
@@ -35,7 +38,7 @@ class CookieSessionService:
         """Persist session cookies with a timestamp to the configured cookie file."""
         try:
             with open(self.COOKIE_FILE, "wb") as fp:
-                pickle.dump((self.session.cookies, time.time()), fp)
+                pickle.dump((self.session.cookies, self._now().timestamp()), fp)
             self.logger.info("Cookies saved successfully.")
         except (OSError, pickle.PickleError, TypeError, AttributeError, ValueError, RecursionError) as ex:
             self.logger.error("Failed to save cookies: %s", ex)
@@ -59,7 +62,7 @@ class CookieSessionService:
                 os.remove(self.COOKIE_FILE)
                 return False
 
-            if time.time() - timestamp >= self.COOKIE_EXPIRATION:
+            if self._now().timestamp() - timestamp >= self.COOKIE_EXPIRATION:
                 self.logger.info("Cookies have expired.")
                 return False
             self.session.cookies.update(cookies)

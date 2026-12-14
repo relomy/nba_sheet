@@ -8,6 +8,8 @@ from nba_sheet.services.etr_cooldown import LOGIN_FAILED
 from tests.etr_helpers import PREVIOUS, SIGN_IN, T0, EtrRun
 from tests.test_etr_shared_cooldown import slate_run  # noqa: F401  (fixture)
 
+pytestmark = pytest.mark.usefixtures("frozen_now")
+
 NOT_PUBLISHED = """
 <script>window.PROJECTION_DATASET_1 = JSON.parse(`{"rows":[{"message":"NBA DFS Projections will release at 12 PM EST"}]}`)</script>
 """

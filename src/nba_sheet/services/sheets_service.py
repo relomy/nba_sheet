@@ -1,6 +1,8 @@
 """Factory for building a SheetClient for this repo."""
 
 import logging
+from collections.abc import Callable
+from datetime import datetime
 from typing import Any
 
 from dfs_common.sheets import SheetClient, service_account_provider
@@ -35,6 +37,7 @@ def make_sheet_client(
 
 def build_dfs_sheet_service(
     *,
+    now: Callable[[], datetime],
     spreadsheet_id: str | None = None,
     session: Any | None = None,
     credentials_provider: Any | None = None,
@@ -47,4 +50,4 @@ def build_dfs_sheet_service(
         logger=logger,
     )
     repo = DfsSheetRepository(client)
-    return DfsSheetService(repo)
+    return DfsSheetService(repo, now)

@@ -14,6 +14,7 @@ from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.pipeline_types import PipelineSetup, RunConfig, Services, UpdateCheck
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from nba_sheet.services.types import LineupResult, ProjectionTable
+from tests.clock_lock import FIXED_NOW
 from tests.lineup_notification_helpers import (
     FixedClock,
     InMemoryNotificationStateStore,
@@ -66,10 +67,10 @@ class _Run:
     def deps(self, **overrides: Any) -> PipelineDeps:
         base: dict[str, Any] = {
             "setup_services_and_config": lambda _force: SETUP,
-            "check_update_conditions": lambda _config, _services: (True, CHECK),
+            "check_update_conditions": lambda _config, _services, _now: (True, CHECK),
             "fetch_etr_data": lambda *_args, **_kwargs: (ETR_TABLE, ETR_TABLE, True, ETR_UPDATED),
             "fetch_flabs_data": lambda *_args, **_kwargs: ({}, None),
-            "get_schedule_data": lambda _updated: (TIPOFFS, {}),
+            "get_schedule_data": lambda _updated, _now: (TIPOFFS, {}),
             "enrich_with_schedule": lambda *_args: None,
             "write_etr_sheet": self.recorder("write_etr"),
             "process_flabs_projections": lambda *_args: ({}, {}),
@@ -104,7 +105,7 @@ def test_fallback_etr_update_time_is_passed_to_snapshot_writer():
     check = replace(CHECK, etr_updated_at_is_fallback=True)
 
     run_pipeline(
-        run.deps(check_update_conditions=lambda _config, _services: (True, check)),
+        run.deps(check_update_conditions=lambda _config, _services, _now: (True, check)),
         force_update=False,
         last_updated_file="last.json",
     )
@@ -133,7 +134,7 @@ def test_no_snapshot_on_early_return_runs():
     run = _Run()
 
     run_pipeline(
-        run.deps(check_update_conditions=lambda _config, _services: (False, CHECK)),
+        run.deps(check_update_conditions=lambda _config, _services, _now: (False, CHECK)),
         force_update=False,
         last_updated_file="last.json",
     )
@@ -150,8 +151,8 @@ def test_failed_etr_fetch_without_previous_timestamp_skips_snapshot(monkeypatch,
     )
     checks: list[UpdateCheck] = []
 
-    def recording_check(config: RunConfig, svc: Services) -> tuple[bool, UpdateCheck]:
-        should_run, check = run_setup.check_update_conditions(config, svc)
+    def recording_check(config: RunConfig, svc: Services, _now: datetime) -> tuple[bool, UpdateCheck]:
+        should_run, check = run_setup.check_update_conditions(config, svc, now=lambda: FIXED_NOW)
         checks.append(check)
         return should_run, check
 

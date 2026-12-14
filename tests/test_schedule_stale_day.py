@@ -1,6 +1,7 @@
 """Just after midnight the NBA live scoreboard still serves last night's games; they must not become today's slate."""
 
 import json
+import os
 from datetime import UTC, date, datetime
 
 import requests
@@ -20,6 +21,7 @@ SUNDAY_LATE = datetime(2026, 12, 14, 3, 30, tzinfo=UTC)  # 10:30 PM ET Sunday, M
 def _write_cache(directory, day: date, tipoffs: dict[str, str], matchups: dict[str, str]):
     path = directory / f"{day.isoformat()}.json"
     path.write_text(json.dumps({"tipoffs": tipoffs, "matchups": matchups}), encoding="utf-8")
+    os.utime(path, (JUST_AFTER_MIDNIGHT.timestamp(), JUST_AFTER_MIDNIGHT.timestamp()))  # written at the synthetic now
     return path
 
 
@@ -66,6 +68,7 @@ def test_fresh_wrong_day_cache_is_a_miss_and_is_rewritten(tmp_path) -> None:
         cache_paths_for=_paths(path),
         live_fetch=lambda *_: ({}, {}),
         stats_fetch=lambda *_: ({"BOS": SUNDAY_EARLY}, {"BOS": "NYK@BOS"}),
+        now=JUST_AFTER_MIDNIGHT,
     )
 
     assert tipoffs == {"BOS": SUNDAY_EARLY}
@@ -74,11 +77,6 @@ def test_fresh_wrong_day_cache_is_a_miss_and_is_rewritten(tmp_path) -> None:
 
 
 def test_live_scoreboard_still_on_last_night_falls_through_to_stats(tmp_path, monkeypatch) -> None:
-    class FrozenDatetime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return JUST_AFTER_MIDNIGHT.astimezone(tz)
-
     def get_response(url, **_kwargs):
         response = requests.Response()
         response.url = url
@@ -96,23 +94,18 @@ def test_live_scoreboard_still_on_last_night_falls_through_to_stats(tmp_path, mo
     session = requests.Session()
     monkeypatch.setattr(session, "get", get_response)
     monkeypatch.setattr(NBALiveHTTP, "_session", session)
-    monkeypatch.setattr(sched, "datetime", FrozenDatetime)
 
-    assert sched._try_live_scoreboard_for(SUNDAY, None) == ({}, {})
+    assert sched._try_live_scoreboard_for(SUNDAY, None, now=JUST_AFTER_MIDNIGHT) == ({}, {})
     tipoffs, _ = sched.get_team_schedule(
         SUNDAY,
         cache_paths_for=_paths(tmp_path / "schedule.json"),
         stats_fetch=lambda *_: ({"BOS": SUNDAY_EARLY}, {"BOS": "NYK@BOS"}),
+        now=JUST_AFTER_MIDNIGHT,
     )
     assert tipoffs == {"BOS": SUNDAY_EARLY}
 
 
 def test_live_games_from_another_eastern_day_are_dropped_from_todays_board(monkeypatch) -> None:
-    class FrozenDatetime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return JUST_AFTER_MIDNIGHT.astimezone(tz)
-
     def get_response(url, **_kwargs):
         response = requests.Response()
         response.url = url
@@ -135,9 +128,8 @@ def test_live_games_from_another_eastern_day_are_dropped_from_todays_board(monke
     session = requests.Session()
     monkeypatch.setattr(session, "get", get_response)
     monkeypatch.setattr(NBALiveHTTP, "_session", session)
-    monkeypatch.setattr(sched, "datetime", FrozenDatetime)
 
-    tipoffs, matchups = sched._try_live_scoreboard_for(SUNDAY, None)
+    tipoffs, matchups = sched._try_live_scoreboard_for(SUNDAY, None, now=JUST_AFTER_MIDNIGHT)
 
     assert set(tipoffs) == {"BOS", "NYK"}
     assert set(matchups) == {"BOS", "NYK"}

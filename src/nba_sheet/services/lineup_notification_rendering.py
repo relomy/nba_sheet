@@ -194,11 +194,9 @@ def compact_tipoff(value: str | None) -> str:
     return f"{hour}{minute}"
 
 
-def format_relative_age(updated_at: datetime | None, now: datetime | None = None) -> str:
+def format_relative_age(updated_at: datetime | None, now: datetime) -> str:
     if updated_at is None:
         return "n/a"
-    if now is None:
-        now = datetime.now(UTC)
     if updated_at.tzinfo is None:
         updated_at = updated_at.replace(tzinfo=UTC)
     if now.tzinfo is None:

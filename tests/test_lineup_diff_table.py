@@ -8,6 +8,7 @@ from nba_sheet.services.lineup_change_notifications import generate_compact_chan
 from nba_sheet.services.lineup_diff_table import build_lineup_diff_table
 from nba_sheet.services.opto_comparison import OptoComparison, compare_optos
 from nba_sheet.services.types import LineupEntry
+from tests.clock_lock import FIXED_NOW
 from tests.lineup_notification_helpers import assert_code_block_lines_fit_budget, lineup_entry, opto
 from tests.typed_fixtures import lineup_change
 
@@ -64,7 +65,7 @@ def _render(old: list[LineupEntry], new: list[LineupEntry]) -> str:
         "new_lineup": new,
         "old_lineup": old,
     }
-    message = generate_compact_change_notifications([lineup_change(change)])[0]
+    message = generate_compact_change_notifications([lineup_change(change)], now=FIXED_NOW)[0]
     assert_code_block_lines_fit_budget(message)
     return message
 

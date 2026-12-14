@@ -1,5 +1,6 @@
 import logging
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
+from datetime import datetime
 from typing import Any
 
 import requests
@@ -14,9 +15,11 @@ class FlabsService(CookieSessionService):
     COOKIE_FILE = str(app_config.flabs_cookie_path())
     COOKIE_EXPIRATION = 24 * 60 * 60  # 24 hours in seconds
 
-    def __init__(self, username: str, password: str, logger: logging.Logger | None = None) -> None:
+    def __init__(
+        self, username: str, password: str, logger: logging.Logger | None = None, *, now: Callable[[], datetime]
+    ) -> None:
         service_logger = logger or logging.getLogger("services.flabs.cookie_session")
-        super().__init__(logger=service_logger)
+        super().__init__(logger=service_logger, now=now)
         self.login_url = "https://www.fantasylabs.com/token/?afmc="
         self.account_url = "https://www.fantasylabs.com/subscription/my-account/"
         self.username = username
