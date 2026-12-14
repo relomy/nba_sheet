@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any, cast
@@ -154,7 +153,7 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
 
 
 def _check_flabs_metadata(
-    services: Services, last_updated_flabs: datetime | None, logger: logging.Logger, now: Callable[[], datetime]
+    services: Services, last_updated_flabs: datetime | None, logger: logging.Logger, now: datetime
 ) -> tuple[Any, datetime | None, bool]:
     """Return (metadata, updated_at, changed) for FLabs, without a network call when disabled."""
     if services.flabs_disabled:
@@ -163,7 +162,7 @@ def _check_flabs_metadata(
     flabs_service = services.flabs_service
     if flabs_service is None:
         logger.warning("Skipping FLabs metadata check; not logged in.")
-        return {}, last_updated_flabs or now(), False
+        return {}, last_updated_flabs or now, False
     flabs_provider = FlabsProvider(flabs_service.session, logger)
     flabs_update = flabs_provider.check_update(previous_updated_at=last_updated_flabs, now=now)
     metadata = flabs_update.metadata
@@ -193,7 +192,7 @@ def _login_etr(
     logger: logging.Logger,
     decision: CooldownDecision,
     cooldown: EtrCooldown,
-    now: Callable[[], datetime],
+    now: clock.Now,  # the service's cookie jar stamps and expires cookies as time passes
 ) -> tuple[EtrService, CooldownDecision]:
     """Requests login, skipped while the shared cooldown denies ETR contact.
 
@@ -241,7 +240,7 @@ def _warn_if_no_projections(update: ProviderUpdate, logger: logging.Logger) -> N
 
 
 def _fetch_etr_update(
-    services: Services, last_updated_etr: datetime | None, logger: logging.Logger, now: Callable[[], datetime]
+    services: Services, last_updated_etr: datetime | None, logger: logging.Logger, now: datetime
 ) -> ProviderUpdate:
     """Contact ETR unless the cooldown forbids it; a skip keeps the previous timestamp."""
     decision = services.etr_decision
@@ -264,7 +263,7 @@ def _fetch_etr_update(
 
 
 def _check_etr_update(
-    services: Services, last_updated_etr: datetime | None, logger: logging.Logger, now: Callable[[], datetime]
+    services: Services, last_updated_etr: datetime | None, logger: logging.Logger, now: datetime
 ) -> tuple[ProviderUpdate, datetime, bool]:
     """Return the provider's update, the ETR update time to use, and whether that time is made up."""
     etr_update = _fetch_etr_update(services, last_updated_etr, logger, now)
@@ -274,17 +273,15 @@ def _check_etr_update(
     elif last_updated_etr is not None:
         last_updated_on_etr, is_fallback = last_updated_etr, False
     else:
-        last_updated_on_etr, is_fallback = now(), True
+        last_updated_on_etr, is_fallback = now, True
     logger.info("ETR projections last updated: %s", last_updated_on_etr.isoformat())
     return etr_update, last_updated_on_etr, is_fallback
 
 
-def check_update_conditions(
-    config: RunConfig, services: Services, now: Callable[[], datetime]
-) -> tuple[bool, UpdateCheck]:
+def check_update_conditions(config: RunConfig, services: Services, now: datetime) -> tuple[bool, UpdateCheck]:
     """Check if updates are needed; return the decision to continue and the check outcome.
 
-    ``now`` is a callable: a fallback update time is stamped when the fallback happens, after the network fetches.
+    ``now`` is the run's start; a fallback update time is stamped with it.
     """
     logger = logging.getLogger(__name__)
 

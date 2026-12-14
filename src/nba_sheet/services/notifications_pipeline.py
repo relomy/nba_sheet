@@ -1,13 +1,11 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import cast
 
 from dfs_common.discord import WebhookSender
 
-from nba_sheet import clock as system_clock
 from nba_sheet.services import topn_structure_notification_state as topn_notification_state
 from nba_sheet.services.lineup_card import SHEET_URL
 from nba_sheet.services.lineup_handler import NotificationStateStore, normalize_metric_state
@@ -183,11 +181,6 @@ def _send_topn_and_save_state(
         topn_state_store.save(next_state)
 
 
-def utc_now() -> datetime:
-    """The production clock for lineup notifications."""
-    return system_clock.now(UTC)
-
-
 def handle_notifications_and_changes(
     optimal_lineups: OptimalLineups,
     bot: WebhookSender,
@@ -203,7 +196,7 @@ def handle_notifications_and_changes(
     settings: NotificationSettings,
     state_store: NotificationStateStore,
     topn_state_store: TopNNotificationStateStore,
-    clock: Callable[[], datetime],
+    now: datetime,
     etr_dict: ProjectionTable,
     flabs_dict: ProjectionTable,
     combined_all_dict: ProjectionTable,
@@ -219,7 +212,7 @@ def handle_notifications_and_changes(
     ``settings`` are the config settings, resolved once in ``config.py``. ``state_store`` loads the
     notification state once and saves it after each Metric. ``topn_state_store`` holds Top-N state,
     saved only once its update is delivered or when it doesn't send. ``bot`` sends the messages.
-    ``clock`` gives this run's time: the data-age line in messages is measured from it, and Top-N
+    ``now`` is this run's time: the data-age line in messages is measured from it, and Top-N
     cooldown and stabilization are judged by it. Metrics missing from ``optimal_lineups`` keep their
     stored state.
 
@@ -248,7 +241,7 @@ def handle_notifications_and_changes(
         etr_last_updated=etr_last_updated,
         flabs_last_updated=flabs_last_updated,
         flabs_status=flabs_status,
-        now=clock(),
+        now=now,
         bot=bot,
         logger=logger,
         discord_components_v2=settings.discord_components_v2,

@@ -7,6 +7,7 @@ from typing import NamedTuple, Protocol
 
 from dfs_common.discord import WebhookSender
 
+from nba_sheet.clock import Now
 from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
 from nba_sheet.services.browser_snapshot_writer import BrowserSnapshotWriter
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
@@ -52,7 +53,7 @@ class HandleNotificationsAndChanges(Protocol):
         settings: NotificationSettings,
         state_store: NotificationStateStore,
         topn_state_store: TopNNotificationStateStore,
-        clock: Callable[[], datetime],
+        now: datetime,
         etr_dict: ProjectionTable,
         flabs_dict: ProjectionTable,
         combined_all_dict: ProjectionTable,
@@ -82,7 +83,7 @@ class PipelineDeps(NamedTuple):
     """Callable bundle used to assemble pipeline behavior."""
 
     setup_services_and_config: Callable[[bool], PipelineSetup]
-    check_update_conditions: Callable[[RunConfig, Services, Callable[[], datetime]], tuple[bool, UpdateCheck]]
+    check_update_conditions: Callable[[RunConfig, Services, datetime], tuple[bool, UpdateCheck]]
     fetch_etr_data: FetchEtrData
     fetch_flabs_data: FetchFlabsData
     get_schedule_data: Callable[[datetime, datetime], ScheduleResult]
@@ -122,7 +123,7 @@ class PipelineDeps(NamedTuple):
     write_browser_snapshot: BrowserSnapshotWriter
     notification_state_store: NotificationStateStore
     topn_notification_state_store: TopNNotificationStateStore
-    clock: Callable[[], datetime]
+    clock: Now  # the entry point's clock; run_pipeline reads it once and passes the value down
 
 
 def _etr_timestamp_to_save(
@@ -144,7 +145,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     setup = deps.setup_services_and_config(force_update)
     config, services = setup.config, setup.services
     now = deps.clock()  # the run's start: every step below that needs the time takes this one value
-    should_run, check = deps.check_update_conditions(config, services, deps.clock)
+    should_run, check = deps.check_update_conditions(config, services, now)
     if not should_run:
         return
 
@@ -230,7 +231,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             settings=settings,
             state_store=deps.notification_state_store,
             topn_state_store=deps.topn_notification_state_store,
-            clock=deps.clock,
+            now=now,
             etr_dict=data_dict,
             flabs_dict=flabs_all_dict,
             combined_all_dict=combined_all_dict,
@@ -269,6 +270,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
 
     _write_browser_snapshot(
         deps,
+        now,
         data_dict,
         optimal_lineups,
         last_updated_on_etr,
@@ -279,6 +281,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
 
 def _write_browser_snapshot(
     deps: PipelineDeps,
+    now: datetime,
     etr_table: ProjectionTable,
     optimal_lineups: OptimalLineups,
     etr_updated_at: datetime | None,
@@ -293,7 +296,7 @@ def _write_browser_snapshot(
                 optimal_lineups.get(ETR.key),
                 etr_updated_at,
                 team_tipoffs,
-                deps.clock,
+                now,
                 etr_updated_at_is_fallback,
             )
         )

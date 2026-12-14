@@ -1,6 +1,5 @@
 # services/implementations/fantasylabs/flabs_projection_metadata_service.py
 
-from collections.abc import Callable
 from datetime import UTC, datetime
 from zoneinfo import ZoneInfo
 
@@ -30,8 +29,8 @@ class FlabsProjectionMetadataService:
                 return str(value), key
         return None, None
 
-    def fetch(self, now: Callable[[], datetime]):
-        date_str = now().astimezone().strftime("%m-%d-%Y")
+    def fetch(self, now: datetime):
+        date_str = now.astimezone().strftime("%m-%d-%Y")
 
         url = self.URL_TEMPLATE.format(date_str=date_str)
         self.logger.info(f"Fetching FLabs projection metadata: {url}")
@@ -60,8 +59,7 @@ class FlabsProjectionMetadataService:
                 keys,
             )
             created_date = (
-                now()
-                .astimezone(UTC)
+                now.astimezone(UTC)
                 .replace(microsecond=0)
                 .isoformat()
                 .replace(

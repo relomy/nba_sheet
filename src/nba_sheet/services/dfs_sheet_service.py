@@ -1,10 +1,9 @@
 """Service layer for NBA sheet operations."""
 
 import logging
-from collections.abc import Callable
-from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from nba_sheet.clock import Now
 from nba_sheet.services.dfs_sheet_domain import build_lineup_values, build_player_list_values
 from nba_sheet.services.dfs_sheet_repository import DfsSheetRepository
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
@@ -14,7 +13,7 @@ if TYPE_CHECKING:
 
 
 class DfsSheetService:
-    def __init__(self, repo: DfsSheetRepository, now: Callable[[], datetime]) -> None:
+    def __init__(self, repo: DfsSheetRepository, now: Now) -> None:
         self._repo = repo
         # A callable, not a value: each "Last Updated" cell is stamped when its sheet is written, later in the run.
         self._now = now

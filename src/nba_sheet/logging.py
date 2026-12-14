@@ -62,6 +62,7 @@ def configure_logging() -> logging.Logger:
 
     if not _has_marked_handler(logger, "file"):
         try:
+            # Logging setup is an entry point, so it reads the clock itself.
             log_file = _log_file_path(clock.now())  # naive local time: the log file is named for the local date
             log_file.parent.mkdir(parents=True, exist_ok=True)
             file_handler = logging.FileHandler(log_file, encoding="utf-8")

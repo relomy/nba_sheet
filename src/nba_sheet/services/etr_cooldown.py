@@ -10,6 +10,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any
 
+from nba_sheet.clock import Now
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.slate_window import (
     COOLDOWN_CAP_PRE,
@@ -206,11 +207,10 @@ def decide(
 class EtrCooldown:
     """Read the state once in `begin`, write it in `begin` and again when the outcome is recorded."""
 
-    def __init__(
-        self, path: str | Path, clock: Callable[[], datetime], slate_window: SlateWindowSource = no_slate_window
-    ) -> None:
+    def __init__(self, path: str | Path, clock: Now, slate_window: SlateWindowSource = no_slate_window) -> None:
         """`slate_window(now)` gives the day's slate window, or None for the daytime rule."""
         self._path = Path(path)
+        # A callable, not a value: the cooldown reads time at `begin` and again when the outcome is recorded.
         self._clock = clock
         self._slate_window = slate_window
         self._state = CooldownState()

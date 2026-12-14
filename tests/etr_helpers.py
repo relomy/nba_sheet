@@ -15,6 +15,18 @@ PREVIOUS = datetime(2026, 12, 11, 1, 34, tzinfo=UTC)
 SIGN_IN = "<html>wp-login</html>"
 
 
+class StubEtrService:
+    """An EtrService stand-in that takes the constructor's arguments and logs in without a network."""
+
+    def __init__(self, username: str, password: str, *, now) -> None:
+        self.username = username
+        self.password = password
+        self.logged_in = False
+
+    def login(self) -> None:
+        self.logged_in = True
+
+
 class FakeClock:
     def __init__(self, now: datetime = T0) -> None:
         self.now = now
@@ -37,9 +49,9 @@ class FakeEtrControl:
         """A stand-in for EtrService whose login and projections GET succeed or fail as this control says."""
         control = self
 
-        class FakeEtr:
+        class FakeEtr(StubEtrService):
             def __init__(self, username: str, password: str, *, now) -> None:
-                self.username, self.password = username, password
+                super().__init__(username, password, now=now)
                 self.is_logged_in = False
                 self.account_blocked = False
 
@@ -96,7 +108,7 @@ class EtrRun:
             etr_decision=decision,
             bot=self._bot,
         )
-        return setup_mod.check_update_conditions(run_config(last_updated_etr=PREVIOUS), svc, self.clock)[1]
+        return setup_mod.check_update_conditions(run_config(last_updated_etr=PREVIOUS), svc, self.clock())[1]
 
     def state(self) -> dict:
         return json.loads(self.path.read_text())

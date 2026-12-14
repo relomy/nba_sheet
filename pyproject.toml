@@ -86,11 +86,14 @@ exclude = []
 name = "pypi"
 url = "https://pypi.org/simple"
 
+# Production: an entry point reads nba_sheet.clock.now once and passes `now` down as a value (see clock.py).
+# Tests: pass `now=`, or run under `with fixed_clock(<aware datetime>):` from tests.clock_lock.
+# time.monotonic is fine for durations.
 [tool.ruff.lint.flake8-tidy-imports.banned-api]
-"datetime.datetime.now".msg = "Production: an entry point reads nba_sheet.clock.now once and passes `now` down as a value (see clock.py). Tests: pass `now=`, or run under `with fixed_clock(<aware datetime>):` from tests.clock_lock. (time.monotonic is fine for durations.)"
-"datetime.datetime.utcnow".msg = "Production: an entry point reads nba_sheet.clock.now once and passes `now` down as a value (see clock.py). Tests: pass `now=`, or run under `with fixed_clock(<aware datetime>):` from tests.clock_lock. (time.monotonic is fine for durations.)"
-"datetime.date.today".msg = "Production: an entry point reads nba_sheet.clock.now once and passes `now` down as a value (see clock.py). Tests: pass `now=`, or run under `with fixed_clock(<aware datetime>):` from tests.clock_lock. (time.monotonic is fine for durations.)"
-"time.time".msg = "Production: an entry point reads nba_sheet.clock.now once and passes `now` down as a value (see clock.py). Tests: pass `now=`, or run under `with fixed_clock(<aware datetime>):` from tests.clock_lock. (time.monotonic is fine for durations.)"
+"datetime.datetime.now".msg = "use nba_sheet.clock.now()"
+"datetime.datetime.utcnow".msg = "use nba_sheet.clock.now()"
+"datetime.date.today".msg = "use nba_sheet.clock.now()"
+"time.time".msg = "use nba_sheet.clock.now()"
 
 [tool.ruff.lint.per-file-ignores]
 # The clock seam and its own test are the only modules that read the system clock.

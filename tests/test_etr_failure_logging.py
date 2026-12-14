@@ -98,7 +98,7 @@ def test_each_failure_logs_one_categorised_warning(monkeypatch, tmp_path, caplog
     provider = _provider(monkeypatch, tmp_path, fetch)
 
     with caplog.at_level(logging.INFO, logger="etr-test"):
-        update = provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
+        update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
     assert update.changed is False and update.metadata["response"] is None
     failures = [r for r in caplog.records if r.name == "etr-test" and r.levelno >= logging.WARNING]
@@ -119,7 +119,7 @@ def test_requests_cloudflare_header_is_classified(monkeypatch, tmp_path, caplog)
 
     with caplog.at_level(logging.INFO, logger="etr-test"):
         try:
-            provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
+            provider.check_update(previous_updated_at=None, now=FIXED_NOW)
         finally:
             held.close()
 
@@ -139,7 +139,7 @@ def test_curl_cffi_response_cloudflare_header_is_classified(monkeypatch, tmp_pat
 
     with caplog.at_level(logging.INFO, logger="etr-test"):
         try:
-            provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
+            provider.check_update(previous_updated_at=None, now=FIXED_NOW)
         finally:
             held.close()
 
@@ -154,7 +154,7 @@ def test_lock_held_is_logged_but_not_a_failure(monkeypatch, tmp_path, caplog) ->
 
     with caplog.at_level(logging.INFO, logger="etr-test"):
         try:
-            provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
+            provider.check_update(previous_updated_at=None, now=FIXED_NOW)
         finally:
             held.close()
 
@@ -171,7 +171,7 @@ def test_lock_held_skip_hides_the_requests_failure(monkeypatch, tmp_path) -> Non
     assert held is not None
     provider = EtrProvider(cast(Any, service), logger=logging.getLogger("etr-test"))
     try:
-        provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
+        provider.check_update(previous_updated_at=None, now=FIXED_NOW)
     finally:
         held.close()
     assert provider.failure_category is None
@@ -182,7 +182,7 @@ def test_logs_exclude_page_bodies_and_credentials(monkeypatch, tmp_path, caplog)
     provider = _provider(monkeypatch, tmp_path, lambda *_a, **_k: html)
 
     with caplog.at_level(logging.DEBUG, logger="etr-test"):
-        provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
+        provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
     assert SECRET_BODY not in caplog.text
     assert "secret" not in caplog.text
@@ -192,7 +192,7 @@ def test_success_still_returns_projections_without_failure_log(monkeypatch, tmp_
     provider = _provider(monkeypatch, tmp_path, lambda *_a, **_k: PROJECTION_HTML)
 
     with caplog.at_level(logging.INFO, logger="etr-test"):
-        update = provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
+        update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
     assert update.changed is True
     assert "ETR fetch failed" not in caplog.text
@@ -212,7 +212,7 @@ def test_block_page_from_requests_ends_the_fetch_before_the_browser(monkeypatch,
     provider = EtrProvider(cast(Any, service), logger=logging.getLogger("etr-test"))
 
     with caplog.at_level(logging.INFO, logger="etr-test"):
-        provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
+        provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
     assert calls == []
     assert provider.failure_category == "account_blocked"

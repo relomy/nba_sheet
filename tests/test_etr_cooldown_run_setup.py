@@ -77,7 +77,7 @@ class _Run:
         etr = _Etr(self.requests_html)
         svc = services(etr_service=etr, flabs_disabled=True, etr_cooldown=cooldown, etr_decision=decision)
         config = run_config(last_updated_etr=PREVIOUS, force_update=force_update)
-        result = setup_mod.check_update_conditions(config, svc, now=lambda: FIXED_NOW)
+        result = setup_mod.check_update_conditions(config, svc, now=FIXED_NOW)
         assert (etr.gets == 0) == (self.requests_html is None)
         return result
 

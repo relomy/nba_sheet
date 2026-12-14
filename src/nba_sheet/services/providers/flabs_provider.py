@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 import logging
-from collections.abc import Callable
 from datetime import UTC, datetime
 from typing import Any
 
@@ -26,7 +25,7 @@ class FlabsProvider:
         self._session = session
         self._logger = logger or logging.getLogger(__name__)
 
-    def check_update(self, previous_updated_at: datetime | None, now: Callable[[], datetime]) -> ProviderUpdate:
+    def check_update(self, previous_updated_at: datetime | None, now: datetime) -> ProviderUpdate:
         metadata_service = FlabsProjectionMetadataService(self._session, self._logger)
         metadata = metadata_service.fetch(now)
         updated_at = _parse_flabs_created_date(metadata["created_date"]).astimezone(UTC)

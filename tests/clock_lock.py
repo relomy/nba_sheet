@@ -37,6 +37,11 @@ def install() -> None:
         REAL_NOW = clock.replace_source(_locked_now)
 
 
+def as_read_in(moment: datetime.datetime, tz: datetime.tzinfo | None = None) -> datetime.datetime:
+    """``moment`` as ``datetime.datetime.now(tz)`` would have read it: in ``tz``, or naive local time for ``None``."""
+    return moment.astimezone().replace(tzinfo=None) if tz is None else moment.astimezone(tz)
+
+
 @contextmanager
 def fixed_clock(moment: datetime.datetime) -> Generator[None]:
     """Run with ``clock.now`` fixed at ``moment`` (tz-aware): in ``tz`` for an aware read, local time for a naive one.
@@ -45,7 +50,7 @@ def fixed_clock(moment: datetime.datetime) -> Generator[None]:
     """
 
     def fixed(tz: datetime.tzinfo | None) -> datetime.datetime:
-        return clock.wall(moment, tz)
+        return as_read_in(moment, tz)
 
     previous = clock.replace_source(fixed)
     try:

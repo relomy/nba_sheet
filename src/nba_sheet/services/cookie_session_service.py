@@ -3,12 +3,12 @@ from __future__ import annotations
 import logging
 import os
 import pickle
-from collections.abc import Callable
-from datetime import datetime
 from typing import Any
 
 import requests
 import requests.cookies
+
+from nba_sheet.clock import Now
 
 
 class CookieSessionService:
@@ -19,7 +19,7 @@ class CookieSessionService:
     # Jar types a saved cookie file may hold; subclasses with another HTTP client extend this.
     COOKIE_JAR_TYPES: tuple[type, ...] = (requests.cookies.RequestsCookieJar,)
 
-    def __init__(self, logger: logging.Logger | None = None, *, now: Callable[[], datetime]) -> None:
+    def __init__(self, logger: logging.Logger | None = None, *, now: Now) -> None:
         self.logger = logger or logging.getLogger(__name__)
         # A callable, not a value: the service outlives one login, and a cookie is stamped and aged when it is saved or loaded.
         self._now = now

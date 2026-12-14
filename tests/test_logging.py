@@ -2,8 +2,7 @@ import logging
 from pathlib import Path
 
 import nba_sheet.logging as logging_module
-from nba_sheet import clock
-from tests.clock_lock import FIXED_NOW, fixed_clock
+from tests.clock_lock import FIXED_NOW, as_read_in, fixed_clock
 
 
 def test_configure_logging_sets_level_and_squelches_noisy_loggers(monkeypatch, tmp_path):
@@ -28,7 +27,7 @@ def test_configure_logging_sets_level_and_squelches_noisy_loggers(monkeypatch, t
 
         file_handlers = [handler for handler in root_logger.handlers if isinstance(handler, logging.FileHandler)]
         assert len(file_handlers) == 1
-        expected_filename = f"{clock.wall(FIXED_NOW):%Y-%m-%d}.log"
+        expected_filename = f"{as_read_in(FIXED_NOW):%Y-%m-%d}.log"
         assert Path(file_handlers[0].baseFilename) == tmp_path / expected_filename
 
         assert logging.getLogger("googleapiclient.discovery").level == logging.INFO

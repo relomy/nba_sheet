@@ -26,9 +26,9 @@ def test_fixed_clock_serves_the_moment_in_the_requested_zone_and_restores_the_lo
         clock.now()
 
 
-def test_wall_is_the_moment_as_a_read_would_see_it() -> None:
-    assert clock.wall(FIXED_NOW, datetime.UTC) == FIXED_NOW
-    assert clock.wall(FIXED_NOW).tzinfo is None
+def test_as_read_in_is_the_moment_as_a_read_would_see_it() -> None:
+    assert clock_lock.as_read_in(FIXED_NOW, datetime.UTC) == FIXED_NOW
+    assert clock_lock.as_read_in(FIXED_NOW).tzinfo is None
 
 
 def test_the_real_source_reads_the_real_clock() -> None:

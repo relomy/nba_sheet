@@ -13,7 +13,7 @@ from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import EtrTopNAnalysis
 from tests.lineup_notification_helpers import (
-    FixedClock,
+    FIXED_NOW,
     InMemoryNotificationStateStore,
     InMemoryTopNNotificationStateStore,
     RecordingSender,
@@ -90,7 +90,7 @@ def _notify(
         combined_all_dict={},
         state_store=InMemoryNotificationStateStore(),
         topn_state_store=topn_store,
-        clock=FixedClock(),
+        now=FIXED_NOW,
         etr_topn_analysis=analysis,
     )
 

@@ -41,7 +41,7 @@ def test_etr_provider_check_update_exposes_response_metadata(monkeypatch) -> Non
         raise AssertionError("usable requests projections should skip Chromium")
 
     monkeypatch.setattr(provider, "_fetch_html_with_browser", unexpected_browser)
-    update = provider.check_update(previous_updated_at=previous, now=lambda: FIXED_NOW)
+    update = provider.check_update(previous_updated_at=previous, now=FIXED_NOW)
 
     assert update.changed is True
     assert update.updated_at == current
@@ -58,7 +58,7 @@ def test_etr_provider_marks_present_timestamp_as_real(monkeypatch) -> None:
     provider = EtrProvider(etr_service=cast(Any, _EtrServiceFake()))
     monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
 
-    update = provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
+    update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
     assert update.updated_at == current
     assert update.updated_at_is_fallback is False
@@ -72,7 +72,7 @@ def test_etr_provider_marks_missing_timestamp_as_fallback(monkeypatch) -> None:
     provider = EtrProvider(etr_service=cast(Any, _EtrServiceFake()))
     monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
 
-    update = provider.check_update(previous_updated_at=None, now=lambda: FIXED_NOW)
+    update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
     assert update.updated_at is not None
     assert update.updated_at_is_fallback is True
@@ -109,7 +109,7 @@ def test_flabs_provider_check_update_uses_metadata_timestamp(monkeypatch) -> Non
     )
 
     provider = FlabsProvider(session=cast(Any, _SessionFake()))
-    update = provider.check_update(previous_updated_at=previous, now=lambda: FIXED_NOW)
+    update = provider.check_update(previous_updated_at=previous, now=FIXED_NOW)
 
     assert update.changed is True
     assert update.updated_at == datetime(2026, 2, 8, 17, 30, tzinfo=UTC)
@@ -131,7 +131,7 @@ def test_flabs_provider_check_update_treats_fallback_timestamp_as_unchanged(monk
     )
 
     provider = FlabsProvider(session=cast(Any, _SessionFake()))
-    update = provider.check_update(previous_updated_at=previous, now=lambda: FIXED_NOW)
+    update = provider.check_update(previous_updated_at=previous, now=FIXED_NOW)
 
     assert update.changed is False
     assert update.updated_at == previous
@@ -167,7 +167,7 @@ def test_etr_provider_check_update_skips_when_not_logged_in(monkeypatch) -> None
 
     provider = EtrProvider(etr_service=cast(Any, service))
     monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
-    update = provider.check_update(previous_updated_at=previous, now=lambda: FIXED_NOW)
+    update = provider.check_update(previous_updated_at=previous, now=FIXED_NOW)
 
     assert update.changed is False
     assert update.updated_at == previous
@@ -191,7 +191,7 @@ def test_etr_provider_check_update_handles_error_response_without_proceeding(mon
     previous = datetime(2026, 2, 8, 17, 0, tzinfo=UTC)
     provider = EtrProvider(etr_service=cast(Any, _ErrorEtrServiceFake()))
     monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
-    update = provider.check_update(previous_updated_at=previous, now=lambda: FIXED_NOW)
+    update = provider.check_update(previous_updated_at=previous, now=FIXED_NOW)
 
     assert update.changed is False
     assert update.updated_at == previous

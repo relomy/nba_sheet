@@ -10,7 +10,7 @@ from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import OptimalLineups, ProjectionTable
 from tests.lineup_notification_helpers import (
-    FixedClock,
+    FIXED_NOW,
     InMemoryTopNNotificationStateStore,
     RecordingSender,
     opto_from_table,
@@ -50,7 +50,7 @@ def notify(
         combined_all_dict=combined_dict or {},
         state_store=store,
         topn_state_store=InMemoryTopNNotificationStateStore(),
-        clock=FixedClock(),
+        now=FIXED_NOW,
     )
 
 

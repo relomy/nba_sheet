@@ -233,7 +233,7 @@ def test_after_last_tip_skip_logs_why_and_that_etr_resumes_next_day(caplog) -> N
 
     svc = services(etr_decision=CooldownDecision(False, AFTER_LAST_TIP, None))
     with caplog.at_level(logging.INFO):
-        update = setup_mod._fetch_etr_update(svc, NOON, logging.getLogger("t"), now=lambda: FIXED_NOW)
+        update = setup_mod._fetch_etr_update(svc, NOON, logging.getLogger("t"), now=FIXED_NOW)
     assert update.changed is False
     assert "tipped off" in caplog.text
     assert "resumes the next day" in caplog.text

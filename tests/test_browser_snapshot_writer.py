@@ -10,11 +10,11 @@ from nba_sheet.paths import repo_file
 from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
 from nba_sheet.services.browser_snapshot_writer import write_browser_snapshot
 from tests.browser_snapshot_helpers import (
+    CAPTURED_AT,
     ETR_UPDATED_AT,
     GOLDEN_SNAPSHOT_PATH,
     etr_opto,
     etr_table,
-    fixed_clock,
     golden_etr_table,
     golden_rows,
     golden_tipoffs,
@@ -28,7 +28,7 @@ def test_writes_the_snapshot_file_and_logs_the_outcome(tmp_path: Path, caplog) -
     caplog.set_level(logging.INFO)
 
     write_browser_snapshot(
-        path, BrowserSnapshotInputs(golden_etr_table(), etr_opto(rows), ETR_UPDATED_AT, golden_tipoffs(), fixed_clock)
+        path, BrowserSnapshotInputs(golden_etr_table(), etr_opto(rows), ETR_UPDATED_AT, golden_tipoffs(), CAPTURED_AT)
     )
 
     assert path.read_text() == GOLDEN_SNAPSHOT_PATH.read_text()
@@ -41,7 +41,7 @@ def test_skipped_build_leaves_the_previous_file(tmp_path: Path, caplog) -> None:
     rows = golden_rows()
 
     write_browser_snapshot(
-        path, BrowserSnapshotInputs(etr_table(rows), None, ETR_UPDATED_AT, golden_tipoffs(), fixed_clock)
+        path, BrowserSnapshotInputs(etr_table(rows), None, ETR_UPDATED_AT, golden_tipoffs(), CAPTURED_AT)
     )
 
     assert path.read_text() == "previous"
@@ -53,7 +53,7 @@ def test_missing_etr_update_time_skips(tmp_path: Path, caplog) -> None:
     rows = golden_rows()
 
     write_browser_snapshot(
-        path, BrowserSnapshotInputs(etr_table(rows), etr_opto(rows), None, golden_tipoffs(), fixed_clock)
+        path, BrowserSnapshotInputs(etr_table(rows), etr_opto(rows), None, golden_tipoffs(), CAPTURED_AT)
     )
 
     assert not path.exists()
@@ -73,7 +73,7 @@ def test_fallback_etr_update_time_skips_and_preserves_previous_file(tmp_path: Pa
             etr_opto=etr_opto(rows),
             etr_updated_at=ETR_UPDATED_AT,
             team_tipoffs=golden_tipoffs(),
-            clock=fixed_clock,
+            now=CAPTURED_AT,
             etr_updated_at_is_fallback=True,
         ),
     )

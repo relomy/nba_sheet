@@ -44,7 +44,7 @@ def test_fallback_timestamp_is_not_saved_and_later_real_update_is_detected(monke
     provider = EtrProvider(etr_service=cast(Any, _EtrServiceFake()))
     monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
 
-    fallback = provider.check_update(previous_updated_at=previous, now=lambda: fallback_wall_clock)
+    fallback = provider.check_update(previous_updated_at=previous, now=fallback_wall_clock)
     saved_timestamp = _etr_timestamp_to_save(True, fallback.updated_at, previous, True)
     assert _etr_timestamp_to_save(True, fallback.updated_at, None, True) is None
 
@@ -52,7 +52,7 @@ def test_fallback_timestamp_is_not_saved_and_later_real_update_is_detected(monke
         "nba_sheet.services.providers.etr_provider.EtrParser.parse_projections_last_updated",
         lambda _self, _html: real_update,
     )
-    real = provider.check_update(previous_updated_at=saved_timestamp, now=lambda: fallback_wall_clock)
+    real = provider.check_update(previous_updated_at=saved_timestamp, now=fallback_wall_clock)
 
     assert fallback.updated_at == fallback_wall_clock
     assert saved_timestamp == previous

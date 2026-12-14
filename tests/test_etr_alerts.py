@@ -83,9 +83,7 @@ class _Run:
             etr_cooldown=cooldown,
             etr_decision=cooldown.begin(),
         )
-        setup_mod.check_update_conditions(
-            run_config(last_updated_etr=PREVIOUS, force_update=True), svc, now=lambda: FIXED_NOW
-        )
+        setup_mod.check_update_conditions(run_config(last_updated_etr=PREVIOUS, force_update=True), svc, now=FIXED_NOW)
 
     def state(self) -> dict:
         return json.loads(self.path.read_text())

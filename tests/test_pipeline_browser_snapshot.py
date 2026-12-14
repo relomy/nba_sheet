@@ -97,7 +97,7 @@ def test_snapshot_written_after_last_updated_with_the_runs_etr_data():
 
     assert run.names() == ["write_etr", "notify", "final_out", "write_last", "write_snapshot"]
     snapshot_args = run.calls[-1][1]
-    assert snapshot_args == (BrowserSnapshotInputs(ETR_TABLE, ETR_OPTO, ETR_UPDATED, TIPOFFS, run.clock),)
+    assert snapshot_args == (BrowserSnapshotInputs(ETR_TABLE, ETR_OPTO, ETR_UPDATED, TIPOFFS, run.clock()),)
 
 
 def test_fallback_etr_update_time_is_passed_to_snapshot_writer():
@@ -112,7 +112,7 @@ def test_fallback_etr_update_time_is_passed_to_snapshot_writer():
 
     snapshot_args = run.calls[-1][1]
     assert snapshot_args == (
-        BrowserSnapshotInputs(ETR_TABLE, ETR_OPTO, ETR_UPDATED, TIPOFFS, run.clock, etr_updated_at_is_fallback=True),
+        BrowserSnapshotInputs(ETR_TABLE, ETR_OPTO, ETR_UPDATED, TIPOFFS, run.clock(), etr_updated_at_is_fallback=True),
     )
 
 
@@ -152,7 +152,7 @@ def test_failed_etr_fetch_without_previous_timestamp_skips_snapshot(monkeypatch,
     checks: list[UpdateCheck] = []
 
     def recording_check(config: RunConfig, svc: Services, _now: datetime) -> tuple[bool, UpdateCheck]:
-        should_run, check = run_setup.check_update_conditions(config, svc, now=lambda: FIXED_NOW)
+        should_run, check = run_setup.check_update_conditions(config, svc, now=FIXED_NOW)
         checks.append(check)
         return should_run, check
 

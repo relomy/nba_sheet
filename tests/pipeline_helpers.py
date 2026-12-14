@@ -1,6 +1,5 @@
 """Shared fakes for the run_pipeline tests: a recorded PipelineDeps bundle."""
 
-from collections.abc import Callable
 from datetime import datetime
 from typing import Any, cast
 
@@ -233,7 +232,7 @@ class DepsFactory:
             settings: NotificationSettings,
             state_store: NotificationStateStore,
             topn_state_store: TopNNotificationStateStore,
-            clock: Callable[[], datetime],
+            now: datetime,
             etr_dict: ProjectionTable | None = None,
             flabs_dict: ProjectionTable | None = None,
             combined_all_dict: ProjectionTable,
@@ -254,7 +253,7 @@ class DepsFactory:
                 settings=settings,
                 state_store=state_store,
                 topn_state_store=topn_state_store,
-                clock=clock,
+                now=now,
                 etr_dict=etr_dict,
                 flabs_dict=flabs_dict,
                 combined_all_dict=combined_all_dict,
