@@ -50,3 +50,4 @@ config.json
 etr_browser_login.lock
 etr_login_debug.png
 etr_browser_profile/
+.claude/
