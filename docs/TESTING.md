@@ -185,14 +185,29 @@ The `commit-msg` hook runs `uv run --frozen py-standard-commit-subject --file "$
 which requires `type(scope): lowercase summary` commit subjects (release-please
 keys on the type). CI checks the PR title the same way.
 
-The pre-commit hook runs `scripts/check-quality.sh`, which performs the format, lint, type,
-Xenon, and complexity-ratchet checks before each commit. The ratchet compares
+The pre-commit hook runs, in order, `scripts/check-token-budget.sh`,
+`scripts/check-web.sh` (below) and `scripts/check-quality.sh`, which performs
+the format, lint, type, Xenon, and complexity-ratchet checks. The ratchet compares
 the current worktree with `origin/main`. For an intentional local comparison
 against another base, override it for one run:
 
 ```bash
 QUALITY_BASE_REF=HEAD~1 git commit
 ```
+
+`scripts/check-web.sh` runs `tsc -b`, the type check in CI's `npm run build`,
+once per commit when a staged file is under `web/` or is a root package,
+TypeScript or Vite config file (the script holds the exact list). Other commits
+skip it. It needs no network but does need dependencies; install them
+once per clone or worktree, in the repo root (`package.json` lives there):
+
+```bash
+npm ci
+```
+
+Without `node_modules` the hook fails with that instruction instead of skipping.
+The check reads the working tree, not the index, so unstaged edits count.
+The repo has no web formatter or linter, so none runs here.
 
 The hook does not run the test suite; run `uv run pytest` for behavioral
 verification.
