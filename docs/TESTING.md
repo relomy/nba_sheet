@@ -194,6 +194,21 @@ against another base, override it for one run:
 QUALITY_BASE_REF=HEAD~1 git commit
 ```
 
+When a staged file is under `web/` (or is `package.json`, `package-lock.json`,
+`tsconfig.json`, `vite.config.ts` or `vitest.config.ts`), the hook also runs
+`scripts/check-web.sh`, one `tsc -p tsconfig.json --noEmit` per commit (the
+same type check as CI's `npm run build`). Commits that stage none of those
+files skip it. It needs no network but does need dependencies; install them
+once per clone or worktree, in the repo root (`package.json` lives there):
+
+```bash
+npm ci
+```
+
+Without `node_modules` the hook fails with that instruction instead of skipping.
+The check reads the working tree, not the index, so unstaged edits count.
+The repo has no web formatter or linter, so none runs here.
+
 The hook does not run the test suite; run `uv run pytest` for behavioral
 verification.
 
