@@ -15,7 +15,7 @@ scripts/check-quality.sh
 
 `scripts/check-quality.sh` is the single source for the py-standard, format, lint,
 type, complexity-floor, and ratchet commands; the pre-commit hook runs it too.
-Its first step is `py-standard-check --local .` (py-standard v0.3.2), which checks
+Its first step is `py-standard-check --local .` (py-standard, a tag-pinned `dev` dependency), which checks
 the Ruff config, ty settings and tool pins, and compares `.venv` with `uv.lock`;
 run `uv sync --all-groups` if it reports a stale `.venv`.
 
@@ -27,9 +27,9 @@ blamed on the PR) and `origin/main` on push, where the ratchet compares main wit
 itself and is a no-op. The checkout uses `fetch-depth: 0` so that ref and its
 history are available.
 
-To upgrade py-standard, change the `@vX.Y.Z` tag in `scripts/check-quality.sh`
-and the version quoted in this document. `.github/workflows/ci.yml` carries no
-copy of it.
+To upgrade py-standard, change the tag in the `py-standard` entry under
+`[tool.uv.sources]` in `pyproject.toml` and run `uv lock`. Scripts, hooks and CI
+carry no copy of it.
 
 The `test` dependency group is installed by default. The `quality` group is
 not, so install all groups before running formatting, lint, type, or complexity
@@ -181,7 +181,11 @@ Enable the versioned pre-commit hook once per clone:
 git config core.hooksPath .githooks
 ```
 
-The hook runs `scripts/check-quality.sh`, which performs the format, lint, type,
+The `commit-msg` hook runs `uv run --frozen py-standard-commit-subject --file "$1"`,
+which requires `type(scope): lowercase summary` commit subjects (release-please
+keys on the type). CI checks the PR title the same way.
+
+The pre-commit hook runs `scripts/check-quality.sh`, which performs the format, lint, type,
 Xenon, and complexity-ratchet checks before each commit. The ratchet compares
 the current worktree with `origin/main`. For an intentional local comparison
 against another base, override it for one run:
