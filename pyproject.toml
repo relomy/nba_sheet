@@ -32,6 +32,9 @@ quality = [
     "ruff==0.17.7",
     "ty==1.4.0",
 ]
+dev = [
+    "py-standard",
+]
 
 [build-system]
 requires = ["setuptools>=84.2.1"]
@@ -60,11 +63,12 @@ filterwarnings = [
 [tool.uv]
 required-version = ">=0.13.5,<0.14"
 package = true
-default-groups = ["test"]
+default-groups = ["test", "dev"]
 
 [tool.uv.sources]
 dfs-common = { git = "https://github.com/relomy/dfs-common", tag = "v0.4.0" }
 complexity-ratchet = { git = "https://github.com/relomy/complexity-ratchet", tag = "v0.1.1" }
+py-standard = { git = "https://github.com/relomy/py-standard", tag = "v0.4.0" }
 
 [tool.ruff]
 line-length = 120

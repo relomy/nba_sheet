@@ -74,3 +74,25 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
         run: sh scripts/check-token-budget.sh --base "$BASE_SHA"
+
+  pr-title:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup uv
+        uses: astral-sh/setup-uv@v5
+        with:
+          version: "0.13.5"
+
+      - name: Install py-standard
+        run: uv sync --locked --only-dev
+
+      - name: PR title subject
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: uv run --locked --only-dev py-standard-commit-subject "$PR_TITLE"
