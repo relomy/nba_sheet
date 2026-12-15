@@ -56,7 +56,7 @@ export function PlayerPool({ players, selected, activeCount, searchRef, onUpdate
         </div>;
       },
     },
-  ], []);
+  ], [onUpdatePlayer]);
 
   const table = useTable({
     features: features,

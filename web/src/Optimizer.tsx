@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import {
   Activity, ArrowLeftRight, BadgeCheck, Ban, BarChart3, CircleHelp, Clock3, RotateCcw, Sparkles, Target,
   WandSparkles, X,
@@ -15,7 +15,7 @@ export function Optimizer({ initialPlayers, onBack, onPlayersChange, onPoolChang
   const [players, setPlayers] = useState(initialPlayers);
   const [original] = useState(initialPlayers);
   const solver = useSolver(players, { onSolved });
-  const { lineup, isStale: poolHasEdits, cancel: invalidateSolve } = solver;
+  const { lineup, isStale, cancel: invalidateSolve } = solver;
   const searchRef = React.useRef<HTMLInputElement>(null);
   const lastSentPlayersRef = React.useRef(initialPlayers);
   const selected = useMemo(() => new Set(lineup.map(({ player }) => player.id)), [lineup]);
@@ -23,11 +23,11 @@ export function Optimizer({ initialPlayers, onBack, onPlayersChange, onPoolChang
   const currentSalary = lineup.reduce((sum, pick) => sum + pick.player.salary, 0);
   const currentPoints = lineup.reduce((sum, pick) => sum + pick.player.projection, 0);
 
-  const updatePlayer = (id: string, update: Partial<Player>) => {
+  const updatePlayer = useCallback((id: string, update: Partial<Player>) => {
     invalidateSolve();
     onPoolChanged();
     setPlayers((current) => updatePlayerIn(current, id, update));
-  };
+  }, [invalidateSolve, onPoolChanged]);
   const resetEdits = () => {
     onPoolChanged();
     setPlayers(resetPoolEdits(original));
@@ -52,8 +52,7 @@ export function Optimizer({ initialPlayers, onBack, onPlayersChange, onPoolChang
       }
       if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
         event.preventDefault();
-        if (solver.status === "solving") solver.cancel();
-        else solver.solve();
+        solver.toggleSolve();
       }
     };
     window.addEventListener("keydown", onKeyDown);
@@ -77,7 +76,7 @@ export function Optimizer({ initialPlayers, onBack, onPlayersChange, onPoolChang
             const pick = lineup.find((item) => item.slot === slot);
             return <div className={`roster-slot ${pick ? "filled" : ""}`} key={slot}><div className={`slot-code slot-${slot.toLowerCase()}`}>{slot}</div>{pick ? <><div className="slot-player"><strong>{pick.player.name}</strong><span>{pick.player.team} · {pick.player.positions.join(" / ")}</span></div><div className="slot-stats"><strong>{money(pick.player.salary)}</strong><span>{pick.player.projection.toFixed(1)} pts</span></div></> : <div className="empty-slot"><span>Open roster slot</span><span>—</span></div>}</div>;
           })}</div>
-          <div className="lineup-status" aria-live="polite">{solver.status === "solving" ? <><span className="spinner" /> HiGHS is building your lineup…</> : solver.status === "infeasible" ? <><Ban size={15} /> <span>{solver.message}</span></> : solver.status === "error" ? <><CircleHelp size={15} /> <span>{solver.message}</span></> : poolHasEdits && lineup.length ? <><span className="status-dot amber" /> Changes ready — optimize again to refresh.</> : lineup.length ? <><BadgeCheck size={15} /> Optimal build from this slate.</> : <><Sparkles size={15} /> Set your player pool, then run the optimizer.</>}</div>
+          <div className="lineup-status" aria-live="polite">{solver.status === "solving" ? <><span className="spinner" /> HiGHS is building your lineup…</> : solver.status === "infeasible" ? <><Ban size={15} /> <span>{solver.message}</span></> : solver.status === "error" ? <><CircleHelp size={15} /> <span>{solver.message}</span></> : isStale ? <><span className="status-dot amber" /> Changes ready — optimize again to refresh.</> : lineup.length ? <><BadgeCheck size={15} /> Optimal build from this slate.</> : <><Sparkles size={15} /> Set your player pool, then run the optimizer.</>}</div>
           <Button variant="default" className={`solve-btn ${solver.status === "solving" ? "is-busy" : ""}`} onClick={solver.status === "solving" ? solver.cancel : solver.solve} aria-label={solver.status === "solving" ? "Cancel optimization" : "Optimize lineup"} aria-keyshortcuts="Meta+Enter Control+Enter">{solver.status === "solving" ? <><X size={17} /> Cancel solve</> : <><WandSparkles size={17} /> Optimize lineup <span>⌘ ↵</span></>}</Button>
           <div className="solver-foot"><span><span className="engine-dot" /> HiGHS · WebAssembly</span><span>Runs privately in your browser</span></div>
         </aside>

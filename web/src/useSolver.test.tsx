@@ -76,6 +76,18 @@ describe("useSolver", () => {
     expect(onSolved).not.toHaveBeenCalled();
   });
 
+  it("starts and cancels the same worker when toggled twice before a render", () => {
+    const { result, workers } = setup();
+    act(() => {
+      result.current.toggleSolve();
+      result.current.toggleSolve();
+    });
+
+    expect(workers).toHaveLength(1);
+    expect(workers[0].terminated).toBe(true);
+    expect(result.current.status).toBe("idle");
+  });
+
   it("surfaces infeasible results with the worker's detail", () => {
     const { result, workers } = setup();
     act(() => result.current.solve());

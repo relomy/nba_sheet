@@ -51,6 +51,10 @@ export function useSolver(players: Player[], { onSolved, createWorker = defaultW
     };
     worker.postMessage({ players, requestId });
   };
+  const toggleSolve = () => {
+    if (workerRef.current) cancel();
+    else solve();
+  };
   const reset = () => {
     cancel();
     setLineup([]);
@@ -58,5 +62,5 @@ export function useSolver(players: Player[], { onSolved, createWorker = defaultW
   };
   useEffect(() => () => workerRef.current?.terminate(), []);
 
-  return { status: state.status, message: state.message, lineup, isStale: Boolean(lineup.length && solvedFingerprint !== currentFingerprint), solve, cancel, reset };
+  return { status: state.status, message: state.message, lineup, isStale: Boolean(lineup.length && solvedFingerprint !== currentFingerprint), solve, cancel, toggleSolve, reset };
 }
