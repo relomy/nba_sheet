@@ -179,7 +179,7 @@ def test_provider_uses_browser_html_when_cookie_login_failed(monkeypatch, tmp_pa
     current = datetime(2026, 2, 8, 17, 30, tzinfo=UTC)
     calls: list[tuple[str, str, str]] = []
 
-    def fake_fetch(username: str, password: str, url: str, headless: bool = True) -> str:
+    def fake_fetch(username: str, password: str, url: str, headless: bool = True, **_kwargs: object) -> str:
         calls.append((username, password, url))
         return PROJECTION_HTML
 
@@ -200,7 +200,7 @@ def test_provider_uses_browser_html_when_cookie_login_failed(monkeypatch, tmp_pa
 
 
 def test_provider_returns_no_response_when_browser_fails(monkeypatch, tmp_path) -> None:
-    def failing_fetch(username: str, password: str, url: str, headless: bool = True) -> str:
+    def failing_fetch(username: str, password: str, url: str, headless: bool = True, **_kwargs: object) -> str:
         raise BrowserLoginError("Login failed: still on the login page.")
 
     monkeypatch.setattr(etr_provider, "fetch_projections_html", failing_fetch)
@@ -290,7 +290,7 @@ def test_signed_in_requests_failure_uses_browser_projections(monkeypatch, tmp_pa
 
     service = SimpleNamespace(is_logged_in=True, username="user", password="secret", get=get)
     monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
-    monkeypatch.setattr(etr_provider, "fetch_projections_html", lambda *_args: PROJECTION_HTML)
+    monkeypatch.setattr(etr_provider, "fetch_projections_html", lambda *_args, **_kw: PROJECTION_HTML)
 
     update = EtrProvider(cast(Any, service)).check_update(previous_updated_at=None, now=FIXED_NOW)
 

@@ -79,6 +79,10 @@ class FetchFlabsData(Protocol):
     ) -> FlabsFetchResult: ...
 
 
+def _skip_nfl_projections(_sheet: DfsSheetService, _check: UpdateCheck, _now: datetime) -> None:
+    return None
+
+
 class PipelineDeps(NamedTuple):
     """Callable bundle used to assemble pipeline behavior."""
 
@@ -124,6 +128,7 @@ class PipelineDeps(NamedTuple):
     notification_state_store: NotificationStateStore
     topn_notification_state_store: TopNNotificationStateStore
     clock: Now  # the entry point's clock; run_pipeline reads it once and passes the value down
+    write_nfl_projections: Callable[[DfsSheetService, UpdateCheck, datetime], None] = _skip_nfl_projections
 
 
 def _etr_timestamp_to_save(
@@ -277,6 +282,15 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         team_tipoffs,
         check.etr_updated_at_is_fallback,
     )
+    _write_nfl_projections(deps, services.sheet, check, now)
+
+
+def _write_nfl_projections(deps: PipelineDeps, sheet: DfsSheetService, check: UpdateCheck, now: datetime) -> None:
+    """Last and best-effort: NBA is already written, so an NFL problem cannot change the run."""
+    try:
+        deps.write_nfl_projections(sheet, check, now)
+    except Exception:
+        logging.getLogger(__name__).exception("ETR NFL fetch failed: step=write")
 
 
 def _write_browser_snapshot(
