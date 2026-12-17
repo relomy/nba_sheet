@@ -4,10 +4,9 @@ from typing import Any
 import pytest
 
 from nba_sheet.services import run_setup
-from nba_sheet.services.providers.models import ProviderUpdate
 from tests.clock_lock import FIXED_NOW
 from tests.etr_helpers import StubEtrService
-from tests.typed_fixtures import run_config, services
+from tests.typed_fixtures import delivered_update, run_config, services
 
 pytestmark = pytest.mark.usefixtures("frozen_now")
 
@@ -64,11 +63,7 @@ def test_check_update_conditions_skips_flabs_provider_when_disabled(monkeypatch)
     monkeypatch.setattr(
         run_setup.EtrProvider,
         "check_update",
-        lambda _self, previous_updated_at, now: ProviderUpdate(
-            changed=True,
-            updated_at=stamp,
-            metadata={"response": object()},
-        ),
+        lambda _self, previous_updated_at, now: delivered_update(True, stamp),
     )
 
     config = run_config(constraints_changed=True, last_updated_etr=None, last_updated_flabs=stamp)
@@ -82,7 +77,7 @@ def test_check_update_conditions_skips_flabs_provider_when_disabled(monkeypatch)
 
 def test_failed_etr_fetch_keeps_previous_timestamp_without_fallback(monkeypatch):
     stamp = datetime(2026, 2, 8, 12, 0, tzinfo=UTC)
-    monkeypatch.setattr(run_setup.EtrProvider, "_fetch_usable_projections", lambda _self: None)
+    monkeypatch.setattr(run_setup.EtrProvider, "_fetch_usable_projections", lambda _self, _attempt: None)
     config = run_config(force_update=True, last_updated_etr=stamp, last_updated_flabs=None)
     svc = services(flabs_disabled=True, etr_service=object())
 

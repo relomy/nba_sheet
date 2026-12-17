@@ -8,7 +8,6 @@ import pytest
 
 from nba_sheet.services.etr_alerts import RECOVERED
 from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, LOGIN_FAILED, EtrCooldown
-from nba_sheet.services.implementations.etr.browser_login import BrowserResponse
 from nba_sheet.services.slate_window import SlateWindow
 from tests.etr_helpers import PREVIOUS, SIGN_IN, T0, EtrRun, FakeClock
 
@@ -16,20 +15,20 @@ pytestmark = pytest.mark.usefixtures("frozen_now")
 
 
 @pytest.fixture
-def run(tmp_path, monkeypatch):
-    return EtrRun(tmp_path, monkeypatch)
+def run(tmp_path):
+    return EtrRun(tmp_path)
 
 
 @pytest.fixture
-def slate_run(tmp_path, monkeypatch):
+def slate_run(tmp_path):
     """A run whose clock is inside the slate window, where alerts are sent."""
     window = SlateWindow(first_tip=T0 - timedelta(hours=1), last_tip=T0 + timedelta(hours=5))
-    return EtrRun(tmp_path, monkeypatch, lambda _now: window)
+    return EtrRun(tmp_path, lambda _now: window)
 
 
 def test_login_failure_with_browser_success_starts_cooldown_and_returns_browser_projections(run) -> None:
     check = run.invoke()
-    assert isinstance(check.etr_response, BrowserResponse)
+    assert run.state()["browser_delivered"] is True
     assert check.etr_projections is not None
     assert list(check.etr_projections.records) == ["Player A"]
     assert run.etr.gets == 0  # the requests GET needs a login
@@ -45,7 +44,7 @@ def test_browser_is_not_started_while_the_cooldown_is_active(run) -> None:
     run.clock.now = T0 + timedelta(minutes=30)
     check = run.invoke()
     assert (run.etr.logins, run.etr.gets, run.browser_starts) == (1, 0, 1)
-    assert check.etr_response is None
+    assert check.etr_projections is None
     assert check.last_updated_on_etr == PREVIOUS  # previous cache kept
 
 
@@ -79,7 +78,7 @@ def test_requests_success_clears_the_cooldown(run) -> None:
     run.clock.now = run.until()
     run.etr.login_ok = True
     check = run.invoke()
-    assert not isinstance(check.etr_response, BrowserResponse)
+    assert check.etr_projections is not None
     assert run.browser_starts == 1  # only the first run's fallback
     state = run.state()
     assert (state["failure_count"], state["do_not_contact_before"], state["last_category"]) == (0, None, None)
@@ -91,7 +90,8 @@ def test_browser_success_after_a_working_login_does_not_clear_the_cooldown(run) 
     run.etr.login_ok = True
     run.etr.page = SIGN_IN  # the requests GET is unusable, so the browser supplies the projections
     check = run.invoke()
-    assert isinstance(check.etr_response, BrowserResponse)
+    assert check.etr_projections is not None
+    assert run.state()["browser_delivered"] is True
     assert run.state()["failure_count"] == 1
 
 
@@ -123,7 +123,7 @@ def test_cooldown_skipped_run_after_browser_delivery_sends_nothing_until_a_later
     slate_run.invoke()  # login fails, the browser delivers
     assert slate_run.state()["browser_delivered"] is True
     slate_run.clock.now = T0 + timedelta(minutes=10)
-    assert slate_run.invoke().etr_response is None  # skipped by the shared cooldown
+    assert slate_run.invoke().etr_projections is None  # skipped by the shared cooldown
     assert slate_run.sent == []
     slate_run.clock.now = slate_run.until()
     slate_run.browser_html = SIGN_IN
@@ -155,10 +155,10 @@ def test_browser_delivery_after_a_failing_alert_sends_recovered_once_and_keeps_t
     assert slate_run.sent[1:] == [RECOVERED]  # a further browser success sends nothing
 
 
-def test_pre_tip_attempt_overrides_the_shared_cooldown_once(tmp_path, monkeypatch) -> None:
+def test_pre_tip_attempt_overrides_the_shared_cooldown_once(tmp_path) -> None:
     first = T0 + timedelta(minutes=10)
     window = SlateWindow(first_tip=first, last_tip=first + timedelta(hours=4))
-    run = EtrRun(tmp_path, monkeypatch, lambda _now: window)
+    run = EtrRun(tmp_path, lambda _now: window)
     run.clock.now = T0 - timedelta(minutes=20)
     run.invoke()  # login failure inside the slate window, before the pre-tip window, starts a cooldown
     assert run.browser_starts == 1

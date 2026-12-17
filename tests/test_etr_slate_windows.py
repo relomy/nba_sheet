@@ -7,6 +7,7 @@ import pytest
 from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, AFTER_LAST_TIP, EtrCooldown
 from nba_sheet.services.slate_window import SlateWindow, resolve_slate_window
 from tests.clock_lock import FIXED_NOW
+from tests.etr_helpers import FakeClock
 
 pytestmark = pytest.mark.usefixtures("frozen_now")
 
@@ -17,14 +18,6 @@ START = FIRST - timedelta(minutes=60)
 WINDOW = SlateWindow(first_tip=FIRST, last_tip=LAST)
 MIN = timedelta(minutes=1)
 HOUR = timedelta(hours=1)
-
-
-class _Clock:
-    def __init__(self, now: datetime = NOON) -> None:
-        self.now = now
-
-    def __call__(self) -> datetime:
-        return self.now
 
 
 def _cooldown(tmp_path, clock, window: SlateWindow | None = WINDOW) -> EtrCooldown:
@@ -49,7 +42,7 @@ def test_slate_window_starts_sixty_minutes_before_first_tip() -> None:
     ],
 )
 def test_interval_follows_the_slate(tmp_path, now, window, gap) -> None:
-    clock = _Clock(now)
+    clock = FakeClock(now)
     assert _cooldown(tmp_path, clock, window).begin().allowed
     clock.now = now + gap - 2 * MIN
     decision = _cooldown(tmp_path, clock, window).begin()
@@ -60,7 +53,7 @@ def test_interval_follows_the_slate(tmp_path, now, window, gap) -> None:
 
 @pytest.mark.parametrize(("now", "gap"), [(NOON, 15 * MIN), (START, 5 * MIN)])
 def test_interval_tolerates_cron_start_jitter(tmp_path, now, gap) -> None:
-    clock = _Clock(now)
+    clock = FakeClock(now)
     assert _cooldown(tmp_path, clock).begin().allowed
     clock.now = now + gap - 2 * MIN
     decision = _cooldown(tmp_path, clock).begin()
@@ -70,7 +63,7 @@ def test_interval_tolerates_cron_start_jitter(tmp_path, now, gap) -> None:
 
 
 def test_interval_of_the_moment_of_the_check_applies(tmp_path) -> None:
-    clock = _Clock(START - 10 * MIN)
+    clock = FakeClock(START - 10 * MIN)
     _cooldown(tmp_path, clock).begin()
     clock.now = START - 2 * MIN  # pre-window: 15 min, 8 elapsed
     assert not _cooldown(tmp_path, clock).begin().allowed
@@ -80,17 +73,17 @@ def test_interval_of_the_moment_of_the_check_applies(tmp_path) -> None:
 
 @pytest.mark.parametrize("now", [LAST, LAST + 5 * HOUR])
 def test_after_last_tip_skips_and_writes_nothing(tmp_path, now) -> None:
-    decision = _cooldown(tmp_path, _Clock(now)).begin()
+    decision = _cooldown(tmp_path, FakeClock(now)).begin()
     assert (decision.allowed, decision.category, decision.until) == (False, AFTER_LAST_TIP, None)
     assert not (tmp_path / "etr_cooldown.json").exists()
 
 
 def test_no_games_never_skips_for_being_late(tmp_path) -> None:
-    assert _cooldown(tmp_path, _Clock(LAST + 5 * HOUR), None).begin().allowed
+    assert _cooldown(tmp_path, FakeClock(LAST + 5 * HOUR), None).begin().allowed
 
 
 def test_before_the_window_cooldown_runs_one_two_four_four_hours(tmp_path) -> None:
-    clock = _Clock(datetime(2026, 12, 12, 1, 0, tzinfo=UTC))
+    clock = FakeClock(datetime(2026, 12, 12, 1, 0, tzinfo=UTC))
     for hours in (1, 2, 4, 4):
         cooldown = _cooldown(tmp_path, clock)
         assert cooldown.begin().allowed
@@ -100,7 +93,7 @@ def test_before_the_window_cooldown_runs_one_two_four_four_hours(tmp_path) -> No
 
 
 def test_resume_time_never_extends_past_the_window_start(tmp_path) -> None:
-    clock = _Clock(START - 30 * MIN)
+    clock = FakeClock(START - 30 * MIN)
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("unusable_projections")  # 1 h would be START + 30 min
@@ -112,7 +105,7 @@ def test_resume_time_never_extends_past_the_window_start(tmp_path) -> None:
 
 
 def test_stored_cooldown_is_clamped_to_the_window_start_when_read(tmp_path) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     _cooldown(tmp_path, clock).begin()
     path = tmp_path / "etr_cooldown.json"
     state = json.loads(path.read_text())
@@ -123,7 +116,7 @@ def test_stored_cooldown_is_clamped_to_the_window_start_when_read(tmp_path) -> N
 
 
 def test_cooldown_cap_is_thirty_minutes_inside_the_window(tmp_path) -> None:
-    clock = _Clock(START + 10 * MIN)
+    clock = FakeClock(START + 10 * MIN)
     for _ in range(3):
         cooldown = _cooldown(tmp_path, clock)
         assert cooldown.begin().allowed
@@ -142,7 +135,7 @@ def test_cooldown_cap_is_thirty_minutes_inside_the_window(tmp_path) -> None:
     ],
 )
 def test_block_page_starts_the_cap_in_force(tmp_path, now, window, wait) -> None:
-    clock = _Clock(now)
+    clock = FakeClock(now)
     cooldown = _cooldown(tmp_path, clock, window)
     cooldown.begin()
     cooldown.record_failure(ACCOUNT_BLOCKED)
@@ -150,7 +143,7 @@ def test_block_page_starts_the_cap_in_force(tmp_path, now, window, wait) -> None
 
 
 def test_block_page_before_the_window_is_bounded_by_the_window_start(tmp_path) -> None:
-    clock = _Clock(START - 90 * MIN)
+    clock = FakeClock(START - 90 * MIN)
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure(ACCOUNT_BLOCKED)
@@ -158,7 +151,7 @@ def test_block_page_before_the_window_is_bounded_by_the_window_start(tmp_path) -
 
 
 def test_failure_after_a_block_stays_at_the_cap(tmp_path) -> None:
-    clock = _Clock(datetime(2026, 12, 12, 1, 0, tzinfo=UTC))
+    clock = FakeClock(datetime(2026, 12, 12, 1, 0, tzinfo=UTC))
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure(ACCOUNT_BLOCKED)
@@ -180,8 +173,8 @@ def test_peek_and_begin_make_the_same_decision(tmp_path, now, window, attempt_ag
     if cooldown_for is not None:
         state["do_not_contact_before"] = (now + cooldown_for).isoformat()
     (tmp_path / "etr_cooldown.json").write_text(json.dumps(state))
-    peeked = _cooldown(tmp_path, _Clock(now), window).peek()
-    assert _cooldown(tmp_path, _Clock(now), window).begin() == peeked
+    peeked = _cooldown(tmp_path, FakeClock(now), window).peek()
+    assert _cooldown(tmp_path, FakeClock(now), window).begin() == peeked
 
 
 def _tips(*hours: int) -> dict[str, datetime]:
@@ -233,7 +226,7 @@ def test_after_last_tip_skip_logs_why_and_that_etr_resumes_next_day(caplog) -> N
 
     svc = services(etr_decision=CooldownDecision(False, AFTER_LAST_TIP, None))
     with caplog.at_level(logging.INFO):
-        update = setup_mod._fetch_etr_update(svc, NOON, logging.getLogger("t"), now=FIXED_NOW)
+        update = setup_mod.fetch_etr_update(svc, NOON, logging.getLogger("t"), now=FIXED_NOW)
     assert update.changed is False
     assert "tipped off" in caplog.text
     assert "resumes the next day" in caplog.text

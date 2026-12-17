@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 from typing import Any, cast
 
+from nba_sheet.services.etr_outcome import Delivered
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from nba_sheet.services.providers.flabs_provider import FlabsProvider
 from tests.clock_lock import FIXED_NOW
@@ -37,7 +38,7 @@ def test_etr_provider_check_update_exposes_response_metadata(monkeypatch) -> Non
 
     provider = EtrProvider(etr_service=cast(Any, _EtrServiceFake()))
 
-    def unexpected_browser():
+    def unexpected_browser(_attempt):
         raise AssertionError("usable requests projections should skip Chromium")
 
     monkeypatch.setattr(provider, "_fetch_html_with_browser", unexpected_browser)
@@ -45,8 +46,8 @@ def test_etr_provider_check_update_exposes_response_metadata(monkeypatch) -> Non
 
     assert update.changed is True
     assert update.updated_at == current
-    assert "response" in update.metadata
-    assert list(update.metadata["projections"].records) == ["Player A"]
+    assert isinstance(update.outcome, Delivered) and update.outcome.via == "requests"
+    assert list(update.outcome.projections.records) == ["Player A"]
 
 
 def test_etr_provider_marks_present_timestamp_as_real(monkeypatch) -> None:
@@ -56,7 +57,7 @@ def test_etr_provider_marks_present_timestamp_as_real(monkeypatch) -> None:
         lambda _self, _html: current,
     )
     provider = EtrProvider(etr_service=cast(Any, _EtrServiceFake()))
-    monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
+    monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda _attempt: None)
 
     update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
@@ -70,7 +71,7 @@ def test_etr_provider_marks_missing_timestamp_as_fallback(monkeypatch) -> None:
         lambda _self, _html: None,
     )
     provider = EtrProvider(etr_service=cast(Any, _EtrServiceFake()))
-    monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
+    monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda _attempt: None)
 
     update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
@@ -166,12 +167,12 @@ def test_etr_provider_check_update_skips_when_not_logged_in(monkeypatch) -> None
     service.is_logged_in = False
 
     provider = EtrProvider(etr_service=cast(Any, service))
-    monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
+    monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda _attempt: None)
     update = provider.check_update(previous_updated_at=previous, now=FIXED_NOW)
 
     assert update.changed is False
     assert update.updated_at == previous
-    assert update.metadata.get("response") is None
+    assert not isinstance(update.outcome, Delivered)
 
 
 def test_etr_provider_check_update_handles_error_response_without_proceeding(monkeypatch) -> None:
@@ -190,7 +191,7 @@ def test_etr_provider_check_update_handles_error_response_without_proceeding(mon
 
     previous = datetime(2026, 2, 8, 17, 0, tzinfo=UTC)
     provider = EtrProvider(etr_service=cast(Any, _ErrorEtrServiceFake()))
-    monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda: None)
+    monkeypatch.setattr(provider, "_fetch_html_with_browser", lambda _attempt: None)
     update = provider.check_update(previous_updated_at=previous, now=FIXED_NOW)
 
     assert update.changed is False

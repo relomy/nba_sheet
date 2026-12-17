@@ -16,8 +16,8 @@ NOT_PUBLISHED = """
 
 
 @pytest.fixture
-def run(tmp_path, monkeypatch):
-    return EtrRun(tmp_path, monkeypatch)
+def run(tmp_path):
+    return EtrRun(tmp_path)
 
 
 def test_requests_path_not_published_skips_browser_clears_cooldown_and_keeps_cache(run, caplog) -> None:
@@ -30,7 +30,7 @@ def test_requests_path_not_published_skips_browser_clears_cooldown_and_keeps_cac
     with caplog.at_level("INFO"):
         check = run.invoke()
     assert run.browser_starts == browsers_before
-    assert check.etr_response is None
+    assert check.etr_projections is None
     assert check.last_updated_on_etr == PREVIOUS
     state = run.state()
     assert (state["failure_count"], state["last_category"], state["do_not_contact_before"]) == (0, None, None)

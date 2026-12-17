@@ -9,6 +9,7 @@ import pytest
 from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.slate_window import ScheduleUnavailable, SlateWindow, resolve_slate_window
 from tests.clock_lock import FIXED_NOW
+from tests.etr_helpers import FakeClock
 
 pytestmark = pytest.mark.usefixtures("frozen_now")
 
@@ -19,14 +20,6 @@ START = FIRST - timedelta(minutes=60)
 WINDOW = SlateWindow(first_tip=FIRST, last_tip=LAST)
 MIN = timedelta(minutes=1)
 HOUR = timedelta(hours=1)
-
-
-class _Clock:
-    def __init__(self, now: datetime) -> None:
-        self.now = now
-
-    def __call__(self) -> datetime:
-        return self.now
 
 
 def _unavailable(_now: datetime) -> SlateWindow | None:
@@ -50,7 +43,7 @@ def test_old_state_with_a_twelve_hour_resume_blocks_at_most_the_cap_inside_the_w
         last_attempt_at=(now - 1 * MIN).isoformat(),
         do_not_contact_before=(now + 12 * HOUR).isoformat(),
     )
-    clock = _Clock(now)
+    clock = FakeClock(now)
     decision = EtrCooldown(tmp_path / "etr_cooldown.json", clock, lambda _n: WINDOW).begin()
     assert (decision.allowed, decision.until) == (False, now - 1 * MIN + 30 * MIN)
     clock.now = now + 29 * MIN
@@ -67,7 +60,7 @@ def test_resolve_raises_unavailable_and_logs_a_warning_when_the_schedule_fails(c
 
 
 def test_unavailable_schedule_attempts_etr_under_the_daytime_interval(tmp_path) -> None:
-    clock = _Clock(START + 10 * MIN)
+    clock = FakeClock(START + 10 * MIN)
     path = tmp_path / "etr_cooldown.json"
     assert EtrCooldown(path, clock, _unavailable).begin().allowed
     clock.now += 14 * MIN
@@ -77,7 +70,7 @@ def test_unavailable_schedule_attempts_etr_under_the_daytime_interval(tmp_path) 
 
 
 def test_failure_while_schedule_unavailable_records_no_long_cooldown(tmp_path) -> None:
-    clock = _Clock(START + 10 * MIN)
+    clock = FakeClock(START + 10 * MIN)
     for _ in range(4):
         cooldown = EtrCooldown(tmp_path / "etr_cooldown.json", clock, _unavailable)
         cooldown.begin()
@@ -93,7 +86,7 @@ def test_schedule_is_looked_up_once_per_run(tmp_path) -> None:
         calls.append(now)
         return WINDOW
 
-    cooldown = EtrCooldown(tmp_path / "etr_cooldown.json", _Clock(START + 10 * MIN), source)
+    cooldown = EtrCooldown(tmp_path / "etr_cooldown.json", FakeClock(START + 10 * MIN), source)
     cooldown.begin()
     cooldown.record_login_failure()
     cooldown.record_failure("error")
@@ -105,14 +98,14 @@ def test_schedule_is_looked_up_once_per_run(tmp_path) -> None:
 def test_pre_tip_override_is_not_blocked_by_a_failed_state_write(tmp_path, monkeypatch) -> None:
     now = FIRST - 10 * MIN
     _write(tmp_path, failure_count=1, last_category="error", do_not_contact_before=(now + 20 * MIN).isoformat())
-    cooldown = EtrCooldown(tmp_path / "etr_cooldown.json", _Clock(now), lambda _n: WINDOW)
+    cooldown = EtrCooldown(tmp_path / "etr_cooldown.json", FakeClock(now), lambda _n: WINDOW)
     monkeypatch.setattr("nba_sheet.services.etr_cooldown.atomic_write_text", _raise)
     decision = cooldown.begin()
     assert (decision.allowed, decision.pre_tip_override) == (True, True)
 
 
 def test_ordinary_attempt_still_fails_closed_when_the_state_cannot_be_written(tmp_path, monkeypatch) -> None:
-    cooldown = EtrCooldown(tmp_path / "etr_cooldown.json", _Clock(NOON), lambda _n: WINDOW)
+    cooldown = EtrCooldown(tmp_path / "etr_cooldown.json", FakeClock(NOON), lambda _n: WINDOW)
     monkeypatch.setattr("nba_sheet.services.etr_cooldown.atomic_write_text", _raise)
     assert cooldown.begin().category == "state_write_failed"
 

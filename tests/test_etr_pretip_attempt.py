@@ -1,6 +1,7 @@
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
 import pytest
 
@@ -8,6 +9,7 @@ import nba_sheet.services.run_setup as setup_mod
 from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, EtrCooldown
 from nba_sheet.services.slate_window import SlateWindow
 from tests.clock_lock import FIXED_NOW
+from tests.etr_helpers import FakeClock
 
 pytestmark = pytest.mark.usefixtures("frozen_now")
 
@@ -17,14 +19,6 @@ WINDOW = SlateWindow(first_tip=FIRST, last_tip=LAST)
 MIN = timedelta(minutes=1)
 IN_PRE_TIP = FIRST - 10 * MIN
 BEFORE_PRE_TIP = FIRST - 16 * MIN
-
-
-class _Clock:
-    def __init__(self, now: datetime) -> None:
-        self.now = now
-
-    def __call__(self) -> datetime:
-        return self.now
 
 
 class _Slate:
@@ -38,8 +32,8 @@ class _Slate:
 
 
 @pytest.fixture
-def clock() -> _Clock:
-    return _Clock(IN_PRE_TIP)
+def clock() -> FakeClock:
+    return FakeClock(IN_PRE_TIP)
 
 
 @pytest.fixture
@@ -223,9 +217,8 @@ class _FakeLogin:
         type(self).attempts += 1
 
 
-def test_override_also_bypasses_a_login_failure_cooldown(tmp_path, clock, slate, monkeypatch) -> None:
+def test_override_also_bypasses_a_login_failure_cooldown(tmp_path, clock, slate) -> None:
     _FakeLogin.attempts = 0
-    monkeypatch.setattr(setup_mod, "EtrService", _FakeLogin)
     _blocked_by_cooldown(tmp_path, clock, slate)
     clock.now = FIRST - 30 * MIN
     cooldown = _cooldown(tmp_path, clock, slate)
@@ -236,5 +229,13 @@ def test_override_also_bypasses_a_login_failure_cooldown(tmp_path, clock, slate,
     clock.now = IN_PRE_TIP
     cooldown = _cooldown(tmp_path, clock, slate)
     decision = cooldown.begin()
-    setup_mod._login_etr("u", "p", logging.getLogger("t"), decision, cooldown, now=lambda: FIXED_NOW)
+    setup_mod.login_etr(
+        "u",
+        "p",
+        logging.getLogger("t"),
+        decision,
+        cooldown,
+        now=lambda: FIXED_NOW,
+        service_factory=cast(Any, _FakeLogin),
+    )
     assert _FakeLogin.attempts == 1
