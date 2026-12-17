@@ -192,3 +192,41 @@ def test_pipeline_writes_nba_before_nfl_and_nfl_error_does_not_fail_run() -> Non
     assert names.index("nfl") > names.index("write_last")
     assert names.index("nfl") > names.index("final_out")
     assert names.index("nfl") > names.index("write_etr")
+
+
+def _browser_check(tmp_path: Any, monkeypatch: pytest.MonkeyPatch, now: datetime) -> tuple[Any, dict[str, Any]]:
+    import nba_sheet.services.run_setup as setup_mod
+    from nba_sheet.services.providers import etr_provider
+    from tests.etr_helpers import PROJECTION_HTML
+    from tests.typed_fixtures import run_config, services
+
+    seen: dict[str, Any] = {}
+
+    def fake_fetch(*_a: Any, nfl_url: str | None = None, nfl_capture: NflCapture | None = None, **_kw: Any) -> str:
+        seen["nfl_url"] = nfl_url
+        if nfl_capture is not None and nfl_url is not None:
+            nfl_capture.html = NFL_HTML
+        return PROJECTION_HTML
+
+    monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
+    monkeypatch.setattr(etr_provider, "fetch_projections_html", fake_fetch)
+    etr = SimpleNamespace(username="u", password="p", is_logged_in=False)
+    svc = services(etr_service=etr, flabs_disabled=True)
+    _proceed, check = setup_mod.check_update_conditions(run_config(force_update=True), svc, now=now)
+    return check, seen
+
+
+def test_in_season_browser_run_passes_nfl_url_and_hands_the_capture_to_the_update_check(
+    tmp_path: Any, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    check, seen = _browser_check(tmp_path, monkeypatch, datetime(2026, 12, 17, tzinfo=UTC))
+
+    assert seen["nfl_url"] == ETR_NFL_PROJECTIONS_URL
+    assert check.nfl_html == NFL_HTML
+
+
+def test_off_season_browser_run_does_not_ask_for_the_nfl_page(tmp_path: Any, monkeypatch: pytest.MonkeyPatch) -> None:
+    check, seen = _browser_check(tmp_path, monkeypatch, datetime(2026, 6, 1, tzinfo=UTC))
+
+    assert seen["nfl_url"] is None
+    assert check.nfl_html is None
