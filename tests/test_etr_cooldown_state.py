@@ -6,20 +6,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from nba_sheet.services.etr_cooldown import EtrCooldown
+from tests.etr_helpers import FakeClock
 
 T0 = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
 
 
-class _Clock:
-    def __init__(self) -> None:
-        self.now = T0
-
-    def __call__(self) -> datetime:
-        return self.now
-
-
 def _cooldown(tmp_path, clock=None) -> EtrCooldown:
-    return EtrCooldown(tmp_path / "etr_cooldown.json", clock or _Clock())
+    return EtrCooldown(tmp_path / "etr_cooldown.json", clock or FakeClock())
 
 
 def _state(tmp_path) -> dict:
@@ -48,7 +41,7 @@ def test_unreadable_or_unknown_version_file_is_no_history(tmp_path, caplog, cont
 
 @pytest.mark.parametrize(("failures", "hours"), [(1, 1), (2, 2), (3, 4), (4, 4)])
 def test_failures_grow_cooldown_to_cap(tmp_path, failures, hours) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     cooldown = _cooldown(tmp_path, clock)
     for _ in range(failures):
         clock.now = clock.now + timedelta(days=1)
@@ -62,7 +55,7 @@ def test_failures_grow_cooldown_to_cap(tmp_path, failures, hours) -> None:
 
 
 def test_block_jumps_to_four_hours_and_next_failure_stays_capped(tmp_path) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("account_blocked")
@@ -75,7 +68,7 @@ def test_block_jumps_to_four_hours_and_next_failure_stays_capped(tmp_path) -> No
 
 
 def test_active_cooldown_blocks_until_exactly_resume_time(tmp_path) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("account_blocked")
@@ -90,7 +83,7 @@ def test_active_cooldown_blocks_until_exactly_resume_time(tmp_path) -> None:
 
 
 def test_success_clears_cooldown(tmp_path) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("error")
@@ -147,7 +140,7 @@ def test_write_failure_at_start_skips_etr(tmp_path, monkeypatch, caplog) -> None
 
 
 def test_interval_skip_does_not_move_last_attempt(tmp_path) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     _cooldown(tmp_path, clock).begin()
     clock.now = T0 + timedelta(minutes=5)
     assert not _cooldown(tmp_path, clock).begin().allowed
@@ -155,7 +148,7 @@ def test_interval_skip_does_not_move_last_attempt(tmp_path) -> None:
 
 
 def test_later_of_cooldown_and_interval_is_reported(tmp_path) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("error")  # cooldown until 13:00; interval until 12:15

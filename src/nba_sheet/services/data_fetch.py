@@ -15,7 +15,6 @@ from nba_sheet.services.implementations.schedule.nba_schedule_service import (
 from nba_sheet.services.pipeline_types import UpdateCheck
 from nba_sheet.services.player_deltas_service import load_etr_player_data, save_etr_player_data
 from nba_sheet.services.projections.provider_normalizer import normalize_projection_table
-from nba_sheet.services.providers.etr_provider import EtrProvider
 from nba_sheet.services.providers.flabs_provider import FlabsProvider
 from nba_sheet.services.schedule_enrichment import enrich_records_with_schedule
 from nba_sheet.services.types import (
@@ -40,17 +39,11 @@ def _cache_age_seconds(path: str, now: datetime) -> float | None:
     return (now - cache_dt).total_seconds()
 
 
-def _etr_tables(
-    check: UpdateCheck, etr_service: EtrService, logger: logging.Logger
-) -> tuple[ProjectionTable, ProjectionTable]:
+def _etr_tables(check: UpdateCheck, logger: logging.Logger) -> tuple[ProjectionTable, ProjectionTable]:
     fetched = check.etr_projections
     if fetched is None:
-        response = check.etr_response
-        if not response or not getattr(response, "text", None):
-            logger.warning("No valid ETR response available; skipping ETR parse.")
-            return {}, {}
-        provider = EtrProvider(etr_service=etr_service, logger=logger)
-        fetched = provider.fetch(html_content=response.text)
+        logger.warning("No valid ETR response available; skipping ETR parse.")
+        return {}, {}
     return normalize_projection_table(fetched.records), normalize_projection_table(fetched.records_all)
 
 
@@ -61,7 +54,7 @@ def fetch_etr_data(
     logger = logging.getLogger(__name__)
     etr_changed = check.etr_changed
     last_updated_on_etr = check.last_updated_on_etr
-    data_dict, data_dict_all = _etr_tables(check, etr_service, logger)
+    data_dict, data_dict_all = _etr_tables(check, logger)
     etr_data_available = False
 
     if etr_changed or force_update or constraints_changed:

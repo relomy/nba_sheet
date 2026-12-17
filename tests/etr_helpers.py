@@ -67,14 +67,34 @@ class FakeEtrControl:
         return FakeEtr
 
 
+class _UnexpectedError(Exception):
+    """An exception type the alert path does not anticipate."""
+
+
+class FakeBot:
+    """Fake WebhookSender: records messages; `fail` raises a send error, `crash` an unexpected one."""
+
+    def __init__(self) -> None:
+        self.sent: list[str] = []
+        self.fail = False
+        self.crash = False
+
+    def send_message(self, message: str) -> None:
+        from dfs_common.discord import WebhookSendError
+
+        if self.crash:
+            raise _UnexpectedError("socket exploded")
+        if self.fail:
+            raise WebhookSendError("discord down")
+        self.sent.append(message)
+
+
 class EtrRun:
     """One cron invocation at the run-setup seam: fake clock, state file, requests service, browser and bot."""
 
-    def __init__(self, tmp_path, monkeypatch, slate=None) -> None:
-        import nba_sheet.services.run_setup as setup_mod
-        from nba_sheet.services.providers import etr_provider
-
+    def __init__(self, tmp_path, slate=None) -> None:
         self.path = tmp_path / "etr_cooldown.json"
+        self.lock_path = str(tmp_path / "etr.lock")
         self.clock = FakeClock()
         self.slate = slate
         self.etr = FakeEtrControl()
@@ -83,11 +103,6 @@ class EtrRun:
         self.lock_held = False
         self.sent: list[str] = []
         self._bot = SimpleNamespace(send_message=self.sent.append)
-        monkeypatch.setattr(setup_mod, "EtrService", self.etr.service_class())
-        monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
-        monkeypatch.setattr(etr_provider, "fetch_projections_html", self._browser)
-        real_acquire = etr_provider.acquire_lock
-        monkeypatch.setattr(etr_provider, "acquire_lock", lambda path: None if self.lock_held else real_acquire(path))
 
     def _browser(self, *_args) -> str:
         self.browser_starts += 1
@@ -96,11 +111,14 @@ class EtrRun:
     def invoke(self):
         import nba_sheet.services.run_setup as setup_mod
         from nba_sheet.services.etr_cooldown import EtrCooldown
+        from nba_sheet.services.implementations.etr.browser_login import acquire_lock
         from tests.typed_fixtures import run_config, services
 
         cooldown = EtrCooldown(self.path, self.clock, *([self.slate] if self.slate else []))
         decision = cooldown.begin()
-        service, decision = setup_mod._login_etr("u", "p", logging.getLogger("t"), decision, cooldown, self.clock)
+        service, decision = setup_mod.login_etr(
+            "u", "p", logging.getLogger("t"), decision, cooldown, self.clock, service_factory=self.etr.service_class()
+        )
         svc = services(
             etr_service=service,
             flabs_disabled=True,
@@ -108,7 +126,18 @@ class EtrRun:
             etr_decision=decision,
             bot=self._bot,
         )
-        return setup_mod.check_update_conditions(run_config(last_updated_etr=PREVIOUS), svc, self.clock())[1]
+        held = acquire_lock(self.lock_path) if self.lock_held else None
+        try:
+            return setup_mod.check_update_conditions(
+                run_config(last_updated_etr=PREVIOUS),
+                svc,
+                self.clock(),
+                fetch_html=self._browser,
+                lock_path=self.lock_path,
+            )[1]
+        finally:
+            if held is not None:
+                held.close()
 
     def state(self) -> dict:
         return json.loads(self.path.read_text())

@@ -4,9 +4,11 @@ from datetime import UTC, datetime
 from typing import Any, cast
 
 from nba_sheet.services.etr_cooldown import CooldownDecision
+from nba_sheet.services.etr_outcome import Delivered, EtrUpdate, Failed
 from nba_sheet.services.notification_settings import NotificationSettings
 from nba_sheet.services.opto_comparison import compare_optos
 from nba_sheet.services.pipeline_types import RunConfig, Services, UpdateCheck
+from nba_sheet.services.providers.models import ProviderFetchResult
 from nba_sheet.services.types import LineupChange, LineupResult
 from tests.clock_lock import FIXED_NOW
 
@@ -87,8 +89,18 @@ def update_check(**overrides: Any) -> UpdateCheck:
         "last_updated_on_etr": datetime(2026, 2, 8, 18, 0, tzinfo=UTC),
         "etr_updated_at_is_fallback": False,
         "etr_changed": False,
-        "etr_response": None,
         "etr_projections": None,
         "metadata": {},
     }
     return UpdateCheck(**{**values, **overrides})
+
+
+def delivered_update(changed: bool, updated_at: datetime | None) -> EtrUpdate:
+    """An EtrUpdate whose requests fetch delivered (empty) projections."""
+    outcome = Delivered(via="requests", projections=ProviderFetchResult(records={}))
+    return EtrUpdate(changed=changed, updated_at=updated_at, updated_at_is_fallback=False, outcome=outcome)
+
+
+def failed_update(updated_at: datetime | None) -> EtrUpdate:
+    """An EtrUpdate whose fetch failed: nothing changed, the previous time is kept."""
+    return EtrUpdate(changed=False, updated_at=updated_at, updated_at_is_fallback=False, outcome=Failed("error"))

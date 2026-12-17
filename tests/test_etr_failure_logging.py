@@ -5,6 +5,7 @@ from typing import Any, cast
 import pytest
 from curl_cffi import requests as curl_requests
 
+from nba_sheet.services.etr_outcome import Delivered, Failed, LockHeld
 from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.browser_login import (
     ACCOUNT_URL,
@@ -100,7 +101,7 @@ def test_each_failure_logs_one_categorised_warning(monkeypatch, tmp_path, caplog
     with caplog.at_level(logging.INFO, logger="etr-test"):
         update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
-    assert update.changed is False and update.metadata["response"] is None
+    assert update.changed is False and not isinstance(update.outcome, Delivered)
     failures = [r for r in caplog.records if r.name == "etr-test" and r.levelno >= logging.WARNING]
     assert len(failures) == 1
     message = failures[0].getMessage()
@@ -171,10 +172,10 @@ def test_lock_held_skip_hides_the_requests_failure(monkeypatch, tmp_path) -> Non
     assert held is not None
     provider = EtrProvider(cast(Any, service), logger=logging.getLogger("etr-test"))
     try:
-        provider.check_update(previous_updated_at=None, now=FIXED_NOW)
+        update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
     finally:
         held.close()
-    assert provider.failure_category is None
+    assert update.outcome == LockHeld()
 
 
 def test_logs_exclude_page_bodies_and_credentials(monkeypatch, tmp_path, caplog) -> None:
@@ -212,8 +213,8 @@ def test_block_page_from_requests_ends_the_fetch_before_the_browser(monkeypatch,
     provider = EtrProvider(cast(Any, service), logger=logging.getLogger("etr-test"))
 
     with caplog.at_level(logging.INFO, logger="etr-test"):
-        provider.check_update(previous_updated_at=None, now=FIXED_NOW)
+        update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
     assert calls == []
-    assert provider.failure_category == "account_blocked"
+    assert update.outcome == Failed("account_blocked")
     assert "ETR fetch failed: category=account_blocked" in caplog.text

@@ -7,6 +7,7 @@ from typing import Any, cast
 import pytest
 from curl_cffi import requests as curl_requests
 
+from nba_sheet.services.etr_outcome import Delivered, Failed, LockHeld
 from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.browser_login import (
     LOGIN_URL,
@@ -177,7 +178,7 @@ def test_provider_uses_browser_html_when_cookie_login_failed(monkeypatch, tmp_pa
     assert calls == [("user", "secret", ETR_PROJECTIONS_URL)]
     assert update.changed is True
     assert update.updated_at == current
-    assert update.metadata["response"].text == PROJECTION_HTML
+    assert isinstance(update.outcome, Delivered) and update.outcome.via == "browser"
 
 
 def test_provider_returns_no_response_when_browser_fails(monkeypatch, tmp_path) -> None:
@@ -191,7 +192,7 @@ def test_provider_returns_no_response_when_browser_fails(monkeypatch, tmp_path) 
     update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
     assert update.changed is False
-    assert update.metadata["response"] is None
+    assert update.outcome == Failed("sign_in_required")
 
 
 def test_provider_skips_browser_when_another_run_holds_lock(monkeypatch, tmp_path) -> None:
@@ -211,7 +212,7 @@ def test_provider_skips_browser_when_another_run_holds_lock(monkeypatch, tmp_pat
     finally:
         held.close()
 
-    assert update.metadata["response"] is None
+    assert update.outcome == LockHeld()
 
 
 PROJECTIONS = "https://establishtherun.com/draftkings-nba-projections/"
@@ -265,8 +266,8 @@ def test_signed_in_requests_failure_uses_browser_projections(monkeypatch, tmp_pa
     update = EtrProvider(cast(Any, service)).check_update(previous_updated_at=None, now=FIXED_NOW)
 
     assert update.changed is True
-    assert update.metadata["response"].text == PROJECTION_HTML
-    assert list(update.metadata["projections"].records) == ["Player A"]
+    assert isinstance(update.outcome, Delivered) and update.outcome.via == "browser"
+    assert list(update.outcome.projections.records) == ["Player A"]
 
 
 def test_provider_treats_lock_io_error_as_unavailable(monkeypatch, tmp_path) -> None:
@@ -276,7 +277,8 @@ def test_provider_treats_lock_io_error_as_unavailable(monkeypatch, tmp_path) -> 
 
     update = provider.check_update(previous_updated_at=previous, now=FIXED_NOW)
 
-    assert (update.changed, update.updated_at, update.metadata["response"]) == (False, previous, None)
+    assert (update.changed, update.updated_at) == (False, previous)
+    assert isinstance(update.outcome, Failed)
 
 
 @pytest.mark.parametrize("dump_html", [False, True])

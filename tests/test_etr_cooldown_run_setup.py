@@ -12,7 +12,7 @@ from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.providers import etr_provider
 from nba_sheet.services.slate_window import SlateWindow
 from tests.clock_lock import FIXED_NOW
-from tests.etr_helpers import PROJECTION_HTML
+from tests.etr_helpers import PROJECTION_HTML, FakeClock
 from tests.typed_fixtures import run_config, services
 
 pytestmark = pytest.mark.usefixtures("frozen_now")
@@ -25,14 +25,6 @@ SIGN_IN = "<html>wp-login</html>"
 
 def _raise_curl_error() -> None:
     raise curl_requests.RequestsError("tls handshake failed")
-
-
-class _Clock:
-    def __init__(self) -> None:
-        self.now = T0
-
-    def __call__(self) -> datetime:
-        return self.now
 
 
 class _Etr:
@@ -52,7 +44,7 @@ class _Etr:
 class _Run:
     """One cron invocation at the run-setup seam, with fake clock, state path and browser."""
 
-    def __init__(self, tmp_path, monkeypatch, clock: _Clock, slate=None) -> None:
+    def __init__(self, tmp_path, monkeypatch, clock: FakeClock, slate=None) -> None:
         self.slate = slate
         self.path = tmp_path / "etr_cooldown.json"
         self.clock = clock
@@ -87,7 +79,7 @@ class _Run:
 
 @pytest.fixture
 def run(tmp_path, monkeypatch):
-    return _Run(tmp_path, monkeypatch, _Clock())
+    return _Run(tmp_path, monkeypatch, FakeClock())
 
 
 def _until(run: _Run) -> datetime:
@@ -165,10 +157,10 @@ def test_login_is_skipped_while_cooldown_active(monkeypatch, tmp_path) -> None:
     calls: list[str] = []
     monkeypatch.setattr(setup_mod.EtrService, "login", lambda _self: calls.append("login"))
     cooldown_decision = CooldownDecision(False)
-    cooldown = EtrCooldown(tmp_path / "etr_cooldown.json", _Clock())
-    setup_mod._login_etr("u", "p", logging.getLogger("t"), cooldown_decision, cooldown, now=lambda: FIXED_NOW)
+    cooldown = EtrCooldown(tmp_path / "etr_cooldown.json", FakeClock())
+    setup_mod.login_etr("u", "p", logging.getLogger("t"), cooldown_decision, cooldown, now=lambda: FIXED_NOW)
     assert calls == []
-    setup_mod._login_etr("u", "p", logging.getLogger("t"), CooldownDecision(True), cooldown, now=lambda: FIXED_NOW)
+    setup_mod.login_etr("u", "p", logging.getLogger("t"), CooldownDecision(True), cooldown, now=lambda: FIXED_NOW)
     assert calls == ["login"]
 
 
@@ -185,9 +177,9 @@ def test_try_login_catches_curl_cffi_network_errors(monkeypatch, caplog) -> None
 def test_curl_cffi_login_error_records_a_login_failure(monkeypatch, tmp_path) -> None:
     monkeypatch.setattr(EtrService, "login", lambda _self: _raise_curl_error())
     path = tmp_path / "etr_cooldown.json"
-    cooldown = EtrCooldown(path, _Clock())
+    cooldown = EtrCooldown(path, FakeClock())
 
-    service, decision = setup_mod._login_etr(
+    service, decision = setup_mod.login_etr(
         "u", "p", logging.getLogger("t"), CooldownDecision(True), cooldown, now=lambda: FIXED_NOW
     )
 
@@ -224,7 +216,7 @@ def test_unrecorded_outcome_is_logged_as_an_error(run, monkeypatch, caplog) -> N
 def test_lock_held_skip_keeps_the_pre_tip_attempt_for_the_slate(tmp_path, monkeypatch) -> None:
     first = T0 + timedelta(minutes=10)
     window = SlateWindow(first_tip=first, last_tip=first + timedelta(hours=4))
-    run = _Run(tmp_path, monkeypatch, _Clock(), lambda _now: window)
+    run = _Run(tmp_path, monkeypatch, FakeClock(), lambda _now: window)
     run.invoke()  # an ordinary failed attempt starts a cooldown
     run.clock.now = T0 + timedelta(minutes=2)  # inside the 15 min pre-tip window, cooldown active
     run.lock_held = True

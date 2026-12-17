@@ -1,18 +1,11 @@
 from datetime import UTC, datetime
 from typing import Any, cast
 
-import pytest
-
 from nba_sheet.services import data_fetch
 from nba_sheet.services.providers.models import ProviderFetchResult
 from nba_sheet.services.types import ProjectionTable
 from tests.clock_lock import FIXED_NOW
 from tests.typed_fixtures import update_check
-
-
-class _Resp:
-    def __init__(self, text: str) -> None:
-        self.text = text
 
 
 class _EtrServiceFake:
@@ -24,8 +17,7 @@ class _FlabsServiceFake:
         self.session = object()
 
 
-@pytest.mark.parametrize("preparsed", [False, True])
-def test_fetch_etr_data_normalizes_provider_output(monkeypatch, preparsed) -> None:
+def test_fetch_etr_data_normalizes_provider_output(monkeypatch) -> None:
     base_table: ProjectionTable = {
         "Player A": {
             "Name": "Player A",
@@ -37,29 +29,13 @@ def test_fetch_etr_data_normalizes_provider_output(monkeypatch, preparsed) -> No
         }
     }
 
-    class _ProviderFake:
-        def __init__(self, etr_service, logger):
-            self.etr_service = etr_service
-            self.logger = logger
-
-        def fetch(self, html_content: str, include_all: bool = True) -> ProviderFetchResult:
-            assert not preparsed, "already validated projections should be reused"
-            assert html_content == "<html></html>"
-            return ProviderFetchResult(
-                records=base_table,
-                records_all=base_table if include_all else {},
-                available=True,
-            )
-
     saved: dict[str, object] = {}
-    monkeypatch.setattr(data_fetch, "EtrProvider", _ProviderFake)
     monkeypatch.setattr(data_fetch, "save_etr_player_data", lambda table: saved.setdefault("table", table))
 
     check = update_check(
         etr_changed=True,
         last_updated_on_etr=datetime(2026, 2, 8, 18, 0, tzinfo=UTC),
-        etr_response=_Resp("<html></html>"),
-        etr_projections=(None, ProviderFetchResult(records=base_table, records_all=base_table))[preparsed],
+        etr_projections=ProviderFetchResult(records=base_table, records_all=base_table),
     )
 
     data_dict, data_all, available, _updated = data_fetch.fetch_etr_data(

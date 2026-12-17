@@ -144,7 +144,7 @@ def test_no_snapshot_on_early_return_runs():
 
 def test_failed_etr_fetch_without_previous_timestamp_skips_snapshot(monkeypatch, tmp_path, caplog):
     caplog.set_level(logging.INFO)
-    monkeypatch.setattr(EtrProvider, "_fetch_usable_projections", lambda _self: None)
+    monkeypatch.setattr(EtrProvider, "_fetch_usable_projections", lambda _self, _attempt: None)
     setup = PipelineSetup(
         config=replace(SETUP.config, force_update=True, last_updated_etr=None, last_updated_flabs=None),
         services=replace(SETUP.services, flabs_disabled=True, etr_service=cast(Any, object())),

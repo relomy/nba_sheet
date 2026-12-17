@@ -4,7 +4,6 @@ from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
 
 import pytest
-from dfs_common.discord import WebhookSendError
 
 import nba_sheet.services.run_setup as setup_mod
 from nba_sheet.services.etr_alerts import failure_reason, format_et
@@ -12,7 +11,7 @@ from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.providers import etr_provider
 from nba_sheet.services.slate_window import SlateWindow
 from tests.clock_lock import FIXED_NOW
-from tests.etr_helpers import PROJECTION_HTML
+from tests.etr_helpers import PROJECTION_HTML, FakeBot
 from tests.typed_fixtures import run_config, services
 
 pytestmark = pytest.mark.usefixtures("frozen_now")
@@ -27,26 +26,6 @@ SIGN_IN = "<html>wp-login</html>"
 BEFORE_WINDOW = FIRST - 90 * MIN
 IN_WINDOW = FIRST - 50 * MIN
 IN_PRE_TIP = FIRST - 10 * MIN
-
-
-class _UnexpectedError(Exception):
-    """An exception type the alert path does not anticipate."""
-
-
-class _Bot:
-    """Fake WebhookSender: records messages; `fail` raises a send error, `crash` an unexpected one."""
-
-    def __init__(self) -> None:
-        self.sent: list[str] = []
-        self.fail = False
-        self.crash = False
-
-    def send_message(self, message: str) -> None:
-        if self.crash:
-            raise _UnexpectedError("socket exploded")
-        if self.fail:
-            raise WebhookSendError("discord down")
-        self.sent.append(message)
 
 
 class _Etr:
@@ -69,7 +48,7 @@ class _Run:
         self.now = BEFORE_WINDOW
         self.html = SIGN_IN
         self.requests_html: str | None = None  # a usable requests page clears the cooldown; the browser does not
-        self.bot = _Bot()
+        self.bot = FakeBot()
         monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
         monkeypatch.setattr(etr_provider, "fetch_projections_html", lambda *_a: self.html)
 
