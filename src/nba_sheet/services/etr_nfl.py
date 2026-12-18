@@ -41,7 +41,21 @@ _TIMESTAMP = re.compile(
     r"\d{1,2}:\d{2}\s*[AP]M\s+E[DS]T\b"
 )
 _DOWNLOAD = re.compile(r"download\s+csv", re.IGNORECASE)
-_HEADERS = ["Player", "Pos", "Team", "Opp", "DK", "FD", "FFPC", "Std", "Half", "Full"]
+_HEADERS = [
+    "Player",
+    "Pos",
+    "Team",
+    "Opp",
+    "DK Proj",
+    "FD Proj",
+    "FFPC Proj",
+    "Standard Proj",
+    "Half PPR Proj",
+    "Full PPR Proj",
+    "DK Ceiling",
+    "FD Ceiling",
+    "Slate",
+]
 logger = logging.getLogger(__name__)
 
 
@@ -79,7 +93,7 @@ def _download_rows(page: Page) -> list[list[str]]:
         page.get_by_text(_DOWNLOAD).click()
     with pending.value.path().open(encoding="utf-8-sig", newline="") as stream:
         rows = [row for row in csv.reader(stream, strict=True) if any(row)]
-    if len(rows) < 2 or rows[0][:10] != _HEADERS or rows[0][-1] != "Slate":
+    if len(rows) < 2 or rows[0] != _HEADERS:
         raise ValueError("Unexpected NFL projections CSV headers or no players")
     if any(len(row) != len(rows[0]) or not row[0].strip() for row in rows[1:]):
         raise ValueError("Incomplete NFL projections CSV player rows")

@@ -13,7 +13,7 @@ from tests.pipeline_helpers import DepsFactory
 ET = ZoneInfo("America/New_York")
 STAMP = "Thu, Dec 17, 2026 07:37PM EST"
 CSV = (
-    "Player,Pos,Team,Opp,DK,FD,FFPC,Std,Half,Full,DK Ceiling,FD Ceiling,Slate\n"
+    "Player,Pos,Team,Opp,DK Proj,FD Proj,FFPC Proj,Standard Proj,Half PPR Proj,Full PPR Proj,DK Ceiling,FD Ceiling,Slate\n"
     '"One, QB",QB,KC,DEN,22,21,20,20,20,20,30,29,Main\n'
     "Two QB,QB,DEN,KC,20,19,18,18,18,18,28,27,Showdown\n"
 )
