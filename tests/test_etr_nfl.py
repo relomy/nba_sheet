@@ -196,3 +196,59 @@ def test_pipeline_runs_nfl_when_nba_has_no_updates():
 
     nfl.assert_called_once()
     assert "write_etr" not in f.rec.names()
+
+
+def test_offseason_logs_one_skip_line_and_never_opens_a_browser(caplog, monkeypatch):
+    browser = Mock()
+    monkeypatch.setattr(etr_nfl.browser_login, "authenticated_browser_page", browser)
+    caplog.set_level("INFO", logger=etr_nfl.__name__)
+
+    etr_nfl.publish_nfl_projections(Mock(), datetime(2026, 6, 18, 10, tzinfo=ET))
+
+    assert [r.getMessage() for r in caplog.records] == ["ETR NFL fetch skipped: off-season"]
+    browser.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("error", "category", "held"),
+    [
+        (etr_nfl.browser_login.PlaywrightError("download timeout"), "error", False),
+        (etr_nfl.browser_login.BrowserLoginError("login rejected"), "sign_in_required", True),
+        (etr_nfl.browser_login.EtrAccountBlockedError("blocked"), "account_blocked", True),
+    ],
+)
+def test_only_shared_account_failures_hold_the_nba_cooldown(tmp_path, monkeypatch, caplog, error, category, held):
+    from nba_sheet.services.etr_cooldown import EtrCooldown
+
+    def clock():
+        return datetime(2026, 12, 17, 19, tzinfo=ET)
+
+    state = tmp_path / "etr.json"
+
+    @contextmanager
+    def browser(*_args):
+        raise error
+        yield
+
+    monkeypatch.setattr(etr_nfl.config, "etr_cooldown_path", lambda: state)
+    monkeypatch.setattr(etr_nfl.browser_login, "LOCK_PATH", str(tmp_path / "browser.lock"))
+    monkeypatch.setattr(etr_nfl.browser_login, "authenticated_browser_page", browser)
+    cooldown = EtrCooldown(state, clock)
+
+    etr_nfl.publish_nfl_projections(Mock(etr_cooldown=cooldown), clock())
+
+    assert cooldown.contact_hold_active() is held
+    assert f"ETR NFL browser failure: category={category}" in caplog.text
+
+
+def test_pipeline_logs_nfl_failure_without_naming_a_step(caplog):
+    f = DepsFactory()
+
+    def boom(*_args):
+        raise ValueError("Unexpected NFL projections CSV headers")
+
+    run_pipeline(f.deps(write_nfl_projections=boom), force_update=True, last_updated_file="x.json")
+
+    [record] = [r for r in caplog.records if r.name == "nba_sheet.pipeline" and "NFL" in r.getMessage()]
+    assert record.getMessage() == "ETR NFL fetch failed"
+    assert record.exc_info is not None

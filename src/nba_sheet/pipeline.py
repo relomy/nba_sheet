@@ -291,7 +291,7 @@ def _write_nfl_projections(deps: PipelineDeps, services: Services, now: datetime
     try:
         deps.write_nfl_projections(services, now)
     except Exception:
-        logging.getLogger(__name__).exception("ETR NFL fetch failed: step=write")
+        logging.getLogger(__name__).exception("ETR NFL fetch failed")
 
 
 def _write_browser_snapshot(

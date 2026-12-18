@@ -17,7 +17,7 @@ from playwright.sync_api import Error as PlaywrightError
 from nba_sheet import config
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.implementations.etr import browser_login
-from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, classify_etr_page
+from nba_sheet.services.implementations.etr.classifier import ERROR_CATEGORY, EtrPageCategory, classify_etr_page
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
 
 if TYPE_CHECKING:
@@ -155,6 +155,9 @@ def _publish_page(page: Page, sheet: DfsSheetService, source: NflSource) -> None
 
 
 def publish_nfl_projections(services: Services, now: datetime) -> None:
+    if not is_nfl_season(now.astimezone(_EASTERN)):
+        logger.info("ETR NFL fetch skipped: off-season")
+        return
     for source in SOURCES:
         window = nfl_window(now, source)
         if window is not None:
@@ -176,5 +179,7 @@ def _publish_window(services: Services, source: NflSource, window: str) -> None:
                 _publish_page(page, services.sheet, source)
         except (PlaywrightError, browser_login.BrowserLoginError) as exc:
             category = browser_login.browser_failure_category(exc)
-            services.etr_cooldown.record_independent_failure(category)
+            # Only a login or block concerns the shared account; an NFL page error must not hold or alert NBA.
+            if category != ERROR_CATEGORY:
+                services.etr_cooldown.record_independent_failure(category)
             logger.warning("ETR NFL browser failure: category=%s", category)
