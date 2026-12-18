@@ -1,10 +1,12 @@
-"""Publish ETR's weekly NFL CSV during the scheduled Eastern-time windows."""
+"""Publish ETR's DraftKings NFL CSVs during the scheduled Eastern-time windows."""
 
 from __future__ import annotations
 
 import csv
 import logging
 import re
+from collections.abc import Iterable
+from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -24,38 +26,44 @@ if TYPE_CHECKING:
     from nba_sheet.services.dfs_sheet_service import DfsSheetService
     from nba_sheet.services.pipeline_types import Services
 
-ETR_NFL_PROJECTIONS_URL = "https://establishtherun.com/fantasy-point-projections/"
 _EASTERN = ZoneInfo("America/New_York")
-_WINDOWS = (
-    (1000, 1900, 2000),  # Monday
-    (1000,),
-    (1000,),
-    (1000, 1900, 2000),
-    (1000,),
-    (1000, 1200, 1500, 1900),
-    (800, 900, 1200, 1245, 1545, 1900, 2000),
-)
 _WINDOW_MINUTES = 5
 _TIMESTAMP = re.compile(
     r"\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s+[A-Z][a-z]{2}\s+\d{1,2},\s+\d{4}\s+"
     r"\d{1,2}:\d{2}\s*[AP]M\s+E[DS]T\b"
 )
-_DOWNLOAD = re.compile(r"download\s+csv", re.IGNORECASE)
-_HEADERS = [
-    "Player",
-    "Pos",
-    "Team",
-    "Opp",
-    "DK Proj",
-    "FD Proj",
-    "FFPC Proj",
-    "Standard Proj",
-    "Half PPR Proj",
-    "Full PPR Proj",
-    "DK Ceiling",
-    "FD Ceiling",
-    "Slate",
-]
+
+
+@dataclass(frozen=True)
+class NflSource:
+    slug: str
+    title: str
+    tab: str
+    windows: tuple[tuple[int, ...], ...]
+    csv_headers: str
+    output_headers: str
+    input_columns: str
+
+
+MAIN = NflSource(
+    "draftkings-fanduel-yahoo-projections",
+    "DraftKings NFL DFS Projections - Main Slate",
+    SheetNames.ETR_NFL_PROJECTIONS,
+    ((), (1000,), (1000,), (1000,), (1000,), (1000, 1200, 1500), (800, 900, 1200, 1245, 1545)),
+    "Player,DK Pos,Team,Opp,DK Salary,DK Proj,DK Value,Small Field,Large Field,DK Floor,DK Ceiling,id",
+    "Player,Pos,Team,Opp,Salary,DK Proj,PTS/$1k,Floor,Ceiling,Small Own%,Large Own%",
+    "Player,DK Pos,Team,Opp,DK Salary,DK Proj,,DK Floor,DK Ceiling,Small Field,Large Field",
+)
+SHOWDOWN = NflSource(
+    "draftkings-showdown-and-fanduel-single-game-projections",
+    "NFL Showdown Projections",
+    SheetNames.ETR_NFL_SHOWDOWN,
+    ((1000, 1900, 2000), (), (), (1900, 2000), (), (1900,), (1900, 2000)),
+    "Player,Pos,Team,Salary,Proj,Ceiling,Total Own,CPT Own,CPT Salary,CPT Proj,Site,Slate",
+    "Player,Pos,Team,Slate,Salary,DK Proj,PTS/$1k,Ceiling,Total Own%,CPT Own%,CPT Salary,CPT Proj",
+    "Player,Pos,Team,Slate,Salary,Proj,,Ceiling,Total Own,CPT Own,CPT Salary,CPT Proj",
+)
+SOURCES = (MAIN, SHOWDOWN)
 logger = logging.getLogger(__name__)
 
 
@@ -64,11 +72,11 @@ def is_nfl_season(eastern: datetime) -> bool:
     return eastern.month >= 9 or eastern.month == 1 or (eastern.month == 2 and eastern.day <= 15)
 
 
-def nfl_window(now: datetime) -> str | None:
+def nfl_window(now: datetime, source: NflSource) -> str | None:
     eastern = now.astimezone(_EASTERN)
     if not is_nfl_season(eastern):
         return None
-    for scheduled in _WINDOWS[eastern.weekday()]:
+    for scheduled in source.windows[eastern.weekday()]:
         hour, minute = divmod(scheduled, 100)
         if hour == eastern.hour and minute <= eastern.minute < minute + _WINDOW_MINUTES:
             return eastern.replace(minute=minute, second=0, microsecond=0).isoformat()
@@ -88,43 +96,72 @@ def _claim_window(path: Path, window: str) -> bool:
     return True
 
 
-def _download_rows(page: Page) -> list[list[str]]:
-    with page.expect_download() as pending:
-        page.get_by_text(_DOWNLOAD).click()
-    with pending.value.path().open(encoding="utf-8-sig", newline="") as stream:
-        rows = [row for row in csv.reader(stream, strict=True) if any(row)]
-    if len(rows) < 2 or rows[0] != _HEADERS:
-        raise ValueError("Unexpected NFL projections CSV headers or no players")
+def _sheet_cell(label: str, value: str, row: dict[str, str]) -> str:
+    if label == "PTS/$1k":
+        salary = row.get("DK Salary", row.get("Salary", "")).strip().removeprefix("$").replace(",", "")
+        projection = row.get("DK Proj", row.get("Proj", "")).strip()
+        if not salary or not projection or float(salary) == 0:
+            return ""
+        return f"{float(projection) * 1000 / float(salary):.2f}"
+    if label.endswith("%") and value.strip():
+        return value.strip().removesuffix("%") + "%"
+    return value
+
+
+def _read_players(stream: Iterable[str], source: NflSource) -> list[dict[str, str]]:
+    rows = [row for row in csv.reader(stream, strict=True) if any(row)]
+    if not rows or rows[0] != source.csv_headers.split(","):
+        raise ValueError("Unexpected NFL projections CSV headers")
     if any(len(row) != len(rows[0]) or not row[0].strip() for row in rows[1:]):
         raise ValueError("Incomplete NFL projections CSV player rows")
-    return rows
+    return [dict(zip(rows[0], row, strict=True)) for row in rows[1:]]
 
 
-def _publish_page(page: Page, sheet: DfsSheetService) -> None:
-    page.goto(ETR_NFL_PROJECTIONS_URL, wait_until="domcontentloaded")
-    html = page.content()
-    if classify_etr_page(html) is EtrPageCategory.ACCOUNT_BLOCKED:
-        raise browser_login.EtrAccountBlockedError("ETR account blocked on NFL weekly projections")
-    match = _TIMESTAMP.search(page.locator("body").inner_text())
+def transform_nfl_csv(stream: Iterable[str], source: NflSource) -> list[list[str]]:
+    """Read an ETR CSV and return the destination header and DraftKings rows."""
+    players = _read_players(stream, source)
+    dk_players = [row for row in players if row.get("Site", "DK").strip().casefold() in {"dk", "draftkings"}]
+    if not dk_players:
+        raise ValueError("NFL projections CSV contains no DraftKings players")
+    headers = source.output_headers.split(",")
+    columns = list(zip(headers, source.input_columns.split(","), strict=True))
+    return [headers, *[[_sheet_cell(label, row.get(key, ""), row) for label, key in columns] for row in dk_players]]
+
+
+def _publish_page(page: Page, sheet: DfsSheetService, source: NflSource) -> None:
+    page.goto(f"https://establishtherun.com/{source.slug}/", wait_until="domcontentloaded")
+    if classify_etr_page(page.content()) is EtrPageCategory.ACCOUNT_BLOCKED:
+        raise browser_login.EtrAccountBlockedError(f"ETR account blocked on {source.title}")
+
+    title = page.get_by_text(source.title, exact=True)
+    section = title.locator('xpath=ancestor::*[.//*[normalize-space(.)="Download CSV"]][1]')
+    match = _TIMESTAMP.search(section.filter(has_text=_TIMESTAMP).inner_text(timeout=15_000))
     if match is None:
-        category = classify_etr_page(html)
-        logger.warning("ETR NFL timestamp missing: category=%s", category.value)
-        return
+        raise ValueError(f"Missing ETR timestamp for {source.title}")
     stamp = " ".join(match[0].split())
-    tab = SheetNames.ETR_NFL_PROJECTIONS
+    tab = source.tab
     current = sheet.get_values_from_range("A1:B1", sheet_name=tab)
-    if current and current[0][1:2] == [stamp]:
+    headers = [source.output_headers.split(",")]
+    if current and current[0][1:2] == [stamp] and sheet.get_values_from_range("A3:Z3", sheet_name=tab) == headers:
         return
-    rows = _download_rows(page)
+    with page.expect_download() as pending:
+        section.get_by_text("Download CSV", exact=True).click()
+    with pending.value.path().open(encoding="utf-8-sig", newline="") as stream:
+        rows = transform_nfl_csv(stream, source)
     sheet.clear_sheet_range(SheetRanges.ETR_NFL_PROJECTIONS_BODY, sheet_name=tab)
     sheet.write_values_to_sheet_range(rows, SheetRanges.ETR_NFL_PROJECTIONS_START, sheet_name=tab)
     sheet.write_values_to_sheet_range([["Last Updated", stamp]], "A1:B1", sheet_name=tab)
 
 
 def publish_nfl_projections(services: Services, now: datetime) -> None:
-    window = nfl_window(now)
-    if window is None:
-        return
+    for source in SOURCES:
+        window = nfl_window(now, source)
+        if window is not None:
+            _publish_window(services, source, window)
+            return
+
+
+def _publish_window(services: Services, source: NflSource, window: str) -> None:
     lock = browser_login.acquire_lock(browser_login.LOCK_PATH)
     if lock is None:
         return
@@ -135,7 +172,7 @@ def publish_nfl_projections(services: Services, now: datetime) -> None:
         etr = services.etr_service
         try:
             with browser_login.authenticated_browser_page(etr.username, etr.password) as page:
-                _publish_page(page, services.sheet)
+                _publish_page(page, services.sheet, source)
         except (PlaywrightError, browser_login.BrowserLoginError) as exc:
             category = browser_login.browser_failure_category(exc)
             services.etr_cooldown.record_independent_failure(category)

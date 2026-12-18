@@ -12,10 +12,11 @@ from tests.pipeline_helpers import DepsFactory
 
 ET = ZoneInfo("America/New_York")
 STAMP = "Thu, Dec 17, 2026 07:37PM EST"
-CSV = (
-    "Player,Pos,Team,Opp,DK Proj,FD Proj,FFPC Proj,Standard Proj,Half PPR Proj,Full PPR Proj,DK Ceiling,FD Ceiling,Slate\n"
-    '"One, QB",QB,KC,DEN,22,21,20,20,20,20,30,29,Main\n'
-    "Two QB,QB,DEN,KC,20,19,18,18,18,18,28,27,Showdown\n"
+MAIN_CSV = etr_nfl.MAIN.csv_headers + '\n"One, QB",QB,KC,DEN,"$8,800",22.5,ignored,14.4,15.2%,12,30,1\n'
+SHOWDOWN_CSV = (
+    etr_nfl.SHOWDOWN.csv_headers + '\nOne,QB,KC,"$8,800",22.5,30,14.4%,5.1,"$13,200",33.75,DK,KC-DEN\n'
+    "Two,QB,DEN,8000,20,28,12,4,12000,30,DraftKings,DEN-LV\n"
+    "Three,QB,LV,8000,20,28,12,4,12000,30,FD,DEN-LV\n"
 )
 
 
@@ -37,40 +38,81 @@ CSV = (
     ],
 )
 def test_window(day, hour, minute, due):
-    assert bool(etr_nfl.nfl_window(datetime(2026, 12, day, hour, minute, tzinfo=ET))) is due
+    now = datetime(2026, 12, day, hour, minute, tzinfo=ET)
+    assert any(etr_nfl.nfl_window(now, source) for source in etr_nfl.SOURCES) is due
 
 
 def test_no_offseason_window():
-    assert etr_nfl.nfl_window(datetime(2026, 6, 18, 10, tzinfo=ET)) is None
+    assert etr_nfl.nfl_window(datetime(2026, 6, 18, 10, tzinfo=ET), etr_nfl.MAIN) is None
 
 
-def _page():
-    page = Mock()
-    page.content.return_value = "NFL Weekly Projections"
-    page.locator.return_value.inner_text.return_value = f"NFL Weekly Projections\n{STAMP}"
-    return page
+def test_source_routing():
+    monday = datetime(2026, 12, 14, 10, tzinfo=ET)
+    assert etr_nfl.nfl_window(monday, etr_nfl.MAIN) is None
+    assert etr_nfl.nfl_window(monday, etr_nfl.SHOWDOWN)
+    saturday = datetime(2026, 12, 19, 20, tzinfo=ET)
+    assert etr_nfl.nfl_window(saturday, etr_nfl.SHOWDOWN) is None
 
 
-@pytest.mark.parametrize("changed", [True, False])
-def test_publish_uses_source_stamp_and_keeps_all_slates(changed):
+def test_transform_showdown_filters_site_and_keeps_all_dk_slates():
+    headers, first, second = etr_nfl.transform_nfl_csv(StringIO(SHOWDOWN_CSV), etr_nfl.SHOWDOWN)
+    assert headers == [
+        "Player",
+        "Pos",
+        "Team",
+        "Slate",
+        "Salary",
+        "DK Proj",
+        "PTS/$1k",
+        "Ceiling",
+        "Total Own%",
+        "CPT Own%",
+        "CPT Salary",
+        "CPT Proj",
+    ]
+    assert first == ["One", "QB", "KC", "KC-DEN", "$8,800", "22.5", "2.56", "30", "14.4%", "5.1%", "$13,200", "33.75"]
+    assert second[3] == "DEN-LV"
+
+
+@pytest.mark.parametrize("migrate", [True, False])
+def test_same_timestamp_checks_destination_schema(migrate):
     from unittest.mock import MagicMock
 
     download = MagicMock()
-    download.__enter__.return_value.value.path.return_value.open.return_value = StringIO(CSV)
-    page = _page()
+    download.__enter__.return_value.value.path.return_value.open.return_value = StringIO(MAIN_CSV)
+    page = Mock()
+    page.content.return_value = etr_nfl.MAIN.title
+    section = page.get_by_text.return_value.locator.return_value
+    section.filter.return_value.inner_text.return_value = STAMP
     page.expect_download.return_value = download
     sheet = Mock()
-    sheet.get_values_from_range.return_value = [] if changed else [["Last Updated", STAMP]]
+    header = [
+        "Player",
+        "Pos",
+        "Team",
+        "Opp",
+        "Salary",
+        "DK Proj",
+        "PTS/$1k",
+        "Floor",
+        "Ceiling",
+        "Small Own%",
+        "Large Own%",
+    ]
+    sheet.get_values_from_range.side_effect = [[["Last Updated", STAMP]], [["Player", "Pos"]] if migrate else [header]]
 
-    etr_nfl._publish_page(page, sheet)
+    etr_nfl._publish_page(page, sheet, etr_nfl.MAIN)
 
-    if changed:
+    if migrate:
         body, stamp = sheet.write_values_to_sheet_range.call_args_list
-        assert body.args[1] == "A3"
-        assert body.args[0][1][0] == "One, QB"
-        assert body.args[0][2][-1] == "Showdown"
+        assert body.args == (
+            [header, ["One, QB", "QB", "KC", "DEN", "$8,800", "22.5", "2.56", "12", "30", "14.4%", "15.2%"]],
+            "A3",
+        )
         assert stamp.args == ([["Last Updated", STAMP]], "A1:B1")
         assert stamp.kwargs == {"sheet_name": "ETR NFL Projections"}
+        page.get_by_text.assert_called_once_with(etr_nfl.MAIN.title, exact=True)
+        section.get_by_text.assert_called_once_with("Download CSV", exact=True)
     else:
         page.expect_download.assert_not_called()
         sheet.clear_sheet_range.assert_not_called()
