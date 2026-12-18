@@ -74,6 +74,12 @@ def test_transform_showdown_filters_site_and_keeps_all_dk_slates():
     assert second[3] == "DEN-LV"
 
 
+@pytest.mark.parametrize("source", etr_nfl.SOURCES)
+def test_timestamp_matches_concatenated_playwright_text(source):
+    text = f"{source.title}{STAMP}Hide filtersDownload CSV"
+    assert etr_nfl._TIMESTAMP.findall(text) == [STAMP]
+
+
 @pytest.mark.parametrize("migrate", [True, False])
 def test_same_timestamp_checks_destination_schema(migrate):
     from unittest.mock import MagicMock

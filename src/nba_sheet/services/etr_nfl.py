@@ -28,9 +28,10 @@ if TYPE_CHECKING:
 
 _EASTERN = ZoneInfo("America/New_York")
 _WINDOW_MINUTES = 5
+# Playwright's has_text concatenates adjacent nodes without word boundaries.
 _TIMESTAMP = re.compile(
-    r"\b(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s+[A-Z][a-z]{2}\s+\d{1,2},\s+\d{4}\s+"
-    r"\d{1,2}:\d{2}\s*[AP]M\s+E[DS]T\b"
+    r"(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun),\s+[A-Z][a-z]{2}\s+\d{1,2},\s+\d{4}\s+"
+    r"\d{1,2}:\d{2}\s*[AP]M\s+E[DS]T"
 )
 
 
