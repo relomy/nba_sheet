@@ -66,8 +66,6 @@ class UpdateCheck:
     etr_changed: bool
     etr_projections: ProviderFetchResult | None
     metadata: dict[str, Any]
-    nfl_html: str | None = None  # the NFL page loaded in the same browser session, if any
-    nfl_failure: str | None = None
 
 
 class ConstraintState(TypedDict):

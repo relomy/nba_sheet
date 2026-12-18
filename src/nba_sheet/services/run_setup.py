@@ -310,8 +310,6 @@ def check_update_conditions(
         etr_changed=etr_changed,
         etr_projections=etr_update.projections,
         metadata=metadata,
-        nfl_html=etr_update.metadata.get("nfl_html"),
-        nfl_failure=etr_update.metadata.get("nfl_failure"),
     )
 
     if config.force_update:

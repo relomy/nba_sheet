@@ -79,7 +79,7 @@ class FetchFlabsData(Protocol):
     ) -> FlabsFetchResult: ...
 
 
-def _skip_nfl_projections(_sheet: DfsSheetService, _check: UpdateCheck, _now: datetime) -> None:
+def _skip_nfl_projections(_services: Services, _now: datetime) -> None:
     return None
 
 
@@ -128,7 +128,7 @@ class PipelineDeps(NamedTuple):
     notification_state_store: NotificationStateStore
     topn_notification_state_store: TopNNotificationStateStore
     clock: Now  # the entry point's clock; run_pipeline reads it once and passes the value down
-    write_nfl_projections: Callable[[DfsSheetService, UpdateCheck, datetime], None] = _skip_nfl_projections
+    write_nfl_projections: Callable[[Services, datetime], None] = _skip_nfl_projections
 
 
 def _etr_timestamp_to_save(
@@ -152,6 +152,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     now = deps.clock()  # the run's start: every step below that needs the time takes this one value
     should_run, check = deps.check_update_conditions(config, services, now)
     if not should_run:
+        _write_nfl_projections(deps, services, now)
         return
 
     data_dict, etr_all_dict, etr_data_available, last_updated_on_etr = deps.fetch_etr_data(
@@ -282,13 +283,13 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         team_tipoffs,
         check.etr_updated_at_is_fallback,
     )
-    _write_nfl_projections(deps, services.sheet, check, now)
+    _write_nfl_projections(deps, services, now)
 
 
-def _write_nfl_projections(deps: PipelineDeps, sheet: DfsSheetService, check: UpdateCheck, now: datetime) -> None:
+def _write_nfl_projections(deps: PipelineDeps, services: Services, now: datetime) -> None:
     """Last and best-effort: NBA is already written, so an NFL problem cannot change the run."""
     try:
-        deps.write_nfl_projections(sheet, check, now)
+        deps.write_nfl_projections(services, now)
     except Exception:
         logging.getLogger(__name__).exception("ETR NFL fetch failed: step=write")
 

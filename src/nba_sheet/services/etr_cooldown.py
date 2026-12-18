@@ -335,6 +335,18 @@ class EtrCooldown:
         window, known = self._window(now)
         return self._decision(self._load(), now, window, known)
 
+    def contact_hold_active(self) -> bool:
+        """Check the persisted failure hold for independently scheduled NFL requests."""
+        until = self._load().do_not_contact_before
+        return until is not None and self._clock() < until
+
+    def record_independent_failure(self, category: str) -> bool:
+        """Record an NFL failure without reusing the NBA attempt or its pre-tip marker."""
+        self._state = self._load()
+        self._attempt_base = None
+        self._override_slate = None
+        return self.record_failure(category)
+
     def pre_tip_attempt_failed(self) -> bool:
         """Did the pre-tip attempt of the current slate fail? (Read by the alerts; False before any outcome.)"""
         window, _ = self._window(self._clock())
