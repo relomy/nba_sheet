@@ -4,7 +4,6 @@ class SheetNames:
     FLABS_PROJECTIONS = "FLabs Projections"
     COMBINED_PROJECTIONS = "Combined Projections"
     ETR_NFL_PROJECTIONS = "ETR NFL Projections"
-    ETR_NFL_SHOWDOWN = "ETR NFL Showdown"
 
 
 class SheetRanges:

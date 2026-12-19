@@ -44,6 +44,7 @@ class EtrService(CookieSessionService):
         self.account_url = "https://establishtherun.com/my-account/"
         self.username = username
         self.password = password
+        self.login_attempted = False
         self.terminal_failure: EtrPageCategory | None = None
         self._terminal_response: curl_requests.Response | None = None
 
@@ -87,6 +88,7 @@ class EtrService(CookieSessionService):
 
     def login(self) -> None:
         """Log in to ETR, reusing stored cookies when possible."""
+        self.login_attempted = True
         if self.terminal_failure is not None:
             return
         # Attempt to load cookies from file if available

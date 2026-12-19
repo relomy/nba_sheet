@@ -104,7 +104,7 @@ class EtrRun:
         self.sent: list[str] = []
         self._bot = SimpleNamespace(send_message=self.sent.append)
 
-    def _browser(self, *_args, **_kwargs) -> str:
+    def _browser(self, *_args) -> str:
         self.browser_starts += 1
         return self.browser_html
 
