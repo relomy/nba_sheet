@@ -1,22 +1,17 @@
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from unittest.mock import Mock
 from zoneinfo import ZoneInfo
 
 import pytest
 
+from nba_sheet.pipeline import run_pipeline
 from nba_sheet.services import etr_nfl
 from nba_sheet.services.etr_cooldown import EtrCooldown
+from nba_sheet.services.implementations.etr_service import EtrService
+from tests.etr_nfl_helpers import HTML, NOW, SHOWDOWN_HTML, showdown_html, showdown_rows
+from tests.pipeline_helpers import DepsFactory
 
-NOW = datetime(2026, 12, 19, 10, tzinfo=ZoneInfo("America/New_York"))
-HTML = (Path(__file__).parent / "fixtures" / "etr_nfl_main.html").read_text(encoding="utf-8")
-SHOWDOWN_HTML = (Path(__file__).parent / "fixtures" / "etr_nfl_showdown.html").read_text(encoding="utf-8")
 SHOWDOWN_NOW = datetime(2026, 12, 17, 19, 2, tzinfo=ZoneInfo("America/New_York"))
-
-
-@pytest.fixture
-def nfl_state(tmp_path):
-    return etr_nfl.NflState(tmp_path / "etr.json", str(tmp_path / "etr.lock"))
 
 
 def _showdown_services(nfl_state, html=SHOWDOWN_HTML, prior=None):
@@ -56,7 +51,9 @@ def test_showdown_unchanged_reordered_content_writes_nothing(nfl_state, caplog):
     first = _showdown_services(nfl_state)
     etr_nfl.publish_nfl_projections(first, SHOWDOWN_NOW, state=nfl_state)
     digest = first.sheet.write_values_to_sheet_range.call_args_list[-1].args[0][0][3]
-    reordered = SHOWDOWN_HTML.replace('{\\"player\\":\\"Zed', '{\\"player\\":\\"Zed')
+    original = showdown_rows()
+    reordered = showdown_html(list(reversed(original)))
+    assert reordered != showdown_html(original)
     second = _showdown_services(nfl_state, reordered, [["Fetched At (UTC)", "x", "Content Hash", digest]])
 
     etr_nfl.publish_nfl_projections(second, SHOWDOWN_NOW + timedelta(days=4, hours=1), state=nfl_state)
@@ -139,4 +136,100 @@ def test_showdown_window_claimed_once(nfl_state):
     services = _showdown_services(nfl_state)
     etr_nfl.publish_nfl_projections(services, SHOWDOWN_NOW, state=nfl_state)
     etr_nfl.publish_nfl_projections(services, SHOWDOWN_NOW + timedelta(minutes=1), state=nfl_state)
+    services.etr_service.get.assert_called_once()
+
+
+def test_showdown_changed_content_replaces_rows_and_changes_hash(nfl_state):
+    first = _showdown_services(nfl_state)
+    etr_nfl.publish_nfl_projections(first, SHOWDOWN_NOW, state=nfl_state)
+    digest = first.sheet.write_values_to_sheet_range.call_args_list[-1].args[0][0][3]
+    rows = showdown_rows()
+    rows[0]["projection"] = 11
+    second = _showdown_services(nfl_state, showdown_html(rows), [["Fetched At (UTC)", "x", "Content Hash", digest]])
+
+    etr_nfl.publish_nfl_projections(second, SHOWDOWN_NOW + timedelta(days=4, hours=1), state=nfl_state)
+
+    body, meta = second.sheet.write_values_to_sheet_range.call_args_list
+    assert body.args[0][3][5] == "11"
+    assert meta.args[0][0][3] != digest
+
+
+def test_showdown_failed_publication_is_republished_in_a_later_window(nfl_state):
+    failing = _showdown_services(nfl_state)
+    failing.sheet.write_values_to_sheet_range.side_effect = [None, OSError("boom")]
+    with pytest.raises(OSError):
+        etr_nfl.publish_nfl_projections(failing, SHOWDOWN_NOW, state=nfl_state)
+
+    later = _showdown_services(nfl_state)  # the sheet never stored a hash
+    etr_nfl.publish_nfl_projections(later, SHOWDOWN_NOW + timedelta(hours=1), state=nfl_state)
+
+    assert later.sheet.write_values_to_sheet_range.call_count == 2
+
+
+def test_showdown_ignores_non_draftkings_rows_and_keeps_zero_values(nfl_state):
+    services = _showdown_services(nfl_state)
+    etr_nfl.publish_nfl_projections(services, SHOWDOWN_NOW, state=nfl_state)
+
+    published = services.sheet.write_values_to_sheet_range.call_args_list[0].args[0]
+    assert "Fan Duel Guy" not in {row[0] for row in published}
+    assert ["Zed Receiver", "WR", "DEN", "KC@DEN"] == published[3][:4]
+    assert published[3][8] == "0%"
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "category"),
+    [(429, "", "rate_limited"), (200, "Unusually high activity on this account", "account_blocked")],
+)
+def test_showdown_terminal_response_starts_shared_cooldown(nfl_state, status, body, category):
+    cooldown = EtrCooldown(nfl_state.cooldown_path, lambda: SHOWDOWN_NOW)
+    service = EtrService("user", "password", now=lambda: SHOWDOWN_NOW)
+    service.is_logged_in = True
+    service.session = Mock()
+    service.session.get.return_value = Mock(status_code=status, text=body, headers={})
+    services = Mock(etr_service=service, etr_cooldown=cooldown)
+
+    etr_nfl.publish_nfl_projections(services, SHOWDOWN_NOW, state=nfl_state)
+
+    service.session.get.assert_called_once()
+    assert service.session.get.call_args.args[0] == "https://establishtherun.com/nfl-showdown-projections/"
+    services.sheet.write_values_to_sheet_range.assert_not_called()
+    assert cooldown.peek().category == category
+
+
+def test_main_wins_when_both_sources_are_eligible(nfl_state, monkeypatch):
+    saturday_main = NOW.replace(day=19, hour=10, minute=1)
+    monkeypatch.setattr(etr_nfl, "_SHOWDOWN_WINDOWS", ((),) * 5 + ((etr_nfl.time(10),), ()))
+    services = _showdown_services(nfl_state, HTML)
+
+    etr_nfl.publish_nfl_projections(services, saturday_main, state=nfl_state)
+
+    services.etr_service.get.assert_called_once_with(
+        "https://establishtherun.com/draftkings-fanduel-yahoo-projections/"
+    )
+
+
+@pytest.mark.parametrize("stage", ["transport", "parse", "sheet read", "sheet write"])
+def test_pipeline_logs_failing_showdown_stage_without_touching_nba_or_cooldown(nfl_state, caplog, stage):
+    services = _showdown_services(nfl_state)
+    failure = OSError("unavailable")
+    match stage:
+        case "transport":
+            services.etr_service.get.side_effect = failure
+        case "parse":
+            services.etr_service.get.return_value.text = "<html>Unexpected page</html>"
+        case "sheet read":
+            services.sheet.get_values_from_range.side_effect = failure
+        case "sheet write":
+            services.sheet.write_values_to_sheet_range.side_effect = failure
+    factory = DepsFactory()
+
+    def publish(*_args):
+        factory.rec.record("nfl")
+        etr_nfl.publish_nfl_projections(services, SHOWDOWN_NOW, state=nfl_state)
+
+    run_pipeline(factory.deps(write_nfl_projections=publish), force_update=True, last_updated_file="x.json")
+
+    assert f"ETR NFL step failed: {stage}" in caplog.text
+    assert factory.rec.names().index("write_etr") < factory.rec.names().index("nfl")
+    assert not services.etr_cooldown.contact_hold_active()
     services.etr_service.get.assert_called_once()
