@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import fcntl
+import hashlib
 import json
 import logging
 import re
@@ -37,7 +38,31 @@ _MAIN_WINDOWS = (
     (time(10), time(12), time(15)),
     (time(8), time(9), time(12), time(12, 45), time(15, 45)),
 )
+_SHOWDOWN_WINDOWS = (
+    (time(10), time(19), time(20)),
+    (),
+    (),
+    (time(19), time(20)),
+    (),
+    (time(19),),
+    (time(19), time(20)),
+)
 _MAIN_URL = "https://establishtherun.com/draftkings-fanduel-yahoo-projections/"
+_SHOWDOWN_URL = "https://establishtherun.com/nfl-showdown-projections/"
+_SHOWDOWN_HEADERS = [
+    "Player",
+    "Pos",
+    "Team",
+    "Slate",
+    "Salary",
+    "DK Proj",
+    "PTS/$1k",
+    "Ceiling",
+    "Total Own%",
+    "CPT Own%",
+    "CPT Salary",
+    "CPT Proj",
+]
 _HEADERS = [
     "Player",
     "Pos",
@@ -60,11 +85,20 @@ def is_nfl_season(eastern: datetime) -> bool:
     return eastern.month >= 9 or eastern.month == 1 or (eastern.month == 2 and eastern.day <= 15)
 
 
-def _window_key(eastern: datetime) -> str | None:
-    for scheduled in _MAIN_WINDOWS[eastern.weekday()]:
+def _window_key(eastern: datetime, windows: tuple = _MAIN_WINDOWS) -> str | None:
+    for scheduled in windows[eastern.weekday()]:
         start = datetime.combine(eastern.date(), scheduled, _EASTERN)
         if start <= eastern < start + _WINDOW_DURATION:
             return start.isoformat()
+    return None
+
+
+def _scheduled_source(eastern: datetime) -> tuple[str, str] | None:
+    """Main wins whenever both sources are eligible."""
+    for source, windows in (("Main", _MAIN_WINDOWS), ("Showdown", _SHOWDOWN_WINDOWS)):
+        window = _window_key(eastern, windows)
+        if window is not None:
+            return source, window
     return None
 
 
@@ -152,17 +186,85 @@ def _player_row(player: dict) -> list[str]:
     ]
 
 
-def _publish_main(html: str, sheet: DfsSheetService, state: NflState) -> None:
+def _showdown_row(player: dict) -> list[str]:
+    salary, projection = player.get("salary"), player.get("projection")
+    value = "" if not salary or projection is None else f"{projection * 1000 / salary:.2f}"
+    return [
+        _cell(player.get("player")),
+        _cell(player.get("position")),
+        _cell(player.get("team")),
+        _cell(player.get("slate")),
+        _cell(salary),
+        _cell(projection),
+        value,
+        _cell(player.get("ceiling")),
+        _ownership(player.get("totalOwnership")),
+        _ownership(player.get("cptOwnership")),
+        _cell(player.get("cptSalary")),
+        _cell(player.get("cptProjection")),
+    ]
+
+
+def _is_draftkings(player: object) -> bool:
+    return isinstance(player, dict) and str(player.get("site", "")).strip().lower() in {"draftkings", "dk"}
+
+
+def _showdown_dataset(html: str) -> tuple[list[list[str]], int]:
+    """Return sorted DraftKings rows and the number of distinct slates."""
+    pattern = r'\bPROJECTION_DATASET_\w+\s*=\s*JSON\.parse\(\s*("(?:\\.|[^"\\])*")\s*\)'
+    matches = re.findall(pattern, html)
+    if not matches:
+        raise _MissingDraftKingsDataset("Missing DraftKings NFL Showdown dataset")
+    players = []
+    for raw in matches:
+        rows = json.loads(json.loads(raw)).get("rows")
+        if isinstance(rows, list):
+            players += [row for row in rows if _is_draftkings(row)]
+    if not players:
+        raise ValueError("NFL Showdown dataset contains no DraftKings players")
+    rows = sorted(_showdown_row(player) for player in players)
+    return rows, len({row[3] for row in rows})
+
+
+def _publish_nfl(html: str, source: str, sheet: DfsSheetService, state: NflState, now: datetime) -> None:
     with _nfl_step("parse"):
         try:
-            stamp, rows = _main_dataset(html)
+            if source == "Main":
+                stamp, rows = _main_dataset(html)
+                slates = 1
+            else:
+                rows, slates = _showdown_dataset(html)
         except _MissingDraftKingsDataset:
             if classify_etr_page(html) != EtrPageCategory.SIGN_IN_REQUIRED:
                 raise
             logger.warning("ETR NFL fetch skipped: authentication failed category=%s", EtrPageCategory.SIGN_IN_REQUIRED)
             return
+    logger.info("ETR NFL %s fetched players=%d slates=%d", source, len(rows), slates)
     with _nfl_step("sheet publication"), state.publication_lock():
-        _write_if_newer(sheet, stamp, rows)
+        if source == "Main":
+            _write_if_newer(sheet, stamp, rows)
+        else:
+            _write_if_changed(sheet, rows, now)
+
+
+def _write_if_changed(sheet: DfsSheetService, rows: list[list[str]], now: datetime) -> None:
+    tab = SheetNames.ETR_NFL_SHOWDOWN
+    digest = hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
+    with _nfl_step("sheet read"):
+        current = sheet.get_values_from_range("A1:D1", sheet_name=tab)
+        if current and len(current[0]) > 3 and current[0][3] == digest:
+            logger.info("ETR NFL Showdown update skipped: unchanged content hash")
+            return
+    with _nfl_step("sheet write"):
+        sheet.clear_sheet_range(SheetRanges.ETR_NFL_PROJECTIONS_BODY, sheet_name=tab)
+        sheet.write_values_to_sheet_range(
+            [_SHOWDOWN_HEADERS, *rows], SheetRanges.ETR_NFL_PROJECTIONS_START, sheet_name=tab
+        )
+        fetched = now.astimezone(UTC).isoformat()
+        sheet.write_values_to_sheet_range(
+            [["Fetched At (UTC)", fetched, "Content Hash", digest]], "A1:D1", sheet_name=tab
+        )
+    logger.info("ETR NFL Showdown published to worksheet %s", tab)
 
 
 def _stored_stamp(value: object) -> datetime | None:
@@ -190,11 +292,13 @@ def _write_if_newer(sheet: DfsSheetService, stamp: datetime, rows: list[list[str
         current = sheet.get_values_from_range("A1:B1", sheet_name=tab)
         prior = _stored_stamp(current[0][1]) if current and len(current[0]) > 1 else None
         if prior is not None and stamp <= prior:
+            logger.info("ETR NFL Main update skipped: no newer provider timestamp")
             return
     with _nfl_step("sheet write"):
         sheet.clear_sheet_range(SheetRanges.ETR_NFL_PROJECTIONS_BODY, sheet_name=tab)
         sheet.write_values_to_sheet_range([_HEADERS, *rows], SheetRanges.ETR_NFL_PROJECTIONS_START, sheet_name=tab)
         sheet.write_values_to_sheet_range([["Last Updated", stamp.isoformat()]], "A1:B1", sheet_name=tab)
+    logger.info("ETR NFL Main published to worksheet %s", tab)
 
 
 @contextmanager
@@ -211,18 +315,19 @@ def publish_nfl_projections(services: Services, now: datetime, *, state: NflStat
     if not is_nfl_season(eastern):
         logger.info("ETR NFL fetch skipped: off-season")
         return
-    window = _window_key(eastern)
-    if window is None:
+    scheduled = _scheduled_source(eastern)
+    if scheduled is None:
         return
+    source, window = scheduled
     state = state or NflState(config.etr_cooldown_path(), browser_login.LOCK_PATH)
     lock = state.attempt_lock()
     if lock is None:
         logger.info("ETR NFL fetch skipped: another NFL attempt is in flight")
         return
     with lock:
-        html = _fetch_window(services, window, state)
+        html = _fetch_window(services, window, state, source)
     if html is not None:
-        _publish_main(html, services.sheet, state)
+        _publish_nfl(html, source, services.sheet, state, now)
 
 
 def _admit_nfl_contact(services: Services, state: NflState) -> bool:
@@ -254,7 +359,7 @@ def _record_terminal(services: Services, etr: EtrService) -> bool:
     return True
 
 
-def _fetch_window(services: Services, window: str, state: NflState) -> str | None:
+def _fetch_window(services: Services, window: str, state: NflState, source: str) -> str | None:
     etr = services.etr_service
     if etr.terminal_failure is not None:
         logger.info("ETR NFL fetch skipped: terminal response")
@@ -271,7 +376,7 @@ def _fetch_window(services: Services, window: str, state: NflState) -> str | Non
         return None
     if not etr.is_logged_in and not _authenticate(services, state):
         return None
-    return _request_main(services, etr)
+    return _request_page(services, etr, source)
 
 
 def _authenticate(services: Services, state: NflState) -> bool:
@@ -286,9 +391,10 @@ def _authenticate(services: Services, state: NflState) -> bool:
     return _admit_nfl_contact(services, state)
 
 
-def _request_main(services: Services, etr: EtrService) -> str | None:
+def _request_page(services: Services, etr: EtrService, source: str) -> str | None:
     with _nfl_step("transport"):
-        response = etr.get(_MAIN_URL)
+        logger.info("ETR NFL %s fetch started", source)
+        response = etr.get(_MAIN_URL if source == "Main" else _SHOWDOWN_URL)
         if _record_terminal(services, etr):
             return None
         response.raise_for_status()

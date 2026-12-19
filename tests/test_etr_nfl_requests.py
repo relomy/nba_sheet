@@ -1,8 +1,6 @@
 import logging
 from datetime import UTC, datetime, timedelta
-from pathlib import Path
 from unittest.mock import Mock
-from zoneinfo import ZoneInfo
 
 import pytest
 
@@ -14,15 +12,8 @@ from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.run_setup import fetch_etr_update
 from nba_sheet.services.slate_window import ScheduleUnavailable, SlateWindow
 from tests.etr_helpers import PROJECTION_HTML
+from tests.etr_nfl_helpers import HTML, NOW
 from tests.pipeline_helpers import DepsFactory
-
-NOW = datetime(2026, 12, 19, 10, tzinfo=ZoneInfo("America/New_York"))
-HTML = (Path(__file__).parent / "fixtures" / "etr_nfl_main.html").read_text(encoding="utf-8")
-
-
-@pytest.fixture
-def nfl_state(tmp_path):
-    return etr_nfl.NflState(tmp_path / "etr.json", str(tmp_path / "etr.lock"))
 
 
 def test_draftkings_main_uses_requests_and_writes_the_dataset_timestamp(nfl_state):
@@ -426,7 +417,7 @@ def test_pipeline_logs_failing_nfl_stage_after_nba_writes(nfl_state, caplog, sta
     assert not services.etr_cooldown.contact_hold_active()
 
 
-@pytest.mark.parametrize(("month", "day", "hour"), [(6, 18, 10), (12, 14, 20), (12, 17, 19)])
+@pytest.mark.parametrize(("month", "day", "hour"), [(6, 18, 10), (12, 15, 20), (12, 17, 18)])
 def test_offseason_and_showdown_windows_make_no_requests(nfl_state, month, day, hour, caplog):
     services = Mock()
     now = NOW.replace(month=month, day=day, hour=hour)

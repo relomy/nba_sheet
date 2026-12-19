@@ -58,3 +58,10 @@ def frozen_now() -> Iterator[datetime]:
     """Run the test with the clock fixed at ``clock_lock.FIXED_NOW``, which it yields."""
     with clock_lock.fixed_clock(clock_lock.FIXED_NOW):
         yield clock_lock.FIXED_NOW
+
+
+@pytest.fixture
+def nfl_state(tmp_path: Path):
+    from nba_sheet.services import etr_nfl
+
+    return etr_nfl.NflState(tmp_path / "etr.json", str(tmp_path / "etr.lock"))
