@@ -218,7 +218,8 @@ def login_etr(
 
 def _contact_lock(cooldown: EtrCooldown, logger: logging.Logger):
     try:
-        lock = cooldown.contact_lock()
+        # NFL only takes this lock for admission, never during network I/O.
+        lock = cooldown.contact_lock(wait_seconds=0.1)
     except OSError:
         logger.exception("ETR contact lock could not be opened")
         return None, CooldownDecision(False, STATE_WRITE_FAILED)
@@ -230,9 +231,12 @@ def _begin_etr(
 ) -> tuple[EtrService, CooldownDecision]:
     lock, denied = _contact_lock(cooldown, logger)
     if lock is None:
-        return EtrService(username, password, now=now), denied
+        decision = cooldown.peek() if denied.category == CONTACT_LOCK_HELD else denied
+        return EtrService(username, password, now=now), denied if decision.allowed else decision
     with lock:
-        return login_etr(username, password, logger, cooldown.begin(), cooldown, now)
+        decision = cooldown.begin()
+        hold = cooldown.independent_contact_hold() if decision.allowed else None
+        return login_etr(username, password, logger, hold or decision, cooldown, now)
 
 
 def _log_etr_skip(decision: CooldownDecision, logger: logging.Logger) -> None:
@@ -275,7 +279,13 @@ def fetch_etr_update(
     with lock:
         hold = services.etr_cooldown.independent_contact_hold()
         if hold is None:
-            etr_provider = EtrProvider(services.etr_service, logger, fetch_html=fetch_html, lock_path=lock_path)
+            etr_provider = EtrProvider(
+                services.etr_service,
+                logger,
+                fetch_html=fetch_html,
+                lock_path=lock_path,
+                contact_hold=services.etr_cooldown.independent_contact_hold,
+            )
             etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr, now=now)
             record_outcome(services.etr_cooldown, etr_update.outcome, logger)
     if hold is not None:

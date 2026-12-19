@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import requests.cookies
@@ -8,6 +9,7 @@ from curl_cffi import requests as curl_requests
 from nba_sheet import config as app_config
 from nba_sheet.clock import Now
 from nba_sheet.services.cookie_session_service import CookieSessionService
+from nba_sheet.services.implementations.etr.browser_login import acquire_lock
 from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, is_etr_url, terminal_category
 
 # curl_cffi's base error: RequestsError, Timeout, SessionClosed, ImpersonateError and the rest derive from it.
@@ -36,6 +38,17 @@ class EtrService(CookieSessionService):
 
     def _new_session(self) -> curl_requests.Session:
         return curl_requests.Session(impersonate="chrome")
+
+    def _cookie_file_access(self):
+        # Serialize pickle reads, writes and cleanup across NBA and NFL.
+        # Account requests run outside this local file lock.
+        path = Path(self.COOKIE_FILE)
+        if not path.parent.is_dir():
+            return super()._cookie_file_access()
+        lock = acquire_lock(f"{path}.lock", wait_seconds=0.1)
+        if lock is None:
+            raise OSError("ETR cookie file lock held")
+        return lock
 
     def __init__(self, username: str, password: str, logger: logging.Logger | None = None, *, now: Now) -> None:
         service_logger = logger or logging.getLogger("services.etr.cookie_session")

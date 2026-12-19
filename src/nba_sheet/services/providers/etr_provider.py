@@ -5,12 +5,20 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
-from typing import cast
+from typing import TYPE_CHECKING, cast
 
 from curl_cffi import requests as curl_requests
 from playwright.sync_api import Error as PlaywrightError
 
-from nba_sheet.services.etr_outcome import Delivered, EtrOutcome, EtrUpdate, Failed, LockHeld, NotPublished
+from nba_sheet.services.etr_outcome import (
+    Delivered,
+    EtrOutcome,
+    EtrUpdate,
+    Failed,
+    LockHeld,
+    NotAttempted,
+    NotPublished,
+)
 from nba_sheet.services.implementations.etr.browser_login import (
     LOCK_PATH,
     BrowserLoginError,
@@ -25,6 +33,9 @@ from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS, EtrS
 from nba_sheet.services.projections.normalize import get_metric_float, get_position, get_salary_int, get_team
 from nba_sheet.services.providers.models import ProviderFetchResult
 from nba_sheet.services.types import ProjectionRecord, ProjectionTable
+
+if TYPE_CHECKING:
+    from nba_sheet.services.etr_cooldown import CooldownDecision
 
 ETR_PROJECTIONS_URL = "https://establishtherun.com/draftkings-nba-projections/"
 _DETAIL_LIMIT = 200
@@ -54,6 +65,7 @@ class _Attempt:
     failures: dict[str, tuple[str, str]] = field(default_factory=dict)
     not_published: set[str] = field(default_factory=set)
     lock_held: bool = False  # the browser fallback was skipped because another run holds the lock
+    contact_hold: CooldownDecision | None = None
 
     def failure(self) -> tuple[str, str] | None:
         """An account block from either path wins; otherwise the browser's failure, then the requests one."""
@@ -68,6 +80,9 @@ class _Attempt:
 
     def requests_not_published(self) -> bool:
         return "requests" in self.not_published
+
+    def incomplete_outcome(self) -> EtrOutcome:
+        return NotAttempted(self.contact_hold) if self.contact_hold is not None else self.outcome()
 
     def outcome(self) -> EtrOutcome:
         """The attempt's outcome when it produced no projections."""
@@ -89,12 +104,14 @@ class EtrProvider:
         *,
         fetch_html: Callable[..., str] | None = None,
         lock_path: str | None = None,
+        contact_hold: Callable[[], CooldownDecision | None] | None = None,
     ) -> None:
         self._etr_service = etr_service
         self._logger = logger or logging.getLogger(__name__)
         self._parser = EtrParser()
         self._fetch_html = fetch_html or fetch_projections_html
         self._lock_path = lock_path or LOCK_PATH
+        self._contact_hold = contact_hold
 
     def _fetch_html_with_browser(self, attempt: _Attempt) -> str | None:
         try:
@@ -170,6 +187,10 @@ class EtrProvider:
         return (response, fetched) if fetched is not None else None
 
     def _fetch_usable_via_browser(self, attempt: _Attempt) -> tuple[BrowserResponse, ProviderFetchResult] | None:
+        if self._contact_hold is not None and (hold := self._contact_hold()) is not None:
+            attempt.contact_hold = hold
+            self._logger.info("ETR browser fallback skipped: category=%s", hold.category)
+            return None
         self._logger.info("ETR requests path supplied no usable projections; trying Chromium.")
         html = self._fetch_html_with_browser(attempt)
         fetched = self._usable_result(attempt, html)
@@ -202,7 +223,7 @@ class EtrProvider:
                 changed=False,
                 updated_at=previous_updated_at,
                 updated_at_is_fallback=False,
-                outcome=attempt.outcome(),
+                outcome=attempt.incomplete_outcome(),
             )
 
         response, fetched = projections

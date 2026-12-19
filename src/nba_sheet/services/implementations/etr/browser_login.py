@@ -15,6 +15,7 @@ import logging
 import os
 from dataclasses import dataclass
 from pathlib import Path
+from time import monotonic, sleep
 from typing import IO, Any
 
 from playwright.sync_api import Error as PlaywrightError
@@ -93,17 +94,23 @@ class BrowserResponse:
     text: str
 
 
-def acquire_lock(path: str) -> IO[Any] | None:
-    """Take an exclusive, non-blocking lock. Returns None if another run holds it.
+def acquire_lock(path: str, *, wait_seconds: float = 0) -> IO[Any] | None:
+    """Take an exclusive lock. Returns None if still held after the wait budget.
 
     The caller must close the returned file to release the lock.
     """
     with contextlib.ExitStack() as stack:
         handle = stack.enter_context(open(path, "w"))
-        try:
-            fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except BlockingIOError:
-            return None  # the stack closes the handle
+        deadline = monotonic() + wait_seconds
+        while True:
+            try:
+                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                remaining = deadline - monotonic()
+                if remaining <= 0:
+                    return None  # the stack closes the handle
+                sleep(min(0.05, remaining))
         stack.pop_all()  # locked: hand the open file to the caller
         return handle
 

@@ -7,7 +7,8 @@ import json
 import logging
 import re
 from contextlib import contextmanager
-from datetime import UTC, datetime
+from dataclasses import dataclass
+from datetime import UTC, datetime, time, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
@@ -17,7 +18,7 @@ from bs4 import BeautifulSoup
 from nba_sheet import config
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.implementations.etr import browser_login
-from nba_sheet.services.implementations.etr.classifier import EtrPageCategory
+from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, classify_etr_page
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
 
 if TYPE_CHECKING:
@@ -26,8 +27,16 @@ if TYPE_CHECKING:
     from nba_sheet.services.pipeline_types import Services
 
 _EASTERN = ZoneInfo("America/New_York")
-_WINDOW_MINUTES = 5
-_MAIN_WINDOWS = ((), (1000,), (1000,), (1000,), (1000,), (1000, 1200, 1500), (800, 900, 1200, 1245, 1545))
+_WINDOW_DURATION = timedelta(minutes=5)
+_MAIN_WINDOWS = (
+    (),
+    (time(10),),
+    (time(10),),
+    (time(10),),
+    (time(10),),
+    (time(10), time(12), time(15)),
+    (time(8), time(9), time(12), time(12, 45), time(15, 45)),
+)
 _MAIN_URL = "https://establishtherun.com/draftkings-fanduel-yahoo-projections/"
 _HEADERS = [
     "Player",
@@ -51,28 +60,47 @@ def is_nfl_season(eastern: datetime) -> bool:
     return eastern.month >= 9 or eastern.month == 1 or (eastern.month == 2 and eastern.day <= 15)
 
 
-def nfl_window(now: datetime) -> str | None:
-    eastern = now.astimezone(_EASTERN)
-    if not is_nfl_season(eastern):
-        return None
+def _window_key(eastern: datetime) -> str | None:
     for scheduled in _MAIN_WINDOWS[eastern.weekday()]:
-        hour, minute = divmod(scheduled, 100)
-        if hour == eastern.hour and minute <= eastern.minute < minute + _WINDOW_MINUTES:
-            return eastern.replace(minute=minute, second=0, microsecond=0).isoformat()
+        start = datetime.combine(eastern.date(), scheduled, _EASTERN)
+        if start <= eastern < start + _WINDOW_DURATION:
+            return start.isoformat()
     return None
 
 
-def _claim_window(path: Path, window: str) -> bool:
-    """Save the attempt before contacting ETR while holding the shared lock."""
-    try:
-        previous = path.read_text(encoding="utf-8")
-    except FileNotFoundError:
-        previous = ""
-    if previous >= window:
-        return False
-    path.parent.mkdir(parents=True, exist_ok=True)
-    atomic_write_text(path, window)
-    return True
+@dataclass(frozen=True)
+class NflState:
+    """NFL attempt storage and locks for browser exclusion and sheet publication."""
+
+    cooldown_path: Path
+    browser_lock_path: str
+
+    def claim_window(self, window: str) -> bool:
+        """Save the attempt before contacting ETR while holding the NFL attempt lock."""
+        path = self.cooldown_path.with_suffix(".nfl-window.txt")
+        try:
+            previous = path.read_text(encoding="utf-8")
+        except FileNotFoundError:
+            previous = ""
+        if previous >= window:
+            return False
+        path.parent.mkdir(parents=True, exist_ok=True)
+        atomic_write_text(path, window)
+        return True
+
+    def browser_lock(self):
+        return browser_login.acquire_lock(self.browser_lock_path)
+
+    def attempt_lock(self):
+        self.cooldown_path.parent.mkdir(parents=True, exist_ok=True)
+        return browser_login.acquire_lock(str(self.cooldown_path.with_suffix(".nfl-attempt.lock")))
+
+    @contextmanager
+    def publication_lock(self):
+        path = self.cooldown_path.with_suffix(".nfl-publish.lock")
+        with path.open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            yield
 
 
 def _cell(value: object) -> str:
@@ -83,11 +111,15 @@ def _ownership(value: object) -> str:
     return "" if value is None else f"{value}%"
 
 
+class _MissingDraftKingsDataset(ValueError):
+    pass
+
+
 def _main_dataset(html: str) -> tuple[datetime, list[list[str]]]:
     soup = BeautifulSoup(html, "html.parser")
     section = soup.select_one(".dk-weekly-projections[data-id][data-updated-at]")
     if section is None:
-        raise ValueError("Missing DraftKings NFL Main dataset")
+        raise _MissingDraftKingsDataset("Missing DraftKings NFL Main dataset")
     stamp = datetime.fromisoformat(str(section["data-updated-at"]))
     if stamp.utcoffset() is None:
         raise ValueError("NFL Main timestamp lacks a UTC offset")
@@ -120,14 +152,17 @@ def _player_row(player: dict) -> list[str]:
     ]
 
 
-def _publish_main(html: str, sheet: DfsSheetService) -> None:
+def _publish_main(html: str, sheet: DfsSheetService, state: NflState) -> None:
     with _nfl_step("parse"):
-        stamp, rows = _main_dataset(html)
-    with _nfl_step("sheet publication"):
-        path = config.etr_cooldown_path().with_suffix(".nfl-publish.lock")
-        with path.open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            _write_if_newer(sheet, stamp, rows)
+        try:
+            stamp, rows = _main_dataset(html)
+        except _MissingDraftKingsDataset:
+            if classify_etr_page(html) != EtrPageCategory.SIGN_IN_REQUIRED:
+                raise
+            logger.warning("ETR NFL fetch skipped: authentication failed category=%s", EtrPageCategory.SIGN_IN_REQUIRED)
+            return
+    with _nfl_step("sheet publication"), state.publication_lock():
+        _write_if_newer(sheet, stamp, rows)
 
 
 def _stored_stamp(value: object) -> datetime | None:
@@ -171,30 +206,42 @@ def _nfl_step(stage: str):
         raise
 
 
-def publish_nfl_projections(services: Services, now: datetime) -> None:
-    if not is_nfl_season(now.astimezone(_EASTERN)):
+def publish_nfl_projections(services: Services, now: datetime, *, state: NflState | None = None) -> None:
+    eastern = now.astimezone(_EASTERN)
+    if not is_nfl_season(eastern):
         logger.info("ETR NFL fetch skipped: off-season")
         return
-    window = nfl_window(now)
+    window = _window_key(eastern)
     if window is None:
         return
-    lock = services.etr_cooldown.contact_lock()
+    state = state or NflState(config.etr_cooldown_path(), browser_login.LOCK_PATH)
+    lock = state.attempt_lock()
     if lock is None:
-        logger.info("ETR NFL fetch skipped: shared ETR contact lock held")
+        logger.info("ETR NFL fetch skipped: another NFL attempt is in flight")
         return
     with lock:
-        html = _fetch_under_browser_lock(services, window)
+        html = _fetch_window(services, window, state)
     if html is not None:
-        _publish_main(html, services.sheet)
+        _publish_main(html, services.sheet, state)
 
 
-def _fetch_under_browser_lock(services: Services, window: str) -> str | None:
-    lock = browser_login.acquire_lock(browser_login.LOCK_PATH)
-    if lock is None:
-        logger.info("ETR NFL fetch skipped: shared ETR browser lock held")
-        return None
-    with lock:
-        return _fetch_window(services, window)
+def _admit_nfl_contact(services: Services, state: NflState) -> bool:
+    contact = services.etr_cooldown.contact_lock()
+    if contact is None:
+        logger.info("ETR NFL fetch skipped: shared ETR contact lock held")
+        return False
+    with contact:
+        browser = state.browser_lock()
+        if browser is None:
+            logger.info("ETR NFL fetch skipped: shared ETR browser lock held")
+            return False
+        browser.close()
+    if services.etr_cooldown.contact_hold_active():
+        logger.info("ETR NFL fetch skipped: shared ETR failure cooldown")
+        return False
+    # Requests already admitted can finish while NBA starts. Relinquishing
+    # both locks here keeps NBA login, fetch and browser fallback independent.
+    return True
 
 
 def _record_terminal(services: Services, etr: EtrService) -> bool:
@@ -207,26 +254,39 @@ def _record_terminal(services: Services, etr: EtrService) -> bool:
     return True
 
 
-def _fetch_window(services: Services, window: str) -> str | None:
+def _fetch_window(services: Services, window: str, state: NflState) -> str | None:
     etr = services.etr_service
-    if services.etr_cooldown.contact_hold_active() or etr.terminal_failure is not None:
-        logger.info("ETR NFL fetch skipped: shared ETR failure cooldown or terminal response")
+    if etr.terminal_failure is not None:
+        logger.info("ETR NFL fetch skipped: terminal response")
         return None
     if etr.login_attempted and not etr.is_logged_in:
         logger.info("ETR NFL fetch skipped: ETR authentication already failed")
         return None
-    path = config.etr_cooldown_path().with_suffix(".nfl-window.txt")
-    if not _claim_window(path, window):
+    if not _admit_nfl_contact(services, state):
+        return None
+    if not state.claim_window(window):
         logger.info("ETR NFL fetch skipped: window already attempted")
         return None
+    if not _admit_nfl_contact(services, state):
+        return None
+    if not etr.is_logged_in and not _authenticate(services, state):
+        return None
+    return _request_main(services, etr)
+
+
+def _authenticate(services: Services, state: NflState) -> bool:
+    etr = services.etr_service
+    with _nfl_step("authentication"):
+        etr.login()
+    if _record_terminal(services, etr):
+        return False
     if not etr.is_logged_in:
-        with _nfl_step("authentication"):
-            etr.login()
-        if _record_terminal(services, etr):
-            return None
-        if not etr.is_logged_in:
-            logger.warning("ETR NFL fetch skipped: ETR authentication failed")
-            return None
+        logger.warning("ETR NFL fetch skipped: ETR authentication failed")
+        return False
+    return _admit_nfl_contact(services, state)
+
+
+def _request_main(services: Services, etr: EtrService) -> str | None:
     with _nfl_step("transport"):
         response = etr.get(_MAIN_URL)
         if _record_terminal(services, etr):

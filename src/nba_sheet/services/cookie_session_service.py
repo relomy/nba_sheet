@@ -3,6 +3,7 @@ from __future__ import annotations
 import logging
 import os
 import pickle
+from contextlib import AbstractContextManager, nullcontext
 from typing import Any
 
 import requests
@@ -34,10 +35,13 @@ class CookieSessionService:
     def verify_login(self) -> bool:  # pragma: no cover - abstract placeholder
         raise NotImplementedError
 
+    def _cookie_file_access(self) -> AbstractContextManager:
+        return nullcontext()
+
     def save_cookies(self) -> None:
         """Persist session cookies with a timestamp to the configured cookie file."""
         try:
-            with open(self.COOKIE_FILE, "wb") as fp:
+            with self._cookie_file_access(), open(self.COOKIE_FILE, "wb") as fp:
                 pickle.dump((self.session.cookies, self._now().timestamp()), fp)
             self.logger.info("Cookies saved successfully.")
         except (OSError, pickle.PickleError, TypeError, AttributeError, ValueError, RecursionError) as ex:
@@ -45,11 +49,30 @@ class CookieSessionService:
 
     def load_cookies(self) -> bool:
         """Load session cookies from disk, returning True when a valid login is restored."""
+        try:
+            with self._cookie_file_access():
+                saved = self._read_cookie_file()
+        except OSError as ex:
+            self.logger.warning("Could not read cookie file: %s", ex)
+            return False
+        if saved is None:
+            return False
+        cookies, timestamp = saved
+        if self._now().timestamp() - timestamp >= self.COOKIE_EXPIRATION:
+            self.logger.info("Cookies have expired.")
+            return False
+        self.session.cookies.update(cookies)
+        if self.verify_login():
+            self.is_logged_in = True
+            return True
+        return False
+
+    def _read_cookie_file(self) -> tuple[Any, float] | None:
         if os.path.exists(self.COOKIE_FILE):
             if os.path.getsize(self.COOKIE_FILE) == 0:
                 self.logger.info("Cookie file is empty. Deleting it.")
                 os.remove(self.COOKIE_FILE)
-                return False
+                return None
 
             try:
                 with open(self.COOKIE_FILE, "rb") as fp:
@@ -60,13 +83,7 @@ class CookieSessionService:
                 self.logger.error("Error loading cookies: %s", ex)
                 self.logger.warning("Cookie file is invalid or corrupted. It will be ignored.")
                 os.remove(self.COOKIE_FILE)
-                return False
+                return None
 
-            if self._now().timestamp() - timestamp >= self.COOKIE_EXPIRATION:
-                self.logger.info("Cookies have expired.")
-                return False
-            self.session.cookies.update(cookies)
-            if self.verify_login():
-                self.is_logged_in = True
-                return True
-        return False
+            return cookies, timestamp
+        return None
