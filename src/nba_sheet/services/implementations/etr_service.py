@@ -40,8 +40,8 @@ class EtrService(CookieSessionService):
         return curl_requests.Session(impersonate="chrome")
 
     def _cookie_file_access(self):
-        # Serialize pickle reads, writes and cleanup across NBA and NFL.
-        # Account requests run outside this local file lock.
+        # Serialize replacement and invalid-file cleanup across NBA and NFL.
+        # Readers open a complete snapshot without taking this lock.
         path = Path(self.COOKIE_FILE)
         if not path.parent.is_dir():
             return super()._cookie_file_access()
