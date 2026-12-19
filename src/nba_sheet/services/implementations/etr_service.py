@@ -1,4 +1,5 @@
 import logging
+from pathlib import Path
 from urllib.parse import urljoin, urlsplit
 
 import requests.cookies
@@ -8,6 +9,7 @@ from curl_cffi import requests as curl_requests
 from nba_sheet import config as app_config
 from nba_sheet.clock import Now
 from nba_sheet.services.cookie_session_service import CookieSessionService
+from nba_sheet.services.implementations.etr.browser_login import acquire_lock
 from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, is_etr_url, terminal_category
 
 # curl_cffi's base error: RequestsError, Timeout, SessionClosed, ImpersonateError and the rest derive from it.
@@ -37,6 +39,17 @@ class EtrService(CookieSessionService):
     def _new_session(self) -> curl_requests.Session:
         return curl_requests.Session(impersonate="chrome")
 
+    def _cookie_file_access(self):
+        # Serialize replacement and invalid-file cleanup across NBA and NFL.
+        # Readers open a complete snapshot without taking this lock.
+        path = Path(self.COOKIE_FILE)
+        if not path.parent.is_dir():
+            return super()._cookie_file_access()
+        lock = acquire_lock(f"{path}.lock", wait_seconds=0.1)
+        if lock is None:
+            raise OSError("ETR cookie file lock held")
+        return lock
+
     def __init__(self, username: str, password: str, logger: logging.Logger | None = None, *, now: Now) -> None:
         service_logger = logger or logging.getLogger("services.etr.cookie_session")
         super().__init__(logger=service_logger, now=now)  # a callable: the cookie jar is aged as time passes
@@ -44,6 +57,7 @@ class EtrService(CookieSessionService):
         self.account_url = "https://establishtherun.com/my-account/"
         self.username = username
         self.password = password
+        self.login_attempted = False
         self.terminal_failure: EtrPageCategory | None = None
         self._terminal_response: curl_requests.Response | None = None
 
@@ -87,6 +101,7 @@ class EtrService(CookieSessionService):
 
     def login(self) -> None:
         """Log in to ETR, reusing stored cookies when possible."""
+        self.login_attempted = True
         if self.terminal_failure is not None:
             return
         # Attempt to load cookies from file if available

@@ -14,8 +14,10 @@ from nba_sheet.services.etr_alerts import send_etr_alerts
 from nba_sheet.services.etr_cooldown import (
     ACCOUNT_BLOCKED,
     AFTER_LAST_TIP,
+    CONTACT_LOCK_HELD,
     INTERVAL_NOT_ELAPSED,
     NBA_SCHEDULE,
+    STATE_WRITE_FAILED,
     CooldownDecision,
     EtrCooldown,
 )
@@ -124,8 +126,7 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
             flabs_service = None
 
     etr_cooldown = EtrCooldown(app_config.etr_cooldown_path(), utc_now, production_slate_window, nba_scheduling=True)
-    etr_decision = etr_cooldown.begin()
-    etr_service, etr_decision = login_etr(etr_username, etr_password, logger, etr_decision, etr_cooldown, utc_now)
+    etr_service, etr_decision = _begin_etr(etr_username, etr_password, logger, etr_cooldown, utc_now)
 
     run_config = RunConfig(
         notification_settings=app_config.notification_settings(config),
@@ -215,6 +216,29 @@ def login_etr(
     return service, decision
 
 
+def _contact_lock(cooldown: EtrCooldown, logger: logging.Logger):
+    try:
+        # NFL only takes this lock for admission, never during network I/O.
+        lock = cooldown.contact_lock(wait_seconds=0.1)
+    except OSError:
+        logger.exception("ETR contact lock could not be opened")
+        return None, CooldownDecision(False, STATE_WRITE_FAILED)
+    return lock, CooldownDecision(False, CONTACT_LOCK_HELD)
+
+
+def _begin_etr(
+    username: str, password: str, logger: logging.Logger, cooldown: EtrCooldown, now: clock.Now
+) -> tuple[EtrService, CooldownDecision]:
+    lock, denied = _contact_lock(cooldown, logger)
+    if lock is None:
+        decision = cooldown.peek() if denied.category == CONTACT_LOCK_HELD else denied
+        return EtrService(username, password, now=now), denied if decision.allowed else decision
+    with lock:
+        decision = cooldown.begin()
+        hold = cooldown.independent_contact_hold() if decision.allowed else None
+        return login_etr(username, password, logger, hold or decision, cooldown, now)
+
+
 def _log_etr_skip(decision: CooldownDecision, logger: logging.Logger) -> None:
     until = decision.until.isoformat() if decision.until else "unknown"
     if decision.category == AFTER_LAST_TIP:
@@ -248,17 +272,35 @@ def fetch_etr_update(
     """Contact ETR unless the cooldown forbids it; a skip keeps the previous timestamp."""
     decision = services.etr_decision
     if not decision.allowed:
-        _log_etr_skip(decision, logger)
-        if decision.category != NBA_SCHEDULE:
-            send_etr_alerts(services.etr_cooldown, services.bot, logger)
-        return EtrUpdate(
-            changed=False, updated_at=last_updated_etr, updated_at_is_fallback=False, outcome=NotAttempted(decision)
-        )
-    etr_provider = EtrProvider(services.etr_service, logger, fetch_html=fetch_html, lock_path=lock_path)
-    etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr, now=now)
-    record_outcome(services.etr_cooldown, etr_update.outcome, logger)
+        return _skip_etr_update(services, decision, last_updated_etr, logger)
+    lock, denied = _contact_lock(services.etr_cooldown, logger)
+    if lock is None:
+        return _skip_etr_update(services, denied, last_updated_etr, logger)
+    with lock:
+        hold = services.etr_cooldown.independent_contact_hold()
+        if hold is None:
+            etr_provider = EtrProvider(
+                services.etr_service,
+                logger,
+                fetch_html=fetch_html,
+                lock_path=lock_path,
+                contact_hold=services.etr_cooldown.independent_contact_hold,
+            )
+            etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr, now=now)
+            record_outcome(services.etr_cooldown, etr_update.outcome, logger)
+    if hold is not None:
+        return _skip_etr_update(services, hold, last_updated_etr, logger)
     send_etr_alerts(services.etr_cooldown, services.bot, logger)
     return etr_update
+
+
+def _skip_etr_update(
+    services: Services, decision: CooldownDecision, previous: datetime | None, logger: logging.Logger
+) -> EtrUpdate:
+    _log_etr_skip(decision, logger)
+    if decision.category != NBA_SCHEDULE:
+        send_etr_alerts(services.etr_cooldown, services.bot, logger)
+    return EtrUpdate(changed=False, updated_at=previous, updated_at_is_fallback=False, outcome=NotAttempted(decision))
 
 
 def _check_etr_update(

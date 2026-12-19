@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from typing import Any, cast
 
@@ -50,6 +51,12 @@ def run_config(**overrides: Any) -> RunConfig:
 
 class NullCooldown:
     """An ETR cooldown that records nothing, for tests that do not exercise it."""
+
+    def contact_lock(self, *, wait_seconds=0):
+        return nullcontext()
+
+    def independent_contact_hold(self) -> None:
+        return None
 
     def record_success(self) -> bool:
         return True

@@ -43,6 +43,52 @@ def test_etr_service_load_cookies_expired(tmp_path, monkeypatch) -> None:
     assert service.load_cookies() is False
 
 
+def test_cookie_verification_allows_another_run_to_save_its_session(tmp_path, monkeypatch) -> None:
+    reader = EtrService("u", "p", now=lambda: FIXED_NOW)
+    writer = EtrService("u", "p", now=lambda: FIXED_NOW)
+    cookie_file = tmp_path / "cookies.pkl"
+    monkeypatch.setattr(reader, "COOKIE_FILE", str(cookie_file))
+    monkeypatch.setattr(writer, "COOKIE_FILE", str(cookie_file))
+    reader.session.cookies.set("session", "old")
+    reader.save_cookies()
+
+    def verify():
+        writer.session.cookies.set("session", "new")
+        writer.save_cookies()
+        return True
+
+    monkeypatch.setattr(reader, "verify_login", verify)
+    assert reader.load_cookies()
+    assert reader.session.cookies.get("session") == "old"
+    with cookie_file.open("rb") as file:
+        cookies, _ = pickle.load(file)
+    assert cookies.get("session") == "new"
+
+
+def test_cookie_reader_keeps_using_the_old_snapshot_during_a_save(tmp_path, monkeypatch) -> None:
+    reader = EtrService("u", "p", now=lambda: FIXED_NOW)
+    writer = EtrService("u", "p", now=lambda: FIXED_NOW)
+    cookie_file = tmp_path / "cookies.pkl"
+    monkeypatch.setattr(reader, "COOKIE_FILE", str(cookie_file))
+    monkeypatch.setattr(writer, "COOKIE_FILE", str(cookie_file))
+    monkeypatch.setattr(reader, "verify_login", lambda: True)
+    writer.session.cookies.set("session", "old")
+    writer.save_cookies()
+    writer.session.cookies.set("session", "new")
+    dump = pickle.dump
+
+    def read_during_save(value, file):
+        assert reader.load_cookies()
+        assert reader.session.cookies.get("session") == "old"
+        dump(value, file)
+
+    monkeypatch.setattr(pickle, "dump", read_during_save)
+    writer.save_cookies()
+
+    assert reader.load_cookies()
+    assert reader.session.cookies.get("session") == "new"
+
+
 def test_etr_service_load_cookies_empty_file(tmp_path, monkeypatch) -> None:
     service = EtrService("u", "p", now=lambda: FIXED_NOW)
     cookie_file = tmp_path / "cookies.pkl"
