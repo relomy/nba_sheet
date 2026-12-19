@@ -17,6 +17,7 @@ _EASTERN = ZoneInfo("America/New_York")
 _REASONS = {
     ACCOUNT_BLOCKED: "ETR blocked the account for unusually high activity",
     EtrPageCategory.RATE_LIMITED: "ETR rate limited the request (HTTP 429)",
+    EtrPageCategory.RESPONSE_UNINSPECTABLE: "The browser could not inspect an ETR response for an account block",
     "cloudflare_challenge": "Cloudflare challenged the request",
     "sign_in_required": "ETR sign-in is required",
     "unusable_projections": "ETR returned no usable projections",

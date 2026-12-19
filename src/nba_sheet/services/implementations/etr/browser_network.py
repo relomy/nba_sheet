@@ -62,8 +62,8 @@ class BrowserNetworkGuard:
         headers = {header["name"].lower(): header["value"] for header in event.get("responseHeaders", [])}
         if self.category or _has_no_body(event["request"]["method"], status, headers):
             return
-        if 300 <= status < 400 and "location" in headers:
-            # Chromium does not expose redirect bodies through Fetch.getResponseBody.
+        if status in (301, 302, 303, 307, 308) and "location" in headers:
+            # Chromium exposes neither Fetch.getResponseBody nor a body stream for redirects.
             self.error = f"Could not inspect ETR HTTP {status} redirect body before following it."
             return
         try:
@@ -75,7 +75,8 @@ class BrowserNetworkGuard:
 
 
 def _has_no_body(method: str, status: int, headers: dict[str, str]) -> bool:
-    return method == "HEAD" or status in (204, 205, 304) or headers.get("content-length") == "0"
+    declared_empty = headers.get("content-length") == "0" and "transfer-encoding" not in headers
+    return method == "HEAD" or status in (204, 205, 304) or declared_empty
 
 
 def _decode_body(response: dict[str, Any]) -> str:

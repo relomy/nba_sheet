@@ -58,7 +58,7 @@ def browser_failure_category(exc: Exception) -> str:
     if isinstance(exc, EtrRateLimitedError):
         return EtrPageCategory.RATE_LIMITED.value
     if isinstance(exc, EtrResponseUnreadableError):
-        return ERROR_CATEGORY
+        return EtrPageCategory.RESPONSE_UNINSPECTABLE.value
     if isinstance(exc, BrowserLoginError):
         return EtrPageCategory.SIGN_IN_REQUIRED.value
     return ERROR_CATEGORY

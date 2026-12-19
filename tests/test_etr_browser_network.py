@@ -40,17 +40,18 @@ def local_browser(monkeypatch, tmp_path):
             seen.append(self.path)
             if self.path == "/hold":
                 sleep(0.2)  # Hold the load event while the fetch chain runs.
-            self._respond(*responses.get(self.path, (200, b"")))
+            self._respond(*responses.get(self.path, (200, b"")), length_known=self.path != "/lengthless")
 
         def do_POST(self):
             seen.append(f"POST {self.path}")
             self.rfile.read(int(self.headers["Content-Length"]))
             self._respond(302, b"")
 
-        def _respond(self, status, body):
+        def _respond(self, status, body, *, length_known=True):
             self.send_response(status)
             self.send_header("Content-Type", "text/html")
-            self.send_header("Content-Length", str(len(body)))
+            if length_known:
+                self.send_header("Content-Length", str(len(body)))
             if status == 302:
                 self.send_header("Location", "/signed-in")
             self.end_headers()
@@ -111,9 +112,11 @@ def test_browser_blocks_uninspectable_redirect_and_terminal_redirect_target(
     projections, responses, seen = local_browser
     responses[path] = response
 
-    with pytest.raises(error):
+    with pytest.raises(error) as failure:
         browser_login.fetch_projections_html("u", "p", projections, headless=True)
 
+    category = "response_uninspectable" if path == "/account" else "rate_limited"
+    assert browser_login.browser_failure_category(failure.value) == category
     assert seen == expected_requests
 
 
@@ -125,3 +128,15 @@ def test_browser_submits_form_and_follows_empty_login_redirect(local_browser):
 
     assert "<iframe" in html
     assert seen[:5] == ["/account", "/wp-login.php", "POST /wp-login.php", "/signed-in", "/projections"]
+
+
+@pytest.mark.parametrize("body", [b"", BLOCK_BODY])
+def test_lengthless_redirect_stops_before_location(local_browser, monkeypatch, body):
+    projections, responses, seen = local_browser
+    responses["/lengthless"] = (302, body)
+    monkeypatch.setattr(browser_login, "ACCOUNT_URL", projections.rsplit("/", 1)[0] + "/lengthless")
+
+    with pytest.raises(browser_login.EtrResponseUnreadableError, match="redirect body"):
+        browser_login.fetch_projections_html("u", "p", projections, headless=True)
+
+    assert seen == ["/lengthless"]

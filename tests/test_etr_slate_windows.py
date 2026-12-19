@@ -268,3 +268,36 @@ def test_pre_release_skip_reports_later_cooldown(tmp_path):
     assert (decision.allowed, decision.category, decision.until) == (False, "nba_schedule", until)
     assert decision.nba_release == datetime(2026, 12, 12, 17, 0, tzinfo=UTC)
     assert path.read_text() == state
+
+
+@pytest.mark.parametrize(
+    ("first_tip", "last_attempt", "cooldown_min", "used_override", "expected"),
+    [
+        ((18, 5), (16, 59), 0, False, (17, 5)),
+        ((17, 10), (16, 38), 21, False, (16, 55)),
+        ((17, 10), (16, 38), 21, True, (16, 59)),
+    ],
+)
+def test_release_reporting_accounts_for_upcoming_slate_boundaries(
+    tmp_path, first_tip, last_attempt, cooldown_min, used_override, expected
+):
+    def on_day(hour, minute):
+        return datetime(2026, 12, 12, hour, minute, tzinfo=UTC)
+
+    window = SlateWindow(on_day(*first_tip), LAST)
+    attempted = on_day(*last_attempt)
+    path = tmp_path / "state.json"
+    state = {"version": 1, "last_attempt_at": attempted.isoformat()}
+    if cooldown_min:
+        state.update(
+            last_category="unusable_projections",
+            do_not_contact_before=(attempted + cooldown_min * MIN).isoformat(),
+        )
+    if used_override:
+        state["pre_tip_attempt_slate"] = window.slate_key
+    path.write_text(json.dumps(state))
+    now = attempted + timedelta(seconds=15)
+
+    decision = EtrCooldown(path, FakeClock(now), lambda _: window, nba_scheduling=True).peek()
+
+    assert (decision.category, decision.until) == ("nba_schedule", on_day(*expected))

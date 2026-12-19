@@ -9,6 +9,7 @@ from urllib.parse import urlsplit
 class EtrPageCategory(StrEnum):
     ACCOUNT_BLOCKED = "account_blocked"
     RATE_LIMITED = "rate_limited"
+    RESPONSE_UNINSPECTABLE = "response_uninspectable"
     CLOUDFLARE_CHALLENGE = "cloudflare_challenge"
     SIGN_IN_REQUIRED = "sign_in_required"
     UNUSABLE_PROJECTIONS = "unusable_projections"
@@ -21,7 +22,9 @@ _BLOCK_MARKER = "unusually high activity on this account"
 _CLOUDFLARE_MARKERS = ("just a moment", "turnstile")
 _SIGN_IN_MARKER = "wp-login"
 
-TERMINAL_CATEGORIES = frozenset({EtrPageCategory.ACCOUNT_BLOCKED, EtrPageCategory.RATE_LIMITED})
+TERMINAL_CATEGORIES = frozenset(
+    {EtrPageCategory.ACCOUNT_BLOCKED, EtrPageCategory.RATE_LIMITED, EtrPageCategory.RESPONSE_UNINSPECTABLE}
+)
 
 
 def is_etr_url(url: str) -> bool:

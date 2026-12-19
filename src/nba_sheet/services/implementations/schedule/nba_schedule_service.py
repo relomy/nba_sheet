@@ -36,10 +36,15 @@ class _CachePaths:
     file: Path
 
 
-def _cache_paths_for(slate_date: date) -> _CachePaths:
+def _cache_filename(slate_date: date, require_complete: bool) -> str:
+    suffix = ".complete.json" if require_complete else ".json"
+    return f"{slate_date.isoformat()}{suffix}"
+
+
+def _cache_paths_for(slate_date: date, *, require_complete: bool = False) -> _CachePaths:
     root = app_config.schedule_cache_dir_path()
     root.mkdir(parents=True, exist_ok=True)
-    file = root / f"{slate_date.isoformat()}.json"
+    file = root / _cache_filename(slate_date, require_complete)
     return _CachePaths(root=root, file=file)
 
 
@@ -157,9 +162,11 @@ def _only_slate_day(
     return kept, {tm: m for tm, m in matchups.items() if tm in kept}
 
 
-def read_cached_tipoffs(slate_date: date, logger: logging.Logger | None = None) -> dict[str, datetime]:
+def read_cached_tipoffs(
+    slate_date: date, logger: logging.Logger | None = None, *, require_complete: bool = False
+) -> dict[str, datetime]:
     """{TEAM: tipoff_utc_dt} from the day's cache file: no age check, no network, no writes. Other days' games are dropped."""
-    paths_file = app_config.schedule_cache_dir_path() / f"{slate_date.isoformat()}.json"
+    paths_file = app_config.schedule_cache_dir_path() / _cache_filename(slate_date, require_complete)
     cached_tip_iso, _ = _load_cached(paths_file, logger)
     try:
         tipoffs = {k: datetime.fromisoformat(v).astimezone(UTC) for k, v in cached_tip_iso.items()}
@@ -271,6 +278,14 @@ def _try_stats_scoreboard_for(
         return {}, {}
 
 
+def _strict_stats_scoreboard_for(slate_date: date, _logger: logging.Logger | None):
+    return _stats_scoreboard_raw(slate_date, require_tipoffs=True)
+
+
+def _default_stats_fetch(require_complete: bool):
+    return _strict_stats_scoreboard_for if require_complete else _try_stats_scoreboard_for
+
+
 def get_team_tipoffs(slate_date: date, logger: logging.Logger | None = None, *, now: datetime) -> dict[str, datetime]:
     """Public API: {TEAM: tipoff_utc_dt} with caching."""
     tip, _ = get_team_schedule(slate_date, logger=logger, now=now)
@@ -281,9 +296,7 @@ def get_team_tipoffs_strict(
     slate_date: date, logger: logging.Logger | None = None, *, now: datetime
 ) -> dict[str, datetime]:
     """Require a readable stats schedule when the live scoreboard supplies no tipoffs."""
-    tip, _ = get_team_schedule(
-        slate_date, logger=logger, stats_fetch=lambda d, _lg: _stats_scoreboard_raw(d, require_tipoffs=True), now=now
-    )
+    tip, _ = get_team_schedule(slate_date, logger=logger, now=now, require_complete=True)
     return tip
 
 
@@ -301,6 +314,7 @@ def get_team_schedule(
     stats_fetch=None,
     *,
     now: datetime,
+    require_complete: bool = False,
 ) -> tuple[dict[str, datetime], dict[str, str]]:
     """
     Unified fetch with cache:
@@ -309,12 +323,12 @@ def get_team_schedule(
       3) fall back to stats
       4) save cache
     """
-    paths = (cache_paths_for or _cache_paths_for)(slate_date)
+    paths = (cache_paths_for or partial(_cache_paths_for, require_complete=require_complete))(slate_date)
     cached = _fresh_cached_schedule(slate_date, paths, logger, now)
     if cached is not None:
         return cached
 
-    stats = stats_fetch or _try_stats_scoreboard_for
+    stats = stats_fetch or _default_stats_fetch(require_complete)
     live = live_fetch or partial(_try_live_scoreboard_for, now=now, stale_board_stats=stats)
     tipoffs, matchups = live(slate_date, logger)
     if not tipoffs:

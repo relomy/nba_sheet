@@ -69,7 +69,7 @@ When a check fails, its JSON output can include these fields:
 
 - `category`: why the fetch failed, from the same classifier the updater logs:
   `account_blocked` (ETR's "unusually high activity" page), `rate_limited` (HTTP 429), `cloudflare_challenge`,
-  `sign_in_required`, `unusable_projections`, or `error` for an exception that
+  `response_uninspectable`, `sign_in_required`, `unusable_projections`, or `error` for an exception that
   fits none of these.
 - `exception_class` and `exception_message`: set when an exception was raised.
   The message is cut to 200 characters and has the ETR username and password
@@ -96,7 +96,7 @@ When a check fails, its JSON output can include these fields:
   skips ETR until the next day. Logged at INFO; there is no `until`.
   In the 15 min before first tip, the updater makes one attempt per slate that
   overrides the minimum interval and cooldowns for failures other than
-  `account_blocked` and `rate_limited`.
+  `account_blocked`, `rate_limited`, and `response_uninspectable`.
   `check_etr` reports that decision, so none of these keys appears while the
   override is still unused; it never uses the override up (the updater's marker
   is `pre_tip_attempt_slate` in the state file).
@@ -125,9 +125,11 @@ the `until` time.
 
 The rendered browser pauses ETR responses before Chromium renders them or
 follows redirects. Known blocks and HTTP 429 stop the browser session. An
-explicitly empty redirect can proceed. Chromium does not expose redirect
-bodies to its network inspector, so a redirect whose body might be nonempty
-stops the attempt with an inspection error. Requests already sent before
+explicitly empty redirect can proceed. Chromium exposes redirect headers but neither the response body nor a body
+stream, so lengthless or nonempty redirects stop with
+`response_uninspectable` before following Location. This outcome uses the
+full cooldown cap as a precaution, including when the redirect ultimately
+would have been empty. Requests already sent before
 Chromium received a terminal response may still reach the server.
 
 To reset the cooldown after ETR lifts the account flag, delete the state file.

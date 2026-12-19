@@ -202,3 +202,49 @@ def test_after_midnight_tip_in_prior_date_live_board_belongs_to_new_et_slate(mon
     new_day = EtrCooldown(path, lambda: JUST_AFTER_MIDNIGHT, slate, nba_scheduling=True).begin()
     assert (new_day.category, new_day.until) == ("nba_schedule", datetime(2026, 12, 13, 5, 10, tzinfo=UTC))
     assert not path.exists()
+
+
+def test_production_slate_ignores_unverified_overnight_cache_after_stats_failure(tmp_path, monkeypatch) -> None:
+    from nba_sheet.services.slate_window import production_slate_window
+
+    monkeypatch.setenv("NBA_SHEET_SCHEDULE_CACHE_DIR", str(tmp_path))
+    live_board = {
+        "gameDate": "2026-12-12",
+        "games": [
+            {
+                "gameTimeUTC": "2026-12-13T05:40:00Z",
+                "homeTeam": {"teamTricode": "LAL"},
+                "awayTeam": {"teamTricode": "LAC"},
+            }
+        ],
+    }
+    monkeypatch.setattr(
+        sched.live_scoreboard, "ScoreBoard", lambda **_: SimpleNamespace(get_dict=lambda: {"scoreboard": live_board})
+    )
+
+    def stats_offline(**_):
+        raise OSError("stats unavailable")
+
+    monkeypatch.setattr(sched.stats_scoreboard, "ScoreboardV2", stats_offline)
+    assert set(sched.get_team_tipoffs(SUNDAY, now=JUST_AFTER_MIDNIGHT)) == {"LAL", "LAC"}
+    assert not sched.read_cached_tipoffs(SUNDAY, require_complete=True)
+
+    def stats_restored(**_):
+        frame = pd.DataFrame(
+            [
+                {
+                    "GAME_DATE_EST": "2026-12-13",
+                    "GAME_STATUS_TEXT": "10:30 PM ET",
+                    "HOME_TEAM_ID": 1610612738,
+                    "VISITOR_TEAM_ID": 1610612752,
+                }
+            ]
+        )
+        return SimpleNamespace(game_header=SimpleNamespace(get_data_frame=lambda: frame))
+
+    monkeypatch.setattr(sched.stats_scoreboard, "ScoreboardV2", stats_restored)
+    slate = production_slate_window(JUST_AFTER_MIDNIGHT)
+
+    assert slate is not None
+    assert slate.last_tip == SUNDAY_LATE
+    assert set(sched.read_cached_tipoffs(SUNDAY, require_complete=True)) == {"LAC", "LAL", "BOS", "NYK"}

@@ -111,6 +111,6 @@ def production_slate_window(now: datetime) -> SlateWindow | None:
 
     return resolve_slate_window(
         now,
-        lambda day: schedule.read_cached_tipoffs(day, logger),
+        lambda day: schedule.read_cached_tipoffs(day, logger, require_complete=True),
         lambda day: schedule.get_team_tipoffs_strict(day, logger=logger, now=now),
     )

@@ -71,7 +71,7 @@ def test_pre_tip_window_overrides_an_active_cooldown_once(tmp_path, clock, slate
     assert not second.pre_tip_override
 
 
-@pytest.mark.parametrize("category", ["account_blocked", "rate_limited"])
+@pytest.mark.parametrize("category", ["account_blocked", "rate_limited", "response_uninspectable"])
 def test_pre_tip_attempt_respects_terminal_cooldown(tmp_path, clock, slate, category) -> None:
     clock.now = FIRST - 30 * MIN
     cooldown = _cooldown(tmp_path, clock, slate)

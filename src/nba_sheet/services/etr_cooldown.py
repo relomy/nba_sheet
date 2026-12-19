@@ -12,11 +12,12 @@ from typing import Any
 
 from nba_sheet.clock import Now
 from nba_sheet.services.file_handler import atomic_write_text
-from nba_sheet.services.implementations.etr.classifier import TERMINAL_CATEGORIES
+from nba_sheet.services.implementations.etr.classifier import TERMINAL_CATEGORIES, EtrPageCategory
 from nba_sheet.services.slate_window import (
     COOLDOWN_CAP_PRE,
     COOLDOWN_CAP_SLATE,
     INTERVAL_SLACK,
+    PRE_TIP_WINDOW,
     ScheduleUnavailable,
     SlateWindow,
     SlateWindowSource,
@@ -216,6 +217,22 @@ def decide(
     return CooldownDecision(True)
 
 
+def _resume_after_release(state: CooldownState, release: datetime, window: SlateWindow | None, known: bool) -> datetime:
+    candidate = release
+    boundaries = () if window is None else (window.start, window.first_tip - PRE_TIP_WINDOW)
+    for boundary in boundaries:
+        if boundary <= candidate:
+            continue
+        decision = decide(state, candidate, window, known)
+        if decision.until is None:
+            return candidate
+        if boundary < decision.until:
+            candidate = boundary
+        else:
+            candidate = decision.until
+    return decide(state, candidate, window, known).until or candidate
+
+
 class EtrCooldown:
     """Read the state once in `begin`, write it in `begin` and again when the outcome is recorded."""
 
@@ -283,9 +300,9 @@ class EtrCooldown:
         if release is None:
             return CooldownDecision(False, NBA_SCHEDULE)
         if now < release:
-            at_release = decide(state, release, window, known)
-            if at_release.until is not None:
-                return CooldownDecision(False, NBA_SCHEDULE, at_release.until, nba_release=release)
+            next_attempt = _resume_after_release(state, release, window, known)
+            if next_attempt != release:
+                return CooldownDecision(False, NBA_SCHEDULE, next_attempt, nba_release=release)
             return CooldownDecision(False, NBA_SCHEDULE, release)
         return decision
 
@@ -379,7 +396,7 @@ class EtrCooldown:
             self._attempt_base = self._state.failure_count
         count = self._attempt_base + 1
         wait = _backoff(count, cap)
-        if category == ACCOUNT_BLOCKED:
+        if category in (ACCOUNT_BLOCKED, EtrPageCategory.RESPONSE_UNINSPECTABLE):
             count, wait = max(count, _cap_level()), cap
         until = clamp_resume(window, now, now + wait)
         changes: dict[str, Any] = {"browser_delivered": False}
