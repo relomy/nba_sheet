@@ -128,6 +128,32 @@ def test_login_flags_a_block_page_on_the_account_check(monkeypatch, tmp_path) ->
     assert service.account_blocked is True
 
 
+@pytest.mark.parametrize(
+    ("status", "html", "category"),
+    [(429, "", "rate_limited"), (403, "Unusually high activity on this account", "account_blocked")],
+)
+def test_terminal_login_form_response_prevents_submission(monkeypatch, tmp_path, status, html, category) -> None:
+    service = _login_service(monkeypatch, tmp_path, "")
+    response = _response(html)
+    response.status_code = status
+    calls = []
+
+    def get(url, **_kwargs):
+        calls.append(("GET", url))
+        return response
+
+    def post(url, **_kwargs):
+        calls.append(("POST", url))
+        return response
+
+    monkeypatch.setattr(service.session, "get", get)
+    monkeypatch.setattr(service.session, "post", post)
+    service.login()
+
+    assert calls == [("GET", service.login_url)]
+    assert service.terminal_failure == category
+
+
 def test_login_without_a_block_page_is_not_flagged(monkeypatch, tmp_path) -> None:
     service = _login_service(monkeypatch, tmp_path, "<html>wp-login</html>")
     service.login()

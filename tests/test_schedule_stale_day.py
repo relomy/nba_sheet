@@ -2,12 +2,13 @@
 
 import json
 import os
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 
 import requests
 from nba_api.live.nba.library.http import NBALiveHTTP
 
 import nba_sheet.services.implementations.schedule.nba_schedule_service as sched
+from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.slate_window import is_after_last_tip, resolve_slate_window
 
 SUNDAY = date(2026, 12, 13)
@@ -133,3 +134,45 @@ def test_live_games_from_another_eastern_day_are_dropped_from_todays_board(monke
 
     assert set(tipoffs) == {"BOS", "NYK"}
     assert set(matchups) == {"BOS", "NYK"}
+
+
+def test_after_midnight_tip_in_prior_date_live_board_belongs_to_new_et_slate(monkeypatch, tmp_path) -> None:
+    def get_response(url, **_kwargs):
+        response = requests.Response()
+        response.url = url
+        response.status_code = 200
+        games = [
+            {
+                "gameTimeUTC": "2026-12-13T04:30:00Z",
+                "homeTeam": {"teamTricode": "ATL"},
+                "awayTeam": {"teamTricode": "POR"},
+            },
+            {
+                "gameTimeUTC": "2026-12-13T05:40:00Z",
+                "homeTeam": {"teamTricode": "LAL"},
+                "awayTeam": {"teamTricode": "LAC"},
+            },
+        ]
+        response._content = json.dumps({"scoreboard": {"gameDate": "2026-12-12", "games": games}}).encode()
+        return response
+
+    session = requests.Session()
+    monkeypatch.setattr(session, "get", get_response)
+    monkeypatch.setattr(NBALiveHTTP, "_session", session)
+
+    def slate(now: datetime):
+        return resolve_slate_window(
+            now, lambda _day: {}, lambda day: sched._try_live_scoreboard_for(day, None, now=now)[0]
+        )
+
+    window = slate(JUST_AFTER_MIDNIGHT)
+
+    assert window is not None
+    assert window.slate_key == "2026-12-13"
+    assert window.first_tip == datetime(2026, 12, 13, 5, 40, tzinfo=UTC)
+    path = tmp_path / "state.json"
+    before = JUST_AFTER_MIDNIGHT - timedelta(minutes=5)
+    assert EtrCooldown(path, lambda: before, slate, nba_scheduling=True).begin().category == "after_last_tip"
+    new_day = EtrCooldown(path, lambda: JUST_AFTER_MIDNIGHT, slate, nba_scheduling=True).begin()
+    assert (new_day.category, new_day.until) == ("nba_schedule", datetime(2026, 12, 13, 5, 10, tzinfo=UTC))
+    assert not path.exists()

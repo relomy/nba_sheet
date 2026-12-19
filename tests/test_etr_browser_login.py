@@ -77,6 +77,24 @@ def test_log_in_fills_form_and_accepts_redirect_away_from_login() -> None:
     assert page.url == WP_ADMIN_URL
 
 
+@pytest.mark.parametrize(
+    ("status", "body", "expected"),
+    [(429, "", "rate_limited"), (403, "Unusually high activity on this account", "account_blocked")],
+)
+def test_browser_login_stops_before_filling_form_on_terminal_response(status, body, expected) -> None:
+    class TerminalPage(_FakePage):
+        def goto(self, url, wait_until=None) -> Any:
+            super().goto(url, wait_until)
+            self.body = body
+            return SimpleNamespace(status=status)
+
+    page = TerminalPage()
+    with pytest.raises(BrowserLoginError) as error:
+        log_in(page, "user", "secret")
+    assert page.filled == {}
+    assert browser_login.browser_failure_category(error.value) == expected
+
+
 def test_log_in_rejects_when_still_on_login_page() -> None:
     page = _FakePage(landing_url=LOGIN_URL)
 

@@ -10,7 +10,6 @@ from typing import cast
 from curl_cffi import requests as curl_requests
 from playwright.sync_api import Error as PlaywrightError
 
-from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED
 from nba_sheet.services.etr_outcome import Delivered, EtrOutcome, EtrUpdate, Failed, LockHeld, NotPublished
 from nba_sheet.services.implementations.etr.browser_login import (
     LOCK_PATH,
@@ -20,7 +19,7 @@ from nba_sheet.services.implementations.etr.browser_login import (
     browser_failure_category,
     fetch_projections_html,
 )
-from nba_sheet.services.implementations.etr.classifier import classify_etr_page
+from nba_sheet.services.implementations.etr.classifier import TERMINAL_CATEGORIES, classify_etr_page, terminal_category
 from nba_sheet.services.implementations.etr.parser import EtrParser
 from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS, EtrService
 from nba_sheet.services.projections.normalize import get_metric_float, get_position, get_salary_int, get_team
@@ -59,7 +58,7 @@ class _Attempt:
     def failure(self) -> tuple[str, str] | None:
         """An account block from either path wins; otherwise the browser's failure, then the requests one."""
         for failure in self.failures.values():
-            if failure[0] == ACCOUNT_BLOCKED:
+            if failure[0] in TERMINAL_CATEGORIES:
                 return failure
         return self.failures.get("browser") or self.failures.get("requests")
 
@@ -73,7 +72,7 @@ class _Attempt:
     def outcome(self) -> EtrOutcome:
         """The attempt's outcome when it produced no projections."""
         category = self.failure_category()
-        if category == ACCOUNT_BLOCKED:
+        if category in TERMINAL_CATEGORIES:
             return Failed(category)
         if self.requests_not_published():
             return NotPublished()
@@ -122,12 +121,17 @@ class EtrProvider:
             attempt.failures["browser"] = (category, detail)
             return None
 
-    def _fetch_requests_response(self) -> curl_requests.Response | None:
+    def _fetch_requests_response(self, attempt: _Attempt) -> curl_requests.Response | None:
         if not getattr(self._etr_service, "is_logged_in", True):
             return None
         try:
             response = self._etr_service.get(ETR_PROJECTIONS_URL)
-            if getattr(response, "status_code", 200) == 200:
+            status = getattr(response, "status_code", 200)
+            terminal = terminal_category(status, response.text)
+            if terminal is not None:
+                attempt.failures["requests"] = (terminal.value, f"status={status}")
+                return None
+            if status == 200:
                 return response
             self._logger.warning("ETR projection request returned HTTP %s.", response.status_code)
         except ETR_HTTP_ERRORS as exc:
@@ -137,9 +141,14 @@ class EtrProvider:
     def _usable_result(
         self, attempt: _Attempt, html: str | None, cf_mitigated: str | None = None, *, source: str = "browser"
     ) -> ProviderFetchResult | None:
-        fetched = self.fetch(html) if html else None
-        if fetched is not None and any(usable_projection(record) for record in fetched.records.values()):
-            return fetched
+        if html:
+            terminal = terminal_category(200, html)
+            if terminal is not None:
+                attempt.failures[source] = (terminal.value, f"source={source}")
+                return None
+            fetched = self.fetch(html)
+            if any(usable_projection(record) for record in fetched.records.values()):
+                return fetched
         self._note_unusable(attempt, html, cf_mitigated, source)
         return None
 
@@ -154,7 +163,7 @@ class EtrProvider:
     def _fetch_usable_via_requests(
         self, attempt: _Attempt
     ) -> tuple[curl_requests.Response, ProviderFetchResult] | None:
-        response = self._fetch_requests_response()
+        response = self._fetch_requests_response(attempt)
         if response is None:
             return None
         fetched = self._usable_result(attempt, response.text, _cf_mitigated(response), source="requests")
@@ -172,7 +181,7 @@ class EtrProvider:
         via_requests = self._fetch_usable_via_requests(attempt)
         if via_requests is not None:
             return via_requests
-        if attempt.failure_category() == ACCOUNT_BLOCKED:
+        if attempt.failure_category() in TERMINAL_CATEGORIES:
             return None  # a block page ends the fetch; do not make more calls on a blocked account
         if attempt.requests_not_published():
             self._logger.info("ETR projections not published yet; keeping cached projections.")

@@ -11,6 +11,7 @@ from requests.cookies import RequestsCookieJar
 
 from nba_sheet.cli import check_etr
 from nba_sheet.services.implementations.etr_service import EtrService
+from nba_sheet.services.slate_window import SlateWindow
 from tests.clock_lock import FIXED_NOW
 from tests.etr_helpers import PROJECTION_HTML
 
@@ -39,6 +40,11 @@ def state_path(monkeypatch, tmp_path):
     monkeypatch.setenv("NBA_SHEET_ETR_COOLDOWN_FILE", str(path))
     monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "u", "etr_password": "p"})
     monkeypatch.setattr(check_etr, "LOCK_PATH", str(tmp_path / "etr.lock"))
+    monkeypatch.setattr(
+        check_etr,
+        "production_slate_window",
+        lambda now: SlateWindow(now + timedelta(hours=5), now + timedelta(hours=7)),
+    )
     return path
 
 

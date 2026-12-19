@@ -9,12 +9,14 @@ from zoneinfo import ZoneInfo
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, LOGIN_FAILED, AlertView, EtrCooldown
+from nba_sheet.services.implementations.etr.classifier import EtrPageCategory
 from nba_sheet.services.notification_delivery import deliver
 from nba_sheet.services.slate_window import in_slate_window
 
 _EASTERN = ZoneInfo("America/New_York")
 _REASONS = {
     ACCOUNT_BLOCKED: "ETR blocked the account for unusually high activity",
+    EtrPageCategory.RATE_LIMITED: "ETR rate limited the request (HTTP 429)",
     "cloudflare_challenge": "Cloudflare challenged the request",
     "sign_in_required": "ETR sign-in is required",
     "unusable_projections": "ETR returned no usable projections",

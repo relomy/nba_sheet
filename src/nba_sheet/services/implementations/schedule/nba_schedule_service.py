@@ -191,17 +191,14 @@ def _fresh_cached_schedule(
 
 
 def _live_board_games(board: dict, slate_date: date) -> tuple[dict[str, datetime], dict[str, str]]:
-    """The live board's games on `slate_date` (ET). Just after midnight the board still holds last night's games."""
-    board_date = board.get("gameDate")
-    if board_date and board_date != slate_date.isoformat():
-        return {}, {}
+    """Select by each game's Eastern tip date, even while the live board's date is still yesterday."""
     tipoffs: dict[str, datetime] = {}
     matchups: dict[str, str] = {}
     for g in board.get("games", []) or []:
         game = _live_game_slot(g)
-        if game is not None:
+        if game is not None and game[2].astimezone(ET).date() == slate_date:
             _record_game(tipoffs, matchups, *game)
-    return _only_slate_day(slate_date, tipoffs, matchups)
+    return tipoffs, matchups
 
 
 def _try_live_scoreboard_for(
@@ -223,7 +220,9 @@ def _try_live_scoreboard_for(
         return {}, {}
 
 
-def _stats_scoreboard_raw(slate_date: date) -> tuple[dict[str, datetime], dict[str, str]]:
+def _stats_scoreboard_raw(
+    slate_date: date, *, require_tipoffs: bool = False
+) -> tuple[dict[str, datetime], dict[str, str]]:
     """
     Stats endpoint for *any* date. Pre-game it includes GAME_STATUS_TEXT like '7:30 PM ET'.
     We parse that (ET) and convert to UTC. If time is missing or it's in-progress/final, skip.
@@ -238,6 +237,8 @@ def _stats_scoreboard_raw(slate_date: date) -> tuple[dict[str, datetime], dict[s
         game = _stats_row_game(row, slate_date, team_id_map)
         if game is not None:
             _record_game(tipoffs, matchups, *game)
+        elif require_tipoffs:
+            raise ValueError("NBA stats scoreboard has a game without a usable scheduled tip.")
     return tipoffs, matchups
 
 
@@ -262,8 +263,10 @@ def get_team_tipoffs(slate_date: date, logger: logging.Logger | None = None, *, 
 def get_team_tipoffs_strict(
     slate_date: date, logger: logging.Logger | None = None, *, now: datetime
 ) -> dict[str, datetime]:
-    """Like `get_team_tipoffs`, but a stats-endpoint failure raises (and is not cached) instead of reading as no games."""
-    tip, _ = get_team_schedule(slate_date, logger=logger, stats_fetch=lambda d, _lg: _stats_scoreboard_raw(d), now=now)
+    """Require a readable stats schedule when the live scoreboard supplies no tipoffs."""
+    tip, _ = get_team_schedule(
+        slate_date, logger=logger, stats_fetch=lambda d, _lg: _stats_scoreboard_raw(d, require_tipoffs=True), now=now
+    )
     return tip
 
 

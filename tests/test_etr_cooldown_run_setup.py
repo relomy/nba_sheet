@@ -190,6 +190,29 @@ def test_curl_cffi_login_error_records_a_login_failure(monkeypatch, tmp_path) ->
     assert state["do_not_contact_before"] is not None
 
 
+def test_login_429_records_one_hour_and_denies_projection_fetch(monkeypatch, tmp_path) -> None:
+    service = EtrService("u", "p", now=lambda: T0)
+    monkeypatch.setattr(service, "COOKIE_FILE", str(tmp_path / "cookies.pkl"))
+    monkeypatch.setattr(service.session, "get", lambda *_a, **_kw: SimpleNamespace(status_code=429, text=""))
+    path = tmp_path / "etr_cooldown.json"
+    cooldown = EtrCooldown(path, FakeClock(T0))
+
+    _, decision = setup_mod.login_etr(
+        "u",
+        "p",
+        logging.getLogger("t"),
+        cooldown.begin(),
+        cooldown,
+        now=lambda: T0,
+        service_factory=lambda *_a, **_kw: service,
+    )
+
+    assert decision == CooldownDecision(False, "rate_limited", T0 + timedelta(hours=1))
+    state = json.loads(path.read_text())
+    assert state["failure_count"] == 1
+    assert state["last_category"] == "rate_limited"
+
+
 def test_interval_skip_logs_reason_and_next_time_and_force_update_does_not_bypass(run, caplog) -> None:
     run.invoke()
     assert run.fetches == 1

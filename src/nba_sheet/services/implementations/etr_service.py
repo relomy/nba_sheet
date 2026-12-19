@@ -7,7 +7,7 @@ from curl_cffi import requests as curl_requests
 from nba_sheet import config as app_config
 from nba_sheet.clock import Now
 from nba_sheet.services.cookie_session_service import CookieSessionService
-from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, classify_etr_page
+from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, terminal_category
 
 # curl_cffi's base error: RequestsError, Timeout, SessionClosed, ImpersonateError and the rest derive from it.
 ETR_HTTP_ERRORS = (CurlError,)
@@ -33,20 +33,41 @@ class EtrService(CookieSessionService):
         self.account_url = "https://establishtherun.com/my-account/"
         self.username = username
         self.password = password
-        self.account_blocked = False  # an HTTP response showed ETR's "unusually high activity" page
+        self.terminal_failure: EtrPageCategory | None = None
+        self._terminal_response: curl_requests.Response | None = None
 
-    def _note_page(self, text: str) -> None:
-        if classify_etr_page(text) is EtrPageCategory.ACCOUNT_BLOCKED:
-            self.account_blocked = True
+    @property
+    def account_blocked(self) -> bool:
+        return self.terminal_failure is EtrPageCategory.ACCOUNT_BLOCKED
+
+    def _stop_on(self, response: curl_requests.Response) -> bool:
+        category = terminal_category(getattr(response, "status_code", 200), response.text)
+        if category is None:
+            return False
+        self.terminal_failure = category
+        self._terminal_response = response
+        self.is_logged_in = False
+        return True
 
     def login(self) -> None:
         """Log in to ETR, reusing stored cookies when possible."""
+        if self.terminal_failure is not None:
+            return
         # Attempt to load cookies from file if available
-        if self.load_cookies() and self.is_logged_in:
-            if self.logger:
-                self.logger.info("Session loaded from cookies.")
+        if self.load_cookies():
+            self.logger.info("Session loaded from cookies.")
+            return
+        if self.terminal_failure is not None:  # verifying loaded cookies detected a terminal response
             return
 
+        if self._submit_credentials():
+            self.is_logged_in = True
+            self.save_cookies()
+            self.logger.info("Logged in successfully.")
+        else:
+            self.logger.warning("Login failed.")
+
+    def _submit_credentials(self) -> bool:
         # Payload for the login form
         payload = {
             "log": self.username,
@@ -59,35 +80,32 @@ class EtrService(CookieSessionService):
 
         # A cached login page can omit WordPress's required test cookie.
         login_page = self.session.get(self.login_url, headers={"Cache-Control": "no-cache", "Pragma": "no-cache"})
-        self._note_page(login_page.text)
+        if self._stop_on(login_page):
+            return False
 
         # Send the login request
         posted = self.session.post(self.login_url, data=payload, allow_redirects=True)
-        self._note_page(posted.text)
-        account_response = self.session.get(self.account_url)
-        self._note_page(account_response.text)
-
-        # Check if login was successful by inspecting the response
-        if "You are logged in to" in account_response.text:
-            self.is_logged_in = True
-            self.save_cookies()  # Save cookies after successful login
-            self.logger.info("Logged in successfully.")
-        else:
-            self.logger.warning("Login failed.")
+        if self._stop_on(posted):
+            return False
+        return self.verify_login()
 
     def verify_login(self) -> bool:
         """Verify the current session by requesting the account page."""
         # Check if the current session is logged in by requesting the account page
+        if self.terminal_failure is not None:
+            return False
         account_response = self.session.get(self.account_url)
-        self._note_page(account_response.text)
-        return "You are logged in to" in account_response.text
+        return not self._stop_on(account_response) and "You are logged in to" in account_response.text
 
     def get(self, url: str) -> curl_requests.Response:
         """Perform a GET request with the stored session."""
         # Perform a GET request to the specified URL with stored session cookies
         if not self.is_logged_in:
             self.login()
+        if self._terminal_response is not None:
+            return self._terminal_response
         response = self.session.get(url)
+        self._stop_on(response)
         return response
 
     def post(self, url: str, data: dict[str, str] | None = None) -> curl_requests.Response:
@@ -95,5 +113,8 @@ class EtrService(CookieSessionService):
         # Perform a POST request to the specified URL with stored session cookies
         if not self.is_logged_in:
             self.login()
+        if self._terminal_response is not None:
+            return self._terminal_response
         response = self.session.post(url, data=data)
+        self._stop_on(response)
         return response

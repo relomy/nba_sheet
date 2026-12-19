@@ -21,7 +21,7 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 from nba_sheet.paths import repo_file
-from nba_sheet.services.implementations.etr.classifier import ERROR_CATEGORY, EtrPageCategory, classify_etr_page
+from nba_sheet.services.implementations.etr.classifier import ERROR_CATEGORY, EtrPageCategory, terminal_category
 
 LOGIN_URL = "https://establishtherun.com/wp-login.php"
 ACCOUNT_URL = "https://establishtherun.com/my-account/"
@@ -41,17 +41,26 @@ class EtrAccountBlockedError(BrowserLoginError):
     """Raised when ETR shows the "unusually high activity" account page."""
 
 
+class EtrRateLimitedError(BrowserLoginError):
+    """Raised when an ETR navigation returns HTTP 429."""
+
+
 def browser_failure_category(exc: Exception) -> str:
     """Map a browser exception to a failure category name; unknown exceptions are `error`."""
     if isinstance(exc, EtrAccountBlockedError):
         return EtrPageCategory.ACCOUNT_BLOCKED.value
+    if isinstance(exc, EtrRateLimitedError):
+        return EtrPageCategory.RATE_LIMITED.value
     if isinstance(exc, BrowserLoginError):
         return EtrPageCategory.SIGN_IN_REQUIRED.value
     return ERROR_CATEGORY
 
 
-def _check_not_blocked(html: str, where: str) -> None:
-    if classify_etr_page(html) is EtrPageCategory.ACCOUNT_BLOCKED:
+def _check_terminal(response: Any, html: str, where: str) -> None:
+    category = terminal_category(getattr(response, "status", 200), html)
+    if category is EtrPageCategory.RATE_LIMITED:
+        raise EtrRateLimitedError(f"ETR returned HTTP 429 at {where}.")
+    if category is EtrPageCategory.ACCOUNT_BLOCKED:
         raise EtrAccountBlockedError(f"ETR account blocked page seen at {where}.")
 
 
@@ -86,7 +95,8 @@ def _save_debug_screenshot(page: Any) -> str:
 
 
 def log_in(page: Any, username: str, password: str) -> None:
-    page.goto(LOGIN_URL, wait_until="domcontentloaded")
+    response = page.goto(LOGIN_URL, wait_until="domcontentloaded")
+    _check_terminal(response, page.content(), "login form")
     logger.info("Browser login page loaded: url=%s title=%r", page.url, page.title())
     if page.locator("#user_login").count() == 0:
         screenshot = _save_debug_screenshot(page)
@@ -98,23 +108,23 @@ def log_in(page: Any, username: str, password: str) -> None:
     page.fill("#user_pass", password)
     # Wait for the submit-triggered navigation itself; checking the URL right after click()
     # can read the login page before the redirect has started.
-    with page.expect_navigation(wait_until="domcontentloaded"):
+    with page.expect_navigation(wait_until="domcontentloaded") as navigation:
         page.click("#wp-submit")
+    _check_terminal(getattr(navigation, "value", None), page.content(), "post-login page")
     if "wp-login.php" in page.url:
         screenshot = _save_debug_screenshot(page)
         raise BrowserLoginError(
             f"Login failed: still on the login page: url={page.url!r} title={page.title()!r} "
             f"screenshot={screenshot}. Check ETR credentials."
         )
-    _check_not_blocked(page.content(), "post-login page")
     logger.info("Browser login succeeded: url=%s", page.url)
 
 
 def _account_logged_in(page: Any) -> bool:
     """Check login state on the account page; the projections page loads for logged-out visitors too."""
-    page.goto(ACCOUNT_URL, wait_until="domcontentloaded")
+    response = page.goto(ACCOUNT_URL, wait_until="domcontentloaded")
     html = page.content()
-    _check_not_blocked(html, "account check")
+    _check_terminal(response, html, "account check")
     return "You are logged in to" in html
 
 
@@ -126,11 +136,11 @@ def _load_projections(
         logger.info("Reusing saved browser session.")
     else:
         log_in(page, username, password)
-    page.goto(projections_url, wait_until="domcontentloaded")
+    response = page.goto(projections_url, wait_until="domcontentloaded")
     html = page.content()
     if debug_html_path is not None:
         debug_html_path.write_text(html, encoding="utf-8")
-    _check_not_blocked(html, "projections page")
+    _check_terminal(response, html, "projections page")
     return html
 
 

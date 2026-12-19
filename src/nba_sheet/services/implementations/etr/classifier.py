@@ -7,6 +7,7 @@ from enum import StrEnum
 
 class EtrPageCategory(StrEnum):
     ACCOUNT_BLOCKED = "account_blocked"
+    RATE_LIMITED = "rate_limited"
     CLOUDFLARE_CHALLENGE = "cloudflare_challenge"
     SIGN_IN_REQUIRED = "sign_in_required"
     UNUSABLE_PROJECTIONS = "unusable_projections"
@@ -18,6 +19,16 @@ ERROR_CATEGORY = "error"  # an unclassifiable exception rather than a page
 _BLOCK_MARKER = "unusually high activity on this account"
 _CLOUDFLARE_MARKERS = ("just a moment", "turnstile")
 _SIGN_IN_MARKER = "wp-login"
+
+TERMINAL_CATEGORIES = frozenset({EtrPageCategory.ACCOUNT_BLOCKED, EtrPageCategory.RATE_LIMITED})
+
+
+def terminal_category(status: int, text: str) -> EtrPageCategory | None:
+    if status == 429:
+        return EtrPageCategory.RATE_LIMITED
+    if _BLOCK_MARKER in text.lower():
+        return EtrPageCategory.ACCOUNT_BLOCKED
+    return None
 
 
 def classify_etr_page(text: str, cf_mitigated: str | None = None, *, has_usable_rows: bool = False) -> EtrPageCategory:

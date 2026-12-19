@@ -218,3 +218,21 @@ def test_block_page_from_requests_ends_the_fetch_before_the_browser(monkeypatch,
     assert calls == []
     assert update.outcome == Failed("account_blocked")
     assert "ETR fetch failed: category=account_blocked" in caplog.text
+
+
+def test_http_429_keeps_cached_projections_even_if_browser_could_deliver(tmp_path) -> None:
+    calls: list[str] = []
+
+    def browser(*_args: Any, **_kwargs: Any) -> str:
+        calls.append("browser")
+        return PROJECTION_HTML
+
+    response = SimpleNamespace(status_code=429, text="", headers={})
+    service = SimpleNamespace(is_logged_in=True, username="u", password="p", get=lambda _url: response)
+    provider = EtrProvider(cast(Any, service), fetch_html=browser, lock_path=str(tmp_path / "etr.lock"))
+
+    update = provider.check_update(previous_updated_at=FIXED_NOW, now=FIXED_NOW)
+
+    assert calls == []
+    assert update.updated_at == FIXED_NOW
+    assert update.outcome == Failed("rate_limited")

@@ -6,7 +6,7 @@ from typing import Any, cast
 import pytest
 
 import nba_sheet.services.run_setup as setup_mod
-from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, EtrCooldown
+from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.slate_window import SlateWindow
 from tests.clock_lock import FIXED_NOW
 from tests.etr_helpers import FakeClock
@@ -50,11 +50,11 @@ def _state(tmp_path) -> dict:
 
 
 def _blocked_by_cooldown(tmp_path, clock, slate) -> None:
-    """A block page 30 min before first tip leaves a 30 min cooldown running into the pre-tip window."""
+    """A failed fetch 30 min before first tip leaves the slate cooldown active at pre-tip."""
     clock.now = FIRST - 30 * MIN
     cooldown = _cooldown(tmp_path, clock, slate)
     assert cooldown.begin().allowed
-    cooldown.record_failure(ACCOUNT_BLOCKED)
+    cooldown.record_failure("error")
     clock.now = IN_PRE_TIP
 
 
@@ -69,6 +69,21 @@ def test_pre_tip_window_overrides_an_active_cooldown_once(tmp_path, clock, slate
     second = _cooldown(tmp_path, clock, slate).begin()
     assert not second.allowed
     assert not second.pre_tip_override
+
+
+@pytest.mark.parametrize("category", ["account_blocked", "rate_limited"])
+def test_pre_tip_attempt_respects_terminal_cooldown(tmp_path, clock, slate, category) -> None:
+    clock.now = FIRST - 30 * MIN
+    cooldown = _cooldown(tmp_path, clock, slate)
+    assert cooldown.begin().allowed
+    assert cooldown.record_failure(category)
+    clock.now = IN_PRE_TIP
+
+    decision = _cooldown(tmp_path, clock, slate).begin()
+
+    assert (decision.allowed, decision.category, decision.until) == (False, category, FIRST)
+    assert not decision.pre_tip_override
+    assert _state(tmp_path)["pre_tip_attempt_slate"] is None
 
 
 def test_pre_tip_window_overrides_the_minimum_interval(tmp_path, clock, slate) -> None:
@@ -118,7 +133,7 @@ def test_marker_resets_for_the_next_slate(tmp_path, clock, slate) -> None:
     clock.now = FIRST - 14 * MIN
     cooldown = _cooldown(tmp_path, clock, slate)
     cooldown.begin()
-    cooldown.record_failure(ACCOUNT_BLOCKED)
+    cooldown.record_failure("error")
     clock.now = FIRST - 13 * MIN
     assert _cooldown(tmp_path, clock, slate).begin().pre_tip_override is True
     clock.now = FIRST - 12 * MIN
@@ -129,7 +144,7 @@ def test_marker_resets_for_the_next_slate(tmp_path, clock, slate) -> None:
     clock.now = FIRST + day - 30 * MIN
     next_day = _cooldown(tmp_path, clock, tomorrow)
     assert next_day.begin().allowed
-    next_day.record_failure(ACCOUNT_BLOCKED)
+    next_day.record_failure("error")
     clock.now = FIRST + day - 10 * MIN
     decision = _cooldown(tmp_path, clock, tomorrow).begin()
     assert decision.pre_tip_override is True

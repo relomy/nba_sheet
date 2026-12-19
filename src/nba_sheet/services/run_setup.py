@@ -15,10 +15,11 @@ from nba_sheet.services.etr_cooldown import (
     ACCOUNT_BLOCKED,
     AFTER_LAST_TIP,
     INTERVAL_NOT_ELAPSED,
+    NBA_SCHEDULE,
     CooldownDecision,
     EtrCooldown,
 )
-from nba_sheet.services.etr_outcome import EtrUpdate, NotAttempted, record_outcome, warn_unrecorded
+from nba_sheet.services.etr_outcome import EtrUpdate, Failed, NotAttempted, record_outcome, warn_unrecorded
 from nba_sheet.services.file_handler import read_last_updated
 from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS, EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
@@ -122,7 +123,7 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
             logger.error("FantasyLabs Login failed; continuing without FLabs data.")
             flabs_service = None
 
-    etr_cooldown = EtrCooldown(app_config.etr_cooldown_path(), utc_now, production_slate_window)
+    etr_cooldown = EtrCooldown(app_config.etr_cooldown_path(), utc_now, production_slate_window, nba_scheduling=True)
     etr_decision = etr_cooldown.begin()
     etr_service, etr_decision = login_etr(etr_username, etr_password, logger, etr_decision, etr_cooldown, utc_now)
 
@@ -182,6 +183,10 @@ def _try_login(service: EtrService, logger: logging.Logger) -> bool:
     return logged_in
 
 
+def _login_terminal_category(service: EtrService) -> str | None:
+    return getattr(service, "terminal_failure", None) or (ACCOUNT_BLOCKED if service.account_blocked else None)
+
+
 def login_etr(
     username: str,
     password: str,
@@ -202,11 +207,27 @@ def login_etr(
         return service, decision
     if _try_login(service, logger):
         return service, decision
-    if service.account_blocked:
-        warn_unrecorded(cooldown.record_failure(ACCOUNT_BLOCKED), "account block", logger)
-        return service, cooldown.peek()
+    terminal = _login_terminal_category(service)
+    if terminal is not None:
+        record_outcome(cooldown, Failed(terminal), logger)
+        return service, CooldownDecision(False, terminal, cooldown.peek().until)
     warn_unrecorded(cooldown.record_login_failure(), "login outcome", logger)
     return service, decision
+
+
+def _log_etr_skip(decision: CooldownDecision, logger: logging.Logger) -> None:
+    until = decision.until.isoformat() if decision.until else "unknown"
+    if decision.category == AFTER_LAST_TIP:
+        logger.info("ETR fetch skipped: every game today has tipped off; ETR resumes the next day.")
+    elif decision.category == NBA_SCHEDULE:
+        if decision.until is None:
+            logger.info("ETR fetch skipped: no NBA games today.")
+        else:
+            logger.info("ETR fetch skipped: NBA projections are due at %s.", until)
+    elif decision.category == INTERVAL_NOT_ELAPSED:
+        logger.info("ETR fetch skipped: minimum fetch interval has not elapsed; next fetch allowed at %s", until)
+    else:
+        logger.info("ETR fetch skipped: category=%s resume_at=%s", decision.category, until)
 
 
 def fetch_etr_update(
@@ -221,14 +242,9 @@ def fetch_etr_update(
     """Contact ETR unless the cooldown forbids it; a skip keeps the previous timestamp."""
     decision = services.etr_decision
     if not decision.allowed:
-        until = decision.until.isoformat() if decision.until else "unknown"
-        if decision.category == AFTER_LAST_TIP:
-            logger.info("ETR fetch skipped: every game today has tipped off; ETR resumes the next day.")
-        elif decision.category == INTERVAL_NOT_ELAPSED:
-            logger.info("ETR fetch skipped: minimum fetch interval has not elapsed; next fetch allowed at %s", until)
-        else:
-            logger.info("ETR fetch skipped: category=%s resume_at=%s", decision.category, until)
-        send_etr_alerts(services.etr_cooldown, services.bot, logger)
+        _log_etr_skip(decision, logger)
+        if decision.category != NBA_SCHEDULE:
+            send_etr_alerts(services.etr_cooldown, services.bot, logger)
         return EtrUpdate(
             changed=False, updated_at=last_updated_etr, updated_at_is_fallback=False, outcome=NotAttempted(decision)
         )

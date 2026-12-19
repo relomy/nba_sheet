@@ -69,6 +69,62 @@ def test_unavailable_schedule_attempts_etr_under_the_daytime_interval(tmp_path) 
     assert EtrCooldown(path, clock, _unavailable).begin().allowed
 
 
+def test_nba_early_tip_waits_until_thirty_minutes_before_tip_without_writing(tmp_path) -> None:
+    first = datetime(2026, 7, 14, 15, 0, tzinfo=UTC)
+    release = datetime(2026, 7, 14, 14, 30, tzinfo=UTC)
+    clock = FakeClock(release - MIN)
+    path = tmp_path / "etr_cooldown.json"
+    cooldown = EtrCooldown(path, clock, lambda _n: SlateWindow(first, first), nba_scheduling=True)
+
+    decision = cooldown.begin()
+    assert (decision.allowed, decision.category, decision.until) == (False, "nba_schedule", release)
+    assert cooldown.peek() == decision
+    assert not path.exists()
+    clock.now = release
+    assert cooldown.begin().allowed
+
+
+@pytest.mark.parametrize(("month", "release_hour"), [(1, 17), (7, 16)])
+def test_nba_regular_tip_waits_for_eastern_noon(tmp_path, month, release_hour) -> None:
+    first = datetime(2026, month, 14, 23, 0, tzinfo=UTC)
+    release = datetime(2026, month, 14, release_hour, 0, tzinfo=UTC)
+    clock = FakeClock(release - MIN)
+    cooldown = EtrCooldown(tmp_path / "state.json", clock, lambda _n: SlateWindow(first, first), nba_scheduling=True)
+
+    assert cooldown.begin().until == release
+    clock.now = release
+    assert cooldown.begin().allowed
+
+
+def test_nba_schedule_unavailable_falls_back_at_eastern_1130(tmp_path) -> None:
+    fallback = datetime(2026, 7, 14, 15, 30, tzinfo=UTC)
+    clock = FakeClock(fallback - MIN)
+    path = tmp_path / "state.json"
+    cooldown = EtrCooldown(path, clock, _unavailable, nba_scheduling=True)
+
+    decision = cooldown.begin()
+    assert (decision.category, decision.until) == ("nba_schedule", fallback)
+    assert not path.exists()
+    clock.now = fallback
+    assert cooldown.begin().allowed
+
+
+def test_nba_day_off_leaves_shared_failure_visible_and_untouched(tmp_path) -> None:
+    path = tmp_path / "etr_cooldown.json"
+    clock = FakeClock(NOON)
+    shared = EtrCooldown(path, clock)
+    assert shared.begin().allowed
+    assert shared.record_failure("rate_limited")
+    saved = path.read_bytes()
+
+    nba = EtrCooldown(path, clock, lambda _n: None, nba_scheduling=True)
+    decision = nba.begin()
+    assert (decision.allowed, decision.category, decision.until) == (False, "nba_schedule", None)
+    assert path.read_bytes() == saved
+    decision = shared.peek()
+    assert (decision.allowed, decision.category, decision.until) == (False, "rate_limited", NOON + HOUR)
+
+
 def test_failure_while_schedule_unavailable_records_no_long_cooldown(tmp_path) -> None:
     clock = FakeClock(START + 10 * MIN)
     for _ in range(4):
@@ -129,3 +185,19 @@ def test_strict_schedule_lookup_raises_instead_of_reporting_no_games(tmp_path, m
         sched.get_team_tipoffs_strict(day, now=FIXED_NOW)
     assert not (tmp_path / "cache" / "2026-12-12.json").exists()
     assert sched.get_team_tipoffs(day, now=FIXED_NOW) == {}  # the lenient lookup still reads a failure as no games
+
+
+def test_unparseable_stats_tip_is_unavailable_instead_of_confirming_zero_games(tmp_path, monkeypatch) -> None:
+    from types import SimpleNamespace
+
+    from pandas import DataFrame
+
+    from nba_sheet.services.implementations.schedule import nba_schedule_service as sched
+
+    monkeypatch.setenv("NBA_SHEET_SCHEDULE_CACHE_DIR", str(tmp_path))
+    monkeypatch.setattr(sched, "_try_live_scoreboard_for", lambda *_a, **_kw: ({}, {}))
+    header = SimpleNamespace(get_data_frame=lambda: DataFrame([{"GAME_STATUS_TEXT": "TBD"}]))
+    monkeypatch.setattr(sched.stats_scoreboard, "ScoreboardV2", lambda **_kw: SimpleNamespace(game_header=header))
+
+    with pytest.raises(ScheduleUnavailable):
+        resolve_slate_window(FIXED_NOW, lambda _day: {}, lambda day: sched.get_team_tipoffs_strict(day, now=FIXED_NOW))
