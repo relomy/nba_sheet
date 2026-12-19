@@ -48,7 +48,7 @@ _SHOWDOWN_WINDOWS = (
     (time(19), time(20)),
 )
 _MAIN_URL = "https://establishtherun.com/draftkings-fanduel-yahoo-projections/"
-_SHOWDOWN_URL = "https://establishtherun.com/nfl-showdown-projections/"
+_SHOWDOWN_URL = "https://establishtherun.com/draftkings-showdown-and-fanduel-single-game-projections/"
 _SHOWDOWN_HEADERS = [
     "Player",
     "Pos",
