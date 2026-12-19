@@ -28,10 +28,14 @@ def is_etr_url(url: str) -> bool:
     return urlsplit(url).hostname in {"establishtherun.com", "www.establishtherun.com"}
 
 
+def _is_account_blocked(text: str) -> bool:
+    return _BLOCK_MARKER in text.lower()
+
+
 def terminal_category(status: int, text: str) -> EtrPageCategory | None:
     if status == 429:
         return EtrPageCategory.RATE_LIMITED
-    if _BLOCK_MARKER in text.lower():
+    if _is_account_blocked(text):
         return EtrPageCategory.ACCOUNT_BLOCKED
     return None
 
@@ -42,7 +46,7 @@ def classify_etr_page(text: str, cf_mitigated: str | None = None, *, has_usable_
     A page that parses to usable rows is not a challenge, whatever widgets its text mentions.
     """
     lowered = text.lower()
-    if _BLOCK_MARKER in lowered:
+    if _is_account_blocked(text):
         return EtrPageCategory.ACCOUNT_BLOCKED
     if cf_mitigated == "challenge":
         return EtrPageCategory.CLOUDFLARE_CHALLENGE

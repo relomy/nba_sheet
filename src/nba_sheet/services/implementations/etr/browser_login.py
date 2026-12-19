@@ -18,9 +18,10 @@ from pathlib import Path
 from typing import IO, Any
 
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import Request, Response, sync_playwright
+from playwright.sync_api import sync_playwright
 
 from nba_sheet.paths import repo_file
+from nba_sheet.services.implementations.etr.browser_network import BrowserNetworkGuard
 from nba_sheet.services.implementations.etr.classifier import (
     ERROR_CATEGORY,
     EtrPageCategory,
@@ -56,6 +57,8 @@ def browser_failure_category(exc: Exception) -> str:
         return EtrPageCategory.ACCOUNT_BLOCKED.value
     if isinstance(exc, EtrRateLimitedError):
         return EtrPageCategory.RATE_LIMITED.value
+    if isinstance(exc, EtrResponseUnreadableError):
+        return ERROR_CATEGORY
     if isinstance(exc, BrowserLoginError):
         return EtrPageCategory.SIGN_IN_REQUIRED.value
     return ERROR_CATEGORY
@@ -72,29 +75,15 @@ def _raise_terminal(category: EtrPageCategory | None, where: str) -> None:
         raise EtrAccountBlockedError(f"ETR account blocked page seen at {where}.")
 
 
-class _BrowserResponseGuard:
-    """Keep the first terminal ETR response, including responses outside the main document."""
+class EtrResponseUnreadableError(BrowserLoginError):
+    """The browser could not establish that an ETR response was safe to continue past."""
 
-    def __init__(self, page: Any) -> None:
-        self._category: EtrPageCategory | None = None
-        page.on("response", self._on_response)
-        page.on("requestfinished", self._on_request_finished)
 
-    def _on_response(self, response: Response) -> None:
-        if self._category is None and is_etr_url(response.url):
-            self._category = terminal_category(response.status, "")
-
-    def _on_request_finished(self, request: Request) -> None:
-        if self._category is not None or not is_etr_url(request.url):
-            return
-        response = request.response()
-        if response is not None and "text/html" in response.headers.get("content-type", "").lower():
-            with contextlib.suppress(PlaywrightError):  # Chromium may discard a completed response body
-                category = terminal_category(response.status, response.text())
-                self._category = self._category or category
-
-    def check(self) -> None:
-        _raise_terminal(self._category, "browser response")
+def _check_network(guard: BrowserNetworkGuard | None) -> None:
+    if guard is not None:
+        _raise_terminal(guard.category, "browser response")
+        if guard.error is not None:
+            raise EtrResponseUnreadableError(guard.error)
 
 
 @dataclass(frozen=True)
@@ -127,10 +116,9 @@ def _save_debug_screenshot(page: Any) -> str:
         return f"(screenshot failed: {exc})"
 
 
-def log_in(page: Any, username: str, password: str, *, guard: _BrowserResponseGuard | None = None) -> None:
-    guard = guard or _BrowserResponseGuard(page)
-    response = page.goto(LOGIN_URL, wait_until="domcontentloaded")
-    guard.check()
+def log_in(page: Any, username: str, password: str, *, guard: BrowserNetworkGuard | None = None) -> None:
+    response = page.goto(LOGIN_URL, wait_until="load")
+    _check_network(guard)
     _check_terminal(response, page.content(), "login form")
     logger.info("Browser login page loaded: url=%s title=%r", page.url, page.title())
     if page.locator("#user_login").count() == 0:
@@ -143,10 +131,10 @@ def log_in(page: Any, username: str, password: str, *, guard: _BrowserResponseGu
     page.fill("#user_pass", password)
     # Wait for the submit-triggered navigation itself; checking the URL right after click()
     # can read the login page before the redirect has started.
-    with page.expect_navigation(wait_until="domcontentloaded") as navigation:
-        guard.check()
+    with page.expect_navigation(wait_until="load") as navigation:
+        _check_network(guard)
         page.click("#wp-submit")
-    guard.check()
+    _check_network(guard)
     _check_terminal(getattr(navigation, "value", None), page.content(), "post-login page")
     if "wp-login.php" in page.url:
         screenshot = _save_debug_screenshot(page)
@@ -157,25 +145,13 @@ def log_in(page: Any, username: str, password: str, *, guard: _BrowserResponseGu
     logger.info("Browser login succeeded: url=%s", page.url)
 
 
-def _account_logged_in(page: Any, guard: _BrowserResponseGuard) -> bool:
+def _account_logged_in(page: Any, guard: BrowserNetworkGuard | None) -> bool:
     """Check login state on the account page; the projections page loads for logged-out visitors too."""
-    response = page.goto(ACCOUNT_URL, wait_until="domcontentloaded")
-    guard.check()
+    response = page.goto(ACCOUNT_URL, wait_until="load")
+    _check_network(guard)
     html = page.content()
     _check_terminal(response, html, "account check")
     return "You are logged in to" in html
-
-
-def _load_projections(
-    page: Any, username: str, password: str, projections_url: str, *, debug_html_path: Path | None = None
-) -> str:
-    """Return the projections HTML, logging in first only if the browser is not logged in."""
-    guard = _BrowserResponseGuard(page)
-    try:
-        return _navigate_to_projections(page, username, password, projections_url, guard, debug_html_path)
-    except PlaywrightError:
-        guard.check()  # a terminal network response can also abort the navigation
-        raise
 
 
 def _navigate_to_projections(
@@ -183,19 +159,19 @@ def _navigate_to_projections(
     username: str,
     password: str,
     projections_url: str,
-    guard: _BrowserResponseGuard,
+    guard: BrowserNetworkGuard | None,
     debug_html_path: Path | None,
 ) -> str:
     if _account_logged_in(page, guard):
         logger.info("Reusing saved browser session.")
     else:
         log_in(page, username, password, guard=guard)
-    guard.check()
-    response = page.goto(projections_url, wait_until="domcontentloaded")
+    _check_network(guard)
+    response = page.goto(projections_url, wait_until="load")
     html = page.content()
     if debug_html_path is not None:
         debug_html_path.write_text(html, encoding="utf-8")
-    guard.check()
+    _check_network(guard)
     _check_terminal(response, html, "projections page")
     return html
 
@@ -217,11 +193,16 @@ def fetch_projections_html(
         headless = os.environ.get("ETR_HEADLESS") == "1"
     logger.info("Starting browser (%s), profile %s.", "headless" if headless else "headed", PROFILE_DIR)
     with sync_playwright() as p:
-        context = p.chromium.launch_persistent_context(PROFILE_DIR, headless=headless)
+        context = p.chromium.launch_persistent_context(PROFILE_DIR, headless=headless, service_workers="block")
         try:
             page = context.pages[0] if context.pages else context.new_page()
             page.set_default_timeout(TIMEOUT_MS)
-            return _load_projections(page, username, password, projections_url, debug_html_path=debug_html_path)
+            guard = BrowserNetworkGuard(context.new_cdp_session(page), is_etr_url)
+            try:
+                return _navigate_to_projections(page, username, password, projections_url, guard, debug_html_path)
+            except PlaywrightError:
+                _check_network(guard)
+                raise
         finally:
             with contextlib.suppress(Exception):
                 context.close()

@@ -3,7 +3,9 @@
 import json
 import os
 from datetime import UTC, date, datetime, timedelta
+from types import SimpleNamespace
 
+import pandas as pd
 import requests
 from nba_api.live.nba.library.http import NBALiveHTTP
 
@@ -160,9 +162,32 @@ def test_after_midnight_tip_in_prior_date_live_board_belongs_to_new_et_slate(mon
     monkeypatch.setattr(session, "get", get_response)
     monkeypatch.setattr(NBALiveHTTP, "_session", session)
 
+    def stats_board(*, game_date, day_offset):
+        assert (game_date, day_offset) == ("12/13/2026", 0)
+        frame = pd.DataFrame(
+            [
+                {
+                    "GAME_DATE_EST": "2026-12-13T00:00:00",
+                    "GAME_STATUS_TEXT": "10:30 PM ET",
+                    "HOME_TEAM_ID": 1610612738,
+                    "VISITOR_TEAM_ID": 1610612752,
+                },
+                {
+                    "GAME_DATE_EST": "2026-12-12T00:00:00",
+                    "GAME_STATUS_TEXT": "11:30 PM ET",
+                    "HOME_TEAM_ID": 1610612737,
+                    "VISITOR_TEAM_ID": 1610612757,
+                },
+            ]
+        )
+        return SimpleNamespace(game_header=SimpleNamespace(get_data_frame=lambda: frame))
+
+    monkeypatch.setattr(sched.stats_scoreboard, "ScoreboardV2", stats_board)
+    monkeypatch.setenv("NBA_SHEET_SCHEDULE_CACHE_DIR", str(tmp_path / "schedule"))
+
     def slate(now: datetime):
         return resolve_slate_window(
-            now, lambda _day: {}, lambda day: sched._try_live_scoreboard_for(day, None, now=now)[0]
+            now, sched.read_cached_tipoffs, lambda day: sched.get_team_tipoffs_strict(day, now=now)
         )
 
     window = slate(JUST_AFTER_MIDNIGHT)
@@ -170,6 +195,7 @@ def test_after_midnight_tip_in_prior_date_live_board_belongs_to_new_et_slate(mon
     assert window is not None
     assert window.slate_key == "2026-12-13"
     assert window.first_tip == datetime(2026, 12, 13, 5, 40, tzinfo=UTC)
+    assert window.last_tip == SUNDAY_LATE
     path = tmp_path / "state.json"
     before = JUST_AFTER_MIDNIGHT - timedelta(minutes=5)
     assert EtrCooldown(path, lambda: before, slate, nba_scheduling=True).begin().category == "after_last_tip"

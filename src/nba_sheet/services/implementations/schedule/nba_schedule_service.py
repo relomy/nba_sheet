@@ -202,7 +202,7 @@ def _live_board_games(board: dict, slate_date: date) -> tuple[dict[str, datetime
 
 
 def _try_live_scoreboard_for(
-    slate_date: date, logger: logging.Logger | None, *, now: datetime
+    slate_date: date, logger: logging.Logger | None, *, now: datetime, stale_board_stats=None
 ) -> tuple[dict[str, datetime], dict[str, str]]:
     """
     Live endpoint (precise gameTimeUTC). Only valid for today's slate (ET).
@@ -213,11 +213,26 @@ def _try_live_scoreboard_for(
     try:
         # The live CDN rejects requests without an nba.com Referer.
         sb = live_scoreboard.ScoreBoard(headers={**NBALiveHTTP.headers, "Referer": "https://www.nba.com/"})
-        return _live_board_games(sb.get_dict().get("scoreboard", {}), slate_date)
+        board = sb.get_dict().get("scoreboard", {})
+        tipoffs, matchups = _live_board_games(board, slate_date)
     except _FETCH_ERRORS as ex:  # pragma: no cover
         if logger:
             logger.debug("live_scoreboard fallback: %s", ex)
         return {}, {}
+    return _complete_stale_live_board(board, slate_date, tipoffs, matchups, stale_board_stats, logger)
+
+
+def _complete_stale_live_board(board, slate_date, tipoffs, matchups, stats_fetch, logger):
+    """An overnight game on yesterday's live board cannot stand in for today's full schedule."""
+    if stats_fetch is not None and tipoffs and board.get("gameDate") != slate_date.isoformat():
+        stats_tipoffs, stats_matchups = stats_fetch(slate_date, logger)
+        return stats_tipoffs | tipoffs, stats_matchups | matchups
+    return tipoffs, matchups
+
+
+def _stats_row_is_other_day(row, slate_date: date) -> bool:
+    game_date = row.get("GAME_DATE_EST")
+    return bool(game_date) and datetime.fromisoformat(str(game_date)).date() != slate_date
 
 
 def _stats_scoreboard_raw(
@@ -234,6 +249,8 @@ def _stats_scoreboard_raw(
     sb = stats_scoreboard.ScoreboardV2(game_date=fmt, day_offset=0)
     df = sb.game_header.get_data_frame()
     for _, row in df.iterrows():
+        if _stats_row_is_other_day(row, slate_date):
+            continue
         game = _stats_row_game(row, slate_date, team_id_map)
         if game is not None:
             _record_game(tipoffs, matchups, *game)
@@ -297,9 +314,11 @@ def get_team_schedule(
     if cached is not None:
         return cached
 
-    tipoffs, matchups = (live_fetch or partial(_try_live_scoreboard_for, now=now))(slate_date, logger)
+    stats = stats_fetch or _try_stats_scoreboard_for
+    live = live_fetch or partial(_try_live_scoreboard_for, now=now, stale_board_stats=stats)
+    tipoffs, matchups = live(slate_date, logger)
     if not tipoffs:
-        tipoffs, matchups = (stats_fetch or _try_stats_scoreboard_for)(slate_date, logger)
+        tipoffs, matchups = stats(slate_date, logger)
 
     # Persist cache as ISO
     iso_map = {k: v.astimezone(UTC).isoformat() for k, v in tipoffs.items()}

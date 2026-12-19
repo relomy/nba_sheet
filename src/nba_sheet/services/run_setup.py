@@ -222,6 +222,12 @@ def _log_etr_skip(decision: CooldownDecision, logger: logging.Logger) -> None:
     elif decision.category == NBA_SCHEDULE:
         if decision.until is None:
             logger.info("ETR fetch skipped: no NBA games today.")
+        elif decision.nba_release is not None:
+            logger.info(
+                "ETR fetch skipped: NBA projections are due at %s; next fetch allowed at %s.",
+                decision.nba_release.isoformat(),
+                until,
+            )
         else:
             logger.info("ETR fetch skipped: NBA projections are due at %s.", until)
     elif decision.category == INTERVAL_NOT_ELAPSED:

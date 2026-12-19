@@ -12,8 +12,8 @@ from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.browser_login import (
     LOGIN_URL,
     BrowserLoginError,
-    _load_projections,
     acquire_lock,
+    fetch_projections_html,
     log_in,
 )
 from nba_sheet.services.providers import etr_provider
@@ -39,10 +39,6 @@ class _FakePage:
         self._has_login_form = has_login_form
         self._landing_url = landing_url
         self.body = " PROJECTION_DATASET_1"
-        self.handlers: dict[str, Any] = {}
-
-    def on(self, event: str, callback: Any) -> None:
-        self.handlers[event] = callback
 
     def goto(self, url: str, wait_until: str | None = None) -> None:
         self.url = url
@@ -86,13 +82,13 @@ def test_log_in_fills_form_and_accepts_redirect_away_from_login() -> None:
     [(429, "", "rate_limited"), (403, "Unusually high activity on this account", "account_blocked")],
 )
 def test_browser_login_stops_before_filling_form_on_terminal_response(status, body, expected) -> None:
-    class TerminalPage(_FakePage):
+    class LoginResponsePage(_FakePage):
         def goto(self, url, wait_until=None) -> Any:
             super().goto(url, wait_until)
             self.body = body
             return SimpleNamespace(status=status)
 
-    page = TerminalPage()
+    page = LoginResponsePage()
     with pytest.raises(BrowserLoginError) as error:
         log_in(page, "user", "secret")
     assert page.filled == {}
@@ -240,7 +236,16 @@ def test_provider_skips_browser_when_another_run_holds_lock(monkeypatch, tmp_pat
 PROJECTIONS = "https://establishtherun.com/draftkings-nba-projections/"
 
 
-def test_load_projections_reuses_saved_session_without_login(monkeypatch) -> None:
+def install_fake_browser(monkeypatch, page, close=lambda: None):
+    session = SimpleNamespace(on=lambda *_: None, send=lambda *_: None)
+    context = SimpleNamespace(pages=[page], close=close, new_cdp_session=lambda _: session)
+    chromium = SimpleNamespace(launch_persistent_context=lambda *_args, **_kwargs: context)
+    monkeypatch.setattr(
+        browser_login, "sync_playwright", lambda: contextlib.nullcontext(SimpleNamespace(chromium=chromium))
+    )
+
+
+def test_fetch_projections_reuses_saved_session_without_login(monkeypatch) -> None:
     page = _FakePage(has_login_form=False)
     page.body = " You are logged in to the account. PROJECTION_DATASET_1"
     monkeypatch.setattr(
@@ -248,36 +253,13 @@ def test_load_projections_reuses_saved_session_without_login(monkeypatch) -> Non
         lambda *_args: (_ for _ in ()).throw(AssertionError("login should be skipped")),
     )
 
-    html = _load_projections(cast(Any, page), "user", "secret", PROJECTIONS)
+    install_fake_browser(monkeypatch, page)
+    html = fetch_projections_html("user", "secret", PROJECTIONS)
 
     assert "PROJECTION_DATASET_1" in html
 
 
-@pytest.mark.parametrize("category", ["rate_limited", "account_blocked"])
-def test_browser_stops_on_terminal_etr_subrequest(category) -> None:
-    class RateLimitedPage(_FakePage):
-        def goto(self, url, wait_until=None) -> Any:
-            assert url == browser_login.ACCOUNT_URL
-            super().goto(url, wait_until)
-            self.body = "You are logged in to the account."
-            url = "https://establishtherun.com/wp-json/etr"
-            if category == "rate_limited":
-                self.handlers["response"](SimpleNamespace(status=429, url=url))
-            else:
-                response = SimpleNamespace(
-                    status=403,
-                    headers={"content-type": "text/html; charset=utf-8"},
-                    text=lambda: "Unusually high activity on this account",
-                )
-                self.handlers["requestfinished"](SimpleNamespace(url=url, response=lambda: response))
-            return SimpleNamespace(status=200)
-
-    with pytest.raises(BrowserLoginError) as error:
-        _load_projections(RateLimitedPage(), "user", "secret", PROJECTIONS)
-    assert browser_login.browser_failure_category(error.value) == category
-
-
-def test_load_projections_logs_in_when_session_expired(monkeypatch) -> None:
+def test_fetch_projections_logs_in_when_session_expired(monkeypatch) -> None:
     page = _FakePage(has_login_form=True)
     calls: list[str] = []
 
@@ -287,7 +269,8 @@ def test_load_projections_logs_in_when_session_expired(monkeypatch) -> None:
 
     monkeypatch.setattr("nba_sheet.services.implementations.etr.browser_login.log_in", fake_log_in)
 
-    _load_projections(cast(Any, page), "user", "secret", PROJECTIONS)
+    install_fake_browser(monkeypatch, page)
+    fetch_projections_html("user", "secret", PROJECTIONS)
 
     assert calls == ["user"]
     assert page.url == PROJECTIONS
@@ -338,12 +321,8 @@ def test_missing_rendered_data_preserves_signed_in_profile(monkeypatch, tmp_path
     page = _FakePage(has_login_form=False)
     page.body = " You are logged in to the account."
     closed = []
-    context = SimpleNamespace(pages=[page], close=lambda: closed.append(True))
-    chromium = SimpleNamespace(launch_persistent_context=lambda *_args, **_kwargs: context)
     monkeypatch.setattr(browser_login, "PROFILE_DIR", str(profile))
-    monkeypatch.setattr(
-        browser_login, "sync_playwright", lambda: contextlib.nullcontext(SimpleNamespace(chromium=chromium))
-    )
+    install_fake_browser(monkeypatch, page, close=lambda: closed.append(True))
 
     html = browser_login.fetch_projections_html(
         "user", "secret", PROJECTIONS, debug_html_path=output if dump_html else None

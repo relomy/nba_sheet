@@ -56,7 +56,8 @@ def _report_cooldown(result: dict[str, object], now: Now) -> None:
 def _report_skip(result: dict[str, object], decision: CooldownDecision) -> None:
     until = decision.until.isoformat() if decision.until else None
     if decision.category == NBA_SCHEDULE:
-        _report_nba_schedule(result, until)
+        release = decision.nba_release.isoformat() if decision.nba_release else None
+        _report_nba_schedule(result, until, release)
     elif decision.category == AFTER_LAST_TIP:
         result["after_last_tip"] = True
         logger.info("ETR is skipped until tomorrow: every game today has tipped off.")
@@ -68,10 +69,14 @@ def _report_skip(result: dict[str, object], decision: CooldownDecision) -> None:
         logger.warning("ETR cooldown is active: category=%s, resumes at %s.", decision.category, until)
 
 
-def _report_nba_schedule(result: dict[str, object], until: str | None) -> None:
-    result["nba_schedule"] = {"skipped": True, "until": until}
+def _report_nba_schedule(result: dict[str, object], until: str | None, release: str | None) -> None:
+    schedule: dict[str, object] = {"skipped": True, "until": until}
+    result["nba_schedule"] = schedule
     if until is None:
         logger.info("ETR NBA schedule skip: no NBA games today.")
+    elif release is not None:
+        schedule["release"] = release
+        logger.info("ETR NBA schedule skip: projections are due at %s; next fetch allowed at %s.", release, until)
     else:
         logger.info("ETR NBA schedule skip: projections are due at %s.", until)
 

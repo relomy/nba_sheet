@@ -75,6 +75,7 @@ class CooldownDecision:
     category: str | None = None
     until: datetime | None = None
     pre_tip_override: bool = False  # allowed only by the once-per-slate pre-tip attempt
+    nba_release: datetime | None = None  # when another limit extends the wait beyond release
 
 
 @dataclass(frozen=True)
@@ -187,12 +188,11 @@ def _contact_limit(
     state: CooldownState, now: datetime, window: SlateWindow | None, schedule_known: bool
 ) -> tuple[datetime | None, str | None]:
     until, category = _stored_resume(state, now, window, schedule_known), state.last_category
-    if until is not None and now < until and category in TERMINAL_CATEGORIES:
-        return until, category
     if state.last_attempt_at is not None:
         interval_until = state.last_attempt_at + fetch_interval(window, now)
         if interval_until - INTERVAL_SLACK > now and (until is None or interval_until > until):
-            return interval_until, INTERVAL_NOT_ELAPSED
+            terminal_active = until is not None and now < until and category in TERMINAL_CATEGORIES
+            return interval_until, category if terminal_active else INTERVAL_NOT_ELAPSED
     return until, category
 
 
@@ -280,7 +280,12 @@ class EtrCooldown:
         if not self._nba_scheduling or decision.category == AFTER_LAST_TIP:
             return decision
         release = nba_release_time(now, window, known)
-        if release is None or now.astimezone(release.tzinfo) < release:
+        if release is None:
+            return CooldownDecision(False, NBA_SCHEDULE)
+        if now < release:
+            at_release = decide(state, release, window, known)
+            if at_release.until is not None:
+                return CooldownDecision(False, NBA_SCHEDULE, at_release.until, nba_release=release)
             return CooldownDecision(False, NBA_SCHEDULE, release)
         return decision
 

@@ -89,7 +89,9 @@ When a check fails, its JSON output can include these fields:
 - `nba_schedule`: `{"skipped": true, "until": ...}` when the updater is waiting
   for the NBA release or the schedule fallback. On a confirmed day with no NBA
   games `until` is null. The release is Eastern noon or 30 min before the first
-  tip, whichever comes first. This decision is logged at INFO.
+  tip, whichever comes first. If a cooldown or minimum fetch interval extends
+  the wait beyond release, `until` gives the effective resume time and
+  `release` gives the NBA release time. This decision is logged at INFO.
 - `after_last_tip`: `true` when every game today has tipped off, so the updater
   skips ETR until the next day. Logged at INFO; there is no `until`.
   In the 15 min before first tip, the updater makes one attempt per slate that
@@ -120,6 +122,13 @@ projections request, or a browser session), and ETR can count these against the
 account just as it counts updater traffic. While a cooldown is active, and
 especially after `account_blocked` or `rate_limited`, do not run `check_etr` repeatedly; wait for
 the `until` time.
+
+The rendered browser pauses ETR responses before Chromium renders them or
+follows redirects. Known blocks and HTTP 429 stop the browser session. An
+explicitly empty redirect can proceed. Chromium does not expose redirect
+bodies to its network inspector, so a redirect whose body might be nonempty
+stops the attempt with an inspection error. Requests already sent before
+Chromium received a terminal response may still reach the server.
 
 To reset the cooldown after ETR lifts the account flag, delete the state file.
 The next updater run then behaves as if there were no history and does a full
