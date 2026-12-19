@@ -14,8 +14,9 @@ SHOWDOWN_HTML = (FIXTURES / "etr_nfl_showdown.html").read_text(encoding="utf-8")
 
 def showdown_rows(html: str = SHOWDOWN_HTML) -> list[dict]:
     """Decode the embedded Showdown dataset rows from a fixture page."""
-    raw = re.search(r'JSON\.parse\(("(?:\\.|[^"\\])*")\)', html)[1]
-    return json.loads(json.loads(raw))["rows"]
+    match = re.search(r'JSON\.parse\(("(?:\\.|[^"\\])*")\)', html)
+    assert match is not None
+    return json.loads(json.loads(match[1]))["rows"]
 
 
 def showdown_html(rows: list[dict]) -> str:
