@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import logging
 import re
@@ -82,7 +83,7 @@ def _ownership(value: object) -> str:
     return "" if value is None else f"{value}%"
 
 
-def _main_dataset(html: str) -> tuple[str, list[list[str]]]:
+def _main_dataset(html: str) -> tuple[datetime, list[list[str]]]:
     soup = BeautifulSoup(html, "html.parser")
     section = soup.select_one(".dk-weekly-projections[data-id][data-updated-at]")
     if section is None:
@@ -98,7 +99,7 @@ def _main_dataset(html: str) -> tuple[str, list[list[str]]]:
     players = json.loads(json.loads(match[1]))["rows"]
     if not players:
         raise ValueError("NFL Main dataset contains no DraftKings players")
-    return stamp.astimezone(UTC).isoformat(), [_player_row(player) for player in players]
+    return stamp.astimezone(UTC), [_player_row(player) for player in players]
 
 
 def _player_row(player: dict) -> list[str]:
@@ -122,19 +123,43 @@ def _player_row(player: dict) -> list[str]:
 def _publish_main(html: str, sheet: DfsSheetService) -> None:
     with _nfl_step("parse"):
         stamp, rows = _main_dataset(html)
+    with _nfl_step("sheet publication"):
+        path = config.etr_cooldown_path().with_suffix(".nfl-publish.lock")
+        with path.open("a") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            _write_if_newer(sheet, stamp, rows)
+
+
+def _stored_stamp(value: object) -> datetime | None:
+    if not isinstance(value, str) or not value.strip():
+        return None
+    try:
+        stamp = datetime.fromisoformat(value.strip())
+    except ValueError:
+        # The former CSV publisher stored a local Eastern label with minute precision.
+        local, _, zone = value.strip().rpartition(" ")
+        offset = {"EST": "-0500", "EDT": "-0400"}.get(zone)
+        if offset is None:
+            return None
+        local = local.replace(" AM", "AM").replace(" PM", "PM")
+        try:
+            return datetime.strptime(f"{local} {offset}", "%a, %b %d, %Y %I:%M%p %z")
+        except ValueError:
+            return None
+    return stamp if stamp.utcoffset() is not None else None
+
+
+def _write_if_newer(sheet: DfsSheetService, stamp: datetime, rows: list[list[str]]) -> None:
     tab = SheetNames.ETR_NFL_PROJECTIONS
     with _nfl_step("sheet read"):
         current = sheet.get_values_from_range("A1:B1", sheet_name=tab)
-        if (
-            current
-            and current[0][1:2] == [stamp]
-            and sheet.get_values_from_range("A3:Z3", sheet_name=tab) == [_HEADERS]
-        ):
+        prior = _stored_stamp(current[0][1]) if current and len(current[0]) > 1 else None
+        if prior is not None and stamp <= prior:
             return
     with _nfl_step("sheet write"):
         sheet.clear_sheet_range(SheetRanges.ETR_NFL_PROJECTIONS_BODY, sheet_name=tab)
         sheet.write_values_to_sheet_range([_HEADERS, *rows], SheetRanges.ETR_NFL_PROJECTIONS_START, sheet_name=tab)
-        sheet.write_values_to_sheet_range([["Last Updated", stamp]], "A1:B1", sheet_name=tab)
+        sheet.write_values_to_sheet_range([["Last Updated", stamp.isoformat()]], "A1:B1", sheet_name=tab)
 
 
 @contextmanager

@@ -218,7 +218,7 @@ def decide(
 ) -> CooldownDecision:
     """Pure: may ETR be contacted at `now`? The later of the cooldown and the minimum interval wins.
 
-    After last tip nothing is allowed. Before the window opens, a stored resume time is clamped to its start.
+    After last tip nothing is allowed. Before the window opens, an NBA hold is clamped to its start.
     Inside the window, or with the schedule unknown, a hold recorded by an NBA attempt never runs past
     that attempt plus the slate cap. Holds recorded by an independent NFL attempt retain their expiry.
     In the 15 min before first tip, one attempt per slate overrides the interval and non-terminal cooldowns.

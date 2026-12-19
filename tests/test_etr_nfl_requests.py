@@ -201,34 +201,62 @@ def test_stale_nba_alert_write_preserves_the_new_nfl_hold(nfl_state):
     assert hold.category == "rate_limited"
 
 
-def test_same_dataset_timestamp_and_headers_leave_the_sheet_untouched(nfl_state):
+def test_same_dataset_timestamp_in_another_offset_leaves_the_sheet_untouched(nfl_state):
     etr = Mock(is_logged_in=True, terminal_failure=None)
     etr.get.return_value = Mock(text=HTML)
     services = Mock(etr_service=etr, etr_cooldown=EtrCooldown(nfl_state, lambda: NOW))
-    services.sheet.get_values_from_range.side_effect = [
-        [["Last Updated", "2026-12-18T00:36:57+00:00"]],
-        [
-            [
-                "Player",
-                "Pos",
-                "Team",
-                "Opp",
-                "Salary",
-                "DK Proj",
-                "PTS/$1k",
-                "Floor",
-                "Ceiling",
-                "Small Own%",
-                "Large Own%",
-            ]
-        ],
-    ]
+    services.sheet.get_values_from_range.return_value = [["Last Updated", "2026-12-17T19:36:57-05:00"]]
 
     etr_nfl.publish_nfl_projections(services, NOW)
 
     etr.get.assert_called_once()
     services.sheet.clear_sheet_range.assert_not_called()
     services.sheet.write_values_to_sheet_range.assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "stored",
+    ["2026-12-18T00:36:58Z", "Thu, Dec 17, 2026 07:37PM EST", "Thu, Dec 17, 2026 07:37 PM EST"],
+)
+def test_older_dataset_never_overwrites_existing_utc_or_legacy_timestamp(nfl_state, stored):
+    etr = Mock(is_logged_in=True, terminal_failure=None)
+    etr.get.return_value = Mock(text=HTML)
+    services = Mock(etr_service=etr, etr_cooldown=EtrCooldown(nfl_state, lambda: NOW))
+    services.sheet.get_values_from_range.return_value = [["Last Updated", stored]]
+
+    etr_nfl.publish_nfl_projections(services, NOW)
+
+    services.sheet.clear_sheet_range.assert_not_called()
+    services.sheet.write_values_to_sheet_range.assert_not_called()
+
+
+def test_publish_locks_timestamp_read_and_sheet_writes_without_blocking_etr_contact(nfl_state):
+    etr = Mock(is_logged_in=True, terminal_failure=None)
+    etr.get.return_value = Mock(text=HTML)
+    cooldown = EtrCooldown(nfl_state, lambda: NOW)
+    services = Mock(etr_service=etr, etr_cooldown=cooldown)
+    publish_lock = str(nfl_state.with_suffix(".nfl-publish.lock"))
+
+    def check_locks(*_args, **_kwargs):
+        assert browser_login.acquire_lock(publish_lock) is None
+        contact_lock = cooldown.contact_lock()
+        assert contact_lock is not None
+        contact_lock.close()
+
+    def read_sheet(*args, **kwargs):
+        check_locks(*args, **kwargs)
+        return [["Last Updated", "Thu, Dec 17, 2026 07:36PM EST"]]
+
+    services.sheet.get_values_from_range.side_effect = read_sheet
+    services.sheet.clear_sheet_range.side_effect = check_locks
+    services.sheet.write_values_to_sheet_range.side_effect = check_locks
+
+    etr_nfl.publish_nfl_projections(services, NOW)
+
+    services.sheet.write_values_to_sheet_range.assert_called()
+    lock = browser_login.acquire_lock(publish_lock)
+    assert lock is not None
+    lock.close()
 
 
 def test_invalid_page_consumes_only_one_window_across_runs(nfl_state):

@@ -204,3 +204,6 @@ window tries again.
 Create a worksheet named `ETR NFL Projections` in the spreadsheet used by the
 NBA pipeline before enabling this change. NFL Main writes the dataset's UTC
 update time to `A1:B1` and the DraftKings projections from `A3` down.
+NFL runs serialize that sheet update and skip datasets older than or equal to
+the timestamp already on the tab. The updater also reads legacy EST and EDT
+timestamps from the previous NFL output.
