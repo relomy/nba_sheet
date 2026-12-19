@@ -61,7 +61,7 @@ filterwarnings = [
 ]
 
 [tool.uv]
-required-version = ">=0.13.5,<0.14"
+required-version = ">=0.13.5,<0.15"
 package = true
 default-groups = ["test", "dev"]
 
