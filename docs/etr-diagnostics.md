@@ -85,7 +85,8 @@ When a check fails, its JSON output can include these fields:
   otherwise; first and last tip come from the schedule cache or the NBA schedule
   service, so `check_etr` may read the schedule (never ETR) to give the same
   answer as the updater. When the schedule lookup fails, NBA polling waits until
-  11:30 a.m. Eastern, then uses the 15 min interval and 30 min cooldown cap.
+  11:30 a.m. Eastern, then uses the 15 min interval and 30 min cap for NBA
+  cooldowns.
 - `nba_schedule`: `{"skipped": true, "until": ...}` when the updater is waiting
   for the NBA release or the schedule fallback. On a confirmed day with no NBA
   games `until` is null. The release is Eastern noon or 30 min before the first
@@ -105,7 +106,11 @@ The cooldown is shared (amends #187 story 12): a failed requests login starts or
 extends it with `category` `requests_login_failed`, even if the browser fallback
 then supplies projections, and while it is active the updater skips every ETR
 call, the browser fallback included. Only a usable requests-path fetch clears
-it. There is no separate `login_cooldown` key.
+it. NFL Main checks the shared failure hold even when an NBA schedule reason
+takes precedence in the log. An NFL 429 or account block starts the shared
+hold at that attempt. NBA release time and previous NBA attempt timing cannot
+shorten that hold. Updater runs share a lock around admission, ETR requests,
+and cooldown outcomes.
 
 An active cooldown also logs a warning with the same category
 and time. When none is active, or the state file is missing or unreadable, the keys are
@@ -193,3 +198,9 @@ The state file holds the markers `alerted`, `stale_alerted_slate` and `failing_a
 or invalid value means "not alerted". A failed send is logged and never affects
 the run or ETR timing. It leaves the marker unset, so the next run inside the
 window tries again.
+
+## NFL Main output
+
+Create a worksheet named `ETR NFL Projections` in the spreadsheet used by the
+NBA pipeline before enabling this change. NFL Main writes the dataset's UTC
+update time to `A1:B1` and the DraftKings projections from `A3` down.

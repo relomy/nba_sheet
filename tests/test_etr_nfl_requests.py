@@ -1,3 +1,4 @@
+import logging
 from datetime import datetime, timedelta
 from pathlib import Path
 from unittest.mock import Mock
@@ -5,11 +6,14 @@ from zoneinfo import ZoneInfo
 
 import pytest
 
+from nba_sheet.pipeline import run_pipeline
 from nba_sheet.services import etr_nfl
 from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr_service import EtrService
+from nba_sheet.services.run_setup import fetch_etr_update
 from nba_sheet.services.slate_window import ScheduleUnavailable, SlateWindow
+from tests.pipeline_helpers import DepsFactory
 
 NOW = datetime(2026, 12, 19, 10, tzinfo=ZoneInfo("America/New_York"))
 HTML = (Path(__file__).parent / "fixtures" / "etr_nfl_main.html").read_text(encoding="utf-8")
@@ -152,6 +156,51 @@ def test_hidden_shared_cooldown_stops_nfl(nfl_state):
     services.etr_service.get.assert_not_called()
 
 
+def test_nfl_cannot_contact_etr_while_an_nba_contact_is_in_flight(nfl_state):
+    cooldown = EtrCooldown(nfl_state, lambda: NOW)
+    services = Mock(etr_cooldown=cooldown, etr_decision=cooldown.begin())
+    services.etr_service.terminal_failure = None
+    services.etr_service.is_logged_in = True
+    services.etr_service.get.return_value = Mock(text=HTML)
+    services.sheet.get_values_from_range.return_value = []
+
+    lock = cooldown.contact_lock()
+    assert lock is not None
+    with lock:
+        etr_nfl.publish_nfl_projections(services, NOW)
+
+    services.etr_service.get.assert_not_called()
+
+
+def test_nba_rechecks_a_terminal_nfl_hold_after_its_initial_admission(nfl_state):
+    cooldown = EtrCooldown(nfl_state, lambda: NOW)
+    decision = cooldown.begin()
+    assert decision.allowed
+    nfl_cooldown = EtrCooldown(nfl_state, lambda: NOW)
+    nfl_cooldown.record_independent_failure("rate_limited")
+    etr = Mock(is_logged_in=True)
+    services = Mock(etr_service=etr, etr_cooldown=cooldown, etr_decision=decision)
+
+    update = fetch_etr_update(services, None, logging.getLogger(__name__), NOW)
+
+    assert not update.changed
+    etr.get.assert_not_called()
+    assert nfl_cooldown.contact_hold_active()
+
+
+def test_stale_nba_alert_write_preserves_the_new_nfl_hold(nfl_state):
+    nba_cooldown = EtrCooldown(nfl_state, lambda: NOW)
+    assert nba_cooldown.begin().allowed
+    nfl_cooldown = EtrCooldown(nfl_state, lambda: NOW)
+    assert nfl_cooldown.record_independent_failure("rate_limited")
+
+    assert nba_cooldown.record_alert(alerted=True)
+
+    hold = nba_cooldown.independent_contact_hold()
+    assert hold is not None
+    assert hold.category == "rate_limited"
+
+
 def test_same_dataset_timestamp_and_headers_leave_the_sheet_untouched(nfl_state):
     etr = Mock(is_logged_in=True, terminal_failure=None)
     etr.get.return_value = Mock(text=HTML)
@@ -197,6 +246,38 @@ def test_invalid_page_consumes_only_one_window_across_runs(nfl_state):
     with pytest.raises(ValueError, match="Missing DraftKings NFL Main dataset"):
         etr_nfl.publish_nfl_projections(services, NOW.replace(hour=12))
     assert etr.get.call_count == 2
+
+
+@pytest.mark.parametrize("stage", ["authentication", "transport", "parse", "sheet read", "sheet write"])
+def test_pipeline_logs_failing_nfl_stage_after_nba_writes(nfl_state, caplog, stage):
+    etr = Mock(login_attempted=False, is_logged_in=stage != "authentication", terminal_failure=None)
+    etr.get.return_value = Mock(text=HTML)
+    services = Mock(etr_service=etr, etr_cooldown=EtrCooldown(nfl_state, lambda: NOW))
+    services.sheet.get_values_from_range.return_value = []
+    failure = OSError("unavailable")
+    match stage:
+        case "authentication":
+            etr.login.side_effect = failure
+        case "transport":
+            etr.get.side_effect = failure
+        case "parse":
+            etr.get.return_value.text = "<html>Unexpected page</html>"
+        case "sheet read":
+            services.sheet.get_values_from_range.side_effect = failure
+        case "sheet write":
+            services.sheet.write_values_to_sheet_range.side_effect = failure
+
+    factory = DepsFactory()
+
+    def publish(*_args):
+        factory.rec.record("nfl")
+        etr_nfl.publish_nfl_projections(services, NOW)
+
+    run_pipeline(factory.deps(write_nfl_projections=publish), force_update=True, last_updated_file="x.json")
+
+    assert f"ETR NFL step failed: {stage}" in caplog.text
+    assert factory.rec.names().index("write_etr") < factory.rec.names().index("nfl")
+    assert not services.etr_cooldown.contact_hold_active()
 
 
 @pytest.mark.parametrize(("month", "day", "hour"), [(6, 18, 10), (12, 14, 20), (12, 17, 19)])

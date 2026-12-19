@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import re
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -119,14 +120,30 @@ def _player_row(player: dict) -> list[str]:
 
 
 def _publish_main(html: str, sheet: DfsSheetService) -> None:
-    stamp, rows = _main_dataset(html)
+    with _nfl_step("parse"):
+        stamp, rows = _main_dataset(html)
     tab = SheetNames.ETR_NFL_PROJECTIONS
-    current = sheet.get_values_from_range("A1:B1", sheet_name=tab)
-    if current and current[0][1:2] == [stamp] and sheet.get_values_from_range("A3:Z3", sheet_name=tab) == [_HEADERS]:
-        return
-    sheet.clear_sheet_range(SheetRanges.ETR_NFL_PROJECTIONS_BODY, sheet_name=tab)
-    sheet.write_values_to_sheet_range([_HEADERS, *rows], SheetRanges.ETR_NFL_PROJECTIONS_START, sheet_name=tab)
-    sheet.write_values_to_sheet_range([["Last Updated", stamp]], "A1:B1", sheet_name=tab)
+    with _nfl_step("sheet read"):
+        current = sheet.get_values_from_range("A1:B1", sheet_name=tab)
+        if (
+            current
+            and current[0][1:2] == [stamp]
+            and sheet.get_values_from_range("A3:Z3", sheet_name=tab) == [_HEADERS]
+        ):
+            return
+    with _nfl_step("sheet write"):
+        sheet.clear_sheet_range(SheetRanges.ETR_NFL_PROJECTIONS_BODY, sheet_name=tab)
+        sheet.write_values_to_sheet_range([_HEADERS, *rows], SheetRanges.ETR_NFL_PROJECTIONS_START, sheet_name=tab)
+        sheet.write_values_to_sheet_range([["Last Updated", stamp]], "A1:B1", sheet_name=tab)
+
+
+@contextmanager
+def _nfl_step(stage: str):
+    try:
+        yield
+    except Exception as exc:
+        exc.add_note(f"ETR NFL step failed: {stage}")
+        raise
 
 
 def publish_nfl_projections(services: Services, now: datetime) -> None:
@@ -136,12 +153,23 @@ def publish_nfl_projections(services: Services, now: datetime) -> None:
     window = nfl_window(now)
     if window is None:
         return
-    lock = browser_login.acquire_lock(browser_login.LOCK_PATH)
+    lock = services.etr_cooldown.contact_lock()
     if lock is None:
-        logger.info("ETR NFL fetch skipped: shared ETR lock held")
+        logger.info("ETR NFL fetch skipped: shared ETR contact lock held")
         return
     with lock:
-        _publish_window(services, window)
+        html = _fetch_under_browser_lock(services, window)
+    if html is not None:
+        _publish_main(html, services.sheet)
+
+
+def _fetch_under_browser_lock(services: Services, window: str) -> str | None:
+    lock = browser_login.acquire_lock(browser_login.LOCK_PATH)
+    if lock is None:
+        logger.info("ETR NFL fetch skipped: shared ETR browser lock held")
+        return None
+    with lock:
+        return _fetch_window(services, window)
 
 
 def _record_terminal(services: Services, etr: EtrService) -> bool:
@@ -154,27 +182,29 @@ def _record_terminal(services: Services, etr: EtrService) -> bool:
     return True
 
 
-def _publish_window(services: Services, window: str) -> None:
+def _fetch_window(services: Services, window: str) -> str | None:
     etr = services.etr_service
     if services.etr_cooldown.contact_hold_active() or etr.terminal_failure is not None:
         logger.info("ETR NFL fetch skipped: shared ETR failure cooldown or terminal response")
-        return
+        return None
     if etr.login_attempted and not etr.is_logged_in:
         logger.info("ETR NFL fetch skipped: ETR authentication already failed")
-        return
+        return None
     path = config.etr_cooldown_path().with_suffix(".nfl-window.txt")
     if not _claim_window(path, window):
         logger.info("ETR NFL fetch skipped: window already attempted")
-        return
+        return None
     if not etr.is_logged_in:
-        etr.login()
+        with _nfl_step("authentication"):
+            etr.login()
         if _record_terminal(services, etr):
-            return
+            return None
         if not etr.is_logged_in:
             logger.warning("ETR NFL fetch skipped: ETR authentication failed")
-            return
-    response = etr.get(_MAIN_URL)
-    if _record_terminal(services, etr):
-        return
-    response.raise_for_status()
-    _publish_main(response.text, services.sheet)
+            return None
+    with _nfl_step("transport"):
+        response = etr.get(_MAIN_URL)
+        if _record_terminal(services, etr):
+            return None
+        response.raise_for_status()
+        return response.text

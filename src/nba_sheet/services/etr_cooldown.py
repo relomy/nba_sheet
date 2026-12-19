@@ -8,10 +8,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from nba_sheet.clock import Now
 from nba_sheet.services.file_handler import atomic_write_text
+from nba_sheet.services.implementations.etr.browser_login import acquire_lock
 from nba_sheet.services.implementations.etr.classifier import TERMINAL_CATEGORIES, EtrPageCategory
 from nba_sheet.services.slate_window import (
     COOLDOWN_CAP_PRE,
@@ -38,6 +39,7 @@ COOLDOWN_BASE = timedelta(hours=1)
 COOLDOWN_FACTOR = 2
 ACCOUNT_BLOCKED = "account_blocked"
 STATE_WRITE_FAILED = "state_write_failed"
+CONTACT_LOCK_HELD = "contact_lock_held"
 INTERVAL_NOT_ELAPSED = "interval_not_elapsed"
 AFTER_LAST_TIP = "after_last_tip"
 NBA_SCHEDULE = "nba_schedule"
@@ -217,8 +219,8 @@ def decide(
     """Pure: may ETR be contacted at `now`? The later of the cooldown and the minimum interval wins.
 
     After last tip nothing is allowed. Before the window opens, a stored resume time is clamped to its start.
-    Inside the window, or with the schedule unknown (the window may be open), a stored resume time never runs
-    past the last attempt plus the 30 min slate cap, whoever wrote it.
+    Inside the window, or with the schedule unknown, a hold recorded by an NBA attempt never runs past
+    that attempt plus the slate cap. Holds recorded by an independent NFL attempt retain their expiry.
     In the 15 min before first tip, one attempt per slate overrides the interval and non-terminal cooldowns.
     """
     if is_after_last_tip(window, now):
@@ -354,6 +356,19 @@ class EtrCooldown:
         until = self._load().do_not_contact_before
         return until is not None and self._clock() < until
 
+    def independent_contact_hold(self) -> CooldownDecision | None:
+        """Return any active NFL hold."""
+        state = self._load()
+        until = state.do_not_contact_before
+        if state.independent_failure and until is not None and self._clock() < until:
+            return CooldownDecision(False, state.last_category, until)
+        return None
+
+    def contact_lock(self) -> IO[Any] | None:
+        """Lock account contact and cooldown writes."""
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        return acquire_lock(str(self._path.with_suffix(".contact.lock")))
+
     def record_independent_failure(self, category: str) -> bool:
         """Record an NFL failure without reusing the NBA attempt or its pre-tip marker."""
         self._state = self._load()
@@ -375,8 +390,13 @@ class EtrCooldown:
         return AlertView(self._state, window, now, next_attempt)
 
     def record_alert(self, **changes: Any) -> bool:
-        """Persist the alert markers (`alerted`, `stale_alerted_slate`). False when the state could not be written."""
-        return self._update(**changes)
+        """Update alert markers under the contact lock."""
+        lock = self.contact_lock()
+        if lock is None:
+            return False
+        with lock:
+            self._state = self._load()
+            return self._update(**changes)
 
     def release_pre_tip(self) -> bool:
         """Give back this run's pre-tip override when ETR was never contacted, so the slate keeps its real attempt."""
