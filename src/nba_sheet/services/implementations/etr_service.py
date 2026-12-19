@@ -1,4 +1,5 @@
 import logging
+from urllib.parse import urljoin, urlsplit
 
 import requests.cookies
 from curl_cffi import CurlError
@@ -7,10 +8,20 @@ from curl_cffi import requests as curl_requests
 from nba_sheet import config as app_config
 from nba_sheet.clock import Now
 from nba_sheet.services.cookie_session_service import CookieSessionService
-from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, terminal_category
+from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, is_etr_url, terminal_category
 
 # curl_cffi's base error: RequestsError, Timeout, SessionClosed, ImpersonateError and the rest derive from it.
 ETR_HTTP_ERRORS = (CurlError,)
+_GET_REDIRECTS = {301, 302, 303}
+_REDIRECTS = _GET_REDIRECTS | {307, 308}
+_MAX_REDIRECTS = 30
+
+
+def _redirect_target(url: str, location: str) -> str:
+    target = urljoin(url, location)
+    if urlsplit(target).scheme != "https" or not is_etr_url(target):
+        raise curl_requests.RequestsError("ETR redirected outside its HTTPS site.")
+    return target
 
 
 class EtrService(CookieSessionService):
@@ -49,6 +60,31 @@ class EtrService(CookieSessionService):
         self.is_logged_in = False
         return True
 
+    def _request(
+        self,
+        url: str,
+        *,
+        post: bool = False,
+        data: dict[str, str] | None = None,
+        headers: dict[str, str] | None = None,
+    ) -> curl_requests.Response:
+        """Check each response before following its Location."""
+        for _ in range(_MAX_REDIRECTS + 1):
+            response = (
+                self.session.post(url, data=data, allow_redirects=False)
+                if post
+                else self.session.get(url, headers=headers, allow_redirects=False)
+            )
+            if self._stop_on(response):
+                return response
+            status = getattr(response, "status_code", 200)
+            if status not in _REDIRECTS or not (location := response.headers.get("location")):
+                return response
+            url = _redirect_target(url, location)
+            if status in _GET_REDIRECTS:
+                post = False
+        raise curl_requests.RequestsError("ETR exceeded the redirect limit.")
+
     def login(self) -> None:
         """Log in to ETR, reusing stored cookies when possible."""
         if self.terminal_failure is not None:
@@ -79,13 +115,13 @@ class EtrService(CookieSessionService):
         }
 
         # A cached login page can omit WordPress's required test cookie.
-        login_page = self.session.get(self.login_url, headers={"Cache-Control": "no-cache", "Pragma": "no-cache"})
-        if self._stop_on(login_page):
+        self._request(self.login_url, headers={"Cache-Control": "no-cache", "Pragma": "no-cache"})
+        if self.terminal_failure is not None:
             return False
 
         # Send the login request
-        posted = self.session.post(self.login_url, data=payload, allow_redirects=True)
-        if self._stop_on(posted):
+        self._request(self.login_url, post=True, data=payload)
+        if self.terminal_failure is not None:
             return False
         return self.verify_login()
 
@@ -94,8 +130,8 @@ class EtrService(CookieSessionService):
         # Check if the current session is logged in by requesting the account page
         if self.terminal_failure is not None:
             return False
-        account_response = self.session.get(self.account_url)
-        return not self._stop_on(account_response) and "You are logged in to" in account_response.text
+        account_response = self._request(self.account_url)
+        return self.terminal_failure is None and "You are logged in to" in account_response.text
 
     def get(self, url: str) -> curl_requests.Response:
         """Perform a GET request with the stored session."""
@@ -104,9 +140,7 @@ class EtrService(CookieSessionService):
             self.login()
         if self._terminal_response is not None:
             return self._terminal_response
-        response = self.session.get(url)
-        self._stop_on(response)
-        return response
+        return self._request(url)
 
     def post(self, url: str, data: dict[str, str] | None = None) -> curl_requests.Response:
         """Perform a POST request with the stored session."""
@@ -115,6 +149,4 @@ class EtrService(CookieSessionService):
             self.login()
         if self._terminal_response is not None:
             return self._terminal_response
-        response = self.session.post(url, data=data)
-        self._stop_on(response)
-        return response
+        return self._request(url, post=True, data=data)

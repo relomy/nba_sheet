@@ -77,7 +77,8 @@ def test_etr_login_initializes_wordpress_test_cookie(monkeypatch) -> None:
     monkeypatch.setattr(service, "save_cookies", lambda: saved.append(True))
     authenticated = False
 
-    def get(url, headers=None):
+    def get(url, headers=None, allow_redirects=False):
+        assert not allow_redirects
         response = _response("")
         if url == service.login_url:
             if headers and headers.get("Cache-Control") == "no-cache":
@@ -158,6 +159,54 @@ def test_login_without_a_block_page_is_not_flagged(monkeypatch, tmp_path) -> Non
     service = _login_service(monkeypatch, tmp_path, "<html>wp-login</html>")
     service.login()
     assert service.account_blocked is False
+
+
+def test_blocked_redirect_response_prevents_following_its_location(monkeypatch, tmp_path) -> None:
+    service = _login_service(monkeypatch, tmp_path, "")
+    response = _response("Unusually high activity on this account")
+    response.status_code = 302
+    response.headers["location"] = "/wp-admin/"
+    calls = []
+
+    def get(url, **kwargs):
+        calls.append(("GET", url, kwargs["allow_redirects"]))
+        return response
+
+    monkeypatch.setattr(service.session, "get", get)
+    service.login()
+
+    assert calls == [("GET", service.login_url, False)]
+    assert service.account_blocked
+
+
+def test_login_post_follows_normal_302_with_get(monkeypatch, tmp_path) -> None:
+    service = _login_service(monkeypatch, tmp_path, "")
+    saved = []
+    monkeypatch.setattr(service, "save_cookies", lambda: saved.append(True))
+    redirect = _response("")
+    redirect.status_code = 302
+    redirect.headers["location"] = "/wp-admin/"
+    calls = []
+
+    def get(url, **kwargs):
+        calls.append(("GET", url, kwargs["allow_redirects"]))
+        return _response("You are logged in to ETR" if url == service.account_url else "")
+
+    def post(url, **kwargs):
+        calls.append(("POST", url, kwargs["allow_redirects"]))
+        return redirect
+
+    monkeypatch.setattr(service.session, "get", get)
+    monkeypatch.setattr(service.session, "post", post)
+    service.login()
+
+    assert calls == [
+        ("GET", service.login_url, False),
+        ("POST", service.login_url, False),
+        ("GET", "https://establishtherun.com/wp-admin/", False),
+        ("GET", service.account_url, False),
+    ]
+    assert service.is_logged_in and saved == [True]
 
 
 def test_etr_session_impersonates_chrome() -> None:

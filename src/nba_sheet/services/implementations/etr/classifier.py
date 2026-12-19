@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from enum import StrEnum
+from urllib.parse import urlsplit
 
 
 class EtrPageCategory(StrEnum):
@@ -21,6 +22,10 @@ _CLOUDFLARE_MARKERS = ("just a moment", "turnstile")
 _SIGN_IN_MARKER = "wp-login"
 
 TERMINAL_CATEGORIES = frozenset({EtrPageCategory.ACCOUNT_BLOCKED, EtrPageCategory.RATE_LIMITED})
+
+
+def is_etr_url(url: str) -> bool:
+    return urlsplit(url).hostname in {"establishtherun.com", "www.establishtherun.com"}
 
 
 def terminal_category(status: int, text: str) -> EtrPageCategory | None:

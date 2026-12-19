@@ -39,6 +39,10 @@ class _FakePage:
         self._has_login_form = has_login_form
         self._landing_url = landing_url
         self.body = " PROJECTION_DATASET_1"
+        self.handlers: dict[str, Any] = {}
+
+    def on(self, event: str, callback: Any) -> None:
+        self.handlers[event] = callback
 
     def goto(self, url: str, wait_until: str | None = None) -> None:
         self.url = url
@@ -249,11 +253,35 @@ def test_load_projections_reuses_saved_session_without_login(monkeypatch) -> Non
     assert "PROJECTION_DATASET_1" in html
 
 
+@pytest.mark.parametrize("category", ["rate_limited", "account_blocked"])
+def test_browser_stops_on_terminal_etr_subrequest(category) -> None:
+    class RateLimitedPage(_FakePage):
+        def goto(self, url, wait_until=None) -> Any:
+            assert url == browser_login.ACCOUNT_URL
+            super().goto(url, wait_until)
+            self.body = "You are logged in to the account."
+            url = "https://establishtherun.com/wp-json/etr"
+            if category == "rate_limited":
+                self.handlers["response"](SimpleNamespace(status=429, url=url))
+            else:
+                response = SimpleNamespace(
+                    status=403,
+                    headers={"content-type": "text/html; charset=utf-8"},
+                    text=lambda: "Unusually high activity on this account",
+                )
+                self.handlers["requestfinished"](SimpleNamespace(url=url, response=lambda: response))
+            return SimpleNamespace(status=200)
+
+    with pytest.raises(BrowserLoginError) as error:
+        _load_projections(RateLimitedPage(), "user", "secret", PROJECTIONS)
+    assert browser_login.browser_failure_category(error.value) == category
+
+
 def test_load_projections_logs_in_when_session_expired(monkeypatch) -> None:
     page = _FakePage(has_login_form=True)
     calls: list[str] = []
 
-    def fake_log_in(page_arg: Any, username: str, password: str) -> None:
+    def fake_log_in(page_arg: Any, username: str, password: str, **_kwargs: Any) -> None:
         calls.append(username)
         page_arg.url = WP_ADMIN_URL
 

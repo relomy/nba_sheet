@@ -201,6 +201,22 @@ def test_after_last_tip_is_reported_as_such_without_a_warning(
 
 
 @pytest.mark.parametrize("mode", RUNNERS)
+def test_nba_schedule_skip_is_reported_without_a_warning(
+    mode, state_path, monkeypatch, tmp_path, capsys, caplog
+) -> None:
+    monkeypatch.setattr(check_etr, "production_slate_window", lambda _now: None)
+    caplog.set_level(logging.INFO)
+    code = RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
+
+    assert code == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["nba_schedule"] == {"skipped": True, "until": None}
+    assert "cooldown" not in result
+    assert not [r for r in caplog.records if r.name == check_etr.logger.name and r.levelno >= logging.WARNING]
+    assert not state_path.exists()
+
+
+@pytest.mark.parametrize("mode", RUNNERS)
 def test_login_failure_cooldown_is_reported_as_the_shared_cooldown(
     mode, state_path, monkeypatch, tmp_path, capsys, caplog
 ) -> None:

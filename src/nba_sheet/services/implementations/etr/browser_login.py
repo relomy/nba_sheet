@@ -18,10 +18,15 @@ from pathlib import Path
 from typing import IO, Any
 
 from playwright.sync_api import Error as PlaywrightError
-from playwright.sync_api import sync_playwright
+from playwright.sync_api import Request, Response, sync_playwright
 
 from nba_sheet.paths import repo_file
-from nba_sheet.services.implementations.etr.classifier import ERROR_CATEGORY, EtrPageCategory, terminal_category
+from nba_sheet.services.implementations.etr.classifier import (
+    ERROR_CATEGORY,
+    EtrPageCategory,
+    is_etr_url,
+    terminal_category,
+)
 
 LOGIN_URL = "https://establishtherun.com/wp-login.php"
 ACCOUNT_URL = "https://establishtherun.com/my-account/"
@@ -57,11 +62,39 @@ def browser_failure_category(exc: Exception) -> str:
 
 
 def _check_terminal(response: Any, html: str, where: str) -> None:
-    category = terminal_category(getattr(response, "status", 200), html)
+    _raise_terminal(terminal_category(getattr(response, "status", 200), html), where)
+
+
+def _raise_terminal(category: EtrPageCategory | None, where: str) -> None:
     if category is EtrPageCategory.RATE_LIMITED:
         raise EtrRateLimitedError(f"ETR returned HTTP 429 at {where}.")
     if category is EtrPageCategory.ACCOUNT_BLOCKED:
         raise EtrAccountBlockedError(f"ETR account blocked page seen at {where}.")
+
+
+class _BrowserResponseGuard:
+    """Keep the first terminal ETR response, including responses outside the main document."""
+
+    def __init__(self, page: Any) -> None:
+        self._category: EtrPageCategory | None = None
+        page.on("response", self._on_response)
+        page.on("requestfinished", self._on_request_finished)
+
+    def _on_response(self, response: Response) -> None:
+        if self._category is None and is_etr_url(response.url):
+            self._category = terminal_category(response.status, "")
+
+    def _on_request_finished(self, request: Request) -> None:
+        if self._category is not None or not is_etr_url(request.url):
+            return
+        response = request.response()
+        if response is not None and "text/html" in response.headers.get("content-type", "").lower():
+            with contextlib.suppress(PlaywrightError):  # Chromium may discard a completed response body
+                category = terminal_category(response.status, response.text())
+                self._category = self._category or category
+
+    def check(self) -> None:
+        _raise_terminal(self._category, "browser response")
 
 
 @dataclass(frozen=True)
@@ -94,8 +127,10 @@ def _save_debug_screenshot(page: Any) -> str:
         return f"(screenshot failed: {exc})"
 
 
-def log_in(page: Any, username: str, password: str) -> None:
+def log_in(page: Any, username: str, password: str, *, guard: _BrowserResponseGuard | None = None) -> None:
+    guard = guard or _BrowserResponseGuard(page)
     response = page.goto(LOGIN_URL, wait_until="domcontentloaded")
+    guard.check()
     _check_terminal(response, page.content(), "login form")
     logger.info("Browser login page loaded: url=%s title=%r", page.url, page.title())
     if page.locator("#user_login").count() == 0:
@@ -109,7 +144,9 @@ def log_in(page: Any, username: str, password: str) -> None:
     # Wait for the submit-triggered navigation itself; checking the URL right after click()
     # can read the login page before the redirect has started.
     with page.expect_navigation(wait_until="domcontentloaded") as navigation:
+        guard.check()
         page.click("#wp-submit")
+    guard.check()
     _check_terminal(getattr(navigation, "value", None), page.content(), "post-login page")
     if "wp-login.php" in page.url:
         screenshot = _save_debug_screenshot(page)
@@ -120,9 +157,10 @@ def log_in(page: Any, username: str, password: str) -> None:
     logger.info("Browser login succeeded: url=%s", page.url)
 
 
-def _account_logged_in(page: Any) -> bool:
+def _account_logged_in(page: Any, guard: _BrowserResponseGuard) -> bool:
     """Check login state on the account page; the projections page loads for logged-out visitors too."""
     response = page.goto(ACCOUNT_URL, wait_until="domcontentloaded")
+    guard.check()
     html = page.content()
     _check_terminal(response, html, "account check")
     return "You are logged in to" in html
@@ -132,14 +170,32 @@ def _load_projections(
     page: Any, username: str, password: str, projections_url: str, *, debug_html_path: Path | None = None
 ) -> str:
     """Return the projections HTML, logging in first only if the browser is not logged in."""
-    if _account_logged_in(page):
+    guard = _BrowserResponseGuard(page)
+    try:
+        return _navigate_to_projections(page, username, password, projections_url, guard, debug_html_path)
+    except PlaywrightError:
+        guard.check()  # a terminal network response can also abort the navigation
+        raise
+
+
+def _navigate_to_projections(
+    page: Any,
+    username: str,
+    password: str,
+    projections_url: str,
+    guard: _BrowserResponseGuard,
+    debug_html_path: Path | None,
+) -> str:
+    if _account_logged_in(page, guard):
         logger.info("Reusing saved browser session.")
     else:
-        log_in(page, username, password)
+        log_in(page, username, password, guard=guard)
+    guard.check()
     response = page.goto(projections_url, wait_until="domcontentloaded")
     html = page.content()
     if debug_html_path is not None:
         debug_html_path.write_text(html, encoding="utf-8")
+    guard.check()
     _check_terminal(response, html, "projections page")
     return html
 
