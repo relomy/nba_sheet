@@ -37,6 +37,8 @@ def test_classify_etr_page(text, header, has_rows, expected):
 def test_category_values_are_greppable_names():
     assert [c.value for c in EtrPageCategory] == [
         "account_blocked",
+        "rate_limited",
+        "response_uninspectable",
         "cloudflare_challenge",
         "sign_in_required",
         "unusable_projections",

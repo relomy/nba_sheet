@@ -68,8 +68,8 @@ contain authenticated page data. The updater itself does not write this HTML.
 When a check fails, its JSON output can include these fields:
 
 - `category`: why the fetch failed, from the same classifier the updater logs:
-  `account_blocked` (ETR's "unusually high activity" page), `cloudflare_challenge`,
-  `sign_in_required`, `unusable_projections`, or `error` for an exception that
+  `account_blocked` (ETR's "unusually high activity" page), `rate_limited` (HTTP 429), `cloudflare_challenge`,
+  `response_uninspectable`, `sign_in_required`, `unusable_projections`, or `error` for an exception that
   fits none of these.
 - `exception_class` and `exception_message`: set when an exception was raised.
   The message is cut to 200 characters and has the ETR username and password
@@ -84,13 +84,19 @@ When a check fails, its JSON output can include these fields:
   The interval is 5 min from 60 min before first tip until last tip and 15 min
   otherwise; first and last tip come from the schedule cache or the NBA schedule
   service, so `check_etr` may read the schedule (never ETR) to give the same
-  answer as the updater. A schedule failure falls back to the 15 min interval,
-  caps cooldowns at 30 min, and is logged. When a cooldown and the interval both
-  apply, the later resume time is reported, as the updater does.
+  answer as the updater. When the schedule lookup fails, NBA polling waits until
+  11:30 a.m. Eastern, then uses the 15 min interval and 30 min cooldown cap.
+- `nba_schedule`: `{"skipped": true, "until": ...}` when the updater is waiting
+  for the NBA release or the schedule fallback. On a confirmed day with no NBA
+  games `until` is null. The release is Eastern noon or 30 min before the first
+  tip, whichever comes first. If a cooldown or minimum fetch interval extends
+  the wait beyond release, `until` gives the effective resume time and
+  `release` gives the NBA release time. This decision is logged at INFO.
 - `after_last_tip`: `true` when every game today has tipped off, so the updater
   skips ETR until the next day. Logged at INFO; there is no `until`.
   In the 15 min before first tip, the updater makes one attempt per slate that
-  overrides any cooldown or minimum interval.
+  overrides the minimum interval and cooldowns for failures other than
+  `account_blocked`, `rate_limited`, and `response_uninspectable`.
   `check_etr` reports that decision, so none of these keys appears while the
   override is still unused; it never uses the override up (the updater's marker
   is `pre_tip_attempt_slate` in the state file).
@@ -114,8 +120,17 @@ A failing check therefore never starts, extends or clears a cooldown.
 Every probe counts as ETR activity. Each mode contacts ETR (a login, a
 projections request, or a browser session), and ETR can count these against the
 account just as it counts updater traffic. While a cooldown is active, and
-especially after `account_blocked`, do not run `check_etr` repeatedly; wait for
+especially after `account_blocked` or `rate_limited`, do not run `check_etr` repeatedly; wait for
 the `until` time.
+
+The rendered browser pauses ETR responses before Chromium renders them or
+follows redirects. Known blocks and HTTP 429 stop the browser session. An
+explicitly empty redirect can proceed. Chromium exposes redirect headers but neither the response body nor a body
+stream, so lengthless or nonempty redirects stop with
+`response_uninspectable` before following Location. This outcome uses the
+full cooldown cap as a precaution, including when the redirect ultimately
+would have been empty. Requests already sent before
+Chromium received a terminal response may still reach the server.
 
 To reset the cooldown after ETR lifts the account flag, delete the state file.
 The next updater run then behaves as if there were no history and does a full

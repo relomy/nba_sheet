@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from zoneinfo import ZoneInfo
 
 logger = logging.getLogger(__name__)
@@ -46,6 +46,17 @@ class SlateWindow:
 
 def no_slate_window(_now: datetime) -> SlateWindow | None:
     return None
+
+
+def nba_release_time(now: datetime, window: SlateWindow | None, schedule_known: bool) -> datetime | None:
+    """Earliest ETR contact for this Eastern date, or None for a confirmed day off."""
+    if not schedule_known:
+        return datetime.combine(now.astimezone(_EASTERN).date(), time(11, 30), _EASTERN)
+    if window is None:
+        return None
+    eastern_tip = window.first_tip.astimezone(_EASTERN)
+    noon = datetime.combine(eastern_tip.date(), time(12), _EASTERN)
+    return min(noon, window.first_tip.astimezone(UTC) - timedelta(minutes=30))
 
 
 def is_after_last_tip(window: SlateWindow | None, now: datetime) -> bool:
@@ -100,6 +111,6 @@ def production_slate_window(now: datetime) -> SlateWindow | None:
 
     return resolve_slate_window(
         now,
-        lambda day: schedule.read_cached_tipoffs(day, logger),
+        lambda day: schedule.read_cached_tipoffs(day, logger, require_complete=True),
         lambda day: schedule.get_team_tipoffs_strict(day, logger=logger, now=now),
     )

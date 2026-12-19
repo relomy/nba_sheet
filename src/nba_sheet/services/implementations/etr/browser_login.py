@@ -21,7 +21,13 @@ from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
 from nba_sheet.paths import repo_file
-from nba_sheet.services.implementations.etr.classifier import ERROR_CATEGORY, EtrPageCategory, classify_etr_page
+from nba_sheet.services.implementations.etr.browser_network import BrowserNetworkGuard
+from nba_sheet.services.implementations.etr.classifier import (
+    ERROR_CATEGORY,
+    EtrPageCategory,
+    is_etr_url,
+    terminal_category,
+)
 
 LOGIN_URL = "https://establishtherun.com/wp-login.php"
 ACCOUNT_URL = "https://establishtherun.com/my-account/"
@@ -41,18 +47,43 @@ class EtrAccountBlockedError(BrowserLoginError):
     """Raised when ETR shows the "unusually high activity" account page."""
 
 
+class EtrRateLimitedError(BrowserLoginError):
+    """Raised when an ETR navigation returns HTTP 429."""
+
+
 def browser_failure_category(exc: Exception) -> str:
     """Map a browser exception to a failure category name; unknown exceptions are `error`."""
     if isinstance(exc, EtrAccountBlockedError):
         return EtrPageCategory.ACCOUNT_BLOCKED.value
+    if isinstance(exc, EtrRateLimitedError):
+        return EtrPageCategory.RATE_LIMITED.value
+    if isinstance(exc, EtrResponseUnreadableError):
+        return EtrPageCategory.RESPONSE_UNINSPECTABLE.value
     if isinstance(exc, BrowserLoginError):
         return EtrPageCategory.SIGN_IN_REQUIRED.value
     return ERROR_CATEGORY
 
 
-def _check_not_blocked(html: str, where: str) -> None:
-    if classify_etr_page(html) is EtrPageCategory.ACCOUNT_BLOCKED:
+def _check_terminal(response: Any, html: str, where: str) -> None:
+    _raise_terminal(terminal_category(getattr(response, "status", 200), html), where)
+
+
+def _raise_terminal(category: EtrPageCategory | None, where: str) -> None:
+    if category is EtrPageCategory.RATE_LIMITED:
+        raise EtrRateLimitedError(f"ETR returned HTTP 429 at {where}.")
+    if category is EtrPageCategory.ACCOUNT_BLOCKED:
         raise EtrAccountBlockedError(f"ETR account blocked page seen at {where}.")
+
+
+class EtrResponseUnreadableError(BrowserLoginError):
+    """The browser could not establish that an ETR response was safe to continue past."""
+
+
+def _check_network(guard: BrowserNetworkGuard | None) -> None:
+    if guard is not None:
+        _raise_terminal(guard.category, "browser response")
+        if guard.error is not None:
+            raise EtrResponseUnreadableError(guard.error)
 
 
 @dataclass(frozen=True)
@@ -85,8 +116,10 @@ def _save_debug_screenshot(page: Any) -> str:
         return f"(screenshot failed: {exc})"
 
 
-def log_in(page: Any, username: str, password: str) -> None:
-    page.goto(LOGIN_URL, wait_until="domcontentloaded")
+def log_in(page: Any, username: str, password: str, *, guard: BrowserNetworkGuard | None = None) -> None:
+    response = page.goto(LOGIN_URL, wait_until="load")
+    _check_network(guard)
+    _check_terminal(response, page.content(), "login form")
     logger.info("Browser login page loaded: url=%s title=%r", page.url, page.title())
     if page.locator("#user_login").count() == 0:
         screenshot = _save_debug_screenshot(page)
@@ -98,39 +131,48 @@ def log_in(page: Any, username: str, password: str) -> None:
     page.fill("#user_pass", password)
     # Wait for the submit-triggered navigation itself; checking the URL right after click()
     # can read the login page before the redirect has started.
-    with page.expect_navigation(wait_until="domcontentloaded"):
+    with page.expect_navigation(wait_until="load") as navigation:
+        _check_network(guard)
         page.click("#wp-submit")
+    _check_network(guard)
+    _check_terminal(getattr(navigation, "value", None), page.content(), "post-login page")
     if "wp-login.php" in page.url:
         screenshot = _save_debug_screenshot(page)
         raise BrowserLoginError(
             f"Login failed: still on the login page: url={page.url!r} title={page.title()!r} "
             f"screenshot={screenshot}. Check ETR credentials."
         )
-    _check_not_blocked(page.content(), "post-login page")
     logger.info("Browser login succeeded: url=%s", page.url)
 
 
-def _account_logged_in(page: Any) -> bool:
+def _account_logged_in(page: Any, guard: BrowserNetworkGuard | None) -> bool:
     """Check login state on the account page; the projections page loads for logged-out visitors too."""
-    page.goto(ACCOUNT_URL, wait_until="domcontentloaded")
+    response = page.goto(ACCOUNT_URL, wait_until="load")
+    _check_network(guard)
     html = page.content()
-    _check_not_blocked(html, "account check")
+    _check_terminal(response, html, "account check")
     return "You are logged in to" in html
 
 
-def _load_projections(
-    page: Any, username: str, password: str, projections_url: str, *, debug_html_path: Path | None = None
+def _navigate_to_projections(
+    page: Any,
+    username: str,
+    password: str,
+    projections_url: str,
+    guard: BrowserNetworkGuard | None,
+    debug_html_path: Path | None,
 ) -> str:
-    """Return the projections HTML, logging in first only if the browser is not logged in."""
-    if _account_logged_in(page):
+    if _account_logged_in(page, guard):
         logger.info("Reusing saved browser session.")
     else:
-        log_in(page, username, password)
-    page.goto(projections_url, wait_until="domcontentloaded")
+        log_in(page, username, password, guard=guard)
+    _check_network(guard)
+    response = page.goto(projections_url, wait_until="load")
     html = page.content()
     if debug_html_path is not None:
         debug_html_path.write_text(html, encoding="utf-8")
-    _check_not_blocked(html, "projections page")
+    _check_network(guard)
+    _check_terminal(response, html, "projections page")
     return html
 
 
@@ -151,11 +193,16 @@ def fetch_projections_html(
         headless = os.environ.get("ETR_HEADLESS") == "1"
     logger.info("Starting browser (%s), profile %s.", "headless" if headless else "headed", PROFILE_DIR)
     with sync_playwright() as p:
-        context = p.chromium.launch_persistent_context(PROFILE_DIR, headless=headless)
+        context = p.chromium.launch_persistent_context(PROFILE_DIR, headless=headless, service_workers="block")
         try:
             page = context.pages[0] if context.pages else context.new_page()
             page.set_default_timeout(TIMEOUT_MS)
-            return _load_projections(page, username, password, projections_url, debug_html_path=debug_html_path)
+            guard = BrowserNetworkGuard(context.new_cdp_session(page), is_etr_url)
+            try:
+                return _navigate_to_projections(page, username, password, projections_url, guard, debug_html_path)
+            except PlaywrightError:
+                _check_network(guard)
+                raise
         finally:
             with contextlib.suppress(Exception):
                 context.close()

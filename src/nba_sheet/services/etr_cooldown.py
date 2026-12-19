@@ -12,10 +12,12 @@ from typing import Any
 
 from nba_sheet.clock import Now
 from nba_sheet.services.file_handler import atomic_write_text
+from nba_sheet.services.implementations.etr.classifier import TERMINAL_CATEGORIES, EtrPageCategory
 from nba_sheet.services.slate_window import (
     COOLDOWN_CAP_PRE,
     COOLDOWN_CAP_SLATE,
     INTERVAL_SLACK,
+    PRE_TIP_WINDOW,
     ScheduleUnavailable,
     SlateWindow,
     SlateWindowSource,
@@ -25,6 +27,7 @@ from nba_sheet.services.slate_window import (
     in_pre_tip_window,
     in_slate_window,
     is_after_last_tip,
+    nba_release_time,
     no_slate_window,
 )
 
@@ -37,6 +40,7 @@ ACCOUNT_BLOCKED = "account_blocked"
 STATE_WRITE_FAILED = "state_write_failed"
 INTERVAL_NOT_ELAPSED = "interval_not_elapsed"
 AFTER_LAST_TIP = "after_last_tip"
+NBA_SCHEDULE = "nba_schedule"
 LOGIN_FAILED = "requests_login_failed"
 
 
@@ -72,6 +76,7 @@ class CooldownDecision:
     category: str | None = None
     until: datetime | None = None
     pre_tip_override: bool = False  # allowed only by the once-per-slate pre-tip attempt
+    nba_release: datetime | None = None  # when another limit extends the wait beyond release
 
 
 @dataclass(frozen=True)
@@ -180,6 +185,18 @@ def _stored_resume(
     return until
 
 
+def _contact_limit(
+    state: CooldownState, now: datetime, window: SlateWindow | None, schedule_known: bool
+) -> tuple[datetime | None, str | None]:
+    until, category = _stored_resume(state, now, window, schedule_known), state.last_category
+    if state.last_attempt_at is not None:
+        interval_until = state.last_attempt_at + fetch_interval(window, now)
+        if interval_until - INTERVAL_SLACK > now and (until is None or interval_until > until):
+            terminal_active = until is not None and now < until and category in TERMINAL_CATEGORIES
+            return interval_until, category if terminal_active else INTERVAL_NOT_ELAPSED
+    return until, category
+
+
 def decide(
     state: CooldownState, now: datetime, window: SlateWindow | None, schedule_known: bool = True
 ) -> CooldownDecision:
@@ -188,31 +205,51 @@ def decide(
     After last tip nothing is allowed. Before the window opens, a stored resume time is clamped to its start.
     Inside the window, or with the schedule unknown (the window may be open), a stored resume time never runs
     past the last attempt plus the 30 min slate cap, whoever wrote it.
-    In the 15 min before first tip, one attempt per slate overrides any cooldown or interval (`pre_tip_override`).
+    In the 15 min before first tip, one attempt per slate overrides the interval and non-terminal cooldowns.
     """
     if is_after_last_tip(window, now):
         return CooldownDecision(False, AFTER_LAST_TIP, None)
-    until, category = _stored_resume(state, now, window, schedule_known), state.last_category
-    if state.last_attempt_at is not None:
-        interval_until = state.last_attempt_at + fetch_interval(window, now)
-        if interval_until - INTERVAL_SLACK > now and (until is None or interval_until > until):
-            until, category = interval_until, INTERVAL_NOT_ELAPSED
+    until, category = _contact_limit(state, now, window, schedule_known)
     if until is not None and now < until:
-        if _override_available(state, window, now):
+        if category not in TERMINAL_CATEGORIES and _override_available(state, window, now):
             return CooldownDecision(True, pre_tip_override=True)
         return CooldownDecision(False, category, until)
     return CooldownDecision(True)
 
 
+def _resume_after_release(state: CooldownState, release: datetime, window: SlateWindow | None, known: bool) -> datetime:
+    candidate = release
+    boundaries = () if window is None else (window.start, window.first_tip - PRE_TIP_WINDOW)
+    for boundary in boundaries:
+        if boundary <= candidate:
+            continue
+        decision = decide(state, candidate, window, known)
+        if decision.until is None:
+            return candidate
+        if boundary < decision.until:
+            candidate = boundary
+        else:
+            candidate = decision.until
+    return decide(state, candidate, window, known).until or candidate
+
+
 class EtrCooldown:
     """Read the state once in `begin`, write it in `begin` and again when the outcome is recorded."""
 
-    def __init__(self, path: str | Path, clock: Now, slate_window: SlateWindowSource = no_slate_window) -> None:
+    def __init__(
+        self,
+        path: str | Path,
+        clock: Now,
+        slate_window: SlateWindowSource = no_slate_window,
+        *,
+        nba_scheduling: bool = False,
+    ) -> None:
         """`slate_window(now)` gives the day's slate window, or None for the daytime rule."""
         self._path = Path(path)
         # A callable, not a value: the cooldown reads time at `begin` and again when the outcome is recorded.
         self._clock = clock
         self._slate_window = slate_window
+        self._nba_scheduling = nba_scheduling
         self._state = CooldownState()
         self._override_slate: str | None = None  # set when this run's attempt is the pre-tip override
         self._before_override: tuple[str | None, bool] = (None, False)  # the pre-tip marker before this run's override
@@ -253,6 +290,22 @@ class EtrCooldown:
         self._state = replace(self._state, **changes)
         return self._save()
 
+    def _decision(
+        self, state: CooldownState, now: datetime, window: SlateWindow | None, known: bool
+    ) -> CooldownDecision:
+        decision = decide(state, now, window, known)
+        if not self._nba_scheduling or decision.category == AFTER_LAST_TIP:
+            return decision
+        release = nba_release_time(now, window, known)
+        if release is None:
+            return CooldownDecision(False, NBA_SCHEDULE)
+        if now < release:
+            next_attempt = _resume_after_release(state, release, window, known)
+            if next_attempt != release:
+                return CooldownDecision(False, NBA_SCHEDULE, next_attempt, nba_release=release)
+            return CooldownDecision(False, NBA_SCHEDULE, release)
+        return decision
+
     def begin(self) -> CooldownDecision:
         """May ETR be contacted now? If so, record the attempt time first (fail closed if that cannot be saved)."""
         self._state = self._load()
@@ -260,7 +313,7 @@ class EtrCooldown:
         self._attempt_base = None
         now = self._clock()
         window, known = self._window(now)
-        decision = decide(self._state, now, window, known)
+        decision = self._decision(self._state, now, window, known)
         if not decision.allowed:
             return decision
         changes: dict[str, Any] = {"last_attempt_at": now}
@@ -280,7 +333,7 @@ class EtrCooldown:
         self._lookup = None
         now = self._clock()
         window, known = self._window(now)
-        return decide(self._load(), now, window, known)
+        return self._decision(self._load(), now, window, known)
 
     def pre_tip_attempt_failed(self) -> bool:
         """Did the pre-tip attempt of the current slate fail? (Read by the alerts; False before any outcome.)"""
@@ -292,7 +345,7 @@ class EtrCooldown:
         """The inputs for deciding which alert is due, as of this run."""
         now = self._clock()
         window, known = self._window(now)
-        next_attempt = decide(self._load(), now, window, known)
+        next_attempt = self._decision(self._load(), now, window, known)
         return AlertView(self._state, window, now, next_attempt)
 
     def record_alert(self, **changes: Any) -> bool:
@@ -343,7 +396,7 @@ class EtrCooldown:
             self._attempt_base = self._state.failure_count
         count = self._attempt_base + 1
         wait = _backoff(count, cap)
-        if category == ACCOUNT_BLOCKED:
+        if category in (ACCOUNT_BLOCKED, EtrPageCategory.RESPONSE_UNINSPECTABLE):
             count, wait = max(count, _cap_level()), cap
         until = clamp_resume(window, now, now + wait)
         changes: dict[str, Any] = {"browser_delivered": False}

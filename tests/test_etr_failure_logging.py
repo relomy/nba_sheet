@@ -11,15 +11,15 @@ from nba_sheet.services.implementations.etr.browser_login import (
     ACCOUNT_URL,
     BrowserLoginError,
     EtrAccountBlockedError,
-    _load_projections,
     acquire_lock,
+    fetch_projections_html,
     log_in,
 )
 from nba_sheet.services.providers import etr_provider
 from nba_sheet.services.providers.etr_provider import ETR_PROJECTIONS_URL, EtrProvider
 from tests.clock_lock import FIXED_NOW
 from tests.etr_helpers import PROJECTION_HTML
-from tests.test_etr_browser_login import WP_ADMIN_URL, _CookieFailedEtrService, _FakePage
+from tests.test_etr_browser_login import WP_ADMIN_URL, _CookieFailedEtrService, _FakePage, install_fake_browser
 
 pytestmark = pytest.mark.usefixtures("frozen_now")
 
@@ -44,8 +44,9 @@ def test_block_page_at_account_check_ends_fetch_without_login(monkeypatch) -> No
         browser_login, "log_in", lambda *_a: (_ for _ in ()).throw(AssertionError("login must not be attempted"))
     )
 
+    install_fake_browser(monkeypatch, page)
     with pytest.raises(EtrAccountBlockedError):
-        _load_projections(cast(Any, page), "user", "secret", ETR_PROJECTIONS_URL)
+        fetch_projections_html("user", "secret", ETR_PROJECTIONS_URL)
 
     assert page.filled == {}
 
@@ -57,14 +58,15 @@ def test_block_page_after_login_raises() -> None:
         log_in(cast(Any, page), "user", "secret")
 
 
-def test_block_page_on_projections_page_raises_after_saving_debug_html(tmp_path) -> None:
+def test_block_page_on_projections_page_raises_after_saving_debug_html(monkeypatch, tmp_path) -> None:
     page = _FakePage()
     page.body = " You are logged in to the account."
     page.content = lambda: BLOCK if page.url == ETR_PROJECTIONS_URL else "You are logged in to"  # type: ignore[method-assign]
     debug = tmp_path / "debug.html"
 
+    install_fake_browser(monkeypatch, page)
     with pytest.raises(EtrAccountBlockedError):
-        _load_projections(cast(Any, page), "user", "secret", ETR_PROJECTIONS_URL, debug_html_path=debug)
+        fetch_projections_html("user", "secret", ETR_PROJECTIONS_URL, debug_html_path=debug)
 
     assert "unusually high activity" in debug.read_text()
 
@@ -218,3 +220,21 @@ def test_block_page_from_requests_ends_the_fetch_before_the_browser(monkeypatch,
     assert calls == []
     assert update.outcome == Failed("account_blocked")
     assert "ETR fetch failed: category=account_blocked" in caplog.text
+
+
+def test_http_429_keeps_cached_projections_even_if_browser_could_deliver(tmp_path) -> None:
+    calls: list[str] = []
+
+    def browser(*_args: Any, **_kwargs: Any) -> str:
+        calls.append("browser")
+        return PROJECTION_HTML
+
+    response = SimpleNamespace(status_code=429, text="", headers={})
+    service = SimpleNamespace(is_logged_in=True, username="u", password="p", get=lambda _url: response)
+    provider = EtrProvider(cast(Any, service), fetch_html=browser, lock_path=str(tmp_path / "etr.lock"))
+
+    update = provider.check_update(previous_updated_at=FIXED_NOW, now=FIXED_NOW)
+
+    assert calls == []
+    assert update.updated_at == FIXED_NOW
+    assert update.outcome == Failed("rate_limited")
