@@ -8,10 +8,11 @@ from collections.abc import Callable
 from dataclasses import dataclass, replace
 from datetime import datetime, timedelta
 from pathlib import Path
-from typing import Any
+from typing import IO, Any
 
 from nba_sheet.clock import Now
 from nba_sheet.services.file_handler import atomic_write_text
+from nba_sheet.services.implementations.etr.browser_login import acquire_lock
 from nba_sheet.services.implementations.etr.classifier import TERMINAL_CATEGORIES, EtrPageCategory
 from nba_sheet.services.slate_window import (
     COOLDOWN_CAP_PRE,
@@ -38,6 +39,7 @@ COOLDOWN_BASE = timedelta(hours=1)
 COOLDOWN_FACTOR = 2
 ACCOUNT_BLOCKED = "account_blocked"
 STATE_WRITE_FAILED = "state_write_failed"
+CONTACT_LOCK_HELD = "contact_lock_held"
 INTERVAL_NOT_ELAPSED = "interval_not_elapsed"
 AFTER_LAST_TIP = "after_last_tip"
 NBA_SCHEDULE = "nba_schedule"
@@ -97,6 +99,7 @@ class CooldownState:
     last_category: str | None = None
     last_attempt_at: datetime | None = None
     do_not_contact_before: datetime | None = None
+    independent_failure: bool = False
     pre_tip_attempt_slate: str | None = None  # slate_key of the slate whose pre-tip attempt was used
     pre_tip_attempt_failed: bool = False  # that attempt ended in a failure
     alerted: bool = False  # a failure alert was sent for the current episode (cleared on recovery)
@@ -123,6 +126,7 @@ class CooldownState:
             last_category=field("last_category", _text, None),
             last_attempt_at=field("last_attempt_at", _aware, None),
             do_not_contact_before=field("do_not_contact_before", _aware, None),
+            independent_failure=field("independent_failure", _flag, False),
             pre_tip_attempt_slate=field("pre_tip_attempt_slate", _text, None),
             pre_tip_attempt_failed=field("pre_tip_attempt_failed", _flag, False),
             alerted=field("alerted", _flag, False),
@@ -141,6 +145,7 @@ class CooldownState:
             "last_category": self.last_category,
             "last_attempt_at": iso(self.last_attempt_at),
             "do_not_contact_before": iso(self.do_not_contact_before),
+            "independent_failure": self.independent_failure,
             "pre_tip_attempt_slate": self.pre_tip_attempt_slate,
             "pre_tip_attempt_failed": self.pre_tip_attempt_failed,
             "alerted": self.alerted,
@@ -176,13 +181,24 @@ def _override_available(state: CooldownState, window: SlateWindow | None, now: d
 def _stored_resume(
     state: CooldownState, now: datetime, window: SlateWindow | None, schedule_known: bool
 ) -> datetime | None:
-    """The stored resume time, clamped to the window start and, in or possibly in the window, to the slate cap."""
-    if state.do_not_contact_before is None:
-        return None
-    until = clamp_resume(window, now, state.do_not_contact_before)
+    """Apply the NBA schedule cap to holds that originated in an NBA attempt."""
+    if state.do_not_contact_before is None or state.independent_failure:
+        return state.do_not_contact_before
+    return _nba_resume(state, now, window, schedule_known, state.do_not_contact_before)
+
+
+def _nba_resume(
+    state: CooldownState, now: datetime, window: SlateWindow | None, schedule_known: bool, resume: datetime
+) -> datetime:
+    until = clamp_resume(window, now, resume)
     if in_slate_window(window, now) or not schedule_known:
         until = min(until, (state.last_attempt_at or now) + COOLDOWN_CAP_SLATE)
     return until
+
+
+def _failure_resume(window: SlateWindow | None, now: datetime, wait: timedelta, independent: bool) -> datetime:
+    until = now + wait
+    return until if independent else clamp_resume(window, now, until)
 
 
 def _contact_limit(
@@ -202,9 +218,9 @@ def decide(
 ) -> CooldownDecision:
     """Pure: may ETR be contacted at `now`? The later of the cooldown and the minimum interval wins.
 
-    After last tip nothing is allowed. Before the window opens, a stored resume time is clamped to its start.
-    Inside the window, or with the schedule unknown (the window may be open), a stored resume time never runs
-    past the last attempt plus the 30 min slate cap, whoever wrote it.
+    After last tip nothing is allowed. Before the window opens, an NBA hold is clamped to its start.
+    Inside the window, or with the schedule unknown, a hold recorded by an NBA attempt never runs past
+    that attempt plus the slate cap. Holds recorded by an independent NFL attempt retain their expiry.
     In the 15 min before first tip, one attempt per slate overrides the interval and non-terminal cooldowns.
     """
     if is_after_last_tip(window, now):
@@ -335,6 +351,31 @@ class EtrCooldown:
         window, known = self._window(now)
         return self._decision(self._load(), now, window, known)
 
+    def contact_hold_active(self) -> bool:
+        """Check the persisted failure hold for independently scheduled NFL requests."""
+        until = self._load().do_not_contact_before
+        return until is not None and self._clock() < until
+
+    def independent_contact_hold(self) -> CooldownDecision | None:
+        """Return any active NFL hold."""
+        state = self._load()
+        until = state.do_not_contact_before
+        if state.independent_failure and until is not None and self._clock() < until:
+            return CooldownDecision(False, state.last_category, until)
+        return None
+
+    def contact_lock(self) -> IO[Any] | None:
+        """Lock account contact and cooldown writes."""
+        self._path.parent.mkdir(parents=True, exist_ok=True)
+        return acquire_lock(str(self._path.with_suffix(".contact.lock")))
+
+    def record_independent_failure(self, category: str) -> bool:
+        """Record an NFL failure without reusing the NBA attempt or its pre-tip marker."""
+        self._state = self._load()
+        self._attempt_base = None
+        self._override_slate = None
+        return self._fail(category, outcome_known=True, independent=True)
+
     def pre_tip_attempt_failed(self) -> bool:
         """Did the pre-tip attempt of the current slate fail? (Read by the alerts; False before any outcome.)"""
         window, _ = self._window(self._clock())
@@ -349,8 +390,13 @@ class EtrCooldown:
         return AlertView(self._state, window, now, next_attempt)
 
     def record_alert(self, **changes: Any) -> bool:
-        """Persist the alert markers (`alerted`, `stale_alerted_slate`). False when the state could not be written."""
-        return self._update(**changes)
+        """Update alert markers under the contact lock."""
+        lock = self.contact_lock()
+        if lock is None:
+            return False
+        with lock:
+            self._state = self._load()
+            return self._update(**changes)
 
     def release_pre_tip(self) -> bool:
         """Give back this run's pre-tip override when ETR was never contacted, so the slate keeps its real attempt."""
@@ -366,6 +412,7 @@ class EtrCooldown:
             failure_count=0,
             last_category=None,
             do_not_contact_before=None,
+            independent_failure=False,
             pre_tip_attempt_failed=False,
             browser_delivered=False,
         )
@@ -388,7 +435,7 @@ class EtrCooldown:
         """
         return self._fail(category, outcome_known=True)
 
-    def _fail(self, category: str, *, outcome_known: bool) -> bool:
+    def _fail(self, category: str, *, outcome_known: bool, independent: bool = False) -> bool:
         now = self._clock()
         window, known = self._window(now)
         cap = _cap(window, known, now)
@@ -398,8 +445,14 @@ class EtrCooldown:
         wait = _backoff(count, cap)
         if category in (ACCOUNT_BLOCKED, EtrPageCategory.RESPONSE_UNINSPECTABLE):
             count, wait = max(count, _cap_level()), cap
-        until = clamp_resume(window, now, now + wait)
+        until = _failure_resume(window, now, wait, independent)
         changes: dict[str, Any] = {"browser_delivered": False}
         if self._override_slate and outcome_known:
             changes["pre_tip_attempt_failed"] = True
-        return self._update(failure_count=count, last_category=category, do_not_contact_before=until, **changes)
+        return self._update(
+            failure_count=count,
+            last_category=category,
+            do_not_contact_before=until,
+            independent_failure=independent,
+            **changes,
+        )

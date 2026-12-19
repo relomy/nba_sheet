@@ -106,6 +106,7 @@ def test_state_holds_only_cooldown_fields(tmp_path) -> None:
         "last_category",
         "last_attempt_at",
         "do_not_contact_before",
+        "independent_failure",
         "pre_tip_attempt_slate",
         "pre_tip_attempt_failed",
         "alerted",
