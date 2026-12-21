@@ -62,6 +62,10 @@ Upload the latest browser snapshot to R2 (its own cron job; see
 uv run python snapshot_upload.py
 ```
 
+First-time setup of Cloudflare Access, R2 and the uploader cron line:
+`scripts/setup-dashboard-real-data.sh` (see
+[Deploy](docs/deploy-dashboard.md#access)).
+
 ## Configuration
 
 - Copy `config.json.sample` to `config.json` for non-secret settings.
