@@ -11,6 +11,8 @@ from nba_sheet.services.implementations.etr.browser_login import BrowserLoginErr
 from nba_sheet.services.implementations.etr_service import EtrService
 from tests.etr_helpers import PROJECTION_HTML
 
+pytestmark = pytest.mark.usefixtures("frozen_now")
+
 
 def test_rendered_html_diagnostic_uses_explicit_path(monkeypatch, tmp_path, capsys):
     output = tmp_path / "debug.html"
@@ -26,7 +28,11 @@ def test_rendered_html_diagnostic_uses_explicit_path(monkeypatch, tmp_path, caps
     monkeypatch.setattr(check_etr, "fetch_projections_html", fetch)
 
     assert check_etr._check_rendered_html(output) == 0
-    assert json.loads(capsys.readouterr().out) == {"url": check_etr.ETR_PROJECTIONS_URL, "usable_rows": 1}
+    assert json.loads(capsys.readouterr().out) == {
+        "url": check_etr.ETR_PROJECTIONS_URL,
+        "usable_rows": 1,
+        "nba_schedule": {"skipped": True, "until": None},
+    }
     assert output.read_text() == PROJECTION_HTML
 
 

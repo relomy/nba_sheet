@@ -64,7 +64,6 @@ class UpdateCheck:
     last_updated_on_etr: datetime
     etr_updated_at_is_fallback: bool
     etr_changed: bool
-    etr_response: Any
     etr_projections: ProviderFetchResult | None
     metadata: dict[str, Any]
 

@@ -1,29 +1,34 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, cast
 
-import requests
 from dfs_common.discord import WebhookSender
 
+from nba_sheet import clock
 from nba_sheet import config as app_config
 from nba_sheet.services.etr_alerts import send_etr_alerts
 from nba_sheet.services.etr_cooldown import (
     ACCOUNT_BLOCKED,
     AFTER_LAST_TIP,
+    CONTACT_LOCK_HELD,
     INTERVAL_NOT_ELAPSED,
+    NBA_SCHEDULE,
+    STATE_WRITE_FAILED,
     CooldownDecision,
     EtrCooldown,
 )
+from nba_sheet.services.etr_outcome import EtrUpdate, Failed, NotAttempted, record_outcome, warn_unrecorded
 from nba_sheet.services.file_handler import read_last_updated
-from nba_sheet.services.implementations.etr_service import EtrService
+from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS, EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
 from nba_sheet.services.pipeline_types import ConstraintState, PipelineSetup, RunConfig, Services, UpdateCheck
 from nba_sheet.services.player_constraints import resolve_player_constraint_conflicts
 from nba_sheet.services.providers.etr_provider import EtrProvider
 from nba_sheet.services.providers.flabs_provider import FlabsProvider
-from nba_sheet.services.providers.models import ProviderUpdate
 from nba_sheet.services.sheets_service import build_dfs_sheet_service
 from nba_sheet.services.slate_window import production_slate_window
 from nba_sheet.services.types import Config
@@ -66,13 +71,16 @@ def _compute_constraint_state(
 
 def setup_services_and_config(force_update: bool) -> PipelineSetup:
     """Set up services, load config, and initialize shared data."""
+    # The services below are long-lived within the run, so each gets the clock as a callable: the cooldown,
+    # the cookie jar and the sheet stamp times that come minutes after the run started.
+    utc_now = partial(clock.now, UTC)
     config: Config = load_config()
     etr_username: str = config["etr_username"]
     etr_password: str = config["etr_password"]
     spreadsheet_id: str = config["spreadsheet_id"]
     fetch_flabs_data = bool(config.get("fetch_flabs_data", True))
 
-    sheet = build_dfs_sheet_service(spreadsheet_id=spreadsheet_id)
+    sheet = build_dfs_sheet_service(spreadsheet_id=spreadsheet_id, now=clock.now)
 
     webhook = config["discord_webhook"]
     bot = WebhookSender(webhook, chunk_messages=True)
@@ -110,16 +118,15 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
     else:
         flabs_username: str = config["flabs_username"]
         flabs_password: str = config["flabs_password"]
-        flabs_service = FlabsService(flabs_username, flabs_password)
+        flabs_service = FlabsService(flabs_username, flabs_password, now=utc_now)
         flabs_service.login()
 
         if not flabs_service.is_logged_in:
             logger.error("FantasyLabs Login failed; continuing without FLabs data.")
             flabs_service = None
 
-    etr_cooldown = EtrCooldown(app_config.etr_cooldown_path(), lambda: datetime.now(UTC), production_slate_window)
-    etr_decision = etr_cooldown.begin()
-    etr_service, etr_decision = _login_etr(etr_username, etr_password, logger, etr_decision, etr_cooldown)
+    etr_cooldown = EtrCooldown(app_config.etr_cooldown_path(), utc_now, production_slate_window, nba_scheduling=True)
+    etr_service, etr_decision = _begin_etr(etr_username, etr_password, logger, etr_cooldown, utc_now)
 
     run_config = RunConfig(
         notification_settings=app_config.notification_settings(config),
@@ -149,7 +156,7 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
 
 
 def _check_flabs_metadata(
-    services: Services, last_updated_flabs: datetime | None, logger: logging.Logger
+    services: Services, last_updated_flabs: datetime | None, logger: logging.Logger, now: datetime
 ) -> tuple[Any, datetime | None, bool]:
     """Return (metadata, updated_at, changed) for FLabs, without a network call when disabled."""
     if services.flabs_disabled:
@@ -158,9 +165,9 @@ def _check_flabs_metadata(
     flabs_service = services.flabs_service
     if flabs_service is None:
         logger.warning("Skipping FLabs metadata check; not logged in.")
-        return {}, last_updated_flabs or datetime.now(UTC), False
+        return {}, last_updated_flabs or now, False
     flabs_provider = FlabsProvider(flabs_service.session, logger)
-    flabs_update = flabs_provider.check_update(previous_updated_at=last_updated_flabs)
+    flabs_update = flabs_provider.check_update(previous_updated_at=last_updated_flabs, now=now)
     metadata = flabs_update.metadata
     logger.info(f"Metadata received: {metadata}")
     return metadata, cast(datetime, flabs_update.updated_at), flabs_update.changed
@@ -169,7 +176,7 @@ def _check_flabs_metadata(
 def _try_login(service: EtrService, logger: logging.Logger) -> bool:
     try:
         service.login()
-    except (requests.RequestException, OSError) as exc:
+    except (*ETR_HTTP_ERRORS, OSError) as exc:
         logger.warning("ETR requests login failed: %s", exc)
     logged_in = bool(getattr(service, "is_logged_in", True))
     if not logged_in:
@@ -177,101 +184,163 @@ def _try_login(service: EtrService, logger: logging.Logger) -> bool:
     return logged_in
 
 
-def _warn_unrecorded(saved: bool, what: str, logger: logging.Logger) -> None:
-    if not saved:
-        logger.error("ETR %s could not be recorded; the next run may contact ETR sooner than intended.", what)
+def _login_terminal_category(service: EtrService) -> str | None:
+    return getattr(service, "terminal_failure", None) or (ACCOUNT_BLOCKED if service.account_blocked else None)
 
 
-def _login_permitted(decision: CooldownDecision, cooldown: EtrCooldown) -> bool:
-    """The requests login runs outside its own cooldown, or under the once-per-slate pre-tip override."""
-    return decision.pre_tip_override or cooldown.login_allowed()
-
-
-def _login_etr(
+def login_etr(
     username: str,
     password: str,
     logger: logging.Logger,
     decision: CooldownDecision,
     cooldown: EtrCooldown,
+    now: clock.Now,  # the service's cookie jar stamps and expires cookies as time passes
+    service_factory: Callable[..., EtrService] = EtrService,
 ) -> tuple[EtrService, CooldownDecision]:
-    """Requests login, skipped under the overall cooldown or its own login cooldown.
+    """Requests login, skipped while the shared cooldown denies ETR contact.
 
-    Returns the service and the decision to use for the fetch: a block page seen by the login starts the
-    overall cooldown, which also stops the browser fallback in this run.
+    A failed login starts or extends the shared cooldown even if the browser fallback then succeeds.
+    Returns the service and the decision to use for the fetch: a block page seen by the login stops the
+    browser fallback in this run.
     """
-    service = EtrService(username, password)
+    service = service_factory(username, password, now=now)
     if not decision.allowed:
         return service, decision
-    if not _login_permitted(decision, cooldown):
-        logger.info("ETR requests login skipped: login cooldown active; using the browser fallback.")
-        return service, decision
     if _try_login(service, logger):
-        _warn_unrecorded(cooldown.record_login_success(), "login outcome", logger)
         return service, decision
-    _warn_unrecorded(cooldown.record_login_failure(), "login outcome", logger)
-    if service.account_blocked:
-        _warn_unrecorded(cooldown.record_failure(ACCOUNT_BLOCKED), "account block", logger)
-        return service, cooldown.peek()
+    terminal = _login_terminal_category(service)
+    if terminal is not None:
+        record_outcome(cooldown, Failed(terminal), logger)
+        return service, CooldownDecision(False, terminal, cooldown.peek().until)
+    warn_unrecorded(cooldown.record_login_failure(), "login outcome", logger)
     return service, decision
 
 
-def _record_etr_outcome(
-    cooldown: EtrCooldown, update: ProviderUpdate, failure: str | None, logger: logging.Logger
-) -> None:
-    """A usable fetch clears the cooldown; a categorised failure extends it; a lock-held skip hands back the override."""
-    if update.metadata.get("response"):
-        _warn_unrecorded(cooldown.record_success(), "fetch outcome", logger)
-    elif failure is not None:
-        _warn_unrecorded(cooldown.record_failure(failure), "fetch outcome", logger)
+def _contact_lock(cooldown: EtrCooldown, logger: logging.Logger):
+    try:
+        # NFL only takes this lock for admission, never during network I/O.
+        lock = cooldown.contact_lock(wait_seconds=0.1)
+    except OSError:
+        logger.exception("ETR contact lock could not be opened")
+        return None, CooldownDecision(False, STATE_WRITE_FAILED)
+    return lock, CooldownDecision(False, CONTACT_LOCK_HELD)
+
+
+def _begin_etr(
+    username: str, password: str, logger: logging.Logger, cooldown: EtrCooldown, now: clock.Now
+) -> tuple[EtrService, CooldownDecision]:
+    lock, denied = _contact_lock(cooldown, logger)
+    if lock is None:
+        decision = cooldown.peek() if denied.category == CONTACT_LOCK_HELD else denied
+        return EtrService(username, password, now=now), denied if decision.allowed else decision
+    with lock:
+        decision = cooldown.begin()
+        hold = cooldown.independent_contact_hold() if decision.allowed else None
+        return login_etr(username, password, logger, hold or decision, cooldown, now)
+
+
+def _log_etr_skip(decision: CooldownDecision, logger: logging.Logger) -> None:
+    until = decision.until.isoformat() if decision.until else "unknown"
+    if decision.category == AFTER_LAST_TIP:
+        logger.info("ETR fetch skipped: every game today has tipped off; ETR resumes the next day.")
+    elif decision.category == NBA_SCHEDULE:
+        if decision.until is None:
+            logger.info("ETR fetch skipped: no NBA games today.")
+        elif decision.nba_release is not None:
+            logger.info(
+                "ETR fetch skipped: NBA projections are due at %s; next fetch allowed at %s.",
+                decision.nba_release.isoformat(),
+                until,
+            )
+        else:
+            logger.info("ETR fetch skipped: NBA projections are due at %s.", until)
+    elif decision.category == INTERVAL_NOT_ELAPSED:
+        logger.info("ETR fetch skipped: minimum fetch interval has not elapsed; next fetch allowed at %s", until)
     else:
-        _warn_unrecorded(cooldown.release_pre_tip(), "pre-tip release", logger)
+        logger.info("ETR fetch skipped: category=%s resume_at=%s", decision.category, until)
 
 
-def _fetch_etr_update(services: Services, last_updated_etr: datetime | None, logger: logging.Logger) -> ProviderUpdate:
+def fetch_etr_update(
+    services: Services,
+    last_updated_etr: datetime | None,
+    logger: logging.Logger,
+    now: datetime,
+    *,
+    fetch_html: Callable[..., str] | None = None,
+    lock_path: str | None = None,
+) -> EtrUpdate:
     """Contact ETR unless the cooldown forbids it; a skip keeps the previous timestamp."""
     decision = services.etr_decision
     if not decision.allowed:
-        until = decision.until.isoformat() if decision.until else "unknown"
-        if decision.category == AFTER_LAST_TIP:
-            logger.info("ETR fetch skipped: every game today has tipped off; ETR resumes the next day.")
-        elif decision.category == INTERVAL_NOT_ELAPSED:
-            logger.info("ETR fetch skipped: minimum fetch interval has not elapsed; next fetch allowed at %s", until)
-        else:
-            logger.info("ETR fetch skipped: category=%s resume_at=%s", decision.category, until)
-        send_etr_alerts(services.etr_cooldown, services.bot, logger)
-        return ProviderUpdate(changed=False, updated_at=last_updated_etr, metadata={"response": None})
-    etr_provider = EtrProvider(services.etr_service, logger)
-    etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr)
-    _record_etr_outcome(services.etr_cooldown, etr_update, etr_provider.failure_category, logger)
-    if not etr_update.metadata.get("response"):
-        logger.warning("Failed to retrieve ETR projections.")
+        return _skip_etr_update(services, decision, last_updated_etr, logger)
+    lock, denied = _contact_lock(services.etr_cooldown, logger)
+    if lock is None:
+        return _skip_etr_update(services, denied, last_updated_etr, logger)
+    with lock:
+        hold = services.etr_cooldown.independent_contact_hold()
+        if hold is None:
+            etr_provider = EtrProvider(
+                services.etr_service,
+                logger,
+                fetch_html=fetch_html,
+                lock_path=lock_path,
+                contact_hold=services.etr_cooldown.independent_contact_hold,
+            )
+            etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr, now=now)
+            record_outcome(services.etr_cooldown, etr_update.outcome, logger)
+    if hold is not None:
+        return _skip_etr_update(services, hold, last_updated_etr, logger)
     send_etr_alerts(services.etr_cooldown, services.bot, logger)
     return etr_update
 
 
+def _skip_etr_update(
+    services: Services, decision: CooldownDecision, previous: datetime | None, logger: logging.Logger
+) -> EtrUpdate:
+    _log_etr_skip(decision, logger)
+    if decision.category != NBA_SCHEDULE:
+        send_etr_alerts(services.etr_cooldown, services.bot, logger)
+    return EtrUpdate(changed=False, updated_at=previous, updated_at_is_fallback=False, outcome=NotAttempted(decision))
+
+
 def _check_etr_update(
-    services: Services, last_updated_etr: datetime | None, logger: logging.Logger
-) -> tuple[ProviderUpdate, datetime, bool]:
+    services: Services,
+    last_updated_etr: datetime | None,
+    logger: logging.Logger,
+    now: datetime,
+    **provider_options: Any,
+) -> tuple[EtrUpdate, datetime, bool]:
     """Return the provider's update, the ETR update time to use, and whether that time is made up."""
-    etr_update = _fetch_etr_update(services, last_updated_etr, logger)
+    etr_update = fetch_etr_update(services, last_updated_etr, logger, now, **provider_options)
 
     if etr_update.updated_at is not None:
         last_updated_on_etr, is_fallback = etr_update.updated_at, etr_update.updated_at_is_fallback
     elif last_updated_etr is not None:
         last_updated_on_etr, is_fallback = last_updated_etr, False
     else:
-        last_updated_on_etr, is_fallback = datetime.now(UTC), True
+        last_updated_on_etr, is_fallback = now, True
     logger.info("ETR projections last updated: %s", last_updated_on_etr.isoformat())
     return etr_update, last_updated_on_etr, is_fallback
 
 
-def check_update_conditions(config: RunConfig, services: Services) -> tuple[bool, UpdateCheck]:
-    """Check if updates are needed; return the decision to continue and the check outcome."""
+def check_update_conditions(
+    config: RunConfig,
+    services: Services,
+    now: datetime,
+    *,
+    fetch_html: Callable[..., str] | None = None,
+    lock_path: str | None = None,
+) -> tuple[bool, UpdateCheck]:
+    """Check if updates are needed; return the decision to continue and the check outcome.
+
+    ``now`` is the run's start; a fallback update time is stamped with it. ``fetch_html`` and ``lock_path``
+    replace the ETR browser fetch and its lock file.
+    """
     logger = logging.getLogger(__name__)
 
-    metadata, flabs_created_dt, flabs_changed = _check_flabs_metadata(services, config.last_updated_flabs, logger)
+    metadata, flabs_created_dt, flabs_changed = _check_flabs_metadata(services, config.last_updated_flabs, logger, now)
     etr_update, last_updated_on_etr, etr_updated_at_is_fallback = _check_etr_update(
-        services, config.last_updated_etr, logger
+        services, config.last_updated_etr, logger, now, fetch_html=fetch_html, lock_path=lock_path
     )
     etr_changed = etr_update.changed
 
@@ -281,8 +350,7 @@ def check_update_conditions(config: RunConfig, services: Services) -> tuple[bool
         last_updated_on_etr=last_updated_on_etr,
         etr_updated_at_is_fallback=etr_updated_at_is_fallback,
         etr_changed=etr_changed,
-        etr_response=etr_update.metadata.get("response"),
-        etr_projections=etr_update.metadata.get("projections"),
+        etr_projections=etr_update.projections,
         metadata=metadata,
     )
 

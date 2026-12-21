@@ -11,7 +11,11 @@ from requests.cookies import RequestsCookieJar
 
 from nba_sheet.cli import check_etr
 from nba_sheet.services.implementations.etr_service import EtrService
+from nba_sheet.services.slate_window import SlateWindow
+from tests.clock_lock import FIXED_NOW
 from tests.etr_helpers import PROJECTION_HTML
+
+pytestmark = pytest.mark.usefixtures("frozen_now")
 
 BLOCK_PAGE = "<html>We've noticed unusually high activity on this account. Please try again later.</html>"
 
@@ -36,11 +40,16 @@ def state_path(monkeypatch, tmp_path):
     monkeypatch.setenv("NBA_SHEET_ETR_COOLDOWN_FILE", str(path))
     monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "u", "etr_password": "p"})
     monkeypatch.setattr(check_etr, "LOCK_PATH", str(tmp_path / "etr.lock"))
+    monkeypatch.setattr(
+        check_etr,
+        "production_slate_window",
+        lambda now: SlateWindow(now + timedelta(hours=5), now + timedelta(hours=7)),
+    )
     return path
 
 
 def _future() -> datetime:
-    return datetime.now(UTC) + timedelta(hours=3)
+    return FIXED_NOW + timedelta(hours=3)
 
 
 def _run_rendered(monkeypatch, tmp_path, fetch) -> int:
@@ -150,7 +159,7 @@ def test_corrupt_state_does_not_break_check(mode, contents, state_path, monkeypa
 
 @pytest.mark.parametrize("mode", RUNNERS)
 def test_expired_cooldown_is_not_reported(mode, state_path, monkeypatch, tmp_path, capsys) -> None:
-    _write_state(state_path, until=datetime.now(UTC) - timedelta(minutes=1))
+    _write_state(state_path, until=FIXED_NOW - timedelta(minutes=1))
     RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
     assert "cooldown" not in json.loads(capsys.readouterr().out)
 
@@ -164,7 +173,7 @@ def _write_raw(path, **fields) -> None:
 def test_interval_not_elapsed_is_a_fetch_interval_not_a_cooldown(
     mode, state_path, monkeypatch, tmp_path, capsys, caplog
 ) -> None:
-    last = datetime.now(UTC)
+    last = FIXED_NOW
     _write_raw(state_path, last_attempt_at=last.isoformat())
     caplog.set_level(logging.INFO)
     RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
@@ -192,12 +201,33 @@ def test_after_last_tip_is_reported_as_such_without_a_warning(
 
 
 @pytest.mark.parametrize("mode", RUNNERS)
-def test_login_backoff_is_reported_with_resume_time(mode, state_path, monkeypatch, tmp_path, capsys, caplog) -> None:
+def test_nba_schedule_skip_is_reported_without_a_warning(
+    mode, state_path, monkeypatch, tmp_path, capsys, caplog
+) -> None:
+    monkeypatch.setattr(check_etr, "production_slate_window", lambda _now: None)
+    caplog.set_level(logging.INFO)
+    code = RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
+
+    assert code == 0
+    result = json.loads(capsys.readouterr().out)
+    assert result["nba_schedule"] == {"skipped": True, "until": None}
+    assert "cooldown" not in result
+    assert not [r for r in caplog.records if r.name == check_etr.logger.name and r.levelno >= logging.WARNING]
+    assert not state_path.exists()
+
+
+@pytest.mark.parametrize("mode", RUNNERS)
+def test_login_failure_cooldown_is_reported_as_the_shared_cooldown(
+    mode, state_path, monkeypatch, tmp_path, capsys, caplog
+) -> None:
     until = _future()
-    _write_raw(state_path, login_failure_count=2, login_do_not_contact_before=until.isoformat())
+    _write_raw(
+        state_path, failure_count=1, last_category="requests_login_failed", do_not_contact_before=until.isoformat()
+    )
     caplog.set_level(logging.WARNING)
     RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
     result = json.loads(capsys.readouterr().out)
-    assert result["login_cooldown"] == {"active": True, "category": "requests_login_failed", "until": until.isoformat()}
-    assert "cooldown" not in result
+    assert result["cooldown"] == {"active": True, "category": "requests_login_failed", "until": until.isoformat()}
+    assert "login_cooldown" not in result
+    assert "browser fallback" not in caplog.text
     assert "requests_login_failed" in caplog.text and until.isoformat() in caplog.text

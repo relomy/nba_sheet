@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
 from nba_sheet.services.types import LineupEntry
+from tests.clock_lock import FIXED_NOW
 from tests.lineup_notification_helpers import lineup_entry
 from tests.typed_fixtures import lineup_change
 
@@ -32,7 +33,7 @@ def _render(
         "old_lineup": old,
         "same_as_etr": same_as_etr,
     }
-    message = generate_compact_change_notifications([lineup_change(change)])[0]
+    message = generate_compact_change_notifications([lineup_change(change)], now=FIXED_NOW)[0]
     return message.split("\n```diff\n", 1)[0].split("\n")
 
 
@@ -130,7 +131,7 @@ def test_averaged_same_as_etr_message_uses_the_headline() -> None:
         "same_as_etr": True,
     }
 
-    assert generate_compact_change_notifications([lineup_change(change)]) == [
+    assert generate_compact_change_notifications([lineup_change(change)], now=FIXED_NOW) == [
         (
             "**ETR/FL Averaged Opto** · 1 swap ↗ 57.0 (+2.0)\n"
             "-# Why: re-optimized (no projection moves among swaps) · ETR n/a · FL n/a\n"
@@ -150,7 +151,7 @@ def test_averaged_first_message_same_as_etr_is_not_a_rebuild() -> None:
         "same_as_etr": True,
     }
 
-    assert generate_compact_change_notifications([lineup_change(change)]) == [
+    assert generate_compact_change_notifications([lineup_change(change)], now=FIXED_NOW) == [
         (
             "**ETR/FL Averaged Opto** 50.0\n"
             "-# ETR n/a · FL n/a\n"

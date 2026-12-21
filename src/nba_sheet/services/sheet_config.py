@@ -3,6 +3,8 @@ class SheetNames:
     ETR_PROJECTIONS = "ETR Projections"
     FLABS_PROJECTIONS = "FLabs Projections"
     COMBINED_PROJECTIONS = "Combined Projections"
+    ETR_NFL_PROJECTIONS = "ETR NFL Projections"
+    ETR_NFL_SHOWDOWN = "ETR NFL Showdown"
 
 
 class SheetRanges:
@@ -13,6 +15,8 @@ class SheetRanges:
     ETR_PROJECTIONS_BODY = "A3:K999"
     FLABS_PROJECTIONS_BODY = "A3:I999"
     COMBINED_PROJECTIONS_BODY = "A3:M999"
+    ETR_NFL_PROJECTIONS_BODY = "A3:Z999"
+    ETR_NFL_PROJECTIONS_START = "A3"
 
     IGNORED_READ_RANGE = "I4:I12"
     REQUIRED_READ_RANGE = "J4:J12"

@@ -1,13 +1,17 @@
 from __future__ import annotations
 
+from contextlib import nullcontext
 from datetime import UTC, datetime
 from typing import Any, cast
 
 from nba_sheet.services.etr_cooldown import CooldownDecision
+from nba_sheet.services.etr_outcome import Delivered, EtrUpdate, Failed
 from nba_sheet.services.notification_settings import NotificationSettings
 from nba_sheet.services.opto_comparison import compare_optos
 from nba_sheet.services.pipeline_types import RunConfig, Services, UpdateCheck
+from nba_sheet.services.providers.models import ProviderFetchResult
 from nba_sheet.services.types import LineupChange, LineupResult
+from tests.clock_lock import FIXED_NOW
 
 
 def lineup_change(change: dict[str, Any]) -> LineupChange:
@@ -32,8 +36,8 @@ def run_config(**overrides: Any) -> RunConfig:
         "top_lineups_count": 5,
         "must_have_min_appearances": 4,
         "min_lineup_diff": 2,
-        "last_updated_etr": datetime.now(UTC),
-        "last_updated_flabs": datetime.now(UTC),
+        "last_updated_etr": FIXED_NOW,
+        "last_updated_flabs": FIXED_NOW,
         "required_players": [],
         "ignored_players": [],
         "constraint_conflicts": [],
@@ -48,7 +52,16 @@ def run_config(**overrides: Any) -> RunConfig:
 class NullCooldown:
     """An ETR cooldown that records nothing, for tests that do not exercise it."""
 
+    def contact_lock(self, *, wait_seconds=0):
+        return nullcontext()
+
+    def independent_contact_hold(self) -> None:
+        return None
+
     def record_success(self) -> bool:
+        return True
+
+    def record_browser_delivery(self) -> bool:
         return True
 
     def record_failure(self, _category: str) -> bool:
@@ -83,8 +96,18 @@ def update_check(**overrides: Any) -> UpdateCheck:
         "last_updated_on_etr": datetime(2026, 2, 8, 18, 0, tzinfo=UTC),
         "etr_updated_at_is_fallback": False,
         "etr_changed": False,
-        "etr_response": None,
         "etr_projections": None,
         "metadata": {},
     }
     return UpdateCheck(**{**values, **overrides})
+
+
+def delivered_update(changed: bool, updated_at: datetime | None) -> EtrUpdate:
+    """An EtrUpdate whose requests fetch delivered (empty) projections."""
+    outcome = Delivered(via="requests", projections=ProviderFetchResult(records={}))
+    return EtrUpdate(changed=changed, updated_at=updated_at, updated_at_is_fallback=False, outcome=outcome)
+
+
+def failed_update(updated_at: datetime | None) -> EtrUpdate:
+    """An EtrUpdate whose fetch failed: nothing changed, the previous time is kept."""
+    return EtrUpdate(changed=False, updated_at=updated_at, updated_at_is_fallback=False, outcome=Failed("error"))

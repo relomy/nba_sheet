@@ -1,17 +1,20 @@
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from types import SimpleNamespace
 
 import pytest
-from dfs_common.discord import WebhookSendError
 
 import nba_sheet.services.run_setup as setup_mod
 from nba_sheet.services.etr_alerts import failure_reason, format_et
 from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.providers import etr_provider
 from nba_sheet.services.slate_window import SlateWindow
-from tests.etr_helpers import PROJECTION_HTML
+from tests.clock_lock import FIXED_NOW
+from tests.etr_helpers import PROJECTION_HTML, FakeBot
 from tests.typed_fixtures import run_config, services
+
+pytestmark = pytest.mark.usefixtures("frozen_now")
 
 FIRST = datetime(2026, 12, 12, 23, 0, tzinfo=UTC)
 LAST = datetime(2026, 12, 13, 3, 0, tzinfo=UTC)
@@ -25,30 +28,18 @@ IN_WINDOW = FIRST - 50 * MIN
 IN_PRE_TIP = FIRST - 10 * MIN
 
 
-class _UnexpectedError(Exception):
-    """An exception type the alert path does not anticipate."""
-
-
-class _Bot:
-    """Fake WebhookSender: records messages; `fail` raises a send error, `crash` an unexpected one."""
-
-    def __init__(self) -> None:
-        self.sent: list[str] = []
-        self.fail = False
-        self.crash = False
-
-    def send_message(self, message: str) -> None:
-        if self.crash:
-            raise _UnexpectedError("socket exploded")
-        if self.fail:
-            raise WebhookSendError("discord down")
-        self.sent.append(message)
-
-
 class _Etr:
+    """The requests service: logged out (the browser supplies projections) unless `html` is the requests page."""
+
     username = "user"
     password = "secret-pw"
-    is_logged_in = False
+
+    def __init__(self, html: str | None = None) -> None:
+        self.html = html
+        self.is_logged_in = html is not None
+
+    def get(self, _url):
+        return SimpleNamespace(status_code=200, text=self.html, headers={})
 
 
 class _Run:
@@ -56,7 +47,8 @@ class _Run:
         self.path = tmp_path / "etr_cooldown.json"
         self.now = BEFORE_WINDOW
         self.html = SIGN_IN
-        self.bot = _Bot()
+        self.requests_html: str | None = None  # a usable requests page clears the cooldown; the browser does not
+        self.bot = FakeBot()
         monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
         monkeypatch.setattr(etr_provider, "fetch_projections_html", lambda *_a: self.html)
 
@@ -64,9 +56,13 @@ class _Run:
         self.now = at
         cooldown = EtrCooldown(self.path, lambda: self.now, lambda _now: WINDOW)
         svc = services(
-            etr_service=_Etr(), flabs_disabled=True, bot=self.bot, etr_cooldown=cooldown, etr_decision=cooldown.begin()
+            etr_service=_Etr(self.requests_html),
+            flabs_disabled=True,
+            bot=self.bot,
+            etr_cooldown=cooldown,
+            etr_decision=cooldown.begin(),
         )
-        setup_mod.check_update_conditions(run_config(last_updated_etr=PREVIOUS, force_update=True), svc)
+        setup_mod.check_update_conditions(run_config(last_updated_etr=PREVIOUS, force_update=True), svc, now=FIXED_NOW)
 
     def state(self) -> dict:
         return json.loads(self.path.read_text())
@@ -123,7 +119,7 @@ def test_failed_pre_tip_attempt_sends_stale_alert_once(run) -> None:
 
 def test_recovery_only_after_a_failure_alert(run) -> None:
     run.invoke(IN_WINDOW)
-    run.html = PROJECTION_HTML
+    run.requests_html = PROJECTION_HTML
     run.invoke(IN_WINDOW + 40 * MIN)
     assert run.bot.sent[-1] == "ETR has recovered: usable projections were fetched."
     assert run.state()["alerted"] is False
@@ -133,7 +129,7 @@ def test_recovery_only_after_a_failure_alert(run) -> None:
 
 def test_no_recovery_when_no_alert_was_sent(run) -> None:
     run.invoke(BEFORE_WINDOW)
-    run.html = PROJECTION_HTML
+    run.requests_html = PROJECTION_HTML
     run.invoke(FIRST - 70 * MIN + 16 * MIN)
     assert run.bot.sent == []
     run.invoke(FIRST - 20 * MIN)

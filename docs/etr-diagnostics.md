@@ -28,6 +28,16 @@ initial request before submitting the login form. Cookie initialization and
 credential acceptance are separate checks: a working preflight does not establish
 that the login succeeded or that projections can be parsed.
 
+The requests path (`EtrService`) uses a Chrome-impersonating HTTP client
+(`curl_cffi`, `impersonate="chrome"`) rather than `python-requests`. Cloudflare
+fingerprints python-requests' TLS and HTTP behavior and answers it with a 403
+`cf-mitigated: challenge`, even with a Chrome User-Agent. The impersonating client
+passes without a `cf_clearance` cookie, so none is stored or needed. The cookie
+file keeps its format and 14-day expiry; a file written by the older requests
+client still loads, and an unreadable or incompatible one is discarded with a
+warning, costing one login. The `--chromium` probe below still uses python-requests
+with the browser's cookies.
+
 Compare effective configuration settings when another host works, including
 environment overrides and the selected configuration file. Do not publish
 credentials or password hashes in logs.
@@ -58,8 +68,8 @@ contain authenticated page data. The updater itself does not write this HTML.
 When a check fails, its JSON output can include these fields:
 
 - `category`: why the fetch failed, from the same classifier the updater logs:
-  `account_blocked` (ETR's "unusually high activity" page), `cloudflare_challenge`,
-  `sign_in_required`, `unusable_projections`, or `error` for an exception that
+  `account_blocked` (ETR's "unusually high activity" page), `rate_limited` (HTTP 429), `cloudflare_challenge`,
+  `response_uninspectable`, `sign_in_required`, `unusable_projections`, or `error` for an exception that
   fits none of these.
 - `exception_class` and `exception_message`: set when an exception was raised.
   The message is cut to 200 characters and has the ETR username and password
@@ -74,21 +84,35 @@ When a check fails, its JSON output can include these fields:
   The interval is 5 min from 60 min before first tip until last tip and 15 min
   otherwise; first and last tip come from the schedule cache or the NBA schedule
   service, so `check_etr` may read the schedule (never ETR) to give the same
-  answer as the updater. A schedule failure falls back to the 15 min interval,
-  caps cooldowns at 30 min, and is logged. When a cooldown and the interval both
-  apply, the later resume time is reported, as the updater does.
+  answer as the updater. When the schedule lookup fails, NBA polling waits until
+  11:30 a.m. Eastern, then uses the 15 min interval and 30 min cap for NBA
+  cooldowns.
+- `nba_schedule`: `{"skipped": true, "until": ...}` when the updater is waiting
+  for the NBA release or the schedule fallback. On a confirmed day with no NBA
+  games `until` is null. The release is Eastern noon or 30 min before the first
+  tip, whichever comes first. If a cooldown or minimum fetch interval extends
+  the wait beyond release, `until` gives the effective resume time and
+  `release` gives the NBA release time. This decision is logged at INFO.
 - `after_last_tip`: `true` when every game today has tipped off, so the updater
   skips ETR until the next day. Logged at INFO; there is no `until`.
   In the 15 min before first tip, the updater makes one attempt per slate that
-  overrides any cooldown or minimum interval (and the requests-login cooldown).
+  overrides the minimum interval and cooldowns for failures other than
+  `account_blocked`, `rate_limited`, and `response_uninspectable`.
   `check_etr` reports that decision, so none of these keys appears while the
   override is still unused; it never uses the override up (the updater's marker
   is `pre_tip_attempt_slate` in the state file).
-- `login_cooldown`: present only while the requests login is in its own backoff,
-  in the same shape with `category` `requests_login_failed`. The updater skips
-  only the requests login then and still uses the browser fallback.
 
-An active cooldown or login cooldown also logs a warning with the same category
+The cooldown is shared (amends #187 story 12): a failed requests login starts or
+extends it with `category` `requests_login_failed`, even if the browser fallback
+then supplies projections, and while it is active the updater skips every ETR
+call, the browser fallback included. Only a usable requests-path fetch clears
+it. NFL Main checks the shared failure hold even when an NBA schedule reason
+takes precedence in the log. An NFL 429 or account block starts the shared
+hold at that attempt. NBA release time and previous NBA attempt timing cannot
+shorten that hold. Updater runs share a lock around admission, ETR requests,
+and cooldown outcomes.
+
+An active cooldown also logs a warning with the same category
 and time. When none is active, or the state file is missing or unreadable, the keys are
 absent. The updater and `check_etr` share one decision function, so they
 cannot disagree about whether a block is active.
@@ -101,8 +125,17 @@ A failing check therefore never starts, extends or clears a cooldown.
 Every probe counts as ETR activity. Each mode contacts ETR (a login, a
 projections request, or a browser session), and ETR can count these against the
 account just as it counts updater traffic. While a cooldown is active, and
-especially after `account_blocked`, do not run `check_etr` repeatedly; wait for
+especially after `account_blocked` or `rate_limited`, do not run `check_etr` repeatedly; wait for
 the `until` time.
+
+The rendered browser pauses ETR responses before Chromium renders them or
+follows redirects. Known blocks and HTTP 429 stop the browser session. An
+explicitly empty redirect can proceed. Chromium exposes redirect headers but neither the response body nor a body
+stream, so lengthless or nonempty redirects stop with
+`response_uninspectable` before following Location. This outcome uses the
+full cooldown cap as a precaution, including when the redirect ultimately
+would have been empty. Requests already sent before
+Chromium received a terminal response may still reach the server.
 
 To reset the cooldown after ETR lifts the account flag, delete the state file.
 The next updater run then behaves as if there were no history and does a full
@@ -155,9 +188,22 @@ never includes credentials, cookies, webhook URLs or page bodies.
   Sent once per slate when the pre-tip attempt fails.
 - `ETR has recovered: usable projections were fetched.` Sent only if a failure
   alert was sent for that episode. A recovery outside the window clears the
-  marker without a message.
+  marker without a message. A run whose projections came from the browser
+  fallback also counts as a recovery, although the requests login still fails
+  and the cooldown stays active. The state file's `browser_delivered` records
+  it, so no failing or stale alert is sent in that run or in the cooldown-skipped
+  runs after it, until the next failure or requests success.
 
 The state file holds the markers `alerted`, `stale_alerted_slate` and `failing_alerted_slate`; a missing
 or invalid value means "not alerted". A failed send is logged and never affects
 the run or ETR timing. It leaves the marker unset, so the next run inside the
 window tries again.
+
+## NFL Main output
+
+Create a worksheet named `ETR NFL Projections` in the spreadsheet used by the
+NBA pipeline before enabling this change. NFL Main writes the dataset's UTC
+update time to `A1:B1` and the DraftKings projections from `A3` down.
+NFL runs serialize that sheet update and skip datasets older than or equal to
+the timestamp already on the tab. The updater also reads legacy EST and EDT
+timestamps from the previous NFL output.

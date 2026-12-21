@@ -5,6 +5,7 @@ from typing import Any
 import requests
 
 from nba_sheet import config as app_config
+from nba_sheet.clock import Now
 from nba_sheet.services.cookie_session_service import CookieSessionService
 
 
@@ -14,9 +15,9 @@ class FlabsService(CookieSessionService):
     COOKIE_FILE = str(app_config.flabs_cookie_path())
     COOKIE_EXPIRATION = 24 * 60 * 60  # 24 hours in seconds
 
-    def __init__(self, username: str, password: str, logger: logging.Logger | None = None) -> None:
+    def __init__(self, username: str, password: str, logger: logging.Logger | None = None, *, now: Now) -> None:
         service_logger = logger or logging.getLogger("services.flabs.cookie_session")
-        super().__init__(logger=service_logger)
+        super().__init__(logger=service_logger, now=now)  # a callable: the cookie jar is aged as time passes
         self.login_url = "https://www.fantasylabs.com/token/?afmc="
         self.account_url = "https://www.fantasylabs.com/subscription/my-account/"
         self.username = username

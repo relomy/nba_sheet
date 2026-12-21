@@ -46,7 +46,7 @@ def test_pipeline_preserves_etr_sheet_when_projections_unavailable(
 
     deps = factory.deps(
         setup_services_and_config=setup,
-        check_update_conditions=lambda _config, _services: (True, update_check(etr_changed=etr_changed)),
+        check_update_conditions=lambda _config, _services, _now: (True, update_check(etr_changed=etr_changed)),
         fetch_etr_data=lambda *_args, **_kwargs: (projections, projections, bool(projections), None),
         fetch_flabs_data=lambda *_args, **_kwargs: ({}, None),
         write_etr_sheet=write_etr_sheet,
@@ -112,7 +112,7 @@ def test_write_etr_sheet_writes_none_ceiling_own_and_tipoff_as_blank_or_zero():
 def test_pipeline_schedule_failure_stops_pipeline():
     factory = DepsFactory()
 
-    def schedule(_data):
+    def schedule(_data, _now):
         factory.rec.record("schedule")
         raise RuntimeError("schedule down")
 

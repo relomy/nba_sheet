@@ -7,7 +7,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs, build_browser_snapshot
-from tests.browser_snapshot_helpers import ETR_UPDATED_AT, SMALL_POOL, TIPOFFS, etr_opto, etr_table, fixed_clock
+from tests.browser_snapshot_helpers import CAPTURED_AT, ETR_UPDATED_AT, SMALL_POOL, TIPOFFS, etr_opto, etr_table
 
 
 def _skip_reasons(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -17,7 +17,7 @@ def _skip_reasons(caplog: pytest.LogCaptureFixture) -> list[str]:
 def test_skips_without_etr_opto(caplog: pytest.LogCaptureFixture) -> None:
     caplog.set_level(logging.INFO)
 
-    snapshot = build_browser_snapshot(BrowserSnapshotInputs(etr_table(), None, ETR_UPDATED_AT, TIPOFFS, fixed_clock))
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(etr_table(), None, ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT))
 
     assert snapshot is None
     assert _skip_reasons(caplog) == ["BROWSER_SNAPSHOT_SKIPPED reason=no_etr_opto"]
@@ -28,7 +28,7 @@ def test_skips_when_pool_has_fewer_than_eight_salaried_players(caplog: pytest.Lo
     rows = SMALL_POOL[:7] + SMALL_POOL[8:]
 
     snapshot = build_browser_snapshot(
-        BrowserSnapshotInputs(etr_table(rows), etr_opto(), ETR_UPDATED_AT, TIPOFFS, fixed_clock)
+        BrowserSnapshotInputs(etr_table(rows), etr_opto(), ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT)
     )
 
     assert snapshot is None
@@ -40,7 +40,7 @@ def test_none_salary_row_is_not_a_pool_player(caplog: pytest.LogCaptureFixture) 
     table = etr_table(SMALL_POOL[:7] + SMALL_POOL[8:])
     table["Ike Bench"] = {"Name": "Ike Bench", "Team": "DAL", "DK Position": "PG", "DK Salary": None}
 
-    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, fixed_clock))
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT))
 
     assert snapshot is None
     assert _skip_reasons(caplog) == ["BROWSER_SNAPSHOT_SKIPPED reason=pool_too_small players=7"]
@@ -53,7 +53,7 @@ def test_skips_when_two_players_derive_the_same_id(caplog: pytest.LogCaptureFixt
     ]
 
     snapshot = build_browser_snapshot(
-        BrowserSnapshotInputs(etr_table(rows), etr_opto(), ETR_UPDATED_AT, TIPOFFS, fixed_clock)
+        BrowserSnapshotInputs(etr_table(rows), etr_opto(), ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT)
     )
 
     assert snapshot is None
@@ -65,7 +65,7 @@ def test_uses_numeric_etr_player_ids_and_falls_back_for_other_rows() -> None:
     table["Ava Point"]["slateId"] = "12345678"
     table["Ben Shooter"]["slateId"] = "not-numeric"
 
-    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, fixed_clock))
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT))
 
     assert snapshot is not None
     assert snapshot["idScheme"] == "source"
@@ -79,7 +79,7 @@ def test_skips_when_source_player_ids_collide(caplog: pytest.LogCaptureFixture) 
     table["Ava Point"]["slateId"] = "12345678"
     table["Ben Shooter"]["slateId"] = "12345678"
 
-    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, fixed_clock))
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT))
 
     assert snapshot is None
     assert _skip_reasons(caplog) == ["BROWSER_SNAPSHOT_SKIPPED reason=duplicate_source_player_id id=12345678"]
@@ -91,7 +91,7 @@ def test_numeric_etr_player_id_on_a_non_dk_row_falls_back_to_derived_id(site: st
     table["Ava Point"]["site"] = site
     table["Ava Point"]["slateId"] = "12345678"
 
-    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, fixed_clock))
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT))
 
     assert snapshot is not None
     assert snapshot["idScheme"] == "derived"
@@ -152,7 +152,7 @@ def test_skips_when_snapshot_fails_browser_invariants(change, check, caplog: pyt
     table["Ike Bench"]["DK Salary"] = "3000"  # A ninth pool player, so dropping one from the Opto keeps eight.
     change(table, opto)
 
-    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, opto, ETR_UPDATED_AT, TIPOFFS, fixed_clock))
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, opto, ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT))
 
     assert snapshot is None
     assert _skip_reasons(caplog) == [f"BROWSER_SNAPSHOT_SKIPPED reason=self_check_failed check={check}"]
@@ -160,7 +160,7 @@ def test_skips_when_snapshot_fails_browser_invariants(change, check, caplog: pyt
 
 def test_skips_when_recommendation_exceeds_the_cap(caplog: pytest.LogCaptureFixture) -> None:
     snapshot = build_browser_snapshot(
-        BrowserSnapshotInputs(etr_table(), etr_opto(), ETR_UPDATED_AT, TIPOFFS, fixed_clock), salary_cap=47000
+        BrowserSnapshotInputs(etr_table(), etr_opto(), ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT), salary_cap=47000
     )
 
     assert snapshot is None
@@ -173,9 +173,7 @@ def test_timestamps_are_written_in_utc() -> None:
     captured_at = datetime(2026, 12, 4, 14, 7, 30, 123456, tzinfo=eastern)
     tipoffs = {team: tip.astimezone(eastern) for team, tip in TIPOFFS.items()}
 
-    snapshot = build_browser_snapshot(
-        BrowserSnapshotInputs(etr_table(), etr_opto(), updated_at, tipoffs, lambda: captured_at)
-    )
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(etr_table(), etr_opto(), updated_at, tipoffs, captured_at))
 
     assert snapshot is not None
     assert snapshot["source"]["updatedAt"] == "2026-12-04T19:05:00Z"
@@ -186,12 +184,12 @@ def test_timestamps_are_written_in_utc() -> None:
 def test_rejects_a_naive_timestamp() -> None:
     with pytest.raises(ValueError, match="timezone-aware"):
         build_browser_snapshot(
-            BrowserSnapshotInputs(etr_table(), etr_opto(), datetime(2026, 12, 4, 19, 5), TIPOFFS, fixed_clock)
+            BrowserSnapshotInputs(etr_table(), etr_opto(), datetime(2026, 12, 4, 19, 5), TIPOFFS, CAPTURED_AT)
         )
 
 
 def test_skips_without_tipoffs(caplog: pytest.LogCaptureFixture) -> None:
-    snapshot = build_browser_snapshot(BrowserSnapshotInputs(etr_table(), etr_opto(), ETR_UPDATED_AT, {}, fixed_clock))
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(etr_table(), etr_opto(), ETR_UPDATED_AT, {}, CAPTURED_AT))
 
     assert snapshot is None
     assert _skip_reasons(caplog) == ["BROWSER_SNAPSHOT_SKIPPED reason=no_tipoffs"]
@@ -211,7 +209,7 @@ def _player(pid, name, team, positions, salary, projection, minutes):
 
 def test_builds_full_snapshot_from_etr_table_and_opto() -> None:
     snapshot = build_browser_snapshot(
-        BrowserSnapshotInputs(etr_table(), etr_opto(), ETR_UPDATED_AT, TIPOFFS, fixed_clock)
+        BrowserSnapshotInputs(etr_table(), etr_opto(), ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT)
     )
 
     assert snapshot == {

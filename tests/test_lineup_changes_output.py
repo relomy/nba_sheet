@@ -8,6 +8,7 @@ from nba_sheet.services.opto_comparison import (
     same_players_and_salaries,
 )
 from nba_sheet.services.types import LineupEntry, OptimalLineups
+from tests.clock_lock import FIXED_NOW
 from tests.lineup_changes_helpers import ETR_UPDATED, FLABS_UPDATED, NOW
 from tests.lineup_notification_helpers import player_constraints
 from tests.typed_fixtures import lineup_change
@@ -249,6 +250,7 @@ def test_compact_change_notifications_output() -> None:
     notifications = generate_compact_change_notifications(
         [notification_delivery.lineup_change(etr, comparison)],
         **player_constraints(["Michael Jordan", "Bam Adebayo"], ["Bam Adebayo", "Unlisted Player"]),
+        now=FIXED_NOW,
     )
     assert notifications == [
         (
@@ -324,6 +326,7 @@ def test_compact_notifications_same_as_etr_note() -> None:
     message = generate_compact_change_notifications(
         [lineup_change(change)],
         **player_constraints(["Player A"], ["Player A", "Other Name"]),
+        now=FIXED_NOW,
     )[0]
     assert "Note: ETR/FL averaged lineup is the same as ETR (players + salary)." in message
     assert "```diff" not in message

@@ -1,6 +1,7 @@
 from datetime import UTC, datetime
 
 from nba_sheet.services.lineup_change_notifications import generate_compact_change_notifications
+from tests.clock_lock import FIXED_NOW
 from tests.lineup_changes_helpers import ETR_UPDATED, FLABS_UPDATED, NOW
 from tests.lineup_notification_helpers import player_constraints
 from tests.typed_fixtures import lineup_change
@@ -148,5 +149,6 @@ def test_compact_notifications_conflict_note_lists_overlaps() -> None:
     message = generate_compact_change_notifications(
         [lineup_change(change)],
         **player_constraints(["Player A", "Player B"], ["Player A", "Player B", "Player C"]),
+        now=FIXED_NOW,
     )[0]
     assert "Note: ignored overrides required for A, B." in message

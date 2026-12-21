@@ -7,6 +7,7 @@ from typing import NamedTuple, Protocol
 
 from dfs_common.discord import WebhookSender
 
+from nba_sheet.clock import Now
 from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
 from nba_sheet.services.browser_snapshot_writer import BrowserSnapshotWriter
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
@@ -52,7 +53,7 @@ class HandleNotificationsAndChanges(Protocol):
         settings: NotificationSettings,
         state_store: NotificationStateStore,
         topn_state_store: TopNNotificationStateStore,
-        clock: Callable[[], datetime],
+        now: datetime,
         etr_dict: ProjectionTable,
         flabs_dict: ProjectionTable,
         combined_all_dict: ProjectionTable,
@@ -62,7 +63,13 @@ class HandleNotificationsAndChanges(Protocol):
 
 class FetchEtrData(Protocol):
     def __call__(
-        self, check: UpdateCheck, etr_service: EtrService, *, force_update: bool, constraints_changed: bool
+        self,
+        check: UpdateCheck,
+        etr_service: EtrService,
+        *,
+        force_update: bool,
+        constraints_changed: bool,
+        now: datetime,
     ) -> EtrFetchResult: ...
 
 
@@ -72,14 +79,18 @@ class FetchFlabsData(Protocol):
     ) -> FlabsFetchResult: ...
 
 
+def _skip_nfl_projections(_services: Services, _now: datetime) -> None:
+    return None
+
+
 class PipelineDeps(NamedTuple):
     """Callable bundle used to assemble pipeline behavior."""
 
     setup_services_and_config: Callable[[bool], PipelineSetup]
-    check_update_conditions: Callable[[RunConfig, Services], tuple[bool, UpdateCheck]]
+    check_update_conditions: Callable[[RunConfig, Services, datetime], tuple[bool, UpdateCheck]]
     fetch_etr_data: FetchEtrData
     fetch_flabs_data: FetchFlabsData
-    get_schedule_data: Callable[[datetime], ScheduleResult]
+    get_schedule_data: Callable[[datetime, datetime], ScheduleResult]
     enrich_with_schedule: Callable[[ProjectionTable, ProjectionTable, TeamTipoffs, TeamMatchups], None]
     write_etr_sheet: Callable[[DfsSheetService, ProjectionTable, bool, bool, bool], None]
     process_flabs_projections: Callable[
@@ -116,7 +127,8 @@ class PipelineDeps(NamedTuple):
     write_browser_snapshot: BrowserSnapshotWriter
     notification_state_store: NotificationStateStore
     topn_notification_state_store: TopNNotificationStateStore
-    clock: Callable[[], datetime]
+    clock: Now  # the entry point's clock; run_pipeline reads it once and passes the value down
+    write_nfl_projections: Callable[[Services, datetime], None] = _skip_nfl_projections
 
 
 def _etr_timestamp_to_save(
@@ -137,8 +149,10 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     logger = logging.getLogger(__name__)
     setup = deps.setup_services_and_config(force_update)
     config, services = setup.config, setup.services
-    should_run, check = deps.check_update_conditions(config, services)
+    now = deps.clock()  # the run's start: every step below that needs the time takes this one value
+    should_run, check = deps.check_update_conditions(config, services, now)
     if not should_run:
+        _write_nfl_projections(deps, services, now)
         return
 
     data_dict, etr_all_dict, etr_data_available, last_updated_on_etr = deps.fetch_etr_data(
@@ -146,6 +160,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         services.etr_service,
         force_update=config.force_update,
         constraints_changed=config.constraints_changed,
+        now=now,
     )
     flabs_dict, flabs_created_dt = deps.fetch_flabs_data(
         check,
@@ -154,7 +169,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         force_update=config.force_update,
     )
 
-    team_tipoffs, team_matchups = deps.get_schedule_data(check.last_updated_on_etr)
+    team_tipoffs, team_matchups = deps.get_schedule_data(check.last_updated_on_etr, now)
     deps.enrich_with_schedule(data_dict, flabs_dict, team_tipoffs, team_matchups)
 
     deps.write_etr_sheet(
@@ -222,7 +237,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             settings=settings,
             state_store=deps.notification_state_store,
             topn_state_store=deps.topn_notification_state_store,
-            clock=deps.clock,
+            now=now,
             etr_dict=data_dict,
             flabs_dict=flabs_all_dict,
             combined_all_dict=combined_all_dict,
@@ -261,16 +276,27 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
 
     _write_browser_snapshot(
         deps,
+        now,
         data_dict,
         optimal_lineups,
         last_updated_on_etr,
         team_tipoffs,
         check.etr_updated_at_is_fallback,
     )
+    _write_nfl_projections(deps, services, now)
+
+
+def _write_nfl_projections(deps: PipelineDeps, services: Services, now: datetime) -> None:
+    """Last and best-effort: NBA is already written, so an NFL problem cannot change the run."""
+    try:
+        deps.write_nfl_projections(services, now)
+    except Exception:
+        logging.getLogger(__name__).exception("ETR NFL fetch failed")
 
 
 def _write_browser_snapshot(
     deps: PipelineDeps,
+    now: datetime,
     etr_table: ProjectionTable,
     optimal_lineups: OptimalLineups,
     etr_updated_at: datetime | None,
@@ -285,7 +311,7 @@ def _write_browser_snapshot(
                 optimal_lineups.get(ETR.key),
                 etr_updated_at,
                 team_tipoffs,
-                deps.clock,
+                now,
                 etr_updated_at_is_fallback,
             )
         )

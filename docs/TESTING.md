@@ -15,7 +15,7 @@ scripts/check-quality.sh
 
 `scripts/check-quality.sh` is the single source for the py-standard, format, lint,
 type, complexity-floor, and ratchet commands; the pre-commit hook runs it too.
-Its first step is `py-standard-check --local .` (py-standard v0.3.0), which checks
+Its first step is `py-standard-check --local .` (py-standard, a tag-pinned `dev` dependency), which checks
 the Ruff config, ty settings and tool pins, and compares `.venv` with `uv.lock`;
 run `uv sync --all-groups` if it reports a stale `.venv`.
 
@@ -27,13 +27,25 @@ blamed on the PR) and `origin/main` on push, where the ratchet compares main wit
 itself and is a no-op. The checkout uses `fetch-depth: 0` so that ref and its
 history are available.
 
-To upgrade py-standard, change the `@vX.Y.Z` tag in `scripts/check-quality.sh`
-and the version quoted in this document. `.github/workflows/ci.yml` carries no
-copy of it.
+To upgrade py-standard, change the tag in the `py-standard` entry under
+`[tool.uv.sources]` in `pyproject.toml` and run `uv lock`. Scripts, hooks and CI
+carry no copy of it.
 
 The `test` dependency group is installed by default. The `quality` group is
 not, so install all groups before running formatting, lint, type, or complexity
 checks.
+
+## Supplying time in tests
+
+`nba_sheet.clock.now` raises `RealClockRead` in tests unless time is synthetic: pass `now=` to the code under
+test, or run under `with fixed_clock(<aware datetime>):` (from `tests.clock_lock`; it also decorates a sync test,
+and the `frozen_now` fixture applies it at `FIXED_NOW`). `tests/conftest.py` installs the lock once per session, so
+a production read costs one function call. `tests/test_clock.py` is the only test that reads the real clock.
+
+Ruff's TID251 bans `datetime.datetime.now`, `datetime.datetime.utcnow`, `datetime.date.today` and `time.time` in `src/`
+and `tests/`; only `src/nba_sheet/clock.py` and its test are exempt. `time.monotonic` is fine for durations. The
+convention for production code is in the `clock.py` docstring: an entry point reads the clock once and passes `now`
+down as a value.
 
 ## Optimizer drift test and Node checks
 
@@ -169,14 +181,33 @@ Enable the versioned pre-commit hook once per clone:
 git config core.hooksPath .githooks
 ```
 
-The hook runs `scripts/check-quality.sh`, which performs the format, lint, type,
-Xenon, and complexity-ratchet checks before each commit. The ratchet compares
+The `commit-msg` hook runs `uv run --frozen py-standard-commit-subject --file "$1"`,
+which requires `type(scope): lowercase summary` commit subjects (release-please
+keys on the type). CI checks the PR title the same way.
+
+The pre-commit hook runs, in order, `scripts/check-token-budget.sh`,
+`scripts/check-web.sh` (below) and `scripts/check-quality.sh`, which performs
+the format, lint, type, Xenon, and complexity-ratchet checks. The ratchet compares
 the current worktree with `origin/main`. For an intentional local comparison
 against another base, override it for one run:
 
 ```bash
 QUALITY_BASE_REF=HEAD~1 git commit
 ```
+
+`scripts/check-web.sh` runs `tsc -b`, the type check in CI's `npm run build`,
+once per commit when a staged file is under `web/` or is a root package,
+TypeScript or Vite config file (the script holds the exact list). Other commits
+skip it. It needs no network but does need dependencies; install them
+once per clone or worktree, in the repo root (`package.json` lives there):
+
+```bash
+npm ci
+```
+
+Without `node_modules` the hook fails with that instruction instead of skipping.
+The check reads the working tree, not the index, so unstaged edits count.
+The repo has no web formatter or linter, so none runs here.
 
 The hook does not run the test suite; run `uv run pytest` for behavioral
 verification.

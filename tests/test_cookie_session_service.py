@@ -4,6 +4,7 @@ import pickle
 import pytest
 
 from nba_sheet.services.cookie_session_service import CookieSessionService
+from tests.clock_lock import FIXED_NOW
 
 
 class _Service(CookieSessionService):
@@ -15,7 +16,7 @@ class _Service(CookieSessionService):
 
 @pytest.mark.parametrize("error", [pickle.PicklingError("nope"), ValueError("bad"), RecursionError("deep")])
 def test_save_cookies_logs_pickling_failures_instead_of_raising(monkeypatch, tmp_path, caplog, error) -> None:
-    service = _Service()
+    service = _Service(now=lambda: FIXED_NOW)
     service.COOKIE_FILE = str(tmp_path / "cookies.pkl")
 
     def boom(*_args, **_kwargs):

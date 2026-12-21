@@ -5,9 +5,14 @@ from __future__ import annotations
 import importlib
 import sys
 from collections.abc import Iterator
+from datetime import datetime
 from pathlib import Path
 
 import pytest
+
+from tests import clock_lock
+
+clock_lock.install()
 
 
 def _clear_loaded_name_shortcuts() -> None:
@@ -46,3 +51,17 @@ def _no_schedule_lookup_for_etr_timing(monkeypatch: pytest.MonkeyPatch) -> None:
 def _isolate_etr_cooldown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep every test's ETR cooldown state out of the repo root, where it would leak between runs."""
     monkeypatch.setenv("NBA_SHEET_ETR_COOLDOWN_FILE", str(tmp_path / "etr_cooldown.json"))
+
+
+@pytest.fixture
+def frozen_now() -> Iterator[datetime]:
+    """Run the test with the clock fixed at ``clock_lock.FIXED_NOW``, which it yields."""
+    with clock_lock.fixed_clock(clock_lock.FIXED_NOW):
+        yield clock_lock.FIXED_NOW
+
+
+@pytest.fixture
+def nfl_state(tmp_path: Path):
+    from nba_sheet.services import etr_nfl
+
+    return etr_nfl.NflState(tmp_path / "etr.json", str(tmp_path / "etr.lock"))

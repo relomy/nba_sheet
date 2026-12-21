@@ -11,7 +11,7 @@ from nba_sheet.services import notifications_pipeline
 from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.types import EtrTopNAnalysis, LineupResult, MetricNotificationState, OptimalLineups
 from tests.lineup_notification_helpers import (
-    FixedClock,
+    FIXED_NOW,
     InMemoryNotificationStateStore,
     InMemoryTopNNotificationStateStore,
     RecordingSender,
@@ -100,7 +100,7 @@ def run_pipeline(
         flabs_status="available",
         state_store=store,
         topn_state_store=InMemoryTopNNotificationStateStore() if topn_store is None else topn_store,
-        clock=FixedClock(),
+        now=FIXED_NOW,
         etr_topn_analysis=cast(Any, etr_topn_analysis),
     )
 

@@ -2,4 +2,5 @@
 set -eu
 
 sh "$(git rev-parse --show-toplevel)/scripts/check-token-budget.sh"
+sh "$(git rev-parse --show-toplevel)/scripts/check-web.sh"
 exec sh "$(git rev-parse --show-toplevel)/scripts/check-quality.sh"

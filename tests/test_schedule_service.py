@@ -1,5 +1,6 @@
 import json
 import logging
+import os
 from datetime import UTC, date, datetime
 
 import requests
@@ -8,14 +9,10 @@ from nba_api.live.nba.library.http import NBALiveHTTP
 import nba_sheet.services.implementations.schedule.nba_schedule_service as sched
 from nba_sheet.services.lineup_notification_rendering import compact_tipoff
 from nba_sheet.services.lineup_pipeline import _finalize_lineup_for_output
+from tests.clock_lock import FIXED_NOW
 
 
 def test_live_schedule_renders_tipoff_when_cdn_requires_referer(tmp_path, monkeypatch):
-    class FrozenDatetime(datetime):
-        @classmethod
-        def now(cls, tz=None):
-            return datetime(2026, 10, 21, 18, tzinfo=UTC).astimezone(tz)
-
     def get_response(url, *, headers, **kwargs):
         response = requests.Response()
         response.url = url
@@ -43,11 +40,11 @@ def test_live_schedule_renders_tipoff_when_cdn_requires_referer(tmp_path, monkey
     session = requests.Session()
     monkeypatch.setattr(session, "get", get_response)
     monkeypatch.setattr(NBALiveHTTP, "_session", session)
-    monkeypatch.setattr(sched, "datetime", FrozenDatetime)
     tipoffs, matchups = sched.get_team_schedule(
         date(2026, 10, 21),
         cache_paths_for=lambda _: sched._CachePaths(root=tmp_path, file=tmp_path / "schedule.json"),
         stats_fetch=lambda *_: ({}, {}),
+        now=datetime(2026, 10, 21, 18, tzinfo=UTC),
     )
     result = _finalize_lineup_for_output(
         "ETR DK Points",
@@ -73,12 +70,13 @@ def test_get_team_schedule_cache_hit_uses_cache(tmp_path, monkeypatch):
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache_file = cache_dir / f"{slate_date.isoformat()}.json"
 
-    tipoffs_iso = {"LAL": "2026-01-02T01:30:00+00:00"}
+    tipoffs_iso = {"LAL": "2026-01-03T00:30:00+00:00"}
     matchups = {"LAL": "LAL@BOS"}
     cache_file.write_text(
         json.dumps({"tipoffs": tipoffs_iso, "matchups": matchups}),
         encoding="utf-8",
     )
+    os.utime(cache_file, (FIXED_NOW.timestamp(), FIXED_NOW.timestamp()))  # written at the synthetic now
 
     def fake_cache_paths_for(_slate_date):
         return sched._CachePaths(root=cache_dir, file=cache_file)
@@ -94,9 +92,10 @@ def test_get_team_schedule_cache_hit_uses_cache(tmp_path, monkeypatch):
         cache_paths_for=fake_cache_paths_for,
         live_fetch=live_fetch,
         stats_fetch=stats_fetch,
+        now=FIXED_NOW,
     )
 
-    assert tipoffs["LAL"].isoformat() == "2026-01-02T01:30:00+00:00"
+    assert tipoffs["LAL"].isoformat() == "2026-01-03T00:30:00+00:00"
     assert got_matchups == matchups
 
 
@@ -124,6 +123,7 @@ def test_get_team_schedule_cache_miss_fetches_and_writes(tmp_path, monkeypatch):
         cache_paths_for=fake_cache_paths_for,
         live_fetch=live_fetch,
         stats_fetch=stats_fetch,
+        now=FIXED_NOW,
     )
 
     assert tipoffs["NYK"] == dt
@@ -159,6 +159,7 @@ def test_get_team_schedule_falls_back_to_stats_when_live_empty(tmp_path, monkeyp
         cache_paths_for=fake_cache_paths_for,
         live_fetch=live_fetch,
         stats_fetch=stats_fetch,
+        now=FIXED_NOW,
     )
 
     assert tipoffs["CHI"] == dt
@@ -171,12 +172,13 @@ def test_get_team_schedule_normalizes_tipoff_to_utc_from_cache(tmp_path, monkeyp
     cache_dir.mkdir(parents=True, exist_ok=True)
     cache_file = cache_dir / f"{slate_date.isoformat()}.json"
 
-    tipoffs_iso = {"LAL": "2026-01-05T03:30:00+00:00"}
+    tipoffs_iso = {"LAL": "2026-01-06T03:30:00+00:00"}
     matchups = {"LAL": "LAL@BOS"}
     cache_file.write_text(
         json.dumps({"tipoffs": tipoffs_iso, "matchups": matchups}),
         encoding="utf-8",
     )
+    os.utime(cache_file, (FIXED_NOW.timestamp(), FIXED_NOW.timestamp()))  # written at the synthetic now
 
     def fake_cache_paths_for(_slate_date):
         return sched._CachePaths(root=cache_dir, file=cache_file)
@@ -192,10 +194,11 @@ def test_get_team_schedule_normalizes_tipoff_to_utc_from_cache(tmp_path, monkeyp
         cache_paths_for=fake_cache_paths_for,
         live_fetch=live_fetch,
         stats_fetch=stats_fetch,
+        now=FIXED_NOW,
     )
 
     assert tipoffs["LAL"].tzinfo is not None
-    assert tipoffs["LAL"].isoformat() == "2026-01-05T03:30:00+00:00"
+    assert tipoffs["LAL"].isoformat() == "2026-01-06T03:30:00+00:00"
     assert got_matchups == matchups
 
 
@@ -205,7 +208,7 @@ def test_live_and_stats_fetch_treat_index_error_as_fallback(monkeypatch):
 
     monkeypatch.setattr(sched.live_scoreboard, "ScoreBoard", boom)
     monkeypatch.setattr(sched, "_build_team_id_map", boom)
-    today = datetime.now(tz=sched.ET).date()
+    today = FIXED_NOW.astimezone(sched.ET).date()
 
-    assert sched._try_live_scoreboard_for(today, None) == ({}, {})
+    assert sched._try_live_scoreboard_for(today, None, now=FIXED_NOW) == ({}, {})
     assert sched._try_stats_scoreboard_for(today, None) == ({}, {})

@@ -1,12 +1,17 @@
 import json
 import logging
 from datetime import UTC, datetime, timedelta
+from typing import Any, cast
 
 import pytest
 
 import nba_sheet.services.run_setup as setup_mod
-from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, EtrCooldown
+from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.slate_window import SlateWindow
+from tests.clock_lock import FIXED_NOW
+from tests.etr_helpers import FakeClock
+
+pytestmark = pytest.mark.usefixtures("frozen_now")
 
 FIRST = datetime(2026, 12, 12, 23, 0, tzinfo=UTC)
 LAST = datetime(2026, 12, 13, 3, 0, tzinfo=UTC)
@@ -14,14 +19,6 @@ WINDOW = SlateWindow(first_tip=FIRST, last_tip=LAST)
 MIN = timedelta(minutes=1)
 IN_PRE_TIP = FIRST - 10 * MIN
 BEFORE_PRE_TIP = FIRST - 16 * MIN
-
-
-class _Clock:
-    def __init__(self, now: datetime) -> None:
-        self.now = now
-
-    def __call__(self) -> datetime:
-        return self.now
 
 
 class _Slate:
@@ -35,8 +32,8 @@ class _Slate:
 
 
 @pytest.fixture
-def clock() -> _Clock:
-    return _Clock(IN_PRE_TIP)
+def clock() -> FakeClock:
+    return FakeClock(IN_PRE_TIP)
 
 
 @pytest.fixture
@@ -53,11 +50,11 @@ def _state(tmp_path) -> dict:
 
 
 def _blocked_by_cooldown(tmp_path, clock, slate) -> None:
-    """A block page 30 min before first tip leaves a 30 min cooldown running into the pre-tip window."""
+    """A failed fetch 30 min before first tip leaves the slate cooldown active at pre-tip."""
     clock.now = FIRST - 30 * MIN
     cooldown = _cooldown(tmp_path, clock, slate)
     assert cooldown.begin().allowed
-    cooldown.record_failure(ACCOUNT_BLOCKED)
+    cooldown.record_failure("error")
     clock.now = IN_PRE_TIP
 
 
@@ -72,6 +69,21 @@ def test_pre_tip_window_overrides_an_active_cooldown_once(tmp_path, clock, slate
     second = _cooldown(tmp_path, clock, slate).begin()
     assert not second.allowed
     assert not second.pre_tip_override
+
+
+@pytest.mark.parametrize("category", ["account_blocked", "rate_limited", "response_uninspectable"])
+def test_pre_tip_attempt_respects_terminal_cooldown(tmp_path, clock, slate, category) -> None:
+    clock.now = FIRST - 30 * MIN
+    cooldown = _cooldown(tmp_path, clock, slate)
+    assert cooldown.begin().allowed
+    assert cooldown.record_failure(category)
+    clock.now = IN_PRE_TIP
+
+    decision = _cooldown(tmp_path, clock, slate).begin()
+
+    assert (decision.allowed, decision.category, decision.until) == (False, category, FIRST)
+    assert not decision.pre_tip_override
+    assert _state(tmp_path)["pre_tip_attempt_slate"] is None
 
 
 def test_pre_tip_window_overrides_the_minimum_interval(tmp_path, clock, slate) -> None:
@@ -121,7 +133,7 @@ def test_marker_resets_for_the_next_slate(tmp_path, clock, slate) -> None:
     clock.now = FIRST - 14 * MIN
     cooldown = _cooldown(tmp_path, clock, slate)
     cooldown.begin()
-    cooldown.record_failure(ACCOUNT_BLOCKED)
+    cooldown.record_failure("error")
     clock.now = FIRST - 13 * MIN
     assert _cooldown(tmp_path, clock, slate).begin().pre_tip_override is True
     clock.now = FIRST - 12 * MIN
@@ -132,7 +144,7 @@ def test_marker_resets_for_the_next_slate(tmp_path, clock, slate) -> None:
     clock.now = FIRST + day - 30 * MIN
     next_day = _cooldown(tmp_path, clock, tomorrow)
     assert next_day.begin().allowed
-    next_day.record_failure(ACCOUNT_BLOCKED)
+    next_day.record_failure("error")
     clock.now = FIRST + day - 10 * MIN
     decision = _cooldown(tmp_path, clock, tomorrow).begin()
     assert decision.pre_tip_override is True
@@ -212,7 +224,7 @@ def test_peek_reports_the_override_and_writes_nothing(tmp_path, clock, slate) ->
 class _FakeLogin:
     attempts = 0
 
-    def __init__(self, *_args) -> None:
+    def __init__(self, *_args, **_kwargs) -> None:
         self.is_logged_in = False
         self.account_blocked = False
 
@@ -220,18 +232,25 @@ class _FakeLogin:
         type(self).attempts += 1
 
 
-def test_override_also_bypasses_the_requests_login_cooldown(tmp_path, clock, slate, monkeypatch) -> None:
+def test_override_also_bypasses_a_login_failure_cooldown(tmp_path, clock, slate) -> None:
     _FakeLogin.attempts = 0
-    monkeypatch.setattr(setup_mod, "EtrService", _FakeLogin)
     _blocked_by_cooldown(tmp_path, clock, slate)
     clock.now = FIRST - 30 * MIN
     cooldown = _cooldown(tmp_path, clock, slate)
     cooldown.begin()
     cooldown.record_login_failure()
-    assert not cooldown.login_allowed()
+    assert not _cooldown(tmp_path, clock, slate).peek().allowed
 
     clock.now = IN_PRE_TIP
     cooldown = _cooldown(tmp_path, clock, slate)
     decision = cooldown.begin()
-    setup_mod._login_etr("u", "p", logging.getLogger("t"), decision, cooldown)
+    setup_mod.login_etr(
+        "u",
+        "p",
+        logging.getLogger("t"),
+        decision,
+        cooldown,
+        now=lambda: FIXED_NOW,
+        service_factory=cast(Any, _FakeLogin),
+    )
     assert _FakeLogin.attempts == 1

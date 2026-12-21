@@ -24,6 +24,9 @@ for lineup and exposure changes.
 uv sync
 ```
 
+Run `scripts/post-sync.sh` after every `uv sync` on a deploy host. It installs the
+Playwright Chromium that ETR's browser login needs, which `uv sync` does not update.
+
 The optimizer solves with HiGHS through PuLP 4 (`pulp[highs]`, backed by the
 `highspy` wheel), so no native solver install is needed. Verify optimization
 with a real solve using the optimizer tests:

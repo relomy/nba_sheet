@@ -90,10 +90,6 @@ def etr_opto(rows: list[Row] = SMALL_POOL) -> LineupResult:
     }
 
 
-def fixed_clock() -> datetime:
-    return CAPTURED_AT
-
-
 ROOT = Path(__file__).parents[1]
 GOLDEN_SNAPSHOT_PATH = ROOT / "web" / "fixtures" / "etr-golden-snapshot.json"
 # The synthetic slate's known optimum (web/src/snapshot.test.ts), with late-swap slots.

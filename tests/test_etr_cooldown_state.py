@@ -6,20 +6,13 @@ from datetime import UTC, datetime, timedelta
 import pytest
 
 from nba_sheet.services.etr_cooldown import EtrCooldown
+from tests.etr_helpers import FakeClock
 
 T0 = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
 
 
-class _Clock:
-    def __init__(self) -> None:
-        self.now = T0
-
-    def __call__(self) -> datetime:
-        return self.now
-
-
 def _cooldown(tmp_path, clock=None) -> EtrCooldown:
-    return EtrCooldown(tmp_path / "etr_cooldown.json", clock or _Clock())
+    return EtrCooldown(tmp_path / "etr_cooldown.json", clock or FakeClock())
 
 
 def _state(tmp_path) -> dict:
@@ -48,7 +41,7 @@ def test_unreadable_or_unknown_version_file_is_no_history(tmp_path, caplog, cont
 
 @pytest.mark.parametrize(("failures", "hours"), [(1, 1), (2, 2), (3, 4), (4, 4)])
 def test_failures_grow_cooldown_to_cap(tmp_path, failures, hours) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     cooldown = _cooldown(tmp_path, clock)
     for _ in range(failures):
         clock.now = clock.now + timedelta(days=1)
@@ -62,7 +55,7 @@ def test_failures_grow_cooldown_to_cap(tmp_path, failures, hours) -> None:
 
 
 def test_block_jumps_to_four_hours_and_next_failure_stays_capped(tmp_path) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("account_blocked")
@@ -75,7 +68,7 @@ def test_block_jumps_to_four_hours_and_next_failure_stays_capped(tmp_path) -> No
 
 
 def test_active_cooldown_blocks_until_exactly_resume_time(tmp_path) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("account_blocked")
@@ -90,7 +83,7 @@ def test_active_cooldown_blocks_until_exactly_resume_time(tmp_path) -> None:
 
 
 def test_success_clears_cooldown(tmp_path) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("error")
@@ -113,13 +106,13 @@ def test_state_holds_only_cooldown_fields(tmp_path) -> None:
         "last_category",
         "last_attempt_at",
         "do_not_contact_before",
-        "login_failure_count",
-        "login_do_not_contact_before",
+        "independent_failure",
         "pre_tip_attempt_slate",
         "pre_tip_attempt_failed",
         "alerted",
         "stale_alerted_slate",
         "failing_alerted_slate",
+        "browser_delivered",
     }
 
 
@@ -148,7 +141,7 @@ def test_write_failure_at_start_skips_etr(tmp_path, monkeypatch, caplog) -> None
 
 
 def test_interval_skip_does_not_move_last_attempt(tmp_path) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     _cooldown(tmp_path, clock).begin()
     clock.now = T0 + timedelta(minutes=5)
     assert not _cooldown(tmp_path, clock).begin().allowed
@@ -156,7 +149,7 @@ def test_interval_skip_does_not_move_last_attempt(tmp_path) -> None:
 
 
 def test_later_of_cooldown_and_interval_is_reported(tmp_path) -> None:
-    clock = _Clock()
+    clock = FakeClock()
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("error")  # cooldown until 13:00; interval until 12:15
@@ -212,7 +205,6 @@ def test_peek_never_writes_the_state_file(tmp_path, name) -> None:
     os.utime(path, (1, 1))
     before = path.read_bytes()
     _cooldown(tmp_path).peek()
-    _cooldown(tmp_path).peek_login()
     assert path.read_bytes() == before
     assert path.stat().st_mtime == 1
 
@@ -229,17 +221,18 @@ def test_peek_reports_interval_category_and_resume_time(tmp_path) -> None:
     assert decision.until == T0 + timedelta(minutes=12)
 
 
-def test_peek_login_reports_login_backoff_category_and_resume_time(tmp_path) -> None:
-    until = T0 + timedelta(hours=1)
-    _write_raw(tmp_path, login_failure_count=1, login_do_not_contact_before=until.isoformat())
-    decision = _cooldown(tmp_path).peek_login()
-    assert (decision.allowed, decision.category, decision.until) == (False, "requests_login_failed", until)
+def test_login_failure_is_reported_by_peek_as_the_shared_cooldown(tmp_path) -> None:
+    cooldown = _cooldown(tmp_path)
+    cooldown.begin()
+    cooldown.record_login_failure()
+    decision = _cooldown(tmp_path).peek()
+    assert (decision.allowed, decision.category) == (False, "requests_login_failed")
+    assert decision.until == T0 + timedelta(hours=1)
 
 
-def test_peek_login_allows_when_backoff_over_or_absent(tmp_path) -> None:
-    assert _cooldown(tmp_path).peek_login().allowed is True
-    _write_raw(tmp_path, login_do_not_contact_before=(T0 - timedelta(seconds=1)).isoformat())
-    assert _cooldown(tmp_path).peek_login().allowed is True
+def test_old_login_counter_fields_are_ignored(tmp_path) -> None:
+    _write_raw(tmp_path, login_failure_count=2, login_do_not_contact_before=(T0 + timedelta(hours=3)).isoformat())
+    assert _cooldown(tmp_path).peek().allowed is True
 
 
 def test_suite_never_points_the_cooldown_at_the_repo_root(tmp_path) -> None:
@@ -268,16 +261,8 @@ def test_bad_cooldown_time_keeps_a_valid_interval_and_never_raises(tmp_path, bad
         tmp_path,
         last_attempt_at=(T0 - timedelta(minutes=3)).isoformat(),
         do_not_contact_before=bad,
-        login_do_not_contact_before=bad,
     )
     assert _cooldown(tmp_path).peek().category == "interval_not_elapsed"
-    assert _cooldown(tmp_path).peek_login().allowed is True
-
-
-def test_bad_login_field_keeps_a_valid_overall_cooldown(tmp_path) -> None:
-    until = T0 + timedelta(hours=4)
-    _write_raw(tmp_path, do_not_contact_before=until.isoformat(), login_failure_count="many")
-    assert _cooldown(tmp_path).peek().until == until
 
 
 def test_bad_field_is_logged(tmp_path, caplog) -> None:
@@ -299,7 +284,6 @@ def _failing_fsync(monkeypatch) -> None:
     [
         lambda c: c.record_success(),
         lambda c: c.record_failure("error"),
-        lambda c: c.record_login_success(),
         lambda c: c.record_login_failure(),
     ],
 )

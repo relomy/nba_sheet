@@ -9,12 +9,15 @@ from zoneinfo import ZoneInfo
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services.etr_cooldown import ACCOUNT_BLOCKED, LOGIN_FAILED, AlertView, EtrCooldown
+from nba_sheet.services.implementations.etr.classifier import EtrPageCategory
 from nba_sheet.services.notification_delivery import deliver
 from nba_sheet.services.slate_window import in_slate_window
 
 _EASTERN = ZoneInfo("America/New_York")
 _REASONS = {
     ACCOUNT_BLOCKED: "ETR blocked the account for unusually high activity",
+    EtrPageCategory.RATE_LIMITED: "ETR rate limited the request (HTTP 429)",
+    EtrPageCategory.RESPONSE_UNINSPECTABLE: "The browser could not inspect an ETR response for an account block",
     "cloudflare_challenge": "Cloudflare challenged the request",
     "sign_in_required": "ETR sign-in is required",
     "unusable_projections": "ETR returned no usable projections",
@@ -58,15 +61,22 @@ def _stale(view: AlertView) -> str:
     )
 
 
+def _recovered(view: AlertView) -> tuple[str, dict] | None:
+    if not view.state.alerted:
+        return None
+    # A recovery outside the window clears the marker without a message.
+    text = RECOVERED if in_slate_window(view.window, view.now) else ""
+    return text, {"alerted": False, "stale_alerted_slate": None, "failing_alerted_slate": None}
+
+
 def _due(view: AlertView, pre_tip_failed: bool) -> tuple[str, dict] | None:
-    """The one alert due now as (text, marker changes), or None. Sends only inside the slate window."""
+    """The one alert due now as (text, marker changes), or None. Sends only inside the slate window.
+
+    A recovery is a zero failure count or a browser delivery as the last outcome (the cooldown stays).
+    """
     state, window = view.state, view.window
-    if state.failure_count == 0:
-        if not state.alerted:
-            return None
-        # A recovery outside the window clears the marker without a message.
-        text = RECOVERED if in_slate_window(window, view.now) else ""
-        return text, {"alerted": False, "stale_alerted_slate": None, "failing_alerted_slate": None}
+    if state.failure_count == 0 or state.browser_delivered:
+        return _recovered(view)
     if window is None or not in_slate_window(window, view.now):
         return None
     if pre_tip_failed and state.stale_alerted_slate != window.slate_key:

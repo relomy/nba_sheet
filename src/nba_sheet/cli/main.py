@@ -2,10 +2,12 @@ from __future__ import annotations
 
 import argparse
 import logging
+from datetime import UTC
 from functools import partial
 
 from dfs_common.discord import WebhookSender
 
+from nba_sheet import clock
 from nba_sheet import config as app_config
 from nba_sheet.logging import configure_logging
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
@@ -16,11 +18,12 @@ from nba_sheet.services.data_fetch import (
     fetch_flabs_data,
     get_schedule_data,
 )
+from nba_sheet.services.etr_nfl import publish_nfl_projections
 from nba_sheet.services.file_handler import write_last_updated
 from nba_sheet.services.final_outputs import write_final_outputs
 from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore
 from nba_sheet.services.lineup_pipeline import optimize_lineups
-from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes, utc_now
+from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.projections_pipeline import (
     create_combined_projections,
     process_flabs_projections,
@@ -76,7 +79,8 @@ def main(force_update: bool = False) -> None:
         write_browser_snapshot=partial(write_browser_snapshot, app_config.browser_snapshot_path()),
         notification_state_store=JsonFileNotificationStateStore(app_config.optimized_lineups_path()),
         topn_notification_state_store=JsonFileTopNNotificationStateStore(app_config.topn_notification_state_path()),
-        clock=utc_now,
+        clock=partial(clock.now, UTC),
+        write_nfl_projections=publish_nfl_projections,
     )
 
     run_pipeline(

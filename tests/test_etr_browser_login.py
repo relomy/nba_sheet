@@ -5,18 +5,20 @@ from types import SimpleNamespace
 from typing import Any, cast
 
 import pytest
-import requests
+from curl_cffi import requests as curl_requests
 
+from nba_sheet.services.etr_outcome import Delivered, Failed, LockHeld
 from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.browser_login import (
     LOGIN_URL,
     BrowserLoginError,
-    _load_projections,
     acquire_lock,
+    fetch_projections_html,
     log_in,
 )
 from nba_sheet.services.providers import etr_provider
 from nba_sheet.services.providers.etr_provider import ETR_PROJECTIONS_URL, EtrProvider
+from tests.clock_lock import FIXED_NOW
 from tests.etr_helpers import PROJECTION_HTML
 
 WP_ADMIN_URL = "https://establishtherun.com/wp-admin/"
@@ -73,6 +75,24 @@ def test_log_in_fills_form_and_accepts_redirect_away_from_login() -> None:
 
     assert page.filled == {"#user_login": "user", "#user_pass": "secret"}
     assert page.url == WP_ADMIN_URL
+
+
+@pytest.mark.parametrize(
+    ("status", "body", "expected"),
+    [(429, "", "rate_limited"), (403, "Unusually high activity on this account", "account_blocked")],
+)
+def test_browser_login_stops_before_filling_form_on_terminal_response(status, body, expected) -> None:
+    class LoginResponsePage(_FakePage):
+        def goto(self, url, wait_until=None) -> Any:
+            super().goto(url, wait_until)
+            self.body = body
+            return SimpleNamespace(status=status)
+
+    page = LoginResponsePage()
+    with pytest.raises(BrowserLoginError) as error:
+        log_in(page, "user", "secret")
+    assert page.filled == {}
+    assert browser_login.browser_failure_category(error.value) == expected
 
 
 def test_log_in_rejects_when_still_on_login_page() -> None:
@@ -171,12 +191,12 @@ def test_provider_uses_browser_html_when_cookie_login_failed(monkeypatch, tmp_pa
     )
 
     provider = EtrProvider(etr_service=cast(Any, _CookieFailedEtrService()), logger=logging.getLogger("test"))
-    update = provider.check_update(previous_updated_at=None)
+    update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
     assert calls == [("user", "secret", ETR_PROJECTIONS_URL)]
     assert update.changed is True
     assert update.updated_at == current
-    assert update.metadata["response"].text == PROJECTION_HTML
+    assert isinstance(update.outcome, Delivered) and update.outcome.via == "browser"
 
 
 def test_provider_returns_no_response_when_browser_fails(monkeypatch, tmp_path) -> None:
@@ -187,10 +207,10 @@ def test_provider_returns_no_response_when_browser_fails(monkeypatch, tmp_path) 
     monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
 
     provider = EtrProvider(etr_service=cast(Any, _CookieFailedEtrService()), logger=logging.getLogger("test"))
-    update = provider.check_update(previous_updated_at=None)
+    update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
 
     assert update.changed is False
-    assert update.metadata["response"] is None
+    assert update.outcome == Failed("sign_in_required")
 
 
 def test_provider_skips_browser_when_another_run_holds_lock(monkeypatch, tmp_path) -> None:
@@ -206,17 +226,26 @@ def test_provider_skips_browser_when_another_run_holds_lock(monkeypatch, tmp_pat
 
     provider = EtrProvider(etr_service=cast(Any, _CookieFailedEtrService()), logger=logging.getLogger("test"))
     try:
-        update = provider.check_update(previous_updated_at=None)
+        update = provider.check_update(previous_updated_at=None, now=FIXED_NOW)
     finally:
         held.close()
 
-    assert update.metadata["response"] is None
+    assert update.outcome == LockHeld()
 
 
 PROJECTIONS = "https://establishtherun.com/draftkings-nba-projections/"
 
 
-def test_load_projections_reuses_saved_session_without_login(monkeypatch) -> None:
+def install_fake_browser(monkeypatch, page, close=lambda: None):
+    session = SimpleNamespace(on=lambda *_: None, send=lambda *_: None)
+    context = SimpleNamespace(pages=[page], close=close, new_cdp_session=lambda _: session)
+    chromium = SimpleNamespace(launch_persistent_context=lambda *_args, **_kwargs: context)
+    monkeypatch.setattr(
+        browser_login, "sync_playwright", lambda: contextlib.nullcontext(SimpleNamespace(chromium=chromium))
+    )
+
+
+def test_fetch_projections_reuses_saved_session_without_login(monkeypatch) -> None:
     page = _FakePage(has_login_form=False)
     page.body = " You are logged in to the account. PROJECTION_DATASET_1"
     monkeypatch.setattr(
@@ -224,22 +253,24 @@ def test_load_projections_reuses_saved_session_without_login(monkeypatch) -> Non
         lambda *_args: (_ for _ in ()).throw(AssertionError("login should be skipped")),
     )
 
-    html = _load_projections(cast(Any, page), "user", "secret", PROJECTIONS)
+    install_fake_browser(monkeypatch, page)
+    html = fetch_projections_html("user", "secret", PROJECTIONS)
 
     assert "PROJECTION_DATASET_1" in html
 
 
-def test_load_projections_logs_in_when_session_expired(monkeypatch) -> None:
+def test_fetch_projections_logs_in_when_session_expired(monkeypatch) -> None:
     page = _FakePage(has_login_form=True)
     calls: list[str] = []
 
-    def fake_log_in(page_arg: Any, username: str, password: str) -> None:
+    def fake_log_in(page_arg: Any, username: str, password: str, **_kwargs: Any) -> None:
         calls.append(username)
         page_arg.url = WP_ADMIN_URL
 
     monkeypatch.setattr("nba_sheet.services.implementations.etr.browser_login.log_in", fake_log_in)
 
-    _load_projections(cast(Any, page), "user", "secret", PROJECTIONS)
+    install_fake_browser(monkeypatch, page)
+    fetch_projections_html("user", "secret", PROJECTIONS)
 
     assert calls == ["user"]
     assert page.url == PROJECTIONS
@@ -254,18 +285,18 @@ def test_signed_in_requests_failure_uses_browser_projections(monkeypatch, tmp_pa
     def get(url):
         assert url == ETR_PROJECTIONS_URL
         if status is None:
-            raise requests.ConnectionError("offline")
+            raise curl_requests.RequestsError("offline")
         return SimpleNamespace(status_code=status, text=body)
 
     service = SimpleNamespace(is_logged_in=True, username="user", password="secret", get=get)
     monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
     monkeypatch.setattr(etr_provider, "fetch_projections_html", lambda *_args: PROJECTION_HTML)
 
-    update = EtrProvider(cast(Any, service)).check_update(previous_updated_at=None)
+    update = EtrProvider(cast(Any, service)).check_update(previous_updated_at=None, now=FIXED_NOW)
 
     assert update.changed is True
-    assert update.metadata["response"].text == PROJECTION_HTML
-    assert list(update.metadata["projections"].records) == ["Player A"]
+    assert isinstance(update.outcome, Delivered) and update.outcome.via == "browser"
+    assert list(update.outcome.projections.records) == ["Player A"]
 
 
 def test_provider_treats_lock_io_error_as_unavailable(monkeypatch, tmp_path) -> None:
@@ -273,9 +304,10 @@ def test_provider_treats_lock_io_error_as_unavailable(monkeypatch, tmp_path) -> 
     monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "missing" / "etr.lock"))
     provider = EtrProvider(cast(Any, _CookieFailedEtrService()))
 
-    update = provider.check_update(previous_updated_at=previous)
+    update = provider.check_update(previous_updated_at=previous, now=FIXED_NOW)
 
-    assert (update.changed, update.updated_at, update.metadata["response"]) == (False, previous, None)
+    assert (update.changed, update.updated_at) == (False, previous)
+    assert isinstance(update.outcome, Failed)
 
 
 @pytest.mark.parametrize("dump_html", [False, True])
@@ -289,12 +321,8 @@ def test_missing_rendered_data_preserves_signed_in_profile(monkeypatch, tmp_path
     page = _FakePage(has_login_form=False)
     page.body = " You are logged in to the account."
     closed = []
-    context = SimpleNamespace(pages=[page], close=lambda: closed.append(True))
-    chromium = SimpleNamespace(launch_persistent_context=lambda *_args, **_kwargs: context)
     monkeypatch.setattr(browser_login, "PROFILE_DIR", str(profile))
-    monkeypatch.setattr(
-        browser_login, "sync_playwright", lambda: contextlib.nullcontext(SimpleNamespace(chromium=chromium))
-    )
+    install_fake_browser(monkeypatch, page, close=lambda: closed.append(True))
 
     html = browser_login.fetch_projections_html(
         "user", "secret", PROJECTIONS, debug_html_path=output if dump_html else None
