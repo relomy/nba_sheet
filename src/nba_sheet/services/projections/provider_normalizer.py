@@ -48,9 +48,8 @@ def normalize_projection_record(record: Mapping[str, Any], player_name: str | No
         "TipoffSortKey": _str_value(record.get("TipoffSortKey", "")),
         "site": _str_value(record.get("site", "")),
         "slateId": _str_value(record.get("slateId", "")),
+        "DK Own Missing": _own_missing(record),
     }
-    if _own_missing(record):
-        normalized["DK Own Missing"] = True
     return normalized
 
 
