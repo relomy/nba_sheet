@@ -52,7 +52,8 @@ describe("saved snapshot contract", () => {
 
   it("keeps optional ownership, including 0, and accepts players without it", () => {
     const snapshot = exampleSnapshot();
-    snapshot.players = snapshot.players.map((player, index) => index === 0 ? { ...player, ownership: 57.8 } : index === 1 ? { ...player, ownership: 0 } : player);
+    Object.assign(snapshot.players[0], { ownership: 57.8 });
+    Object.assign(snapshot.players[1], { ownership: 0 });
     const result = parseSnapshot(snapshot);
     expect(result.players.map((player) => player.ownership).slice(0, 3)).toEqual([57.8, 0, undefined]);
   });
