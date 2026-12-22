@@ -10,8 +10,8 @@ summary.
 
 ## Branches and pull requests
 
-- Do not create merge commits. Rebase feature branches onto their integration
-  branch and merge them with `git merge --ff-only`.
+- PRs are squash-merged, the PR title is the commit message, and commits inside
+  a PR can be anything.
 - Open one pull request per spec when the spec's work is complete.
 
 ## Handoff
