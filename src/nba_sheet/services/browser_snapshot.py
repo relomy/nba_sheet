@@ -8,7 +8,6 @@ from __future__ import annotations
 
 import json
 import logging
-import math
 import re
 import unicodedata
 from dataclasses import dataclass
@@ -81,7 +80,7 @@ def _ownership(record: ProjectionRecord) -> float | None:
     if record.get("DK Own Missing"):
         return None
     value = to_float(record.get("DK Own"), default=None)
-    return value if value is not None and math.isfinite(value) and 0 <= value <= 100 else None
+    return value if value is not None and 0 <= value <= 100 else None
 
 
 def _pool_player(name: str, record: ProjectionRecord) -> tuple[dict[str, Any], bool]:
