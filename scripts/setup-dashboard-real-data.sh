@@ -63,7 +63,8 @@ step() { printf '  %s•%s %s\n' "$BLUE" "$RESET" "$1"; }
 note() { printf '  %s%s%s\n' "$DIM" "$1" "$RESET"; }
 warn() { printf '  %s⚠ %s%s\n' "$YELLOW" "$1" "$RESET"; }
 
-# open_url URL opens it in the human's browser, cross-platform incl. WSL.
+# open_url URL opens it in the human's browser, cross-platform incl. WSL. It runs in
+# the background: on a Pi, xdg-open can block until the browser it started exits.
 open_url() {
   local url="$1"
   printf '  %s↗ opening%s %s\n' "$GREEN" "$RESET" "$url"
@@ -71,8 +72,9 @@ open_url() {
     elif command -v explorer.exe >/dev/null 2>&1; then explorer.exe "$url"
     elif command -v xdg-open    >/dev/null 2>&1; then xdg-open "$url"
     elif command -v open        >/dev/null 2>&1; then open "$url"
-    else false; fi
-  } >/dev/null 2>&1 || warn "couldn't open a browser, so visit it manually: $url"
+    fi
+  } >/dev/null 2>&1 &
+  note "If no page opens, visit that address on any computer."
 }
 
 # pause "msg" waits for the human to confirm they've done the manual part.
@@ -217,7 +219,7 @@ pause "Press Enter to start"
 stage "Access: Zero Trust organization and one-time PIN (#199)"
 open_url "https://one.dash.cloudflare.com/"
 step "If prompted, create the Zero Trust organization (a payment method is required; Free plan, up to 50 users, not charged). Pick a team name."
-step "Settings > Authentication > Login methods > Add new > One-time PIN (it is off by default)."
+step "Check that One-time PIN is available as a login method (it is off by default). Stage 2 turns it on for the application."
 ask ACCESS_TEAM_NAME "Your team name (the <team> in <team>.cloudflareaccess.com):"
 ACCESS_TEAM_DOMAIN="https://${ACCESS_TEAM_NAME}.cloudflareaccess.com"
 if curl -fsS -o /dev/null --max-time 15 "${ACCESS_TEAM_DOMAIN}/cdn-cgi/access/certs"; then
@@ -229,13 +231,12 @@ fi
 
 # ── 2 ────────────────────────────────────────────────────────────────────
 stage "Access: application and allow-list policy (#199)"
-open_url "https://one.dash.cloudflare.com/"
-step "Access > Applications > Add an application > Self-hosted."
-step "Cover the production site, the preview URLs and the version URLs of the Worker nba-sheet-dashboard. Follow the dashboard for workers.dev; it was not verified which option applies."
-step "Add one Allow policy listing the owner's and friends' emails (type them in the dashboard only; do not paste them here). Login method: One-time PIN."
-step "Open the saved application and copy its Audience (AUD) tag."
+open_url "https://dash.cloudflare.com/?to=/:account/workers/services/view/nba-sheet-dashboard/production"
+step "In the Worker nba-sheet-dashboard: Security tab > Manage Worker policies. Choose All traffic, which covers the production site and the preview URLs."
+step "Add one Allow policy listing the owner's and friends' emails (type them in the dashboard only; do not paste them here)."
+step "In Zero Trust (https://one.dash.cloudflare.com/) > Applications, open the new application. Under Login methods, include One-time PIN; Cloudflare login can stay on too."
+step "In the same application's details, copy its Application Audience (AUD) tag."
 ask ACCESS_AUD "Paste the AUD tag (public, not a secret):"
-note "Write down what workers.dev steps actually worked; comment it on #199 without identifiers."
 
 # ── 3 ────────────────────────────────────────────────────────────────────
 stage "Worker variables ACCESS_TEAM_DOMAIN and ACCESS_AUD (#199)"
@@ -272,8 +273,8 @@ note "These four R2_* values must end up in the Pi checkout's .env. If this is n
 stage "Pi: uploader cron line and first upload (#200)"
 CHECKOUT="$(pwd)"
 say "On the Pi, in the nba_sheet checkout (after pulling this branch and running uv sync), run: mkdir -p logs"
-say "Add this line with crontab -e (one minute after the pipeline's 5-minute line):"
-printf '\n    1-59/5 * * * * %s/.venv/bin/python %s/snapshot_upload.py >> %s/logs/snapshot_upload.log 2>&1\n\n' "$CHECKOUT" "$CHECKOUT" "$CHECKOUT"
+say "Add this line with crontab -e (three minutes after each 5-minute pipeline run starts, so the run can finish):"
+printf '\n    3-59/5 * * * * %s/.venv/bin/python %s/snapshot_upload.py >> %s/logs/snapshot_upload.log 2>&1\n\n' "$CHECKOUT" "$CHECKOUT" "$CHECKOUT"
 note "A local browser_snapshot.json must exist or the uploader skips (the pipeline writes it)."
 if confirm "Is this the Pi checkout, so I can run the uploader once and check R2 now?"; then
   mkdir -p logs
@@ -312,7 +313,7 @@ for path in "" "/api/snapshot"; do
   fi
 done
 open_url "$SITE_URL"
-step "Log in with an allowed email: you get a PIN by email and see the dashboard with the real snapshot and its freshness label."
+step "Log in with an allowed email (choose the PIN option to get a code by email). You see the dashboard with the real snapshot and its freshness label."
 step "In a private window use a NOT-allowed email: no PIN arrives and nothing loads."
 step "Repeat for a preview URL. Then comment on #199 and #200 (no values) and tick them."
 pause "Press Enter when done"
