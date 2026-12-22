@@ -119,3 +119,10 @@ def test_normalize_projection_record_marks_missing_ownership(record: dict, missi
 
     assert normalized["DK Own Missing"] is missing
     assert normalized["DK Own"] == (22.5 if record.get("DK Own") == "22.5" else 0.0)
+
+
+def test_normalize_projection_record_marks_a_percent_string_as_missing_ownership() -> None:
+    # to_float reads "57.8%" as the fraction 0.578, which is not percentage points; the snapshot must not ship it.
+    normalized = normalize_projection_record({"DK Own": "57.8%"}, player_name="Player F")
+
+    assert normalized["DK Own Missing"] is True

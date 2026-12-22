@@ -17,8 +17,14 @@ def _str_value(value: Any, default: str = "") -> str:
 
 
 def _own_missing(record: Mapping[str, Any]) -> bool:
-    """True when the source gave no usable DK Own, which ``DK Own`` itself reports as 0."""
-    return bool(record.get("DK Own Missing")) or to_float(record.get("DK Own"), default=None) is None
+    """True when the source gave no usable DK Own, which ``DK Own`` itself reports as 0.
+
+    A percent string is not usable: ``to_float`` reads "57.8%" as 0.578, not 57.8 percentage points.
+    """
+    own = record.get("DK Own")
+    if isinstance(own, str) and own.strip().endswith("%"):
+        return True
+    return bool(record.get("DK Own Missing")) or to_float(own, default=None) is None
 
 
 def normalize_projection_record(record: Mapping[str, Any], player_name: str | None = None) -> ProjectionRecord:
