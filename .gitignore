@@ -45,6 +45,7 @@ tsconfig.tsbuildinfo
 client_secret.json
 cookies*.pkl
 config.json
+.env
 
 # ETR browser login lock
 etr_browser_login.lock
