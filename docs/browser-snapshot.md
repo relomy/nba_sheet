@@ -80,6 +80,7 @@ pipeline only writes the local file; [Upload](#upload) publishes it.
 | Field | Source |
 | --- | --- |
 | `players[].name`, `team`, `salary`, `projection`, `minutes` | The ETR table as written to the ETR Projections tab. ETR's `slateName` field holds the player's name; `slateId` holds a per-player ID, despite their misleading names. Rows with salary 0 are left out, as the Sheet does. Minutes are emitted as ETR sends them (0 in the 2026-12-04 probe). |
+| `players[].ownership` | Optional. ETR's projected DraftKings ownership (`DK Own`) in percentage points, for example `57.8`; 0 is kept as 0. Left out when ETR gave no value (the normalizer marks that with `DK Own Missing`, since it turns the value into 0) or the value is not a number from 0 to 100. The browser accepts snapshots with or without it, and rejects a present value outside 0 to 100. Points per $1K is not stored: the browser calculates it from the projection it shows. |
 | `players[].positions` | ETR's eligibility position, else the DK position, split on `/`: the lineup code's rule. |
 | `players[].id` | ETR's numeric `slateId` per-player ID on DK rows (`site` is `DK` or `DraftKings`); otherwise a key derived from the normalized name plus team. Non-numeric `slateId` values use the derived ID. Duplicate IDs skip the snapshot. |
 | `idScheme` | Optional, ignored by the browser: `"source"` when any numeric ETR `slateId` is used, otherwise `"derived"`. Individual rows without a usable source ID still use derived IDs. |

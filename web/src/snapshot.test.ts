@@ -50,6 +50,19 @@ describe("saved snapshot contract", () => {
     expect(result.recommendation.salary).toBe(50000);
   });
 
+  it("keeps optional ownership, including 0, and accepts players without it", () => {
+    const snapshot = exampleSnapshot();
+    snapshot.players = snapshot.players.map((player, index) => index === 0 ? { ...player, ownership: 57.8 } : index === 1 ? { ...player, ownership: 0 } : player);
+    const result = parseSnapshot(snapshot);
+    expect(result.players.map((player) => player.ownership).slice(0, 3)).toEqual([57.8, 0, undefined]);
+  });
+
+  it.each([["a string", "12"], ["negative", -1], ["over 100", 100.5], ["not finite", null]])("rejects ownership that is %s", (_label, ownership) => {
+    const snapshot = exampleSnapshot();
+    snapshot.players = snapshot.players.map((player, index) => index === 0 ? { ...player, ownership } : player);
+    expect(() => parseSnapshot(snapshot)).toThrow(/ownership/i);
+  });
+
   it.each([
     ["duplicate player", (snapshot: ReturnType<typeof exampleSnapshot>) => { snapshot.players = [...snapshot.players, snapshot.players[0]]; }],
     ["missing pool player", (snapshot: ReturnType<typeof exampleSnapshot>) => { snapshot.players = snapshot.players.slice(0, -1); }],

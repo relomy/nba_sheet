@@ -5,6 +5,7 @@ from typing import Any
 
 from nba_sheet.services.projections.parsing import normalize_salary_str, parse_metric, parse_salary_int_optional
 from nba_sheet.services.types import ProjectionRecord, ProjectionTable
+from nba_sheet.utils import to_float
 
 
 def _str_value(value: Any, default: str = "") -> str:
@@ -13,6 +14,11 @@ def _str_value(value: Any, default: str = "") -> str:
     if isinstance(value, str):
         return value
     return str(value)
+
+
+def _own_missing(record: Mapping[str, Any]) -> bool:
+    """True when the source gave no usable DK Own, which ``DK Own`` itself reports as 0."""
+    return bool(record.get("DK Own Missing")) or to_float(record.get("DK Own"), default=None) is None
 
 
 def normalize_projection_record(record: Mapping[str, Any], player_name: str | None = None) -> ProjectionRecord:
@@ -43,6 +49,8 @@ def normalize_projection_record(record: Mapping[str, Any], player_name: str | No
         "site": _str_value(record.get("site", "")),
         "slateId": _str_value(record.get("slateId", "")),
     }
+    if _own_missing(record):
+        normalized["DK Own Missing"] = True
     return normalized
 
 

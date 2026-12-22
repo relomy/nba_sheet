@@ -37,9 +37,12 @@ export function parseSnapshot(value: unknown): SlateSnapshot {
     if (!record(entry) || !nonempty(entry.id) || !nonempty(entry.name) || !nonempty(entry.team) || !Array.isArray(entry.positions) || !entry.positions.length || !entry.positions.every((position) => ["PG", "SG", "SF", "PF", "C"].includes(String(position))) || !finite(entry.salary) || entry.salary < 0 || !finite(entry.projection) || entry.projection < 0 || !finite(entry.minutes) || entry.minutes < 0) {
       throw new Error("Every player needs an ID, name, team, eligibility, nonnegative salary, projection, and minutes.");
     }
+    if (entry.ownership !== undefined && (!finite(entry.ownership) || entry.ownership < 0 || entry.ownership > 100)) {
+      throw new Error(`Player ${entry.id} ownership must be a number from 0 to 100 when present.`);
+    }
     if (ids.has(entry.id)) throw new Error(`Duplicate player ID: ${entry.id}`);
     ids.add(entry.id);
-    return { id: entry.id, name: entry.name, team: entry.team, positions: entry.positions, salary: entry.salary, projection: entry.projection, minutes: entry.minutes, locked: false, excluded: false };
+    return { id: entry.id, name: entry.name, team: entry.team, positions: entry.positions, salary: entry.salary, projection: entry.projection, minutes: entry.minutes, ...(entry.ownership === undefined ? {} : { ownership: entry.ownership }), locked: false, excluded: false };
   });
   const raw = value.recommendation;
   if (!record(raw) || !Array.isArray(raw.picks) || raw.picks.length !== SLOTS.length || !finite(raw.points) || !finite(raw.salary)) {

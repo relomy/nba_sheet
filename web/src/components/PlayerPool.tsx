@@ -28,6 +28,18 @@ const features = tableFeatures({
 
 const minutesColumn: ColumnDef<typeof features, Player> = { accessorKey: "minutes", sortFn: "basic", header: "MIN", cell: ({ getValue }) => <span className="muted tabular">{getValue<number>()}</span> };
 
+const blank = <span className="muted tabular" />;
+const valueColumn: ColumnDef<typeof features, Player> = {
+  id: "value", header: "PTS/$1K", sortFn: "basic", sortUndefined: "last",
+  accessorFn: (player) => player.salary > 0 ? player.projection / (player.salary / 1000) : undefined,
+  cell: ({ getValue }) => { const value = getValue<number | undefined>(); return value === undefined ? blank : <span className="muted tabular">{value.toFixed(2)}</span>; },
+};
+const ownColumn: ColumnDef<typeof features, Player> = {
+  id: "ownership", header: "OWN", sortFn: "basic", sortUndefined: "last",
+  accessorFn: (player) => player.ownership,
+  cell: ({ getValue }) => { const value = getValue<number | undefined>(); return value === undefined ? blank : <span className="muted tabular">{value.toFixed(1)}%</span>; },
+};
+
 export function PlayerPool({ players, selected, activeCount, searchRef, onUpdatePlayer }: { players: Player[]; selected: Set<string>; activeCount: number; searchRef: React.RefObject<HTMLInputElement | null>; onUpdatePlayer: (id: string, update: Partial<Player>) => void }) {
   const [query, setQuery] = useState("");
   const [positionFilter, setPositionFilter] = useState("All positions");
@@ -35,6 +47,7 @@ export function PlayerPool({ players, selected, activeCount, searchRef, onUpdate
   const [sorting, setSorting] = useState<SortingState>([{ id: "projection", desc: true }]);
   // Decided from the full pool, not the filtered rows, so searching never shows or hides the column.
   const showMinutes = useMemo(() => players.some((player) => player.minutes !== 0), [players]);
+  const showOwnership = useMemo(() => players.some((player) => player.ownership !== undefined), [players]);
   const columns = useMemo<ColumnDef<typeof features, Player>[]>(() => [
     {
       accessorKey: "name", header: "Player", sortFn: "text",
@@ -49,6 +62,8 @@ export function PlayerPool({ players, selected, activeCount, searchRef, onUpdate
       accessorKey: "projection", sortFn: "basic", header: "FPTS",
       cell: ({ row, getValue }) => <label className="projection-edit"><input aria-label={`Projection for ${row.original.name}`} type="number" min="0" step="0.1" value={getValue<number>()} onChange={(event) => onUpdatePlayer(row.original.id, { projection: Number(event.target.value) })} /><span>pts</span></label>,
     },
+    valueColumn,
+    ...(showOwnership ? [ownColumn] : []),
     ...(showMinutes ? [minutesColumn] : []),
     {
       id: "actions", header: "",
@@ -60,7 +75,7 @@ export function PlayerPool({ players, selected, activeCount, searchRef, onUpdate
         </div>;
       },
     },
-  ], [onUpdatePlayer, showMinutes]);
+  ], [onUpdatePlayer, showMinutes, showOwnership]);
 
   const table = useTable({
     features: features,
