@@ -1,3 +1,5 @@
+import pytest
+
 from nba_sheet.services.projections.provider_normalizer import (
     normalize_projection_record,
     normalize_projection_table,
@@ -100,3 +102,20 @@ def test_normalize_projection_table_uses_key_as_name_fallback() -> None:
     assert normalized["Player C"]["Salary"] == 6200
     assert normalized["Player C"]["Minutes"] == 31.0
     assert normalized["Player C"]["DK Points"] == 29.4
+
+
+@pytest.mark.parametrize(
+    ("record", "missing"),
+    [
+        ({"DK Own": None}, True),
+        ({"DK Own": "n/a"}, True),
+        ({}, True),
+        ({"DK Own": 0}, False),
+        ({"DK Own": "22.5"}, False),
+    ],
+)
+def test_normalize_projection_record_marks_missing_ownership(record: dict, missing: bool) -> None:
+    normalized = normalize_projection_record(record, player_name="Player E")
+
+    assert normalized["DK Own Missing"] is missing
+    assert normalized["DK Own"] == (22.5 if record.get("DK Own") == "22.5" else 0.0)
