@@ -1,9 +1,53 @@
 # Deploy the browser dashboard to Cloudflare Workers
 
-The dashboard is a static Vite app served from Cloudflare Workers Static Assets.
-The build writes `dist/`; it does not fetch Google Sheets data or need backend
-credentials. The Cloudflare config and deploy command are in the repository so
-the same settings work locally and in Workers Builds.
+The dashboard is a static Vite app served from Cloudflare Workers Static Assets,
+plus a small Worker (`web/worker/index.ts`) that serves the latest browser
+snapshot from R2 at `/api/snapshot`. The build writes `dist/`; it does not fetch
+Google Sheets data or need backend credentials. The deployed Worker does need an
+R2 bucket and two [Access variables](#access). The Cloudflare config and deploy
+command are in the repository so the same settings work locally and in Workers
+Builds.
+
+## Access
+
+The whole site, including preview and version URLs, sits behind one Cloudflare
+Access application with an email allow-list and one-time-PIN login. Set it up,
+and confirm it works, **before** the Worker reaches the production branch.
+
+Set these on the Worker under **Settings > Variables and Secrets** (runtime
+settings, not build variables). Keep their values out of the repository.
+
+| Name | Value |
+| --- | --- |
+| `ACCESS_TEAM_DOMAIN` | `https://<team-name>.cloudflareaccess.com`, with `https://` and no trailing slash |
+| `ACCESS_AUD` | the Access application's Audience (AUD) tag |
+
+`keep_vars: true` in `wrangler.jsonc` stops a deploy from removing them.
+
+Besides relying on Access, the Worker verifies the `Cf-Access-Jwt-Assertion`
+token itself: signature against the team's published keys, issuer, audience,
+expiry and not-before. It does not run for other paths, which rely on Access
+alone; the static bundle holds no real data.
+
+| `/api/snapshot` request | Response |
+| --- | --- |
+| No or invalid token, or either variable missing or empty | 403, without reading R2 |
+| The team's signing keys cannot be fetched or read | 503, without reading R2 |
+| Valid token, method other than `GET` | 405 |
+| Valid token, no snapshot object | 404 |
+| Valid token | 200, the object as JSON with `Cache-Control: no-store` |
+
+A rejected token logs `ACCESS_DENIED reason=<why>`; unavailable keys log
+`ACCESS_KEYS_UNAVAILABLE reason=<why>` (`npx wrangler tail`). The
+dashboard shows its synthetic example on any non-200 response, with a notice
+that loading failed unless the response is 404 (nothing published yet).
+
+## Bindings
+
+| Binding | Resource |
+| --- | --- |
+| `ASSETS` | `dist/`, with SPA fallback; the Worker runs first only for `/api/*` |
+| `SNAPSHOT_BUCKET` | R2 bucket `nba-sheet-snapshot`, see [Snapshot object](#snapshot-object) |
 
 ## Workers Builds settings
 
@@ -30,16 +74,18 @@ and Secrets**. The repository also contains a Python project, so automatic
 dependency detection may run `uv sync` even though this dashboard only needs
 Node.js; skipping automatic installation avoids coupling the frontend build to
 the Python toolchain. The build command installs the locked frontend dependencies
-with `npm ci` and builds the Vite app. Wrangler then reads `wrangler.jsonc` and
-uploads `dist/`. A push to the configured production branch can publish
-immediately, so check the production branch selection before enabling automatic
+with `npm ci` and builds the Vite app. Wrangler then reads `wrangler.jsonc`,
+bundles the Worker and uploads `dist/`. A push to the configured production
+branch deploys immediately, including the Worker that serves real data, so check
+[Access](#access) and the production branch selection before enabling automatic
 builds. Configure the feature branch as a preview branch in Workers Builds to
-get a branch preview. The top-level `previews: {}` block in `wrangler.jsonc`
-enables Wrangler Previews for this static app, which uses only top-level Worker
-settings. Wrangler Previews are separate from Workers Builds branch previews;
-deploying a feature branch with `npx wrangler deploy` is still a deployment, so
-use the preview workflow for feature branches and reserve production deploys for
-the configured production branch.
+get a branch preview. Wrangler Previews (`npx wrangler preview`) take their
+bindings from the `previews` block, not the top-level settings. That block is
+empty, so a preview gets no snapshot bucket and shows the synthetic example.
+`npx wrangler versions upload` and `npx wrangler deploy` use the top-level
+settings, so either one runs a feature branch's code against the production
+bucket: use the preview workflow for feature branches and reserve production
+deploys for the configured production branch.
 
 ## Local deployment
 
@@ -59,6 +105,23 @@ npx wrangler deploy --dry-run
 
 `dist/` is generated output and stays out of git. The worker's SPA fallback
 serves `index.html` for client-side routes.
+
+`npm run dev` runs no Worker; the dev server answers `/api/*` with 404, so the
+app shows the synthetic example as if nothing were published.
+`npx wrangler dev` runs the built app with the Worker, which answers 403 without
+a valid Access token.
+
+## Snapshot object
+
+The uploader (`docs/browser-snapshot.md#upload`) and the dashboard Worker share
+one private R2 object. The uploader owns the writes; the Worker only reads.
+
+- **Bucket:** `nba-sheet-snapshot`, named in `wrangler.jsonc`; the uploader's
+  `R2_BUCKET` must be the same. Create it (no jurisdiction) before the first
+  deploy.
+- **Key:** `browser_snapshot.json`, with content type `application/json`.
+
+Renaming either on one side breaks the other silently.
 
 ## Reading build logs
 

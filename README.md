@@ -55,6 +55,17 @@ Run the scheduler loop:
 uv run python the_scheduler.py
 ```
 
+Upload the latest browser snapshot to R2 (its own cron job; see
+[Upload](docs/browser-snapshot.md#upload)):
+
+```bash
+uv run python snapshot_upload.py
+```
+
+First-time setup of Cloudflare Access, R2 and the uploader cron line:
+`scripts/setup-dashboard-real-data.sh` (see
+[Deploy](docs/deploy-dashboard.md#access)).
+
 ## Configuration
 
 - Copy `config.json.sample` to `config.json` for non-secret settings.
@@ -81,7 +92,7 @@ Common lineup/notification controls:
 
 ## API Reference
 
-- CLI wrappers: `main.py`, `the_scheduler.py`
+- CLI wrappers: `main.py`, `the_scheduler.py`, `snapshot_upload.py`
 - CLI implementation: `src/nba_sheet/cli/`
 - Pipeline entrypoint: `src/nba_sheet/pipeline.py`
 - Service modules: `src/nba_sheet/services/`

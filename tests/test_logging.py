@@ -30,9 +30,9 @@ def test_configure_logging_sets_level_and_squelches_noisy_loggers(monkeypatch, t
         expected_filename = f"{as_read_in(FIXED_NOW):%Y-%m-%d}.log"
         assert Path(file_handlers[0].baseFilename) == tmp_path / expected_filename
 
-        assert logging.getLogger("googleapiclient.discovery").level == logging.INFO
-        assert logging.getLogger("urllib3").level == logging.INFO
-        assert logging.getLogger("pulp.apis.core").level == logging.INFO
+        # At DEBUG, botocore logs every R2 request's signed headers.
+        quieted = ["googleapiclient.discovery", "urllib3", "pulp.apis.core", "boto3", "botocore", "s3transfer"]
+        assert [logging.getLogger(name).level for name in quieted] == [logging.INFO] * len(quieted)
 
         logging_module.configure_logging()
         assert len(root_logger.handlers) == 2
