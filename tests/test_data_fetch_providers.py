@@ -148,19 +148,37 @@ def test_fetch_etr_data_uses_fresh_cache_when_transports_fail(monkeypatch) -> No
     assert (all_slates, available, updated_at) == ({}, True, previous)
 
 
-def test_fetch_etr_data_ignores_a_cache_written_before_ownership_was_marked(monkeypatch) -> None:
+_OLD_SHAPE_CACHE = {"Player A": {"DK Points": "32", "DK Own": 0.0}}
+
+
+def test_fetch_etr_data_reparses_instead_of_using_a_cache_written_before_ownership_was_marked(monkeypatch) -> None:
     previous = datetime(2026, 2, 8, 18, 0, tzinfo=UTC)
     monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path, _now: 30)
     # An old cache holds 0.0 for a player ETR gave no ownership for, with nothing to say it was missing.
-    monkeypatch.setattr(data_fetch, "load_etr_player_data", lambda: {"Player A": {"DK Points": "32", "DK Own": 0.0}})
-    check = update_check(last_updated_on_etr=previous)
-
-    main, _all_slates, available, _updated_at = data_fetch.fetch_etr_data(
-        check,
-        cast(Any, _EtrServiceFake()),
-        force_update=False,
-        constraints_changed=False,
-        now=FIXED_NOW,
+    monkeypatch.setattr(data_fetch, "load_etr_player_data", lambda: _OLD_SHAPE_CACHE)
+    saved: dict[str, ProjectionTable] = {}
+    monkeypatch.setattr(data_fetch, "save_etr_player_data", lambda table: saved.setdefault("table", table))
+    fresh: ProjectionTable = {"Player A": {"DK Points": "33", "DK Own": "12.5"}}  # type: ignore[typeddict-item]
+    check = update_check(
+        last_updated_on_etr=previous, etr_projections=ProviderFetchResult(records=fresh, records_all=fresh)
     )
 
-    assert (main, available) == ({}, False)
+    main, _all_slates, available, _updated_at = data_fetch.fetch_etr_data(
+        check, cast(Any, _EtrServiceFake()), force_update=False, constraints_changed=False, now=FIXED_NOW
+    )
+
+    assert (main["Player A"]["DK Points"], main["Player A"]["DK Own Missing"], available) == (33.0, False, True)
+    assert saved["table"] == main
+
+
+def test_fetch_etr_data_uses_a_cache_written_before_ownership_was_marked_with_ownership_unknown(monkeypatch) -> None:
+    previous = datetime(2026, 2, 8, 18, 0, tzinfo=UTC)
+    monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path, _now: 30)
+    monkeypatch.setattr(data_fetch, "load_etr_player_data", lambda: _OLD_SHAPE_CACHE)
+    check = update_check(last_updated_on_etr=previous)  # ETR was not contacted, so there is nothing to re-parse
+
+    main, _all_slates, available, _updated_at = data_fetch.fetch_etr_data(
+        check, cast(Any, _EtrServiceFake()), force_update=False, constraints_changed=False, now=FIXED_NOW
+    )
+
+    assert (main["Player A"]["DK Points"], main["Player A"]["DK Own Missing"], available) == (32.0, True, True)

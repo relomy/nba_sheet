@@ -47,15 +47,21 @@ def _etr_tables(check: UpdateCheck, logger: logging.Logger) -> tuple[ProjectionT
     return normalize_projection_table(fetched.records), normalize_projection_table(fetched.records_all)
 
 
-def _fresh_cached_etr(now: datetime, logger: logging.Logger) -> ProjectionTable:
-    """The cached ETR table when it is recent enough to use, else empty."""
+def _fresh_cached_etr(now: datetime, logger: logging.Logger, *, can_reparse: bool) -> ProjectionTable:
+    """The cached ETR table when it is recent enough to use, else empty.
+
+    A cache written before ownership was marked cannot tell a missing value from a real 0. With a fresh parse
+    to fall back on it is skipped; without one it is used with every ownership marked missing.
+    """
     cache_age = _cache_age_seconds(ETR_CACHE_FILE, now)
     if cache_age is None or cache_age > ETR_CACHE_MAX_AGE_SECONDS:
         return {}
     cached = load_etr_player_data()
-    # A cache written before ownership was marked cannot tell a missing value from a real 0.
     if not all("DK Own Missing" in record for record in cached.values()):
-        return {}
+        if can_reparse:
+            return {}
+        for record in cached.values():
+            record["DK Own Missing"] = True
     table = normalize_projection_table(cached)
     if table:
         logger.info("Using cached ETR projections (age %.0fs).", cache_age)
@@ -79,7 +85,7 @@ def fetch_etr_data(
             etr_data_available = True
             save_etr_player_data(data_dict)
     else:
-        cached = _fresh_cached_etr(now, logger)
+        cached = _fresh_cached_etr(now, logger, can_reparse=bool(data_dict))
         if cached:
             data_dict, etr_data_available = cached, True
         if not etr_data_available:
