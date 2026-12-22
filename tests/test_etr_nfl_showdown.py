@@ -28,7 +28,9 @@ def test_showdown_publishes_all_draftkings_slates_with_fetch_metadata(nfl_state,
 
     etr_nfl.publish_nfl_projections(services, SHOWDOWN_NOW, state=nfl_state)
 
-    services.etr_service.get.assert_called_once_with("https://establishtherun.com/nfl-showdown-projections/")
+    services.etr_service.get.assert_called_once_with(
+        "https://establishtherun.com/draftkings-showdown-and-fanduel-single-game-projections/"
+    )
     body, meta = services.sheet.write_values_to_sheet_range.call_args_list
     assert body.args[0][0] == etr_nfl._SHOWDOWN_HEADERS
     assert body.args[0][1:] == [
@@ -191,7 +193,10 @@ def test_showdown_terminal_response_starts_shared_cooldown(nfl_state, status, bo
     etr_nfl.publish_nfl_projections(services, SHOWDOWN_NOW, state=nfl_state)
 
     service.session.get.assert_called_once()
-    assert service.session.get.call_args.args[0] == "https://establishtherun.com/nfl-showdown-projections/"
+    assert (
+        service.session.get.call_args.args[0]
+        == "https://establishtherun.com/draftkings-showdown-and-fanduel-single-game-projections/"
+    )
     services.sheet.write_values_to_sheet_range.assert_not_called()
     assert cooldown.peek().category == category
 
