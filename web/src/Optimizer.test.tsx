@@ -103,3 +103,23 @@ describe("optimizer pool table", () => {
     expect(screen.getByText("No players match")).toBeDefined();
   });
 });
+
+describe("optimizer minutes column", () => {
+  const player = (id: string, name: string, minutes: number): Player =>
+    ({ id, name, team: "BOS", positions: ["PG"], salary: 5000, projection: 30, minutes, locked: false, excluded: false });
+  const renderPool = (pool: Player[]) => render(<Optimizer initialPlayers={pool} onBack={vi.fn()} onPlayersChange={vi.fn()} onPoolChanged={vi.fn()} onSolved={vi.fn()} theme="light" onThemeChange={vi.fn()} />);
+
+  it("hides the MIN column when every player has 0 minutes", () => {
+    renderPool([player("1", "Bob Carter", 0), player("2", "alice Young", 0)]);
+    expect(screen.getByRole("button", { name: /^FPTS/ })).toBeDefined();
+    expect(screen.queryByRole("button", { name: /^MIN/ })).toBeNull();
+  });
+
+  it("shows the MIN column when any player has minutes, even if a search leaves only zero-minute players", () => {
+    renderPool([player("1", "Bob Carter", 0), player("2", "alice Young", 0), player("3", "Carl Adams", 28)]);
+    expect(screen.getByRole("button", { name: /^MIN/ })).toBeDefined();
+    fireEvent.change(screen.getByLabelText("Search players"), { target: { value: "alice" } });
+    expect(document.querySelectorAll(".player-name").length).toBe(1);
+    expect(screen.getByRole("button", { name: /^MIN/ })).toBeDefined();
+  });
+});
