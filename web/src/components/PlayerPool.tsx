@@ -26,11 +26,15 @@ const features = tableFeatures({
   sortFns: { basic: sortFn_basic, text: sortFn_text },
 });
 
+const minutesColumn: ColumnDef<typeof features, Player> = { accessorKey: "minutes", sortFn: "basic", header: "MIN", cell: ({ getValue }) => <span className="muted tabular">{getValue<number>()}</span> };
+
 export function PlayerPool({ players, selected, activeCount, searchRef, onUpdatePlayer }: { players: Player[]; selected: Set<string>; activeCount: number; searchRef: React.RefObject<HTMLInputElement | null>; onUpdatePlayer: (id: string, update: Partial<Player>) => void }) {
   const [query, setQuery] = useState("");
   const [positionFilter, setPositionFilter] = useState("All positions");
   const [teamFilter, setTeamFilter] = useState("All teams");
   const [sorting, setSorting] = useState<SortingState>([{ id: "projection", desc: true }]);
+  // Decided from the full pool, not the filtered rows, so searching never shows or hides the column.
+  const showMinutes = useMemo(() => players.some((player) => player.minutes !== 0), [players]);
   const columns = useMemo<ColumnDef<typeof features, Player>[]>(() => [
     {
       accessorKey: "name", header: "Player", sortFn: "text",
@@ -45,7 +49,7 @@ export function PlayerPool({ players, selected, activeCount, searchRef, onUpdate
       accessorKey: "projection", sortFn: "basic", header: "FPTS",
       cell: ({ row, getValue }) => <label className="projection-edit"><input aria-label={`Projection for ${row.original.name}`} type="number" min="0" step="0.1" value={getValue<number>()} onChange={(event) => onUpdatePlayer(row.original.id, { projection: Number(event.target.value) })} /><span>pts</span></label>,
     },
-    { accessorKey: "minutes", sortFn: "basic", header: "MIN", cell: ({ getValue }) => <span className="muted tabular">{getValue<number>()}</span> },
+    ...(showMinutes ? [minutesColumn] : []),
     {
       id: "actions", header: "",
       cell: ({ row }) => {
@@ -56,7 +60,7 @@ export function PlayerPool({ players, selected, activeCount, searchRef, onUpdate
         </div>;
       },
     },
-  ], [onUpdatePlayer]);
+  ], [onUpdatePlayer, showMinutes]);
 
   const table = useTable({
     features: features,
