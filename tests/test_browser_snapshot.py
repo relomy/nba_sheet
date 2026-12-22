@@ -9,15 +9,7 @@ import pytest
 from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs, build_browser_snapshot
 from nba_sheet.services.projections.provider_normalizer import normalize_projection_table
 from nba_sheet.services.types import ProjectionTable
-from tests.browser_snapshot_helpers import (
-    CAPTURED_AT,
-    ETR_UPDATED_AT,
-    SMALL_POOL,
-    TIPOFFS,
-    etr_opto,
-    etr_record,
-    etr_table,
-)
+from tests.browser_snapshot_helpers import CAPTURED_AT, ETR_UPDATED_AT, SMALL_POOL, TIPOFFS, etr_opto, etr_table
 
 
 def _skip_reasons(caplog: pytest.LogCaptureFixture) -> list[str]:
@@ -266,14 +258,10 @@ def test_builds_full_snapshot_from_etr_table_and_opto() -> None:
 def _players_by_name(own_by_name: dict[str, float | str | None]) -> dict[str, dict]:
     table = etr_table()
     for name, own in own_by_name.items():
-        table[name] = etr_record(*_row(name)[:7], own=own)  # type: ignore[arg-type]
+        table[name] = {**table[name], "DK Own": own}
     snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT))
     assert snapshot is not None
     return {player["name"]: player for player in snapshot["players"]}
-
-
-def _row(name: str) -> tuple:
-    return next(row for row in SMALL_POOL if row[0] == name)
 
 
 def test_ownership_is_kept_including_zero_and_omitted_when_missing_or_invalid() -> None:
@@ -290,10 +278,11 @@ def test_ownership_is_kept_including_zero_and_omitted_when_missing_or_invalid() 
 
 
 def test_missing_ownership_survives_the_normalizer_as_missing_not_zero() -> None:
+    base = etr_table()
     records: ProjectionTable = {
-        "Ava Point": {**etr_record(*_row("Ava Point")[:7]), "DK Own": None},
-        "Ben Shooter": {**etr_record(*_row("Ben Shooter")[:7]), "DK Own": 0},
-        "Cal Wing": {**etr_record(*_row("Cal Wing")[:7]), "DK Own": "22.5"},
+        "Ava Point": {**base["Ava Point"], "DK Own": None},
+        "Ben Shooter": {**base["Ben Shooter"], "DK Own": 0},
+        "Cal Wing": {**base["Cal Wing"], "DK Own": "22.5"},
     }
     table = normalize_projection_table(records)
     table = normalize_projection_table(table)  # a cached table is normalized again

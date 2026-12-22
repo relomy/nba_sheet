@@ -44,7 +44,6 @@ def etr_record(
     minutes: float,
     slate_id: str = "",
     site: str = "DK",
-    own: float | str | None = None,
 ):
     return cast(
         ProjectionRecord,
@@ -59,7 +58,6 @@ def etr_record(
             "Minutes": minutes,
             "site": site,
             "slateId": slate_id,
-            **({} if own is None else {"DK Own": own}),
         },
     )
 
