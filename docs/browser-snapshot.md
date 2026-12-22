@@ -29,7 +29,7 @@ optimizer work.
   "capturedAt": "2026-10-28T18:12:00Z",
   "metric": "Averaged DK Points",
   "players": [
-    { "id": "stable-player-id", "name": "Player Name", "team": "BOS", "positions": ["SG", "SF"], "salary": 6500, "projection": 32.6, "minutes": 34 }
+    { "id": "stable-player-id", "name": "Player Name", "team": "BOS", "positions": ["SG", "SF"], "salary": 6500, "projection": 32.6, "minutes": 34, "ownership": 12.5 }
   ],
   "recommendation": {
     "picks": [{ "playerId": "stable-player-id", "slot": "SG" }],
