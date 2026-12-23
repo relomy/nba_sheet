@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import { formatNfl, NFL_COLUMNS, NFL_LABELS, nflSlates, slateOf, sortNfl, type NflColumn, type NflFile, type NflPlayer, type NflSource } from "./nfl";
+import { shortMoney } from "./model";
 import { fetchNfl, type PublishedNfl } from "./nfl-loader";
 import "./nfl.css";
 
@@ -14,8 +15,14 @@ function ageText(time: string, kind: "etr_updated_at" | "fetched_at"): string {
 }
 
 function Cell({ column, player }: { column: NflColumn; player: NflPlayer }) {
-  const value = formatNfl(player[column.key], column.format);
-  if (column.key !== "player") return <td className={`${column.wide ? "nfl-wide " : ""}${column.format === "text" ? "" : "nfl-num"}`}>{value}</td>;
+  const raw = player[column.key];
+  const value = formatNfl(raw, column.format);
+  if (column.key !== "player") {
+    const className = `${column.wide ? "nfl-wide " : ""}${column.format === "text" ? "" : "nfl-num"}`;
+    // Money shows in full on desktop and in thousands on phones; the CSS shows one of the two. Blank stays blank.
+    if (column.format === "money" && typeof raw === "number") return <td className={className}><span className="money-full">{value}</span><span className="money-short">{shortMoney(raw)}</span></td>;
+    return <td className={className}>{value}</td>;
+  }
   const meta = [player.position, player.team, player.opponent ? `vs ${player.opponent}` : null].filter(Boolean).join(" · ");
   return <td><div className="nfl-player"><span className="nfl-name">{value}</span><span className="nfl-meta">{meta}</span></div></td>;
 }
@@ -40,7 +47,7 @@ function NflTable({ source, file }: { source: NflSource; file: NflFile }) {
     </div>
     <div className="nfl-scroll"><table className="nfl-table">
       <thead><tr>{columns.map((column) => <th key={column.key} className={column.wide ? "nfl-wide" : ""} aria-sort={sort.key === column.key ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}>
-        <button onClick={() => toggle(column.key)}>{column.label}{sort.key === column.key && (sort.direction === "asc" ? <ArrowUp size={10} /> : <ArrowDown size={10} />)}</button></th>)}</tr></thead>
+        <button aria-label={column.label} onClick={() => toggle(column.key)}>{column.short ? <><span className="nfl-label-full">{column.label}</span><span className="nfl-label-short">{column.short}</span></> : column.label}{sort.key === column.key && (sort.direction === "asc" ? <ArrowUp size={10} /> : <ArrowDown size={10} />)}</button></th>)}</tr></thead>
       <tbody>{rows.map((player, index) => <tr key={`${player.player}-${player.slate ?? ""}-${index}`}>{columns.map((column) => <Cell key={column.key} column={column} player={player} />)}</tr>)}</tbody>
     </table></div>
     <div className="nfl-count">{rows.length} of {source === "main" ? file.players.length : file.players.filter((player) => slateOf(player) === slate).length} players</div>

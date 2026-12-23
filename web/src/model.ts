@@ -23,6 +23,9 @@ export function eligible(player: Player, slot: Slot): boolean {
 
 export const money = (value: number) => `$${value.toLocaleString("en-US")}`;
 
+// DraftKings salaries are multiples of 100, so thousands with one decimal lose nothing; anything else keeps its full figure.
+export const shortMoney = (value: number) => value > 0 && value % 100 === 0 ? `$${(value / 1000).toFixed(1)}K` : money(value);
+
 
 export const poolFingerprint = (players: Player[]) =>
   players.map(({ id, projection, locked, excluded }) => `${id}:${projection}:${locked ? 1 : 0}:${excluded ? 1 : 0}`).join("|");

@@ -3,7 +3,8 @@ export type NflSource = "main" | "showdown";
 export type NflValue = string | number | null;
 export type NflPlayer = Record<string, NflValue>;
 export type NflFile = { source: NflSource; time: string; timeKind: "etr_updated_at" | "fetched_at"; players: NflPlayer[] };
-export type NflColumn = { key: string; label: string; format: "text" | "money" | "number" | "percent"; wide?: boolean };
+/** `short` is the heading shown on phones; `label` stays the accessible name. */
+export type NflColumn = { key: string; label: string; format: "text" | "money" | "number" | "percent"; wide?: boolean; short?: string };
 
 export const NFL_ROUTES: Record<NflSource, string> = { main: "/api/nfl/main", showdown: "/api/nfl/showdown" };
 export const NFL_LABELS: Record<NflSource, string> = { main: "Main", showdown: "Showdown" };
@@ -11,17 +12,19 @@ export const NFL_LABELS: Record<NflSource, string> = { main: "Main", showdown: "
 const text = (key: string, label: string, wide = true): NflColumn => ({ key, label, format: "text", wide });
 const num = (key: string, label: string, format: NflColumn["format"] = "number"): NflColumn => ({ key, label, format });
 
-// The player, salary, projection and points per $1k come first: they are what a phone shows without scrolling.
+// The player, salary, projection, points per $1k and ownership come first: they are what a phone shows without scrolling.
 export const NFL_COLUMNS: Record<NflSource, NflColumn[]> = {
   main: [
     { key: "player", label: "Player", format: "text" }, text("position", "Pos"), text("team", "Team"), text("opponent", "Opp"),
-    num("salary", "Salary", "money"), num("projection", "Proj"), num("points_per_1k", "Pts/$1k"), num("floor", "Floor"), num("ceiling", "Ceiling"),
-    num("small_own", "Small own", "percent"), num("large_own", "Large own", "percent"),
+    num("salary", "Salary", "money"), num("projection", "Proj"), num("points_per_1k", "Pts/$1k"),
+    { ...num("small_own", "Small own", "percent"), short: "Sm own" }, { ...num("large_own", "Large own", "percent"), short: "Lg own" },
+    num("floor", "Floor"), num("ceiling", "Ceiling"),
   ],
   showdown: [
     { key: "player", label: "Player", format: "text" }, text("position", "Pos"), text("team", "Team"),
-    num("salary", "Salary", "money"), num("projection", "Proj"), num("points_per_1k", "Pts/$1k"), num("ceiling", "Ceiling"),
-    num("total_own", "Total own", "percent"), num("cpt_own", "CPT own", "percent"), num("cpt_salary", "CPT salary", "money"), num("cpt_projection", "CPT proj"),
+    num("salary", "Salary", "money"), num("projection", "Proj"), num("points_per_1k", "Pts/$1k"),
+    { ...num("total_own", "Total own", "percent"), short: "Own" }, num("cpt_own", "CPT own", "percent"),
+    num("ceiling", "Ceiling"), num("cpt_salary", "CPT salary", "money"), num("cpt_projection", "CPT proj"),
   ],
 };
 

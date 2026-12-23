@@ -16,7 +16,7 @@ import {
 import { ArrowDownUp, Ban, Check, ChevronDown, Filter, LockKeyhole, Search } from "lucide-react";
 import type { Player } from "../model";
 import type { TopLineups } from "../snapshot";
-import { money } from "../model";
+import { money, shortMoney } from "../model";
 
 const features = tableFeatures({
   columnFilteringFeature,
@@ -28,9 +28,6 @@ const features = tableFeatures({
 });
 
 const minutesColumn: ColumnDef<typeof features, Player> = { accessorKey: "minutes", sortFn: "basic", header: "MIN", cell: ({ getValue }) => <span className="muted tabular">{getValue<number>()}</span> };
-
-// DraftKings salaries are multiples of 100, so thousands with one decimal lose nothing; anything else keeps its full figure.
-const shortMoney = (value: number) => value > 0 && value % 100 === 0 ? `$${(value / 1000).toFixed(1)}K` : money(value);
 
 const blank = <span className="muted tabular" />;
 const valueColumn: ColumnDef<typeof features, Player> = {

@@ -10,21 +10,49 @@ beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
 const routes = (answers: Record<string, () => Response>) => vi.stubGlobal("fetch", vi.fn(async (url: string) => answers[url]()));
 const show = async () => { render(<NflView />); await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); }); };
 const names = () => screen.getAllByRole("row").slice(1).map((row) => row.querySelector(".nfl-name")!.textContent);
+/** Each column's full name, which is also its accessible name at every width. */
+const headings = () => screen.getAllByRole("columnheader").map((header) => header.querySelector("button")!.getAttribute("aria-label"));
+const cellOf = (player: string, heading: string) => within(screen.getByText(player).closest("tr")!).getAllByRole("cell")[headings().indexOf(heading)];
 
 describe("the NFL view with uploaded data", () => {
   beforeEach(() => routes({ "/api/nfl/main": () => Response.json(main), "/api/nfl/showdown": () => Response.json(showdown) }));
 
-  it("shows the Main columns, blanks as blank and zeros as zero", async () => {
+  it("shows the Main columns with ownership right after points per $1k, blanks as blank and zeros as zero", async () => {
     await show();
 
-    const headers = screen.getAllByRole("columnheader").map((header) => header.textContent);
-    expect(headers).toEqual(["Player", "Pos", "Team", "Opp", "Salary", "Proj", "Pts/$1k", "Floor", "Ceiling", "Small own", "Large own"]);
-    const row = (name: string) => within(screen.getByText(name).closest("tr")!).getAllByRole("cell").map((cell) => cell.textContent);
-    expect(row("Made Up Runner")[7]).toBe("");
-    expect(row("Made Up Runner")[9]).toBe("");
-    expect(row("Zed Receiver")[7]).toBe("0");
-    expect(row("Zed Receiver")[9]).toBe("0%");
-    expect(row("Sample Quarterback")[4]).toBe("$8,800");
+    expect(headings()).toEqual(["Player", "Pos", "Team", "Opp", "Salary", "Proj", "Pts/$1k", "Small own", "Large own", "Floor", "Ceiling"]);
+    expect(cellOf("Made Up Runner", "Floor").textContent).toBe("");
+    expect(cellOf("Made Up Runner", "Small own").textContent).toBe("");
+    expect(cellOf("Zed Receiver", "Floor").textContent).toBe("0");
+    expect(cellOf("Zed Receiver", "Small own").textContent).toBe("0%");
+  });
+
+  it("shows a salary in full and in thousands, one of the two at a time by CSS", async () => {
+    await show();
+
+    const salary = cellOf("Sample Quarterback", "Salary");
+    expect(salary.querySelector(".money-full")!.textContent).toBe("$8,800");
+    expect(salary.querySelector(".money-short")!.textContent).toBe("$8.8K");
+  });
+
+  it("keeps a blank salary blank and shows a zero salary as $0 in both forms", async () => {
+    const edited = { ...main, players: main.players.map((player) => (
+      player.player === "Made Up Runner" ? { ...player, salary: null } : player.player === "Zed Receiver" ? { ...player, salary: 0 } : player)) };
+    routes({ "/api/nfl/main": () => Response.json(edited), "/api/nfl/showdown": () => Response.json(showdown) });
+    await show();
+
+    expect(cellOf("Made Up Runner", "Salary").textContent).toBe("");
+    expect(cellOf("Made Up Runner", "Salary").querySelector(".money-short")).toBeNull();
+    expect(cellOf("Zed Receiver", "Salary").querySelector(".money-full")!.textContent).toBe("$0");
+    expect(cellOf("Zed Receiver", "Salary").querySelector(".money-short")!.textContent).toBe("$0");
+  });
+
+  it("gives the ownership headings full names, with shorter visible labels for phones", async () => {
+    await show();
+
+    expect(screen.getByRole("button", { name: "Small own" }).querySelector(".nfl-label-short")!.textContent).toBe("Sm own");
+    expect(screen.getByRole("button", { name: "Large own" }).querySelector(".nfl-label-short")!.textContent).toBe("Lg own");
+    expect(screen.getByRole("button", { name: "Floor" }).querySelector(".nfl-label-short")).toBeNull();
   });
 
   it("labels Main's time as ETR's and Showdown's as when we fetched it", async () => {
@@ -65,8 +93,13 @@ describe("the NFL view with uploaded data", () => {
     expect(names()).not.toContain("Zed Receiver");
     fireEvent.change(slate, { target: { value: "KC@DEN" } });
     expect(names()).toContain("Zed Receiver");
-    expect(screen.getAllByRole("columnheader").map((header) => header.textContent)).toEqual(
-      ["Player", "Pos", "Team", "Salary", "Proj", "Pts/$1k", "Ceiling", "Total own", "CPT own", "CPT salary", "CPT proj"]);
+    expect(headings()).toEqual(
+      ["Player", "Pos", "Team", "Salary", "Proj", "Pts/$1k", "Total own", "CPT own", "Ceiling", "CPT salary", "CPT proj"]);
+    expect(screen.getByRole("button", { name: "Total own" }).querySelector(".nfl-label-short")!.textContent).toBe("Own");
+    expect(screen.getByRole("button", { name: "CPT own" }).querySelector(".nfl-label-short")).toBeNull();
+    const cptSalary = cellOf("Zed Receiver", "CPT salary");
+    expect(cptSalary.querySelector(".money-full")!.textContent).toBe("$7,500");
+    expect(cptSalary.querySelector(".money-short")!.textContent).toBe("$7.5K");
   });
 
   it("lists Showdown rows with no slate under their own option, last", async () => {
