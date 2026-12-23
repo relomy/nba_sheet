@@ -255,10 +255,8 @@ def _publish_rows(
     sheet: DfsSheetService, source: str, players: list[dict], rows: list[list[str]], stamp: datetime
 ) -> None:
     """Write the worksheet, then save the parsed rows; Main's time is ETR's, Showdown's is when it was fetched."""
-    if source == "Main":
-        _save_nfl(source, stamp, players, _write_if_newer(sheet, stamp, rows))
-    else:
-        _save_nfl(source, stamp, players, _write_if_changed(sheet, rows, stamp))
+    written = _write_if_newer(sheet, stamp, rows) if source == "Main" else _write_if_changed(sheet, rows, stamp)
+    _save_nfl(source, stamp, players, written)
 
 
 def _save_nfl(source: str, time: datetime, players: list[dict], written: bool) -> None:
