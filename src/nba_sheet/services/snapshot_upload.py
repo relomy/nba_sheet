@@ -5,7 +5,6 @@ from __future__ import annotations
 import logging
 import os
 from dataclasses import dataclass, field, fields
-from pathlib import Path
 from typing import Protocol
 
 # The dashboard Worker reads this key; renaming it breaks the Worker silently.
@@ -49,8 +48,7 @@ def r2_client(settings: R2Settings) -> ObjectStoreClient:
     )
 
 
-def upload_snapshot(path: Path, client: ObjectStoreClient, bucket: str) -> None:
-    """Overwrite the snapshot object with the file's bytes; client errors propagate."""
-    body = path.read_bytes()
+def upload_snapshot(body: bytes, client: ObjectStoreClient, bucket: str) -> None:
+    """Overwrite the snapshot object with these bytes; client errors propagate."""
     client.put_object(Bucket=bucket, Key=SNAPSHOT_KEY, Body=body, ContentType="application/json")
     logger.info("SNAPSHOT_UPLOADED bucket=%s key=%s bytes=%d", bucket, SNAPSHOT_KEY, len(body))

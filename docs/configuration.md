@@ -69,9 +69,13 @@ FLabs credentials are not required while `fetch_flabs_data` is `false`.
 
 The DFS Sheet holds only the current slate: each run overwrites it in place, and it keeps no history.
 
-`NBA_SHEET_BROWSER_SNAPSHOT_FILE` overrides where the browser snapshot is written (absolute, or
-relative to the repo root). It defaults to `browser_snapshot.json` in the repo root, which
-`.gitignore` leaves untracked. The uploader reads the same location. (`config.py:browser_snapshot_path`)
+`NBA_SHEET_RUN_RESULTS_FILE` overrides where the pipeline saves the results the snapshot is built from
+(absolute, or relative to the repo root). It defaults to `run_results.json` in the repo root, which `.gitignore`
+leaves untracked. (`config.py:run_results_path`)
+
+`NBA_SHEET_BROWSER_SNAPSHOT_FILE` overrides where the uploader writes the browser snapshot it builds from those
+results (absolute, or relative to the repo root). It defaults to `browser_snapshot.json` in the repo root, which
+`.gitignore` leaves untracked, and the uploader uploads the same file. (`config.py:browser_snapshot_path`)
 
 **Snapshot upload (R2)**
 

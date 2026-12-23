@@ -214,6 +214,10 @@ def browser_snapshot_path() -> Path:
     return _path_from_env("NBA_SHEET_BROWSER_SNAPSHOT_FILE", repo_file("browser_snapshot.json"))
 
 
+def run_results_path() -> Path:
+    return _path_from_env("NBA_SHEET_RUN_RESULTS_FILE", repo_file("run_results.json"))
+
+
 def logs_dir_path() -> Path:
     return _path_from_env("NBA_SHEET_LOG_DIR", repo_file("logs"))
 

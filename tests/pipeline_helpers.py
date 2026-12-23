@@ -132,7 +132,7 @@ class DepsFactory:
             "handle_notifications_and_changes": cast(HandleNotificationsAndChanges, fns["notify"]),
             "write_final_outputs": cast(FinalOutputsWriter, fns["final_out"]),
             "write_last_updated": fns["write_last"],
-            "write_browser_snapshot": lambda *_args: None,
+            "save_run_results": lambda *_args: None,
             "notification_state_store": self.state_store,
             "topn_notification_state_store": self.topn_state_store,
             "clock": self.clock,

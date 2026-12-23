@@ -5,32 +5,12 @@ from types import SimpleNamespace
 import pytest
 
 from nba_sheet.cli import snapshot_upload
+from tests.snapshot_upload_helpers import SETTINGS, FakeClient
 
-SETTINGS = {
-    "R2_BUCKET": "test-bucket",
-    "R2_ACCOUNT_ID": "test-account",
-    "R2_ACCESS_KEY_ID": "test-key-id",
-    "R2_SECRET_ACCESS_KEY": "test-secret",
-}
+pytestmark = pytest.mark.usefixtures("hermetic_entry_point")
+
 # Not what a JSON round trip would produce, so re-serialising it fails the byte comparison.
 SNAPSHOT_BYTES = b'{ "snapshotId": "s1",\n  "players": ["Jokic\\u0107", "Don\xc4\x8di\xc4\x87"] }\n'
-
-
-class FakeClient:
-    def __init__(self):
-        self.puts = []
-
-    def put_object(self, **kwargs):
-        self.puts.append(kwargs)
-
-
-@pytest.fixture(autouse=True)
-def hermetic_entry_point(monkeypatch):
-    """Keep a developer's .env and the real log handlers out of the entry point."""
-    monkeypatch.setattr(snapshot_upload, "load_dotenv", lambda: None)
-    monkeypatch.setattr(snapshot_upload, "configure_logging", lambda: None)
-    for name, value in SETTINGS.items():
-        monkeypatch.setenv(name, value)
 
 
 @pytest.fixture
@@ -56,6 +36,10 @@ def test_every_run_puts_the_snapshot_bytes_to_the_fixed_key(snapshot_file):
     assert client.puts == [expected, expected]
 
 
+def upload_messages(caplog):
+    return [m for m in caplog.messages if m.startswith("SNAPSHOT_UPLOAD")]
+
+
 def unexpected_client(settings):
     raise AssertionError("Uploader built a client when it had nothing to do")
 
@@ -67,7 +51,7 @@ def test_missing_snapshot_does_nothing_and_says_why(monkeypatch, tmp_path, caplo
 
     snapshot_upload.run_cli([], make_client=unexpected_client)
 
-    assert caplog.messages == [f"SNAPSHOT_UPLOAD_SKIPPED reason=snapshot_missing path={missing}"]
+    assert upload_messages(caplog) == [f"SNAPSHOT_UPLOAD_SKIPPED reason=snapshot_missing path={missing}"]
 
 
 @pytest.mark.parametrize("value", [None, "", "   "], ids=["unset", "empty", "blank"])
@@ -81,7 +65,7 @@ def test_unset_or_blank_setting_does_nothing_and_names_it(monkeypatch, snapshot_
 
     snapshot_upload.run_cli([], make_client=unexpected_client)
 
-    assert caplog.messages == [f"SNAPSHOT_UPLOAD_SKIPPED reason=r2_settings_unset missing={name}"]
+    assert upload_messages(caplog) == [f"SNAPSHOT_UPLOAD_SKIPPED reason=r2_settings_unset missing={name}"]
 
 
 def test_client_error_escapes_the_entry_point(snapshot_file, caplog):
@@ -97,7 +81,7 @@ def test_client_error_escapes_the_entry_point(snapshot_file, caplog):
         snapshot_upload.run_cli([], make_client=lambda settings: FailingClient())
 
     assert raised.value is error
-    assert caplog.messages == []
+    assert upload_messages(caplog) == []
 
 
 def test_default_client_is_boto3_against_the_account_r2_endpoint(monkeypatch, snapshot_file):

@@ -65,3 +65,16 @@ def nfl_state(tmp_path: Path):
     from nba_sheet.services import etr_nfl
 
     return etr_nfl.NflState(tmp_path / "etr.json", str(tmp_path / "etr.lock"))
+
+
+@pytest.fixture
+def hermetic_entry_point(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    """Keep a developer's .env and the real log handlers out of the snapshot uploader entry point."""
+    from nba_sheet.cli import snapshot_upload
+    from tests.snapshot_upload_helpers import SETTINGS
+
+    monkeypatch.setattr(snapshot_upload, "load_dotenv", lambda: None)
+    monkeypatch.setattr(snapshot_upload, "configure_logging", lambda: None)
+    monkeypatch.setenv("NBA_SHEET_RUN_RESULTS_FILE", str(tmp_path / "no_run_results.json"))
+    for name, value in SETTINGS.items():
+        monkeypatch.setenv(name, value)
