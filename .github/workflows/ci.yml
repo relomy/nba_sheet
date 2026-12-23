@@ -6,12 +6,18 @@ on:
     branches:
       - main
       - master
+  # Nightly macOS run of the verify job; also on manual dispatch.
+  schedule:
+    - cron: "43 7 * * *"
+  workflow_dispatch:
 
 jobs:
   verify:
     strategy:
       matrix:
-        os: [ubuntu-latest, macos-latest]
+        # Hosted macOS runners are often not acquired, so macOS does not gate pull requests:
+        # it runs nightly and on dispatch, and Ubuntu runs on pull requests and main.
+        os: ${{ fromJSON((github.event_name == 'schedule' || github.event_name == 'workflow_dispatch') && '["macos-latest"]' || '["ubuntu-latest"]') }}
     runs-on: ${{ matrix.os }}
     permissions:
       contents: read
