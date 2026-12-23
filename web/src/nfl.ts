@@ -64,7 +64,9 @@ export function sortNfl(players: NflPlayer[], key: string, direction: "asc" | "d
   const sign = direction === "asc" ? 1 : -1;
   return [...players].sort((a, b) => {
     const [x, y] = [a[key] ?? null, b[key] ?? null];
-    if (x === null || y === null) return x === y ? 0 : x === null ? 1 : -1;
+    if (x === null && y === null) return 0;
+    if (x === null) return 1;
+    if (y === null) return -1;
     return sign * (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y)));
   });
 }
