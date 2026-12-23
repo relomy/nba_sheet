@@ -57,9 +57,9 @@ def nba_snapshot(monkeypatch, tmp_path):
     return path
 
 
-def run(client=None):
+def run(client=None, **seams):
     client = client or FakeClient()
-    snapshot_upload.run_cli([], make_client=lambda settings: client)
+    snapshot_upload.run_cli([], make_client=lambda settings: client, **seams)
     return client
 
 
@@ -117,13 +117,13 @@ def test_builds_both_nfl_files_from_saved_rows_and_uploads_all_three(nba_snapsho
     assert config.nfl_dashboard_path("Main").read_bytes() == uploaded["nfl_main.json"]
 
 
-def test_builder_change_reaches_the_next_run_with_no_new_fetch(nba_snapshot, monkeypatch):
+def test_builder_change_reaches_the_next_run_with_no_new_fetch(nba_snapshot):
     save_nfl_rows(config.nfl_saved_path("Main"), "Main", TIME, MAIN)
     first = bodies(run())["nfl_main.json"]
-    original = nfl_dashboard.build_nfl_file
-    monkeypatch.setattr(nfl_dashboard, "build_nfl_file", lambda saved: original(saved).upper())
 
-    assert bodies(run())["nfl_main.json"] == first.upper()
+    changed = bodies(run(build_nfl=lambda saved: nfl_dashboard.build_nfl_file(saved).upper()))
+
+    assert changed["nfl_main.json"] == first.upper()
 
 
 def test_building_twice_is_byte_identical_and_time_never_moves(nba_snapshot):
@@ -151,7 +151,7 @@ def test_missing_nfl_files_are_logged_and_the_snapshot_still_uploads(nba_snapsho
     assert any(m.startswith("NFL_FILE_SKIPPED source=Showdown reason=nfl_saved_missing") for m in caplog.messages)
 
 
-def test_an_unbuildable_file_uploads_its_last_good_build_then_exits_nonzero(nba_snapshot, caplog, monkeypatch):
+def test_an_unbuildable_file_uploads_its_last_good_build_then_exits_nonzero(nba_snapshot, caplog):
     save_nfl_rows(config.nfl_saved_path("Main"), "Main", TIME, MAIN)
     save_nfl_rows(config.nfl_saved_path("Showdown"), "Showdown", TIME, SHOWDOWN)
     config.nfl_dashboard_path("Main").write_text("last good")
@@ -161,10 +161,9 @@ def test_an_unbuildable_file_uploads_its_last_good_build_then_exits_nonzero(nba_
             raise RuntimeError("builder bug")
         return "ok"
 
-    monkeypatch.setattr(nfl_dashboard, "build_nfl_file", explode)
     client = FakeClient()
     with pytest.raises(RuntimeError, match="builder bug"):
-        run(client)
+        run(client, build_nfl=explode)
 
     assert bodies(client) == {
         "browser_snapshot.json": b"nba",

@@ -2,6 +2,7 @@
 
 import json
 import logging
+from dataclasses import replace
 from datetime import UTC, timedelta
 from unittest.mock import Mock
 
@@ -119,14 +120,13 @@ def test_invalid_showdown_dataset_leaves_the_last_good_file(nfl_state, html):
     assert SHOWDOWN_PATH().read_bytes() == before
 
 
-def test_failed_save_is_logged_and_the_worksheet_write_still_happens(nfl_state, monkeypatch, caplog):
+def test_failed_save_is_logged_and_the_worksheet_write_still_happens(nfl_state, caplog):
     def broken(path, text):
         raise OSError("disk full")
 
-    monkeypatch.setattr(nfl_saved, "atomic_write_text", broken)
     services = services_for(nfl_state, HTML, NOW)
 
-    etr_nfl.publish_nfl_projections(services, NOW, state=nfl_state)
+    etr_nfl.publish_nfl_projections(services, NOW, state=replace(nfl_state, write_saved=broken))
 
     assert services.sheet.write_values_to_sheet_range.call_count == 2
     assert f"NFL_SAVE_FAILED source=Main path={MAIN_PATH()}" in caplog.messages

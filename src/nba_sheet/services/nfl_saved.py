@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from pathlib import Path
@@ -30,8 +31,14 @@ class NflSaved:
     players: list[dict]
 
 
-def save_nfl_rows(path: str | Path, source: str, time: datetime, players: list[dict]) -> None:
-    """Save one source's rows; a failure is logged and never reaches the caller."""
+def save_nfl_rows(
+    path: str | Path,
+    source: str,
+    time: datetime,
+    players: list[dict],
+    write: Callable[[str | Path, str], None] = atomic_write_text,
+) -> None:
+    """Save one source's rows with ``write``; a failure is logged and never reaches the caller."""
     payload = {
         "version": NFL_SAVED_VERSION,
         "source": source,
@@ -39,7 +46,7 @@ def save_nfl_rows(path: str | Path, source: str, time: datetime, players: list[d
         "players": players,
     }
     try:
-        atomic_write_text(path, json.dumps(payload, ensure_ascii=False) + "\n")
+        write(path, json.dumps(payload, ensure_ascii=False) + "\n")
     except Exception:
         logger.exception("NFL_SAVE_FAILED source=%s path=%s", source, path)
         return

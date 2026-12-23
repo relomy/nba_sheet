@@ -7,6 +7,7 @@ import hashlib
 import json
 import logging
 import re
+from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
@@ -109,6 +110,7 @@ class NflState:
 
     cooldown_path: Path
     browser_lock_path: str
+    write_saved: Callable[[str | Path, str], None] = atomic_write_text
 
     def claim_window(self, window: str) -> bool:
         """Save the attempt before contacting ETR while holding the NFL attempt lock."""
@@ -248,22 +250,22 @@ def _publish_nfl(html: str, source: str, sheet: DfsSheetService, state: NflState
             return
     logger.info("ETR NFL %s fetched players=%d slates=%d", source, len(rows), slates)
     with _nfl_step("sheet publication"), state.publication_lock():
-        _publish_rows(sheet, source, players, rows, stamp)
+        _publish_rows(sheet, state, source, players, rows, stamp)
 
 
 def _publish_rows(
-    sheet: DfsSheetService, source: str, players: list[dict], rows: list[list[str]], stamp: datetime
+    sheet: DfsSheetService, state: NflState, source: str, players: list[dict], rows: list[list[str]], stamp: datetime
 ) -> None:
     """Write the worksheet, then save the parsed rows; Main's time is ETR's, Showdown's is when it was fetched."""
     written = _write_if_newer(sheet, stamp, rows) if source == "Main" else _write_if_changed(sheet, rows, stamp)
-    _save_nfl(source, stamp, players, written)
+    _save_nfl(state, source, stamp, players, written)
 
 
-def _save_nfl(source: str, time: datetime, players: list[dict], written: bool) -> None:
+def _save_nfl(state: NflState, source: str, time: datetime, players: list[dict], written: bool) -> None:
     """Save the parsed rows after a worksheet write, or when none is saved yet; a skipped write keeps the file."""
     path = config.nfl_saved_path(source)
     if written or not path.exists():
-        save_nfl_rows(path, source, time, players)
+        save_nfl_rows(path, source, time, players, state.write_saved)
 
 
 def _write_if_changed(sheet: DfsSheetService, rows: list[list[str]], now: datetime) -> bool:

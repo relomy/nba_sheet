@@ -16,7 +16,8 @@ from dotenv import load_dotenv
 from nba_sheet import config as app_config
 from nba_sheet.logging import configure_logging
 from nba_sheet.services.browser_snapshot_writer import rebuild_browser_snapshot
-from nba_sheet.services.nfl_dashboard import rebuild_nfl_file
+from nba_sheet.services.nfl_dashboard import build_nfl_file, rebuild_nfl_file
+from nba_sheet.services.nfl_saved import NflSaved
 from nba_sheet.services.snapshot_upload import (
     NFL_KEYS,
     SNAPSHOT_KEY,
@@ -39,7 +40,10 @@ class _Target:
 
 
 def run_cli(
-    argv: list[str] | None = None, *, make_client: Callable[[R2Settings], ObjectStoreClient] = r2_client
+    argv: list[str] | None = None,
+    *,
+    make_client: Callable[[R2Settings], ObjectStoreClient] = r2_client,
+    build_nfl: Callable[[NflSaved], str] = build_nfl_file,
 ) -> None:
     """Every file is built and uploaded even when another fails; the first error is then re-raised.
 
@@ -60,7 +64,7 @@ def run_cli(
         target = _Target(key, app_config.nfl_dashboard_path(source))
         targets.append(target)
         try:
-            target.built = rebuild_nfl_file(app_config.nfl_saved_path(source), target.path, source)
+            target.built = rebuild_nfl_file(app_config.nfl_saved_path(source), target.path, source, build_nfl)
         except Exception as error:
             logger.exception("NFL_FILE_FAILED source=%s", source)
             errors.append(error)

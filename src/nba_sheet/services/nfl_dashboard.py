@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+from collections.abc import Callable
 from pathlib import Path
 
 from nba_sheet.services.file_handler import atomic_write_text
@@ -67,7 +68,9 @@ def build_nfl_file(saved: NflSaved) -> str:
     return json.dumps(document, ensure_ascii=False, separators=(",", ":")) + "\n"
 
 
-def rebuild_nfl_file(saved_path: str | Path, out_path: str | Path, source: str) -> str | None:
+def rebuild_nfl_file(
+    saved_path: str | Path, out_path: str | Path, source: str, build: Callable[[NflSaved], str] = build_nfl_file
+) -> str | None:
     """Rebuild one source's file from its saved rows and return its text.
 
     Missing or unreadable saved rows are logged and skipped, leaving the file as is. An unexpected build error propagates.
@@ -77,7 +80,7 @@ def rebuild_nfl_file(saved_path: str | Path, out_path: str | Path, source: str) 
     except NflSavedError as error:
         logger.warning("NFL_FILE_SKIPPED source=%s reason=%s", source, error)
         return None
-    text = build_nfl_file(saved)
+    text = build(saved)
     atomic_write_text(out_path, text)
     logger.info("NFL_FILE_WRITTEN source=%s path=%s players=%d", source, out_path, len(saved.players))
     return text
