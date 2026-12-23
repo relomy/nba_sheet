@@ -8,6 +8,7 @@ export type Player = {
   salary: number;
   projection: number;
   minutes: number;
+  ownership?: number;
   locked: boolean;
   excluded: boolean;
 };

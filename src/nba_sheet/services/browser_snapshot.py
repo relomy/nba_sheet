@@ -21,6 +21,7 @@ from nba_sheet.services.implementations.optimizer import SALARY_CAP
 from nba_sheet.services.metrics import ETR
 from nba_sheet.services.projections.parsing import parse_metric, parse_salary_int_optional
 from nba_sheet.services.types import LineupResult, ProjectionRecord, ProjectionTable, TeamTipoffs
+from nba_sheet.utils import to_float
 
 SLATE_NAME = "NBA Main"
 SOURCE_NAME = "ETR"
@@ -74,6 +75,14 @@ def _source_player_id(record: ProjectionRecord) -> str | None:
     return value if re.fullmatch(r"[0-9]+", value) else None
 
 
+def _ownership(record: ProjectionRecord) -> float | None:
+    """ETR's ownership in percentage points; None when it gave none or the value is not 0-100."""
+    if record.get("DK Own Missing"):
+        return None
+    value = to_float(record.get("DK Own"), default=None)
+    return value if value is not None and 0 <= value <= 100 else None
+
+
 def _pool_player(name: str, record: ProjectionRecord) -> tuple[dict[str, Any], bool]:
     """The snapshot player for a record, and whether its ID is ETR's source ID."""
     team = str(record.get("Team", "")).strip()
@@ -87,6 +96,9 @@ def _pool_player(name: str, record: ProjectionRecord) -> tuple[dict[str, Any], b
         "projection": parse_metric(record.get(ETR.projection_field, 0.0)),
         "minutes": parse_metric(record.get("Minutes", 0.0)),
     }
+    ownership = _ownership(record)
+    if ownership is not None:
+        player["ownership"] = ownership
     return player, source_id is not None
 
 

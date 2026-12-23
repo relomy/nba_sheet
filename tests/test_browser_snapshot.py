@@ -7,6 +7,8 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs, build_browser_snapshot
+from nba_sheet.services.projections.provider_normalizer import normalize_projection_table
+from nba_sheet.services.types import ProjectionTable
 from tests.browser_snapshot_helpers import CAPTURED_AT, ETR_UPDATED_AT, SMALL_POOL, TIPOFFS, etr_opto, etr_table
 
 
@@ -251,3 +253,46 @@ def test_builds_full_snapshot_from_etr_table_and_opto() -> None:
             "salary": 48000,
         },
     }
+
+
+def _players_by_name(own_by_name: dict[str, float | str | None]) -> dict[str, dict]:
+    table = etr_table()
+    for name, own in own_by_name.items():
+        table[name] = {**table[name], "DK Own": own}
+    snapshot = build_browser_snapshot(BrowserSnapshotInputs(table, etr_opto(), ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT))
+    assert snapshot is not None
+    return {player["name"]: player for player in snapshot["players"]}
+
+
+def test_ownership_is_kept_including_zero_and_omitted_when_missing_or_invalid() -> None:
+    players = _players_by_name(
+        {"Ava Point": 57.8, "Ben Shooter": 0.0, "Cal Wing": "12.5", "Dan Forward": "n/a", "Élie Centré": 140.0}
+    )
+
+    assert players["Ava Point"]["ownership"] == 57.8
+    assert players["Ben Shooter"]["ownership"] == 0.0
+    assert players["Cal Wing"]["ownership"] == 12.5
+    assert "ownership" not in players["Dan Forward"]
+    assert "ownership" not in players["Élie Centré"]
+    assert "ownership" not in players["Finn Guard"]
+
+
+def test_missing_ownership_survives_the_normalizer_as_missing_not_zero() -> None:
+    base = etr_table()
+    records: ProjectionTable = {
+        "Ava Point": {**base["Ava Point"], "DK Own": None},
+        "Ben Shooter": {**base["Ben Shooter"], "DK Own": 0},
+        "Cal Wing": {**base["Cal Wing"], "DK Own": "22.5"},
+    }
+    table = normalize_projection_table(records)
+    table = normalize_projection_table(table)  # a cached table is normalized again
+    rest = {k: v for k, v in etr_table().items() if k not in table}
+    snapshot = build_browser_snapshot(
+        BrowserSnapshotInputs({**rest, **table}, etr_opto(), ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT)
+    )
+
+    assert snapshot is not None
+    players = {p["name"]: p for p in snapshot["players"]}
+    assert "ownership" not in players["Ava Point"]
+    assert players["Ben Shooter"]["ownership"] == 0.0
+    assert players["Cal Wing"]["ownership"] == 22.5

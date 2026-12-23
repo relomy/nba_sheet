@@ -5,6 +5,7 @@ from typing import Any
 
 from nba_sheet.services.projections.parsing import normalize_salary_str, parse_metric, parse_salary_int_optional
 from nba_sheet.services.types import ProjectionRecord, ProjectionTable
+from nba_sheet.utils import to_float
 
 
 def _str_value(value: Any, default: str = "") -> str:
@@ -13,6 +14,17 @@ def _str_value(value: Any, default: str = "") -> str:
     if isinstance(value, str):
         return value
     return str(value)
+
+
+def _own_missing(record: Mapping[str, Any]) -> bool:
+    """True when the source gave no usable DK Own, which ``DK Own`` itself reports as 0.
+
+    A percent string is not usable: ``to_float`` reads "57.8%" as 0.578, not 57.8 percentage points.
+    """
+    own = record.get("DK Own")
+    if isinstance(own, str) and own.strip().endswith("%"):
+        return True
+    return bool(record.get("DK Own Missing")) or to_float(own, default=None) is None
 
 
 def normalize_projection_record(record: Mapping[str, Any], player_name: str | None = None) -> ProjectionRecord:
@@ -42,6 +54,7 @@ def normalize_projection_record(record: Mapping[str, Any], player_name: str | No
         "TipoffSortKey": _str_value(record.get("TipoffSortKey", "")),
         "site": _str_value(record.get("site", "")),
         "slateId": _str_value(record.get("slateId", "")),
+        "DK Own Missing": _own_missing(record),
     }
     return normalized
 

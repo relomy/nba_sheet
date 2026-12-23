@@ -26,6 +26,7 @@ ProjectionRecord = TypedDict(
         "FL DK Points": ProjectionMetricValue,
         "DK Ceiling": ProjectionMetricValue | None,
         "DK Own": ProjectionMetricValue | None,
+        "DK Own Missing": bool,
         "PTS/$1k": ProjectionMetricValue,
         "Game": str,
         "Tipoff (ET)": str | None,

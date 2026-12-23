@@ -123,3 +123,57 @@ describe("optimizer minutes column", () => {
     expect(screen.getByRole("button", { name: /^MIN/ })).toBeDefined();
   });
 });
+
+describe("optimizer ownership and value columns", () => {
+  const player = (id: string, name: string, salary: number, projection: number, ownership?: number): Player =>
+    ({ id, name, team: "BOS", positions: ["PG"], salary, projection, minutes: 30, ownership, locked: false, excluded: false });
+  const renderPool = (pool: Player[]) => render(<Optimizer initialPlayers={pool} onBack={vi.fn()} onPlayersChange={vi.fn()} onPoolChanged={vi.fn()} onSolved={vi.fn()} theme="light" onThemeChange={vi.fn()} />);
+  const names = () => [...document.querySelectorAll(".player-name")].map((node) => node.textContent);
+  const pool = () => [player("1", "Ann A", 5000, 30, 12.34), player("2", "Bob B", 4000, 20, 0), player("3", "Cy C", 0, 25), player("4", "Di D", 8000, 44, 30)];
+
+  it("shows ownership with one decimal and a percent sign, blank when absent", () => {
+    renderPool(pool());
+    const rows = [...document.querySelectorAll("tbody tr")];
+    const cells = (name: string) => [...rows.find((row) => row.textContent?.includes(name))!.querySelectorAll("td")].map((cell) => cell.textContent);
+    expect(cells("Ann A")).toContain("12.3%");
+    expect(cells("Bob B")).toContain("0.0%");
+    expect(cells("Cy C").some((text) => text?.includes("%"))).toBe(false);
+  });
+
+  it("hides OWN when no player has ownership, even if search leaves players without it", () => {
+    renderPool([player("1", "Ann A", 5000, 30), player("2", "Bob B", 4000, 20)]);
+    expect(screen.queryByRole("button", { name: /^OWN/ })).toBeNull();
+    cleanup();
+    renderPool(pool());
+    fireEvent.change(screen.getByLabelText("Search players"), { target: { value: "Cy" } });
+    expect(screen.getByRole("button", { name: /^OWN/ })).toBeDefined();
+  });
+
+  it("shows points per $1K with two decimals, blank at zero salary, following projection edits and reset", () => {
+    renderPool(pool());
+    const valueOf = (name: string) => [...document.querySelectorAll("tbody tr")].find((row) => row.textContent?.includes(name))!.querySelector("td:nth-child(4)")!.textContent;
+    expect(valueOf("Ann A")).toBe("6.00");
+    expect(valueOf("Cy C")).toBe("");
+    fireEvent.change(screen.getByLabelText("Projection for Ann A"), { target: { value: "35" } });
+    expect(valueOf("Ann A")).toBe("7.00");
+    fireEvent.click(screen.getByRole("button", { name: /Reset projections/ }));
+    expect(valueOf("Ann A")).toBe("6.00");
+  });
+
+  it.each(["OWN", "PTS/\\$1K"])("sorts %s both ways with blanks last", (label) => {
+    renderPool(pool());
+    const header = () => screen.getByRole("button", { name: new RegExp(`^${label}`) });
+    fireEvent.click(header());
+    const first = names();
+    fireEvent.click(header());
+    const second = names();
+    expect(first[3]).toBe("Cy C"); // blank stays last whichever way
+    expect(second[3]).toBe("Cy C");
+    expect(first.slice(0, 3)).toEqual(second.slice(0, 3).reverse());
+  });
+
+  it("still sorts by projected points, highest first, by default", () => {
+    renderPool(pool());
+    expect(names()).toEqual(["Di D", "Ann A", "Cy C", "Bob B"]);
+  });
+});
