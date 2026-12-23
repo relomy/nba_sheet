@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Activity, ArrowDownToLine, ArrowUpRight, Check, Clock3, Copy, FileUp, Moon, Sun } from "lucide-react";
 import { Optimizer } from "./Optimizer";
+import { NflView } from "./NflView";
 import { slate } from "./slate";
 import { money, type LineupPick, type Player } from "./model";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
@@ -31,6 +32,8 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
   const [snapshot, setSnapshot] = useState<SlateSnapshot | null>(syntheticSlate);
   const [players, setPlayers] = useState<Player[]>(() => restorePersonalState(syntheticSlate, localStorage));
   const [route, setRoute] = useState<"overview" | "customize">("overview");
+  const [view, setView] = useState<"nba" | "nfl">("nba");
+  const [nflOpened, setNflOpened] = useState(false);
   const [error, setError] = useState("");
   const [copied, setCopied] = useState(false);
   const [customLineup, setCustomLineup] = useState<LineupPick[] | null>(null);
@@ -140,6 +143,9 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
   return <>{updateNotice}<main className="app-shell">
     <header className="topbar"><a className="brand" href="#top"><div className="brand-mark"><Activity size={18} /></div><span>slate<span className="brand-dot">.</span></span></a><div className="topbar-right"><button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>{theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}<span>{theme === "dark" ? "Light" : "Dark"}</span></button></div></header>
     <div className="page-wrap" id="top">
+      <div className="view-switch" role="group" aria-label="Sport">{(["nba", "nfl"] as const).map((name) => <button key={name} aria-pressed={view === name} onClick={() => { setView(name); if (name === "nfl") setNflOpened(true); }}>{name.toUpperCase()}</button>)}</div>
+      {nflOpened && <div hidden={view !== "nfl"}><NflView /></div>}
+      <div hidden={view !== "nba"}>
       <section className="slate-header overview-header"><div><div className="eyebrow"><span className="eyebrow-rule" /> NBA <span className="eyebrow-sep">/</span> DRAFTKINGS</div><h1>{snapshot?.slate.name ?? "Slate overview"}</h1><p>{isSynthetic ? "Classic · synthetic example" : snapshot ? `${snapshot.slate.contestType} · ${formatDate(snapshot.slate.date)} · ${snapshot.metric}` : "A recommendation-first home for your saved slate."}</p></div><div className="overview-actions"><button className="secondary-btn" onClick={() => fileRef.current?.click()}><FileUp size={15} /> Import snapshot</button><input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importFile} /></div></section>
       <section className={`snapshot-notice ${isSynthetic || !snapshot ? "notice-sample" : ""}`}>
         <div className="notice-icon"><Activity size={17} /></div><div className="notice-copy"><strong>{isSynthetic ? "Synthetic example snapshot" : snapshot ? "Saved pipeline snapshot" : "No published snapshot loaded"}</strong><span>{isSynthetic ? "Example players and recommendation only. This is not a live slate or a published pipeline result." : snapshot ? `${snapshot.source.name} · ${snapshot.players.length} pool players · ${snapshot.recommendation.picks.length}/8 recommended slots` : "Import a saved recommendation with its matching player pool to see the real pipeline output here."}</span></div>
@@ -163,6 +169,7 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
         </aside>
       </div>
       {customLineup && snapshot && <section className="panel compare-panel"><div className="panel-heading"><div><div className="section-overline">03 <span>/</span> PERSONAL COMPARISON</div><h2>Published recommendation vs. your solve</h2></div><button className="outline-action" onClick={() => void copyLineup(customLineup)}><Copy size={15} /> Copy personal lineup</button></div><div className="compare-summary"><div><span>Published</span><strong>{snapshot.recommendation.points.toFixed(1)} pts</strong></div><div><span>Personal browser solve</span><strong>{customLineup.reduce((sum, pick) => sum + pick.player.projection, 0).toFixed(1)} pts</strong></div><div><span>Point difference</span><strong>{(customLineup.reduce((sum, pick) => sum + pick.player.projection, 0) - snapshot.recommendation.points).toFixed(1)} pts</strong></div></div><p>The published lineup remains unchanged. This solve uses your current local locks, exclusions, and projection edits.</p></section>}
+      </div>
       <footer className="page-footer"><span>SLATE <span className="footer-dot">/</span> RECOMMENDATION + PERSONAL WORKSPACE</span><span>Local browser state · No DraftKings upload connection</span></footer>
     </div>
   </main></>;

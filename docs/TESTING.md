@@ -86,9 +86,12 @@ node node_modules/vite/bin/vite.js --host 127.0.0.1
 ```
 
 A change to what a user sees is one under `web/src/`, `web/public/`,
-`web/fixtures/synthetic-example-snapshot.json`, `index.html` or
+`web/fixtures/synthetic-example-snapshot.json`, `web/fixtures/synthetic-nfl-*.json`, `index.html` or
 `vite.config.ts`. The software factory's browser-review allowlist keeps the
 same list; keep the two in step.
+
+The NFL view (NBA / NFL switch) shows `web/fixtures/synthetic-nfl-main.json` and `synthetic-nfl-showdown.json` on the
+dev server, labelled as example data; the deployed build never includes them.
 
 A UI PR shows each changed view in screenshots:
 

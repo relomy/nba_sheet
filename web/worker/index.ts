@@ -7,8 +7,12 @@ export type Env = {
   ACCESS_AUD?: string;
 };
 
-// The uploader writes this key (src/nba_sheet/services/snapshot_upload.py); renaming either side breaks the other silently.
-const SNAPSHOT_KEY = "browser_snapshot.json";
+// The uploader writes these keys (src/nba_sheet/services/snapshot_upload.py); renaming either side breaks the other silently.
+const OBJECT_KEYS: Record<string, string> = {
+  "/api/snapshot": "browser_snapshot.json",
+  "/api/nfl/main": "nfl_main.json",
+  "/api/nfl/showdown": "nfl_showdown.json",
+};
 
 type KeysFor = (teamDomain: string) => JWTVerifyGetKey;
 
@@ -47,7 +51,8 @@ async function verifyAccess(request: Request, env: Env, keysFor: KeysFor): Promi
 export function createWorker(keysFor: KeysFor) {
   return {
     async fetch(request: Request, env: Env): Promise<Response> {
-      if (new URL(request.url).pathname !== "/api/snapshot") return env.ASSETS.fetch(request);
+      const key = OBJECT_KEYS[new URL(request.url).pathname];
+      if (key === undefined) return env.ASSETS.fetch(request);
       const access = await verifyAccess(request, env, keysFor);
       if (access.status === "keys-unavailable") {
         console.error(`ACCESS_KEYS_UNAVAILABLE reason=${access.reason}`);
@@ -58,7 +63,7 @@ export function createWorker(keysFor: KeysFor) {
         return new Response("Forbidden", { status: 403 });
       }
       if (request.method !== "GET") return new Response("Method Not Allowed", { status: 405, headers: { allow: "GET" } });
-      const object = await env.SNAPSHOT_BUCKET.get(SNAPSHOT_KEY);
+      const object = await env.SNAPSHOT_BUCKET.get(key);
       if (!object) return new Response("Not Found", { status: 404 });
       return new Response(object.body, { headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" } });
     },

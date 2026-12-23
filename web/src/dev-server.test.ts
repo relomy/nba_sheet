@@ -14,7 +14,7 @@ beforeAll(async () => {
 afterAll(() => server.close());
 
 describe("the dev server, which runs no Worker", () => {
-  it.each(["/api/snapshot", "/api/other"])("answers 404 to %s, not the app's HTML", async (path) => {
+  it.each(["/api/snapshot", "/api/nfl/main", "/api/nfl/showdown", "/api/other"])("answers 404 to %s, not the app's HTML", async (path) => {
     const response = await get(path);
 
     expect(response.status).toBe(404);

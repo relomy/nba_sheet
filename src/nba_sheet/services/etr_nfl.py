@@ -20,6 +20,7 @@ from nba_sheet import config
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, classify_etr_page
+from nba_sheet.services.nfl_saved import save_nfl_rows
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
 
 if TYPE_CHECKING:
@@ -149,7 +150,7 @@ class _MissingDraftKingsDataset(ValueError):
     pass
 
 
-def _main_dataset(html: str) -> tuple[datetime, list[list[str]]]:
+def _main_dataset(html: str) -> tuple[datetime, list[dict]]:
     soup = BeautifulSoup(html, "html.parser")
     section = soup.select_one(".dk-weekly-projections[data-id][data-updated-at]")
     if section is None:
@@ -165,7 +166,7 @@ def _main_dataset(html: str) -> tuple[datetime, list[list[str]]]:
     players = json.loads(json.loads(match[1]))["rows"]
     if not players:
         raise ValueError("NFL Main dataset contains no DraftKings players")
-    return stamp.astimezone(UTC), [_player_row(player) for player in players]
+    return stamp.astimezone(UTC), players
 
 
 def _player_row(player: dict) -> list[str]:
@@ -209,8 +210,7 @@ def _is_draftkings(player: object) -> bool:
     return isinstance(player, dict) and str(player.get("site", "")).strip().lower() in {"draftkings", "dk"}
 
 
-def _showdown_dataset(html: str) -> tuple[list[list[str]], int]:
-    """Return sorted DraftKings rows and the number of distinct slates."""
+def _showdown_players(html: str) -> list[dict]:
     pattern = r'\bPROJECTION_DATASET_\w+\s*=\s*JSON\.parse\(\s*("(?:\\.|[^"\\])*")\s*\)'
     matches = re.findall(pattern, html)
     if not matches:
@@ -222,18 +222,25 @@ def _showdown_dataset(html: str) -> tuple[list[list[str]], int]:
             players += [row for row in rows if _is_draftkings(row)]
     if not players:
         raise ValueError("NFL Showdown dataset contains no DraftKings players")
-    rows = sorted(_showdown_row(player) for player in players)
-    return rows, len({row[3] for row in rows})
+    return players
+
+
+def _showdown_dataset(html: str) -> tuple[list[dict], list[list[str]], int]:
+    """Return DraftKings players and their worksheet rows, both in worksheet order, and the number of slates."""
+    pairs = sorted(((_showdown_row(player), player) for player in _showdown_players(html)), key=lambda pair: pair[0])
+    rows = [row for row, _ in pairs]
+    return [player for _, player in pairs], rows, len({row[3] for row in rows})
 
 
 def _publish_nfl(html: str, source: str, sheet: DfsSheetService, state: NflState, now: datetime) -> None:
     with _nfl_step("parse"):
         try:
             if source == "Main":
-                stamp, rows = _main_dataset(html)
-                slates = 1
+                stamp, players = _main_dataset(html)
+                rows, slates = [_player_row(player) for player in players], 1
             else:
-                rows, slates = _showdown_dataset(html)
+                players, rows, slates = _showdown_dataset(html)
+                stamp = now
         except _MissingDraftKingsDataset:
             if classify_etr_page(html) != EtrPageCategory.SIGN_IN_REQUIRED:
                 raise
@@ -241,20 +248,34 @@ def _publish_nfl(html: str, source: str, sheet: DfsSheetService, state: NflState
             return
     logger.info("ETR NFL %s fetched players=%d slates=%d", source, len(rows), slates)
     with _nfl_step("sheet publication"), state.publication_lock():
-        if source == "Main":
-            _write_if_newer(sheet, stamp, rows)
-        else:
-            _write_if_changed(sheet, rows, now)
+        _publish_rows(sheet, source, players, rows, stamp)
 
 
-def _write_if_changed(sheet: DfsSheetService, rows: list[list[str]], now: datetime) -> None:
+def _publish_rows(
+    sheet: DfsSheetService, source: str, players: list[dict], rows: list[list[str]], stamp: datetime
+) -> None:
+    """Write the worksheet, then save the parsed rows; Main's time is ETR's, Showdown's is when it was fetched."""
+    if source == "Main":
+        _save_nfl(source, stamp, players, _write_if_newer(sheet, stamp, rows))
+    else:
+        _save_nfl(source, stamp, players, _write_if_changed(sheet, rows, stamp))
+
+
+def _save_nfl(source: str, time: datetime, players: list[dict], written: bool) -> None:
+    """Save the parsed rows after a worksheet write, or when none is saved yet; a skipped write keeps the file."""
+    path = config.nfl_saved_path(source)
+    if written or not path.exists():
+        save_nfl_rows(path, source, time, players)
+
+
+def _write_if_changed(sheet: DfsSheetService, rows: list[list[str]], now: datetime) -> bool:
     tab = SheetNames.ETR_NFL_SHOWDOWN
     digest = hashlib.sha256(json.dumps(rows, separators=(",", ":")).encode()).hexdigest()
     with _nfl_step("sheet read"):
         current = sheet.get_values_from_range("A1:D1", sheet_name=tab)
         if current and len(current[0]) > 3 and current[0][3] == digest:
             logger.info("ETR NFL Showdown update skipped: unchanged content hash")
-            return
+            return False
     with _nfl_step("sheet write"):
         sheet.clear_sheet_range(SheetRanges.ETR_NFL_PROJECTIONS_BODY, sheet_name=tab)
         sheet.write_values_to_sheet_range(
@@ -265,6 +286,7 @@ def _write_if_changed(sheet: DfsSheetService, rows: list[list[str]], now: dateti
             [["Fetched At (UTC)", fetched, "Content Hash", digest]], "A1:D1", sheet_name=tab
         )
     logger.info("ETR NFL Showdown published to worksheet %s", tab)
+    return True
 
 
 def _stored_stamp(value: object) -> datetime | None:
@@ -286,19 +308,20 @@ def _stored_stamp(value: object) -> datetime | None:
     return stamp if stamp.utcoffset() is not None else None
 
 
-def _write_if_newer(sheet: DfsSheetService, stamp: datetime, rows: list[list[str]]) -> None:
+def _write_if_newer(sheet: DfsSheetService, stamp: datetime, rows: list[list[str]]) -> bool:
     tab = SheetNames.ETR_NFL_PROJECTIONS
     with _nfl_step("sheet read"):
         current = sheet.get_values_from_range("A1:B1", sheet_name=tab)
         prior = _stored_stamp(current[0][1]) if current and len(current[0]) > 1 else None
         if prior is not None and stamp <= prior:
             logger.info("ETR NFL Main update skipped: no newer provider timestamp")
-            return
+            return False
     with _nfl_step("sheet write"):
         sheet.clear_sheet_range(SheetRanges.ETR_NFL_PROJECTIONS_BODY, sheet_name=tab)
         sheet.write_values_to_sheet_range([_HEADERS, *rows], SheetRanges.ETR_NFL_PROJECTIONS_START, sheet_name=tab)
         sheet.write_values_to_sheet_range([["Last Updated", stamp.isoformat()]], "A1:B1", sheet_name=tab)
     logger.info("ETR NFL Main published to worksheet %s", tab)
+    return True
 
 
 @contextmanager

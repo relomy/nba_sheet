@@ -53,6 +53,14 @@ def _isolate_etr_cooldown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
     monkeypatch.setenv("NBA_SHEET_ETR_COOLDOWN_FILE", str(tmp_path / "etr_cooldown.json"))
 
 
+@pytest.fixture(autouse=True)
+def _isolate_nfl_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep the NFL saved and dashboard files out of the repo root."""
+    for source in ("MAIN", "SHOWDOWN"):
+        monkeypatch.setenv(f"NBA_SHEET_NFL_{source}_SAVED_FILE", str(tmp_path / f"nfl_{source}_saved.json"))
+        monkeypatch.setenv(f"NBA_SHEET_NFL_{source}_FILE", str(tmp_path / f"nfl_{source}.json"))
+
+
 @pytest.fixture
 def frozen_now() -> Iterator[datetime]:
     """Run the test with the clock fixed at ``clock_lock.FIXED_NOW``, which it yields."""

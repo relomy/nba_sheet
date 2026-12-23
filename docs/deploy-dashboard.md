@@ -114,12 +114,24 @@ a valid Access token.
 ## Snapshot object
 
 The uploader (`docs/browser-snapshot.md#upload`) and the dashboard Worker share
-one private R2 object. The uploader owns the writes; the Worker only reads.
+three private R2 objects in one bucket. The uploader owns the writes; the Worker only reads.
 
 - **Bucket:** `nba-sheet-snapshot`, named in `wrangler.jsonc`; the uploader's
   `R2_BUCKET` must be the same. Create it (no jurisdiction) before the first
   deploy.
-- **Key:** `browser_snapshot.json`, with content type `application/json`.
+- **Keys**, each with content type `application/json`, and the Worker route that serves it behind the same Access
+  check (403 without a valid token, 503 when the signing keys can't be fetched, 404 when nothing is uploaded, 405 to
+  anything but GET):
+
+  | Key | Route |
+  | --- | --- |
+  | `browser_snapshot.json` | `/api/snapshot` (NBA) |
+  | `nfl_main.json` | `/api/nfl/main` |
+  | `nfl_showdown.json` | `/api/nfl/showdown` |
+
+  The NFL files are described in `docs/browser-snapshot.md#nfl-files`. On the deployed site an NFL 404 shows "no NFL
+  projections uploaded yet"; only the local dev server (`docs/TESTING.md#ui-changes`) shows labelled example data.
+  The Pi needs no new cron line, credentials or bucket.
 
 Renaming either on one side breaks the other silently.
 

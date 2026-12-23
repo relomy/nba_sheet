@@ -127,21 +127,52 @@ uploader run logs one outcome: `BROWSER_SNAPSHOT_WRITTEN`,
 uploaded when there is nothing to build from, or the build is skipped or fails; an unexpected build error also
 makes the command exit nonzero, after the upload.
 
+## NFL files
+
+The NBA snapshot above needs an eight-slot lineup, so ETR's DraftKings NFL projections travel in two separate files,
+one per source, each in its own version-1 format. Main and Showdown are fetched at different times, so neither
+overwrites or waits for the other. There is no NFL recommendation or optimizer.
+
+**Saved rows.** After a worksheet write (or, when the write is skipped, only if the file doesn't exist yet), the NFL
+publisher saves that source's DraftKings rows to a local git-ignored file, replaced atomically:
+`{"version": 1, "source": "Main" | "Showdown", "time": <UTC ISO>, "players": [<every field ETR sent>]}`. `time` is
+ETR's update time for Main and the fetch time for Showdown, which has no reliable ETR time. A fetch with nothing newer,
+or with a missing, empty or invalid dataset, leaves an existing file as is. A failed save is logged as
+`NFL_SAVE_FAILED` and changes neither the worksheet write nor the NBA run; nothing is read back from the Sheet.
+(`services/nfl_saved.py`, `services/etr_nfl.py:_save_nfl`)
+
+**Dashboard files.** Each uploader run builds `nfl_main.json` and `nfl_showdown.json` from the saved rows alone (no
+ETR, no Sheet, no clock), so building twice gives identical bytes and never makes data look newer, and a builder
+change shows up on the next run:
+
+```json
+{"version": 1, "source": "Main", "time": "2026-12-18T00:36:57+00:00", "time_kind": "etr_updated_at", "players": [
+  {"player": "…", "position": "QB", "team": "KC", "opponent": "DEN", "salary": 8800, "projection": 22.5,
+   "points_per_1k": 2.56, "floor": 12, "ceiling": 30, "small_own": 14.4, "large_own": 15.2}]}
+```
+
+Showdown has `time_kind` `fetched_at` and players with `slate`, `salary`, `projection`, `points_per_1k`, `ceiling`,
+`total_own`, `cpt_own`, `cpt_salary` and `cpt_projection`. A blank value is `null`; zero stays `0`.
+`points_per_1k` is the projection per $1,000 of salary, rounded to two places. (`services/nfl_dashboard.py`)
+
 ## Upload
 
 `snapshot_upload.py` is a standalone command with its own cron line; neither the
 pipeline nor `the_scheduler.py` runs it. Each run first rebuilds the snapshot from
 `run_results.json` (no ETR, FantasyLabs, Sheet, Discord or optimizer), so a deploy that changes the builder shows up on
-the next run with no new ETR data. It then puts the local file's exact
-bytes to the R2 object `browser_snapshot.json` as `application/json`,
+the next run with no new ETR data. It also builds the two [NFL files](#nfl-files). It then puts each local file's exact
+bytes to its R2 object (`browser_snapshot.json`, `nfl_main.json`, `nfl_showdown.json`) as `application/json`,
 overwriting it, whether or not the file changed.
 (`services/snapshot_upload.py:upload_snapshot`)
 
-It logs `SNAPSHOT_UPLOAD_SKIPPED reason=snapshot_missing` or
-`reason=r2_settings_unset` and exits 0 when the file is missing or an `R2_*`
-setting is unset or blank (`docs/configuration.md`). An upload error is not
-caught: the run exits nonzero with the traceback on stderr.
-(`cli/snapshot_upload.py:run_cli`)
+It uploads whichever of the three files exist. A missing file is logged (`SNAPSHOT_UPLOAD_SKIPPED
+reason=snapshot_missing` for the snapshot, `NFL_UPLOAD_SKIPPED reason=file_missing` for an NFL file) and stops
+nothing else; with an `R2_*` setting unset or blank (`docs/configuration.md`) it logs
+`reason=r2_settings_unset`, uploads nothing and exits 0. A file that can't be built is logged
+(`BROWSER_SNAPSHOT_FAILED`, `NFL_FILE_FAILED`) and its last good build is uploaded; a missing or unreadable input is
+only a logged skip (`NFL_FILE_SKIPPED`). A failed upload is logged as `UPLOAD_FAILED` and the remaining files still
+upload. After all of them, any build or upload error makes the command exit nonzero (the first error's traceback is on
+stderr). (`cli/snapshot_upload.py:run_cli`)
 
 Example cron line, one minute after each 5-minute pipeline run, with its own log:
 
