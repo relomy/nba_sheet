@@ -114,3 +114,11 @@ describe("synthetic example top lineups", () => {
     expect(result.topLineups?.appearances.get("p22")).toBe(5);
   });
 });
+
+describe("the synthetic example's top lineups", () => {
+  it("add up to whole lineups, as the pipeline's would", () => {
+    const { topLineups } = parseSnapshot(syntheticSnapshot);
+    const total = [...topLineups!.appearances.values()].reduce((sum, n) => sum + n, 0);
+    expect(total).toBe(topLineups!.count * 8);
+  });
+});
