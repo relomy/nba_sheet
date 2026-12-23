@@ -20,7 +20,7 @@ from nba_sheet.services.implementations.etr.constants import PREFERRED_SITES
 from nba_sheet.services.implementations.optimizer import SALARY_CAP
 from nba_sheet.services.metrics import ETR
 from nba_sheet.services.projections.parsing import parse_metric, parse_salary_int_optional
-from nba_sheet.services.types import LineupResult, ProjectionRecord, ProjectionTable, TeamTipoffs
+from nba_sheet.services.types import EtrTopNAnalysis, LineupResult, ProjectionRecord, ProjectionTable, TeamTipoffs
 from nba_sheet.utils import to_float
 
 SLATE_NAME = "NBA Main"
@@ -43,6 +43,7 @@ class BrowserSnapshotInputs:
     team_tipoffs: TeamTipoffs
     now: datetime
     etr_updated_at_is_fallback: bool = False
+    topn_analysis: EtrTopNAnalysis | None = None
 
 
 def _utc_iso(value: datetime) -> str:
@@ -136,6 +137,29 @@ def _recommendation(etr_opto: LineupResult, ids_by_name: dict[str, str]) -> dict
     }
 
 
+def _top_lineups(analysis: EtrTopNAnalysis | None, ids_by_name: dict[str, str]) -> dict[str, Any]:
+    """The snapshot's ``topLineups`` entry (count, and each pooled player's appearances), or {} when there is nothing valid.
+
+    Best-effort: the optional data never stops the snapshot, so a malformed analysis is logged and left out.
+    """
+    if not analysis:
+        return {}
+    try:
+        count = analysis["found_count"]
+        appearances = {
+            ids_by_name[row["name"]]: row["appearances"] for row in analysis["exposures"] if row["name"] in ids_by_name
+        }
+        valid = (
+            type(count) is int and count > 0 and all(type(n) is int and 0 <= n <= count for n in appearances.values())
+        )
+    except (KeyError, TypeError):
+        valid = False
+    if not valid:
+        logger.warning("BROWSER_SNAPSHOT_TOP_LINEUPS_SKIPPED reason=invalid_analysis")
+        return {}
+    return {"topLineups": {"count": count, "appearances": appearances}}
+
+
 def _slate_start(players: list[dict[str, Any]], team_tipoffs: TeamTipoffs) -> datetime | None:
     tips = [team_tipoffs[team] for team in {p["team"].upper() for p in players} if team in team_tipoffs]
     return min(tips, default=None)
@@ -196,4 +220,5 @@ def _build(inputs: BrowserSnapshotInputs, salary_cap: int) -> BrowserSnapshot:
         "metric": ETR.key,
         "players": players,
         "recommendation": recommendation,
+        **_top_lineups(inputs.topn_analysis, ids_by_name),
     }

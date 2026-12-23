@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Activity, ArrowDownToLine, ArrowUpRight, Check, Clock3, Copy, FileUp, Moon, Sun } from "lucide-react";
 import { Optimizer } from "./Optimizer";
@@ -82,6 +82,7 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
 
   const isSynthetic = snapshot?.snapshotId.startsWith("synthetic-") ?? false;
   const baseline = snapshot?.recommendation.picks ?? [];
+  const recommendedIds = useMemo(() => new Set(snapshot?.recommendation.picks.map(({ player }) => player.id)), [snapshot]);
   const sourceAgeHours = snapshot && !isSynthetic ? (Date.now() - Date.parse(snapshot.source.updatedAt)) / 3_600_000 : null;
   const freshness = sourceAgeHours === null ? null : sourceAgeHours < -0.1 ? "Source time is ahead" : sourceAgeHours > 24 ? `Stale · ${Math.floor(sourceAgeHours / 24)}d old` : sourceAgeHours > 6 ? `Aging · ${Math.round(sourceAgeHours)}h old` : sourceAgeHours >= 1 ? `Updated ${Math.floor(sourceAgeHours)}h ago` : `Updated ${Math.max(1, Math.floor(sourceAgeHours * 60))}m ago`;
   const onPlayersChange = useCallback((next: Player[]) => setPlayers(next), []);
@@ -134,7 +135,7 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
   // Both routes render it first, so its appearance never remounts the page beside it.
   const updateNotice = newerAvailable && <div className="update-notice" role="status">A newer snapshot is available, reload to load it.</div>;
 
-  if (route === "customize") return <>{updateNotice}<Optimizer initialPlayers={players} onBack={() => setRoute("overview")} onPlayersChange={onPlayersChange} onPoolChanged={onPoolChanged} onSolved={onSolved} theme={theme} onThemeChange={onThemeChange} /></>;
+  if (route === "customize") return <>{updateNotice}<Optimizer initialPlayers={players} recommendedIds={recommendedIds} topLineups={snapshot?.topLineups} onBack={() => setRoute("overview")} onPlayersChange={onPlayersChange} onPoolChanged={onPoolChanged} onSolved={onSolved} theme={theme} onThemeChange={onThemeChange} /></>;
 
   return <>{updateNotice}<main className="app-shell">
     <header className="topbar"><a className="brand" href="#top"><div className="brand-mark"><Activity size={18} /></div><span>slate<span className="brand-dot">.</span></span></a><div className="topbar-right"><button className="theme-toggle" onClick={() => setTheme(theme === "dark" ? "light" : "dark")} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>{theme === "dark" ? <Sun size={15} /> : <Moon size={15} />}<span>{theme === "dark" ? "Light" : "Dark"}</span></button></div></header>

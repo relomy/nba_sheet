@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Optimizer } from "./Optimizer";
 import type { Player } from "./model";
@@ -208,5 +208,62 @@ describe("optimizer compact player table", () => {
     expect(screen.getByRole("button", { name: "Exclude Ann A" })).toBeDefined();
     expect(screen.getByLabelText("Projection for Ann A")).toBeDefined();
     expect(row("Ann A").querySelector("td:nth-child(2)")!.textContent).toContain("$4,000");
+  });
+});
+
+describe("optimizer lineup and top-lineup marks", () => {
+  const player = (id: string, name: string, positions: string[] = ["PG"]): Player =>
+    ({ id, name, team: "BOS", positions, salary: 5000, projection: 30, minutes: 30, locked: false, excluded: false });
+  const pool = [player("a", "Ann Alpha"), player("b", "Bea Beta"), player("c", "Cy Gamma")];
+  const row = (name: string) => [...document.querySelectorAll<HTMLElement>("tbody tr")].find((tr) => tr.querySelector(".player-name")?.textContent === name)!;
+  const props = { onBack: vi.fn(), onPlayersChange: vi.fn(), onPoolChanged: vi.fn(), onSolved: vi.fn(), theme: "light" as const, onThemeChange: vi.fn() };
+
+  class FakeWorker {
+    static last: FakeWorker | null = null;
+    onmessage: ((event: MessageEvent) => void) | null = null;
+    onerror: ((event: ErrorEvent) => void) | null = null;
+    requestId = "";
+    constructor() { FakeWorker.last = this; }
+    postMessage(message: { requestId: string }) { this.requestId = message.requestId; }
+    terminate() {}
+    addEventListener() {}
+    removeEventListener() {}
+    dispatchEvent() { return true; }
+    reply(picks: { player: Player; slot: string }[]) { act(() => this.onmessage?.({ data: { requestId: this.requestId, kind: "success", result: { picks, objective: 1, salary: 1 } } } as MessageEvent)); }
+  }
+
+  it("marks the recommended lineup before a solve, and the builder lineup after, and goes back on reset", () => {
+    vi.stubGlobal("Worker", FakeWorker as unknown as typeof Worker);
+    render(<Optimizer initialPlayers={pool} recommendedIds={new Set(["a"])} {...props} />);
+    expect(within(row("Ann Alpha")).getByLabelText("In recommended lineup")).toBeDefined();
+    expect(within(row("Bea Beta")).queryByLabelText(/lineup/)).toBeNull();
+    expect(screen.getByText("Recommended lineup", { selector: ".lineup-legend *" })).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /Optimize lineup/ }));
+    FakeWorker.last!.reply([{ player: pool[1], slot: "PG" }]);
+
+    expect(within(row("Bea Beta")).getByLabelText("In your lineup")).toBeDefined();
+    expect(within(row("Ann Alpha")).queryByLabelText(/lineup/)).toBeNull();
+    expect(screen.getByText("Your lineup", { selector: ".lineup-legend *" })).toBeDefined();
+
+    fireEvent.click(screen.getByRole("button", { name: /Reset edits/ }));
+    expect(within(row("Ann Alpha")).getByLabelText("In recommended lineup")).toBeDefined();
+    expect(within(row("Bea Beta")).queryByLabelText(/lineup/)).toBeNull();
+  });
+
+  it("shows no mark and no legend entry without a recommendation or a solve", () => {
+    render(<Optimizer initialPlayers={pool} {...props} />);
+    expect(document.querySelector(".lineup-mark")).toBeNull();
+    expect(document.querySelector(".lineup-legend")).toBeNull();
+  });
+
+  it("shows each player's top-lineup count as a chip with an accessible label, none for players in no lineup", () => {
+    render(<Optimizer initialPlayers={pool} topLineups={{ count: 4, appearances: new Map([["a", 4], ["b", 1]]) }} {...props} />);
+    const chip = within(row("Ann Alpha")).getByLabelText("In 4 of the pipeline's top 4 lineups");
+    expect(chip.textContent).toBe("4/4");
+    expect(chip.getAttribute("title")).toMatch(/pipeline.*don't change with edits/i);
+    expect(chip.getAttribute("data-level")).toBe("all");
+    expect(within(row("Bea Beta")).getByLabelText("In 1 of the pipeline's top 4 lineups").textContent).toBe("1/4");
+    expect(within(row("Cy Gamma")).queryByText(/\/4/)).toBeNull();
   });
 });

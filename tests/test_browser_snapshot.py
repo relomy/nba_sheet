@@ -296,3 +296,56 @@ def test_missing_ownership_survives_the_normalizer_as_missing_not_zero() -> None
     assert "ownership" not in players["Ava Point"]
     assert players["Ben Shooter"]["ownership"] == 0.0
     assert players["Cal Wing"]["ownership"] == 22.5
+
+
+def _topn(found_count: int, appearances: dict[str, int]) -> dict:
+    exposures = [
+        {"name": name, "team": "", "position": "", "appearances": n, "exposure_pct": 0.0, "avg_points": 0.0}
+        for name, n in appearances.items()
+    ]
+    return {
+        "requested_count": 5,
+        "found_count": found_count,
+        "min_lineup_diff": 2,
+        "must_have_min_appearances": 3,
+        "core_locks": [],
+        "must_haves": [],
+        "strong_pool": [],
+        "exposures": exposures,
+        "ranked_lineups": [],
+        "warning": None,
+    }
+
+
+def _build_with_topn(topn) -> dict | None:
+    return build_browser_snapshot(
+        BrowserSnapshotInputs(etr_table(), etr_opto(), ETR_UPDATED_AT, TIPOFFS, CAPTURED_AT, topn_analysis=topn)
+    )
+
+
+def test_top_lineups_carry_the_found_count_and_appearances_by_player_id() -> None:
+    snapshot = _build_with_topn(_topn(4, {"Ava Point": 4, "Ben Shooter": 2, "Nobody Known": 1}))
+
+    assert snapshot is not None
+    assert snapshot["topLineups"] == {"count": 4, "appearances": {"ava-point-atl": 4, "ben-shooter-bos": 2}}
+
+
+def test_no_top_lineups_without_analysis_or_found_lineups() -> None:
+    for topn in (None, _topn(0, {})):
+        snapshot = _build_with_topn(topn)
+        assert snapshot is not None
+        assert "topLineups" not in snapshot
+
+
+def test_malformed_analysis_never_stops_the_snapshot(caplog: pytest.LogCaptureFixture) -> None:
+    snapshot = _build_with_topn({"found_count": "five", "exposures": [{"name": "Ava Point"}]})
+
+    assert snapshot is not None
+    assert "topLineups" not in snapshot
+
+
+def test_appearances_above_the_found_count_are_dropped_not_published() -> None:
+    snapshot = _build_with_topn(_topn(3, {"Ava Point": 4}))
+
+    assert snapshot is not None
+    assert "topLineups" not in snapshot

@@ -35,7 +35,8 @@ optimizer work.
     "picks": [{ "playerId": "stable-player-id", "slot": "SG" }],
     "points": 32.6,
     "salary": 6500
-  }
+  },
+  "topLineups": { "count": 5, "appearances": { "stable-player-id": 4 } }
 }
 ```
 
@@ -45,6 +46,14 @@ unique player IDs, finite values, known eligibility, one player per slot,
 slot eligibility, positive recommendation projections, exact salary and point
 totals, and the configured cap. The recommendation references IDs in the same
 snapshot pool so later slate updates cannot silently change its players.
+
+`topLineups` is optional: `count` is the number of ETR Top-N lineups the pipeline found (not the number it was
+asked for), and `appearances` maps a player ID to how many of them include that player. The browser shows the
+chip `4/5` beside such a player, and none for players who are absent. It rejects a `count` that is not a whole
+number of at least 1, a player ID not in the pool, and an appearance count that is negative, fractional or above
+`count`. Snapshots without it still load and show no chips, so `schemaVersion` stays 1. The Core, Must-Have and
+Strong Pool groups are not stored: they follow from the counts. The lineups follow the Sheet's required and
+ignored players and do not change with edits made in the browser.
 
 `snapshotId` is stable for the slate/export family. `source.updatedAt` is the
 actual source timestamp, and `capturedAt` is the actual export time. Do not
@@ -86,6 +95,7 @@ pipeline does not write the snapshot; [Upload](#upload) publishes it.
 | `players[].positions` | ETR's eligibility position, else the DK position, split on `/`: the lineup code's rule. |
 | `players[].id` | ETR's numeric `slateId` per-player ID on DK rows (`site` is `DK` or `DraftKings`); otherwise a key derived from the normalized name plus team. Non-numeric `slateId` values use the derived ID. Duplicate IDs skip the snapshot. |
 | `idScheme` | Optional, ignored by the browser: `"source"` when any numeric ETR `slateId` is used, otherwise `"derived"`. Individual rows without a usable source ID still use derived IDs. |
+| `topLineups` | Optional. The saved Top-N analysis: `found_count` and each exposure's `appearances`, matched to pool players by name. Exposures for players outside the pool are dropped. Left out, with `BROWSER_SNAPSHOT_TOP_LINEUPS_SKIPPED reason=invalid_analysis` logged when the analysis is malformed, and silently when there is none or it found no lineups; it never skips the snapshot. |
 | `recommendation` | The ETR Opto lineup after late swap: picks with their filled slot (PG, SG, SF, PF, C, G, F, UTIL), total points and salary. |
 | `source` | `"ETR"` and ETR's update time in UTC. |
 | `capturedAt` | The pipeline run's start time (its injected clock) in UTC, saved with the results. A rebuild keeps it, so it never makes data look fresher. |
@@ -101,7 +111,7 @@ The recommendation reflects the Sheet's required and ignored players while the
 pool lists everyone, so a browser re-solve can differ from it.
 
 **Saved results.** `run_results.json` (format `version` 1) holds the full ETR table, the ETR Opto, the whole
-Top-N analysis (saved, not yet used), ETR's update time and whether it is a fallback, the team tipoffs and the
+Top-N analysis (used for `topLineups`), ETR's update time and whether it is a fallback, the team tipoffs and the
 run's start time. Times are timezone-aware and round-trip exactly; missing ownership stays `null`, not 0. The
 pipeline replaces it atomically, so the uploader never reads a half-written file. A save failure logs
 `RUN_RESULTS_SAVE_FAILED` and changes nothing else in the run. An older version that can be read still loads, with
@@ -142,3 +152,11 @@ Example cron line, one minute after each 5-minute pipeline run, with its own log
 The line runs the checkout's virtualenv directly, so run `uv sync` after pulling
 to keep its dependencies current. `logs/` must exist before the first run, or the
 redirect fails.
+
+## Lineup marks on Customize lineup
+
+A check beside the team and position marks players in the lineup shown in the builder panel; with the panel empty
+(before a solve, or after Reset edits) it marks the recommended lineup. The legend below the table says
+"Recommended lineup" or "Your lineup", and neither appears for a slate without a recommendation until the user
+solves. The `topLineups` chip is stronger the more lineups include the player, and its tooltip notes that the
+pipeline's lineups do not change with browser edits.
