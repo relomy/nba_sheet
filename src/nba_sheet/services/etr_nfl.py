@@ -262,10 +262,22 @@ def _publish_rows(
 
 
 def _save_nfl(state: NflState, source: str, time: datetime, players: list[dict], written: bool) -> None:
-    """Save the parsed rows after a worksheet write, or when none is saved yet; a skipped write keeps the file."""
+    """Save the parsed rows after a worksheet write, or when none is saved yet; a skipped write keeps the file.
+
+    A failed save is logged and stops nothing. The worksheet now holds this fetch, so the file left behind is
+    stale and the next fetch would see nothing newer; it is removed so that fetch saves again.
+    """
     path = config.nfl_saved_path(source)
-    if written or not path.exists():
+    if not (written or not path.exists()):
+        return
+    try:
         save_nfl_rows(path, source, time, players, state.write_saved)
+    except Exception:
+        logger.exception("NFL_SAVE_FAILED source=%s path=%s", source, path)
+        try:
+            path.unlink(missing_ok=True)
+        except OSError:
+            logger.exception("NFL_SAVED_REMOVE_FAILED source=%s path=%s", source, path)
 
 
 def _write_if_changed(sheet: DfsSheetService, rows: list[list[str]], now: datetime) -> bool:

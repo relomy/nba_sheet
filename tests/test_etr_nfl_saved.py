@@ -133,6 +133,25 @@ def test_failed_save_is_logged_and_the_worksheet_write_still_happens(nfl_state, 
     assert caplog.records[-1].levelno == logging.ERROR
 
 
+def test_a_failed_save_is_retried_by_the_next_fetch_even_when_nothing_is_newer(nfl_state):
+    def broken(path, text):
+        raise OSError("disk full")
+
+    etr_nfl.publish_nfl_projections(services_for(nfl_state, HTML, NOW), NOW, state=nfl_state)
+    newer_html = HTML.replace("2026-12-18T00:36:57", "2026-12-19T00:36:57")
+    first_prior = [["Last Updated", "2026-12-18T00:36:57+00:00"]]
+    second, third = NOW + timedelta(days=7), NOW + timedelta(days=14)
+
+    failing = replace(nfl_state, write_saved=broken)
+    etr_nfl.publish_nfl_projections(services_for(nfl_state, newer_html, second, first_prior), second, state=failing)
+    second_prior = [["Last Updated", "2026-12-19T00:36:57+00:00"]]
+    after = services_for(nfl_state, newer_html, third, second_prior)
+    etr_nfl.publish_nfl_projections(after, third, state=nfl_state)
+
+    after.sheet.write_values_to_sheet_range.assert_not_called()
+    assert saved(MAIN_PATH())["time"] == "2026-12-19T00:36:57+00:00"
+
+
 def test_loading_rejects_the_wrong_source_a_newer_version_and_empty_players(tmp_path):
     path = tmp_path / "saved.json"
     good = {"version": 1, "source": "Main", "time": "2026-12-18T00:36:57+00:00", "players": [{"player": "A"}]}

@@ -138,7 +138,8 @@ publisher saves that source's DraftKings rows to a local git-ignored file, repla
 `{"version": 1, "source": "Main" | "Showdown", "time": <UTC ISO>, "players": [<every field ETR sent>]}`. `time` is
 ETR's update time for Main and the fetch time for Showdown, which has no reliable ETR time. A fetch with nothing newer,
 or with a missing, empty or invalid dataset, leaves an existing file as is. A failed save is logged as
-`NFL_SAVE_FAILED` and changes neither the worksheet write nor the NBA run; nothing is read back from the Sheet.
+`NFL_SAVE_FAILED` and changes neither the worksheet write nor the NBA run. The file it leaves is stale, so it is removed and the
+next fetch saves again even when nothing is newer; nothing is read back from the Sheet.
 (`services/nfl_saved.py`, `services/etr_nfl.py:_save_nfl`)
 
 **Dashboard files.** Each uploader run builds `nfl_main.json` and `nfl_showdown.json` from the saved rows alone (no

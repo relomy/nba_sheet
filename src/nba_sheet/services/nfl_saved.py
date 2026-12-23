@@ -38,18 +38,14 @@ def save_nfl_rows(
     players: list[dict],
     write: Callable[[str | Path, str], None] = atomic_write_text,
 ) -> None:
-    """Save one source's rows with ``write``; a failure is logged and never reaches the caller."""
+    """Save one source's rows with ``write``; a failure propagates, for the caller to decide what it means."""
     payload = {
         "version": NFL_SAVED_VERSION,
         "source": source,
         "time": time.astimezone(UTC).isoformat(),
         "players": players,
     }
-    try:
-        write(path, json.dumps(payload, ensure_ascii=False) + "\n")
-    except Exception:
-        logger.exception("NFL_SAVE_FAILED source=%s path=%s", source, path)
-        return
+    write(path, json.dumps(payload, ensure_ascii=False) + "\n")
     logger.info("NFL_SAVED source=%s players=%d path=%s", source, len(players), path)
 
 
