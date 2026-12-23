@@ -10,8 +10,7 @@ import pytest
 from nba_sheet import config
 from nba_sheet.services import etr_nfl, nfl_saved
 from nba_sheet.services.etr_cooldown import EtrCooldown
-from tests.etr_nfl_helpers import HTML, NOW, SHOWDOWN_HTML
-from tests.test_etr_nfl_showdown import SHOWDOWN_NOW
+from tests.etr_nfl_helpers import HTML, NOW, SHOWDOWN_HTML, SHOWDOWN_NOW
 
 MAIN_PATH = lambda: config.nfl_saved_path("Main")  # noqa: E731
 SHOWDOWN_PATH = lambda: config.nfl_saved_path("Showdown")  # noqa: E731

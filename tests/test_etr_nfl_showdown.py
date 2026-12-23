@@ -8,10 +8,8 @@ from nba_sheet.pipeline import run_pipeline
 from nba_sheet.services import etr_nfl
 from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.implementations.etr_service import EtrService
-from tests.etr_nfl_helpers import HTML, NOW, SHOWDOWN_HTML, showdown_html, showdown_rows
+from tests.etr_nfl_helpers import HTML, NOW, SHOWDOWN_HTML, SHOWDOWN_NOW, showdown_html, showdown_rows
 from tests.pipeline_helpers import DepsFactory
-
-SHOWDOWN_NOW = datetime(2026, 12, 17, 19, 2, tzinfo=ZoneInfo("America/New_York"))
 
 
 def _showdown_services(nfl_state, html=SHOWDOWN_HTML, prior=None):
