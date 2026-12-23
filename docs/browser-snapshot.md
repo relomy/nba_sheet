@@ -75,9 +75,9 @@ Each pipeline run that proceeds past the update check saves its results to
 `run_results.json` (see `docs/outputs.md`), after the last-updated write. The
 uploader builds the snapshot from that file, in one place only, and writes
 `browser_snapshot.json` (`services/browser_snapshot_writer.py:rebuild_browser_snapshot`).
-It is built from the run's in-memory ETR table and ETR Opto, never read back
+It is built from the run's saved ETR table and ETR Opto, never read back
 from the Sheet, by `services/browser_snapshot.py:build_browser_snapshot`. The
-pipeline only writes the local file; [Upload](#upload) publishes it.
+pipeline does not write the snapshot; [Upload](#upload) publishes it.
 
 | Field | Source |
 | --- | --- |
