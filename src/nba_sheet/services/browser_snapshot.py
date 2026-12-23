@@ -137,6 +137,19 @@ def _recommendation(etr_opto: LineupResult, ids_by_name: dict[str, str]) -> dict
     }
 
 
+def _checked_top_lineups(analysis: EtrTopNAnalysis, ids_by_name: dict[str, str]) -> tuple[int, dict[str, int]]:
+    """The found count and each pooled player's appearances; raises when the analysis is malformed or inconsistent."""
+    count = analysis["found_count"]
+    appearances = {
+        ids_by_name[row["name"]]: row["appearances"] for row in analysis["exposures"] if row["name"] in ids_by_name
+    }
+    if type(count) is not int or count <= 0:
+        raise ValueError("found_count must be a positive whole number")
+    if not all(type(n) is int and 0 <= n <= count for n in appearances.values()):
+        raise ValueError("appearances must be whole numbers from 0 to found_count")
+    return count, appearances
+
+
 def _top_lineups(analysis: EtrTopNAnalysis | None, ids_by_name: dict[str, str]) -> dict[str, Any]:
     """The snapshot's ``topLineups`` entry (count, and each pooled player's appearances), or {} when there is nothing valid.
 
@@ -145,16 +158,8 @@ def _top_lineups(analysis: EtrTopNAnalysis | None, ids_by_name: dict[str, str]) 
     if not analysis:
         return {}
     try:
-        count = analysis["found_count"]
-        appearances = {
-            ids_by_name[row["name"]]: row["appearances"] for row in analysis["exposures"] if row["name"] in ids_by_name
-        }
-        valid = (
-            type(count) is int and count > 0 and all(type(n) is int and 0 <= n <= count for n in appearances.values())
-        )
-    except (KeyError, TypeError):
-        valid = False
-    if not valid:
+        count, appearances = _checked_top_lineups(analysis, ids_by_name)
+    except (KeyError, TypeError, ValueError):
         logger.warning("BROWSER_SNAPSHOT_TOP_LINEUPS_SKIPPED reason=invalid_analysis")
         return {}
     return {"topLineups": {"count": count, "appearances": appearances}}
