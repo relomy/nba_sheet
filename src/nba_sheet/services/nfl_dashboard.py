@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import logging
+import math
 from collections.abc import Callable
 from pathlib import Path
 
@@ -50,8 +51,25 @@ def _points_per_1k(salary: object, projection: object) -> float | None:
     return round(projection * 1000 / salary, 2)
 
 
+_TEXT = {"player", "position", "team", "opponent", "slate"}
+
+
+def _readable(name: str, value: object) -> object:
+    """What the page can read: text for the text columns, a finite number for the rest, else blank."""
+    if name in _TEXT:
+        return value if isinstance(value, str) else None
+    if isinstance(value, str):
+        try:
+            value = float(value)
+        except ValueError:
+            return None
+    if isinstance(value, bool) or not isinstance(value, int | float) or not math.isfinite(value):
+        return None
+    return value
+
+
 def _row(source: str, player: dict) -> dict:
-    row = {name: player.get(key) for name, key in _FIELDS[source].items()}
+    row = {name: _readable(name, player.get(key)) for name, key in _FIELDS[source].items()}
     row["points_per_1k"] = _points_per_1k(row["salary"], row["projection"])
     return row
 
@@ -63,7 +81,7 @@ def build_nfl_file(saved: NflSaved) -> str:
         "source": saved.source,
         "time": saved.time.isoformat(),
         "time_kind": _TIME_KIND[saved.source],
-        "players": [_row(saved.source, player) for player in saved.players],
+        "players": [_row(saved.source, player) for player in saved.players if isinstance(player.get("player"), str)],
     }
     return json.dumps(document, ensure_ascii=False, separators=(",", ":")) + "\n"
 

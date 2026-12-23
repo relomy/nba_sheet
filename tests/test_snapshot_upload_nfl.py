@@ -221,3 +221,19 @@ def test_the_web_example_data_has_the_builders_shape(source):
         k: v for k, v in built.items() if k != "players"
     }
     assert all(set(player) == set(built["players"][0]) for player in example["players"])
+
+
+def test_values_the_page_cannot_read_become_blank_and_nameless_rows_are_dropped(nba_snapshot):
+    odd = [
+        {"player": "Texty Player", "salary": "7000", "projection": "12.5", "floor": "n/a", "ceiling": float("nan")},
+        {"player": None, "salary": 5000, "projection": 9},
+    ]
+    save_nfl_rows(config.nfl_saved_path("Main"), "Main", TIME, odd)
+
+    uploaded = bodies(run())["nfl_main.json"]
+
+    assert "NaN" not in uploaded.decode()
+    (player,) = json.loads(uploaded)["players"]
+    assert player["player"] == "Texty Player"
+    assert (player["salary"], player["projection"], player["floor"], player["ceiling"]) == (7000, 12.5, None, None)
+    assert player["points_per_1k"] == 1.79
