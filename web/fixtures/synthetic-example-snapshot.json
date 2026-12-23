@@ -25,6 +25,7 @@
       "salary": 9800,
       "projection": 48.7,
       "minutes": 36,
+      "ownership": 31.5,
       "locked": false,
       "excluded": false
     },
@@ -39,6 +40,7 @@
       "salary": 9300,
       "projection": 46.3,
       "minutes": 37,
+      "ownership": 24.2,
       "locked": false,
       "excluded": false
     },
@@ -52,6 +54,7 @@
       "salary": 8800,
       "projection": 43.1,
       "minutes": 35,
+      "ownership": 18.7,
       "locked": false,
       "excluded": false
     },
@@ -66,6 +69,7 @@
       "salary": 6900,
       "projection": 34.6,
       "minutes": 34,
+      "ownership": 12.4,
       "locked": false,
       "excluded": false
     },
@@ -94,6 +98,7 @@
       "salary": 9400,
       "projection": 45.8,
       "minutes": 36,
+      "ownership": 9.8,
       "locked": false,
       "excluded": false
     },
@@ -107,6 +112,7 @@
       "salary": 7900,
       "projection": 38.7,
       "minutes": 34,
+      "ownership": 15.3,
       "locked": false,
       "excluded": false
     },
@@ -120,6 +126,7 @@
       "salary": 6800,
       "projection": 33.9,
       "minutes": 33,
+      "ownership": 22.1,
       "locked": false,
       "excluded": false
     },
@@ -134,6 +141,7 @@
       "salary": 7500,
       "projection": 37.4,
       "minutes": 37,
+      "ownership": 6.5,
       "locked": false,
       "excluded": false
     },
@@ -162,6 +170,7 @@
       "salary": 6500,
       "projection": 32.6,
       "minutes": 34,
+      "ownership": 3.9,
       "locked": false,
       "excluded": false
     },
@@ -176,6 +185,7 @@
       "salary": 5600,
       "projection": 28.1,
       "minutes": 32,
+      "ownership": 11,
       "locked": false,
       "excluded": false
     },
@@ -190,6 +200,7 @@
       "salary": 10200,
       "projection": 51.6,
       "minutes": 37,
+      "ownership": 27.6,
       "locked": false,
       "excluded": false
     },
@@ -203,6 +214,7 @@
       "salary": 9100,
       "projection": 44.4,
       "minutes": 36,
+      "ownership": 8.2,
       "locked": false,
       "excluded": false
     },
@@ -217,6 +229,7 @@
       "salary": 6200,
       "projection": 30.7,
       "minutes": 32,
+      "ownership": 31.5,
       "locked": false,
       "excluded": false
     },
@@ -231,6 +244,7 @@
       "salary": 5700,
       "projection": 29.2,
       "minutes": 27,
+      "ownership": 24.2,
       "locked": false,
       "excluded": false
     },
@@ -244,6 +258,7 @@
       "salary": 11800,
       "projection": 58.1,
       "minutes": 36,
+      "ownership": 18.7,
       "locked": false,
       "excluded": false
     },
@@ -257,6 +272,7 @@
       "salary": 10400,
       "projection": 52.6,
       "minutes": 36,
+      "ownership": 12.4,
       "locked": false,
       "excluded": false
     },
@@ -270,6 +286,7 @@
       "salary": 8200,
       "projection": 41.4,
       "minutes": 34,
+      "ownership": 9.8,
       "locked": false,
       "excluded": false
     },
@@ -283,6 +300,7 @@
       "salary": 5400,
       "projection": 27.8,
       "minutes": 25,
+      "ownership": 15.3,
       "locked": false,
       "excluded": false
     },
@@ -296,6 +314,7 @@
       "salary": 7200,
       "projection": 35.1,
       "minutes": 34,
+      "ownership": 22.1,
       "locked": false,
       "excluded": false
     },
@@ -310,6 +329,7 @@
       "salary": 7000,
       "projection": 36.2,
       "minutes": 35,
+      "ownership": 6.5,
       "locked": false,
       "excluded": false
     },
@@ -323,6 +343,7 @@
       "salary": 7000,
       "projection": 34.4,
       "minutes": 32,
+      "ownership": 3.9,
       "locked": false,
       "excluded": false
     },
@@ -337,6 +358,7 @@
       "salary": 6800,
       "projection": 34.1,
       "minutes": 33,
+      "ownership": 11,
       "locked": false,
       "excluded": false
     },
@@ -350,6 +372,7 @@
       "salary": 5300,
       "projection": 27.3,
       "minutes": 26,
+      "ownership": 27.6,
       "locked": false,
       "excluded": false
     },
@@ -364,6 +387,7 @@
       "salary": 7600,
       "projection": 38.1,
       "minutes": 35,
+      "ownership": 8.2,
       "locked": false,
       "excluded": false
     },
@@ -377,6 +401,7 @@
       "salary": 5100,
       "projection": 25.8,
       "minutes": 28,
+      "ownership": 31.5,
       "locked": false,
       "excluded": false
     },
@@ -390,6 +415,7 @@
       "salary": 6300,
       "projection": 32.4,
       "minutes": 30,
+      "ownership": 24.2,
       "locked": false,
       "excluded": false
     }
