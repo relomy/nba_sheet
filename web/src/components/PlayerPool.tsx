@@ -28,6 +28,9 @@ const features = tableFeatures({
 
 const minutesColumn: ColumnDef<typeof features, Player> = { accessorKey: "minutes", sortFn: "basic", header: "MIN", cell: ({ getValue }) => <span className="muted tabular">{getValue<number>()}</span> };
 
+// DraftKings salaries are multiples of 100, so thousands with one decimal lose nothing; anything else keeps its full figure.
+const shortMoney = (value: number) => value > 0 && value % 100 === 0 ? `$${(value / 1000).toFixed(1)}K` : money(value);
+
 const blank = <span className="muted tabular" />;
 const valueColumn: ColumnDef<typeof features, Player> = {
   id: "value", header: "PTS/$1K", sortFn: "basic", sortUndefined: "last",
@@ -54,10 +57,10 @@ export function PlayerPool({ players, selected, activeCount, searchRef, onUpdate
       cell: ({ row }) => {
         const player = row.original;
         const initials = player.name.split(" ").slice(-2).map((part) => part[0]).join("");
-        return <div className="player-cell"><div className={`avatar avatar-${player.team.slice(0, 2).toLowerCase()}`}>{initials}</div><div><div className="player-name">{player.name}</div><div className="player-meta">{player.team} <span>·</span> {player.positions.join(" / ")}</div></div></div>;
+        return <div className="player-cell"><div aria-hidden="true" className={`avatar avatar-${player.team.slice(0, 2).toLowerCase()}`}>{initials}</div><div className="player-text"><div className="player-name" title={player.name}>{player.name}</div><div className="player-meta">{player.team} <span>·</span> {player.positions.join(" / ")}</div></div></div>;
       },
     },
-    { accessorKey: "salary", sortFn: "basic", header: "Salary", cell: ({ getValue }) => <span className="tabular">{money(getValue<number>())}</span> },
+    { accessorKey: "salary", sortFn: "basic", header: "Salary", cell: ({ getValue }) => <span className="tabular"><span className="money-full">{money(getValue<number>())}</span><span className="money-short">{shortMoney(getValue<number>())}</span></span> },
     {
       accessorKey: "projection", sortFn: "basic", header: "FPTS",
       cell: ({ row, getValue }) => <label className="projection-edit"><input aria-label={`Projection for ${row.original.name}`} type="number" min="0" step="0.1" value={getValue<number>()} onChange={(event) => onUpdatePlayer(row.original.id, { projection: Number(event.target.value) })} /><span>pts</span></label>,
