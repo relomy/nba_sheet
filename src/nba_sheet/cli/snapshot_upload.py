@@ -1,4 +1,4 @@
-"""Rebuild the browser snapshot from the last run's saved results, then upload it to R2, once.
+"""Rebuild the browser snapshot and the NFL files from the saved results, then upload each to R2, once.
 
 Scheduled by its own cron line.
 """
@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -15,42 +16,95 @@ from dotenv import load_dotenv
 from nba_sheet import config as app_config
 from nba_sheet.logging import configure_logging
 from nba_sheet.services.browser_snapshot_writer import rebuild_browser_snapshot
-from nba_sheet.services.snapshot_upload import ObjectStoreClient, R2Settings, r2_client, upload_snapshot
+from nba_sheet.services.nfl_dashboard import build_nfl_file, rebuild_nfl_file
+from nba_sheet.services.nfl_saved import NflSaved
+from nba_sheet.services.snapshot_upload import (
+    NFL_KEYS,
+    SNAPSHOT_KEY,
+    ObjectStoreClient,
+    R2Settings,
+    r2_client,
+    upload_snapshot,
+)
 
 logger = logging.getLogger(__name__)
 
 
-def run_cli(
-    argv: list[str] | None = None, *, make_client: Callable[[R2Settings], ObjectStoreClient] = r2_client
-) -> None:
-    """Upload errors are not caught: the process prints the traceback and exits nonzero.
+@dataclass
+class _Target:
+    """One file to upload: its R2 key, its local file, and the text just built (None when no build happened)."""
 
-    An unexpected build error is logged and the last good snapshot is still uploaded; the error is then re-raised.
+    key: str
+    path: Path
+    built: str | None = None
+
+
+def run_cli(
+    argv: list[str] | None = None,
+    *,
+    make_client: Callable[[R2Settings], ObjectStoreClient] = r2_client,
+    build_nfl: Callable[[NflSaved], str] = build_nfl_file,
+) -> None:
+    """Every file is built and uploaded even when another fails; the first error is then re-raised.
+
+    An unexpected build error is logged and that file's last good build is still uploaded.
     """
     load_dotenv()
     configure_logging()
     argparse.ArgumentParser(description=__doc__).parse_args(argv)
-    path = app_config.browser_snapshot_path()
-    build_error: Exception | None = None
-    built: str | None = None
+    errors: list[Exception] = []
+    snapshot = _Target(SNAPSHOT_KEY, app_config.browser_snapshot_path())
+    targets = [snapshot]
     try:
-        built = rebuild_browser_snapshot(app_config.run_results_path(), path)
+        snapshot.built = rebuild_browser_snapshot(app_config.run_results_path(), snapshot.path)
     except Exception as error:
         logger.exception("BROWSER_SNAPSHOT_FAILED")
-        build_error = error
-    _upload(path, built, make_client)
-    if build_error is not None:
-        raise build_error
+        errors.append(error)
+    for source, key in NFL_KEYS.items():
+        target = _Target(key, app_config.nfl_dashboard_path(source))
+        targets.append(target)
+        try:
+            target.built = rebuild_nfl_file(app_config.nfl_saved_path(source), target.path, source, build_nfl)
+        except Exception as error:
+            logger.exception("NFL_FILE_FAILED source=%s", source)
+            errors.append(error)
+    errors += _upload(targets, make_client)
+    if errors:
+        raise errors[0]
 
 
-def _upload(path: Path, built: str | None, make_client: Callable[[R2Settings], ObjectStoreClient]) -> None:
-    """Upload the text just built, or else the last good file from an earlier run."""
-    if built is None and not path.exists():
-        logger.info("SNAPSHOT_UPLOAD_SKIPPED reason=snapshot_missing path=%s", path)
-        return
+def _present(targets: list[_Target]) -> list[_Target]:
+    """The targets with something to upload; the others are logged."""
+    present = []
+    for target in targets:
+        if target.built is not None or target.path.exists():
+            present.append(target)
+        elif target.key == SNAPSHOT_KEY:
+            logger.info("SNAPSHOT_UPLOAD_SKIPPED reason=snapshot_missing path=%s", target.path)
+        else:
+            logger.info("NFL_UPLOAD_SKIPPED reason=file_missing key=%s path=%s", target.key, target.path)
+    return present
+
+
+def _upload(targets: list[_Target], make_client: Callable[[R2Settings], ObjectStoreClient]) -> list[Exception]:
+    """Upload the text just built, or else the last good file from an earlier run; return the failures."""
+    present = _present(targets)
+    if not present:
+        return []
     settings = R2Settings.from_env()
     if unset := settings.unset_names():
         logger.info("SNAPSHOT_UPLOAD_SKIPPED reason=r2_settings_unset missing=%s", ",".join(unset))
-        return
-    body = built.encode("utf-8") if built is not None else path.read_bytes()
-    upload_snapshot(body, make_client(settings), settings.bucket)
+        return []
+    client = make_client(settings)
+    return [error for target in present if (error := _put(target, client, settings.bucket)) is not None]
+
+
+def _put(target: _Target, client: ObjectStoreClient, bucket: str) -> Exception | None:
+    """Upload one target; a failure is logged and returned so the others still go."""
+    try:
+        body = target.built.encode("utf-8") if target.built is not None else target.path.read_bytes()
+        upload_snapshot(body, client, bucket, target.key)
+    except Exception as error:
+        logger.exception("UPLOAD_FAILED key=%s", target.key)
+        return error
+    return None

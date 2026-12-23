@@ -1,0 +1,30 @@
+.view-switch,.nfl-tabs{display:inline-flex;border:1px solid var(--border);border-radius:7px;overflow:hidden}
+.view-switch button,.nfl-tabs button{min-height:32px;padding:0 14px;border:0;background:var(--surface);color:var(--muted-text);font-size:12px;font-weight:650}
+.view-switch button[aria-pressed="true"],.nfl-tabs button[aria-pressed="true"]{background:var(--accent-color);color:var(--page)}
+.view-switch{margin:0 0 16px}
+.nfl-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+.nfl-heading h1{margin:7px 0 0;font-size:27px}
+.nfl-banner,.nfl-state{border:1px solid var(--border);border-radius:8px;padding:12px 15px;margin:0 0 12px;background:var(--surface);color:var(--muted-text);font-size:12px}
+.nfl-banner{border-color:var(--warning);color:var(--warning)}
+.nfl-toolbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:10px}
+.nfl-search{display:flex;align-items:center;gap:7px;flex:1;min-width:160px;max-width:320px;height:34px;padding:0 9px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--muted-text)}
+.nfl-search input{min-width:0;width:100%;border:0;outline:0;background:transparent;color:var(--text);font-size:12px}
+.nfl-slate{display:flex;align-items:center;gap:6px;color:var(--muted-text);font-size:12px}.nfl-slate select{height:34px;border:1px solid var(--border);border-radius:6px;background:var(--surface);color:var(--text)}
+.nfl-age{margin-left:auto;color:var(--muted-text);font-size:11px}
+.nfl-scroll{overflow-x:auto;border:1px solid var(--border);border-radius:8px;background:var(--surface)}
+.nfl-table{width:100%;border-collapse:collapse;text-align:left;font-size:12px;color:var(--text)}
+.nfl-table th{background:var(--surface-raised);color:var(--muted-text);font-size:10px;text-transform:uppercase;letter-spacing:.4px;white-space:nowrap;padding:0 8px}
+.nfl-table th button{border:0;background:none;color:inherit;font:inherit;text-transform:inherit;letter-spacing:inherit;min-height:34px;display:flex;align-items:center;gap:3px;padding:0}
+.nfl-table td{padding:9px 8px;border-top:1px solid var(--border);white-space:nowrap}
+.nfl-num{font-variant-numeric:tabular-nums;text-align:right}
+.nfl-player{display:flex;flex-direction:column;gap:3px;min-width:0}.nfl-name{font-weight:620;overflow:hidden;text-overflow:ellipsis}.nfl-meta{display:none;color:var(--muted-text);font-size:10px}
+.nfl-count{margin-top:8px;color:var(--muted-text);font-size:11px}
+@media(max-width:700px){
+.nfl-wide{display:none}
+.nfl-meta{display:block}
+.nfl-table th:first-child,.nfl-table td:first-child{position:sticky;left:0;z-index:1;background:var(--surface);max-width:150px;min-width:96px;white-space:normal}
+.nfl-table th:first-child{background:var(--surface-raised)}
+.nfl-name{white-space:normal;overflow-wrap:anywhere}
+.nfl-table th,.nfl-table td{padding-left:5px;padding-right:5px}
+.nfl-age{margin-left:0;flex-basis:100%}
+}

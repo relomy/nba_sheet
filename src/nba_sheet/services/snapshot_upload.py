@@ -9,6 +9,8 @@ from typing import Protocol
 
 # The dashboard Worker reads this key; renaming it breaks the Worker silently.
 SNAPSHOT_KEY = "browser_snapshot.json"
+# The Worker's /api/nfl/* routes read these keys too.
+NFL_KEYS = {"Main": "nfl_main.json", "Showdown": "nfl_showdown.json"}
 
 logger = logging.getLogger(__name__)
 
@@ -48,7 +50,7 @@ def r2_client(settings: R2Settings) -> ObjectStoreClient:
     )
 
 
-def upload_snapshot(body: bytes, client: ObjectStoreClient, bucket: str) -> None:
-    """Overwrite the snapshot object with these bytes; client errors propagate."""
-    client.put_object(Bucket=bucket, Key=SNAPSHOT_KEY, Body=body, ContentType="application/json")
-    logger.info("SNAPSHOT_UPLOADED bucket=%s key=%s bytes=%d", bucket, SNAPSHOT_KEY, len(body))
+def upload_snapshot(body: bytes, client: ObjectStoreClient, bucket: str, key: str = SNAPSHOT_KEY) -> None:
+    """Overwrite the object at this key with these bytes; client errors propagate."""
+    client.put_object(Bucket=bucket, Key=key, Body=body, ContentType="application/json")
+    logger.info("SNAPSHOT_UPLOADED bucket=%s key=%s bytes=%d", bucket, key, len(body))

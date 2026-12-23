@@ -77,12 +77,18 @@ leaves untracked. (`config.py:run_results_path`)
 results (absolute, or relative to the repo root). It defaults to `browser_snapshot.json` in the repo root, which
 `.gitignore` leaves untracked, and the uploader uploads the same file. (`config.py:browser_snapshot_path`)
 
+`NBA_SHEET_NFL_MAIN_SAVED_FILE` and `NBA_SHEET_NFL_SHOWDOWN_SAVED_FILE` override where the NFL publisher saves each
+source's parsed rows (defaults `nfl_main_saved.json` and `nfl_showdown_saved.json` in the repo root, git-ignored).
+`NBA_SHEET_NFL_MAIN_FILE` and `NBA_SHEET_NFL_SHOWDOWN_FILE` override where the uploader builds the dashboard's NFL
+files from them (defaults `nfl_main.json` and `nfl_showdown.json`). Paths are absolute or relative to the repo root.
+(`docs/browser-snapshot.md#nfl-files`; `config.py:nfl_saved_path`, `config.py:nfl_dashboard_path`)
+
 **Snapshot upload (R2)**
 
 `snapshot_upload.py` (`docs/browser-snapshot.md#upload`) reads these from the environment or
 `.env` only, never `config.json`. With any of them unset or blank it uploads nothing.
 (`services/snapshot_upload.py:R2Settings`)
-- `R2_BUCKET`: the bucket holding the snapshot object; `nba-sheet-snapshot`, the one the
+- `R2_BUCKET`: the bucket holding the snapshot and NFL objects; `nba-sheet-snapshot`, the one the
   dashboard Worker reads (`wrangler.jsonc`)
 - `R2_ACCOUNT_ID`: the Cloudflare account ID, which forms the S3 endpoint
 - `R2_ACCESS_KEY_ID`

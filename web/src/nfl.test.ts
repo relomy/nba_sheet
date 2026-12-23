@@ -1,0 +1,64 @@
+import { describe, expect, it } from "vitest";
+import main from "../fixtures/synthetic-nfl-main.json";
+import showdown from "../fixtures/synthetic-nfl-showdown.json";
+import { formatNfl, nflSlates, parseNflFile, sortNfl } from "./nfl";
+
+describe("parseNflFile", () => {
+  it("reads the example files, keeping blanks as null and zeros as zeros", () => {
+    const file = parseNflFile(main, "main");
+
+    expect(file.timeKind).toBe("etr_updated_at");
+    const runner = file.players.find((player) => player.player === "Made Up Runner")!;
+    expect([runner.floor, runner.small_own]).toEqual([null, null]);
+    expect(file.players.find((player) => player.player === "Zed Receiver")!.floor).toBe(0);
+    expect(file.players.some((player) => String(player.player).length > 40)).toBe(true);
+  });
+
+  it("puts rows with no slate in a last, blank slate", () => {
+    const players = [{ slate: "B@A" }, { slate: null }, { slate: "A@C" }, { slate: "" }];
+
+    expect(nflSlates(players)).toEqual(["A@C", "B@A", ""]);
+    expect(nflSlates([{ slate: null }])).toEqual([""]);
+  });
+
+  it("gives the Showdown example at least two slates", () => {
+    const file = parseNflFile(showdown, "showdown");
+
+    expect(file.timeKind).toBe("fetched_at");
+    expect(nflSlates(file.players)).toEqual(["BUF@MIA", "KC@DEN"]);
+  });
+
+  it.each([
+    ["a newer version", { ...main, version: 2 }],
+    ["another source", { ...showdown }],
+    ["a time that is not a time", { ...main, time: "soon" }],
+    ["an unknown time kind", { ...main, time_kind: "later" }],
+    ["players that are not a list", { ...main, players: {} }],
+    ["a text salary", { ...main, players: [{ ...main.players[0], salary: "8800" }] }],
+  ])("rejects %s", (_label, value) => {
+    expect(() => parseNflFile(value, "main")).toThrow();
+  });
+});
+
+describe("formatNfl", () => {
+  it("shows blank as blank and zero as zero", () => {
+    expect(formatNfl(null, "number")).toBe("");
+    expect(formatNfl(0, "number")).toBe("0");
+    expect(formatNfl(0, "percent")).toBe("0%");
+    expect(formatNfl(8800, "money")).toBe("$8,800");
+    expect(formatNfl(14.4, "percent")).toBe("14.4%");
+  });
+});
+
+describe("sortNfl", () => {
+  const players = [{ player: "a", floor: 2 }, { player: "b", floor: null }, { player: "c", floor: 0 }, { player: "d", floor: 5 }];
+
+  it.each([["asc", ["c", "a", "d", "b"]], ["desc", ["d", "a", "c", "b"]]] as const)("sorts %s with blanks last", (direction, order) => {
+    expect(sortNfl(players, "floor", direction).map((player) => player.player)).toEqual(order);
+  });
+
+  it("sorts text without touching the input", () => {
+    expect(sortNfl(players, "player", "desc").map((player) => player.player)).toEqual(["d", "c", "b", "a"]);
+    expect(players[0].player).toBe("a");
+  });
+});

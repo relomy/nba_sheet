@@ -52,3 +52,5 @@ etr_browser_login.lock
 etr_login_debug.png
 etr_browser_profile/
 .claude/
+!web/fixtures/synthetic-nfl-main.json
+!web/fixtures/synthetic-nfl-showdown.json
