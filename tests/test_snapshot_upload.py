@@ -5,33 +5,12 @@ from types import SimpleNamespace
 import pytest
 
 from nba_sheet.cli import snapshot_upload
+from tests.snapshot_upload_helpers import SETTINGS, FakeClient
 
-SETTINGS = {
-    "R2_BUCKET": "test-bucket",
-    "R2_ACCOUNT_ID": "test-account",
-    "R2_ACCESS_KEY_ID": "test-key-id",
-    "R2_SECRET_ACCESS_KEY": "test-secret",
-}
+pytestmark = pytest.mark.usefixtures("hermetic_entry_point")
+
 # Not what a JSON round trip would produce, so re-serialising it fails the byte comparison.
 SNAPSHOT_BYTES = b'{ "snapshotId": "s1",\n  "players": ["Jokic\\u0107", "Don\xc4\x8di\xc4\x87"] }\n'
-
-
-class FakeClient:
-    def __init__(self):
-        self.puts = []
-
-    def put_object(self, **kwargs):
-        self.puts.append(kwargs)
-
-
-@pytest.fixture(autouse=True)
-def hermetic_entry_point(monkeypatch, tmp_path):
-    """Keep a developer's .env and the real log handlers out of the entry point."""
-    monkeypatch.setattr(snapshot_upload, "load_dotenv", lambda: None)
-    monkeypatch.setattr(snapshot_upload, "configure_logging", lambda: None)
-    monkeypatch.setenv("NBA_SHEET_RUN_RESULTS_FILE", str(tmp_path / "no_run_results.json"))
-    for name, value in SETTINGS.items():
-        monkeypatch.setenv(name, value)
 
 
 @pytest.fixture

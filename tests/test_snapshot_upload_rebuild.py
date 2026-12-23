@@ -19,21 +19,7 @@ from tests.browser_snapshot_helpers import (
     golden_rows,
     golden_tipoffs,
 )
-
-SETTINGS = {
-    "R2_BUCKET": "test-bucket",
-    "R2_ACCOUNT_ID": "test-account",
-    "R2_ACCESS_KEY_ID": "test-key-id",
-    "R2_SECRET_ACCESS_KEY": "test-secret",
-}
-
-
-class FakeClient:
-    def __init__(self):
-        self.puts = []
-
-    def put_object(self, **kwargs):
-        self.puts.append(kwargs)
+from tests.snapshot_upload_helpers import FakeClient
 
 
 def results(**changes) -> RunResults:
@@ -50,11 +36,7 @@ def results(**changes) -> RunResults:
 
 
 @pytest.fixture
-def files(monkeypatch, tmp_path):
-    monkeypatch.setattr(snapshot_upload, "load_dotenv", lambda: None)
-    monkeypatch.setattr(snapshot_upload, "configure_logging", lambda: None)
-    for name, value in SETTINGS.items():
-        monkeypatch.setenv(name, value)
+def files(hermetic_entry_point, monkeypatch, tmp_path):
     snapshot = tmp_path / "browser_snapshot.json"
     saved = tmp_path / "run_results.json"
     monkeypatch.setenv("NBA_SHEET_BROWSER_SNAPSHOT_FILE", str(snapshot))
