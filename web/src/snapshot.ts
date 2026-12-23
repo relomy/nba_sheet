@@ -9,7 +9,11 @@ export type SlateSnapshot = {
   metric: string;
   players: Player[];
   recommendation: { picks: LineupPick[]; points: number; salary: number };
+  topLineups?: TopLineups;
 };
+
+/** The pipeline's top lineups: how many were found, and in how many each player appears. */
+export type TopLineups = { count: number; appearances: Map<string, number> };
 
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 const nonempty = (value: unknown): value is string => typeof value === "string" && value.trim().length > 0;
@@ -17,6 +21,21 @@ const finite = (value: unknown): value is number => typeof value === "number" &&
 const timestamp = (value: unknown): value is string => nonempty(value)
   && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(value)
   && !Number.isNaN(Date.parse(value));
+
+const isCount = (value: unknown): value is number => typeof value === "number" && Number.isInteger(value);
+
+function parseTopLineups(raw: unknown, ids: Set<string>): TopLineups | undefined {
+  if (raw === undefined) return undefined;
+  if (!record(raw) || !isCount(raw.count) || raw.count < 1) throw new Error("Top lineups need a whole-number total of at least 1.");
+  if (!record(raw.appearances)) throw new Error("Top lineups need an appearances object keyed by player ID.");
+  const appearances = new Map<string, number>();
+  for (const [id, count] of Object.entries(raw.appearances)) {
+    if (!ids.has(id)) throw new Error(`Top lineups name an unknown player: ${id}.`);
+    if (!isCount(count) || count < 0 || count > raw.count) throw new Error(`Top lineups count for player ${id} must be a whole number from 0 to ${raw.count}.`);
+    appearances.set(id, count);
+  }
+  return { count: raw.count, appearances };
+}
 
 export function parseSnapshot(value: unknown): SlateSnapshot {
   if (!record(value) || value.schemaVersion !== 1) throw new Error("Unsupported snapshot schema. Expected version 1.");
@@ -67,7 +86,8 @@ export function parseSnapshot(value: unknown): SlateSnapshot {
     throw new Error("Published recommendation totals do not match its pool, or exceed the salary cap.");
   }
   if (slots.size !== SLOTS.length) throw new Error("Published recommendation must fill every DraftKings roster slot exactly once.");
-  return { schemaVersion: 1, snapshotId: value.snapshotId, slate: slate as SlateSnapshot["slate"], source: source as SlateSnapshot["source"], capturedAt: value.capturedAt, metric: value.metric, players, recommendation: { picks, points, salary } };
+  const topLineups = parseTopLineups(value.topLineups, ids);
+  return { schemaVersion: 1, snapshotId: value.snapshotId, slate: slate as SlateSnapshot["slate"], source: source as SlateSnapshot["source"], capturedAt: value.capturedAt, metric: value.metric, players, recommendation: { picks, points, salary }, ...(topLineups ? { topLineups } : {}) };
 }
 
 export function snapshotVersion(snapshot: SlateSnapshot): string {

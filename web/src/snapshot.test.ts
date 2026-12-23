@@ -77,4 +77,48 @@ describe("saved snapshot contract", () => {
     change(snapshot);
     expect(() => parseSnapshot(snapshot)).toThrow();
   });
+
+  describe("top lineups", () => {
+    const withTop = (topLineups: unknown) => ({ ...exampleSnapshot(), topLineups });
+    const firstId = seed[0].id;
+
+    it("keeps the count and each player's appearances", () => {
+      const result = parseSnapshot(withTop({ count: 4, appearances: { [firstId]: 4, [seed[1].id]: 1 } }));
+      expect(result.topLineups?.count).toBe(4);
+      expect(result.topLineups?.appearances.get(firstId)).toBe(4);
+      expect(result.topLineups?.appearances.get(seed[1].id)).toBe(1);
+    });
+
+    it("loads an older snapshot without the data, with no top lineups", () => {
+      expect(parseSnapshot(exampleSnapshot()).topLineups).toBeUndefined();
+    });
+
+    it.each([
+      ["a count above the total", { count: 3, appearances: { [firstId]: 4 } }, /top lineups.*count/i],
+      ["a negative count", { count: 3, appearances: { [firstId]: -1 } }, /top lineups.*count/i],
+      ["a fractional count", { count: 3, appearances: { [firstId]: 1.5 } }, /top lineups.*count/i],
+      ["a zero total", { count: 0, appearances: {} }, /top lineups.*total/i],
+      ["a fractional total", { count: 2.5, appearances: {} }, /top lineups.*total/i],
+      ["an unknown player ID", { count: 3, appearances: { nobody: 1 } }, /top lineups.*nobody/i],
+      ["a non-object", "5/5", /top lineups/i],
+    ])("rejects %s", (_label, topLineups, message) => {
+      expect(() => parseSnapshot(withTop(topLineups))).toThrow(message);
+    });
+  });
+});
+
+describe("synthetic example top lineups", () => {
+  it("carries made-up counts so the marks show in development and screenshots", () => {
+    const result = parseSnapshot(syntheticSnapshot);
+    expect(result.topLineups?.count).toBe(5);
+    expect(result.topLineups?.appearances.get("p22")).toBe(5);
+  });
+});
+
+describe("the synthetic example's top lineups", () => {
+  it("add up to whole lineups, as the pipeline's would", () => {
+    const { topLineups } = parseSnapshot(syntheticSnapshot);
+    const total = [...topLineups!.appearances.values()].reduce((sum, n) => sum + n, 0);
+    expect(total).toBe(topLineups!.count * 8);
+  });
 });

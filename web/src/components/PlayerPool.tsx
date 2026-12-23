@@ -15,6 +15,7 @@ import {
 } from "@tanstack/react-table";
 import { ArrowDownUp, Ban, Check, ChevronDown, Filter, LockKeyhole, Search } from "lucide-react";
 import type { Player } from "../model";
+import type { TopLineups } from "../snapshot";
 import { money } from "../model";
 
 const features = tableFeatures({
@@ -43,7 +44,9 @@ const ownColumn: ColumnDef<typeof features, Player> = {
   cell: ({ getValue }) => { const value = getValue<number | undefined>(); return value === undefined ? blank : <span className="muted tabular">{value.toFixed(1)}%</span>; },
 };
 
-export function PlayerPool({ players, selected, activeCount, searchRef, onUpdatePlayer }: { players: Player[]; selected: Set<string>; activeCount: number; searchRef: React.RefObject<HTMLInputElement | null>; onUpdatePlayer: (id: string, update: Partial<Player>) => void }) {
+const chipLevel = (count: number, total: number) => count === total ? "all" : count * 2 >= total ? "most" : "some";
+
+export function PlayerPool({ players, selected, lineupLabel, topLineups, activeCount, searchRef, onUpdatePlayer }: { players: Player[]; selected: Set<string>; lineupLabel: "Recommended lineup" | "Your lineup" | null; topLineups?: TopLineups; activeCount: number; searchRef: React.RefObject<HTMLInputElement | null>; onUpdatePlayer: (id: string, update: Partial<Player>) => void }) {
   const [query, setQuery] = useState("");
   const [positionFilter, setPositionFilter] = useState("All positions");
   const [teamFilter, setTeamFilter] = useState("All teams");
@@ -51,13 +54,22 @@ export function PlayerPool({ players, selected, activeCount, searchRef, onUpdate
   // Decided from the full pool, not the filtered rows, so searching never shows or hides the column.
   const showMinutes = useMemo(() => players.some((player) => player.minutes !== 0), [players]);
   const showOwnership = useMemo(() => players.some((player) => player.ownership !== undefined), [players]);
+  const lineupMark = (id: string) => lineupLabel && selected.has(id)
+    ? <span className="lineup-mark" role="img" aria-label={`In ${lineupLabel.toLowerCase()}`} title={lineupLabel}><Check size={11} strokeWidth={3} aria-hidden="true" /></span>
+    : null;
+  const topChip = (id: string) => {
+    const count = topLineups?.appearances.get(id);
+    if (!topLineups || !count) return null;
+    const label = `In ${count} of the pipeline's top ${topLineups.count} lineups`;
+    return <span className="topn-chip" role="img" data-level={chipLevel(count, topLineups.count)} aria-label={label} title={`${label}. The pipeline builds them from the Sheet's required and ignored players, so they don't change with edits made here.`}>{count}/{topLineups.count}</span>;
+  };
   const columns = useMemo<ColumnDef<typeof features, Player>[]>(() => [
     {
       accessorKey: "name", header: "Player", sortFn: "text",
       cell: ({ row }) => {
         const player = row.original;
         const initials = player.name.split(" ").slice(-2).map((part) => part[0]).join("");
-        return <div className="player-cell"><div aria-hidden="true" className={`avatar avatar-${player.team.slice(0, 2).toLowerCase()}`}>{initials}</div><div className="player-text"><div className="player-name" title={player.name}>{player.name}</div><div className="player-meta">{player.team} <span>·</span> {player.positions.join(" / ")}</div></div></div>;
+        return <div className="player-cell"><div aria-hidden="true" className={`avatar avatar-${player.team.slice(0, 2).toLowerCase()}`}>{initials}</div><div className="player-text"><div className="player-name" title={player.name}>{player.name}</div><div className="player-meta"><div className="meta-text">{player.team} <span>·</span> {player.positions.join(" / ")}</div>{lineupMark(player.id)}{topChip(player.id)}</div></div></div>;
       },
     },
     { accessorKey: "salary", sortFn: "basic", header: "Salary", cell: ({ getValue }) => <span className="tabular"><span className="money-full">{money(getValue<number>())}</span><span className="money-short">{shortMoney(getValue<number>())}</span></span> },
@@ -78,7 +90,7 @@ export function PlayerPool({ players, selected, activeCount, searchRef, onUpdate
         </div>;
       },
     },
-  ], [onUpdatePlayer, showMinutes, showOwnership]);
+  ], [onUpdatePlayer, showMinutes, showOwnership, selected, lineupLabel, topLineups]);
 
   const table = useTable({
     features: features,
@@ -96,6 +108,7 @@ export function PlayerPool({ players, selected, activeCount, searchRef, onUpdate
     <div className="panel-heading"><div><div className="section-overline">01 <span>/</span> PLAYER POOL</div><h2>Slate players <span className="count-pill">{visibleRows.length}</span></h2></div></div>
     <div className="pool-toolbar"><label className="searchbox"><Search size={16} /><input ref={searchRef} aria-label="Search players" placeholder="Find a player or team…" value={query} onChange={(event) => setQuery(event.target.value)} /><kbd>/</kbd></label><div className="filter-wrap"><Filter size={14} /><select aria-label="Filter by position" value={positionFilter} onChange={(event) => setPositionFilter(event.target.value)}><option>All positions</option>{["PG", "SG", "SF", "PF", "C"].map((position) => <option key={position}>{position}</option>)}</select><ChevronDown size={13} /></div><div className="filter-wrap team-filter"><select aria-label="Filter by team" value={teamFilter} onChange={(event) => setTeamFilter(event.target.value)}><option>All teams</option>{teams.map((team) => <option key={team}>{team}</option>)}</select><ChevronDown size={13} /></div></div>
     <div className="table-scroll"><table className="player-table"><thead><tr>{table.getHeaderGroups()[0].headers.map((header) => <th key={header.id} className={header.id === "actions" ? "actions-head" : ""}><button className="th-button" onClick={header.column.getToggleSortingHandler()}>{flexRender(header.column.columnDef.header, header.getContext())}{header.column.getCanSort() && <ArrowDownUp size={11} className={header.column.getIsSorted() ? "sort-active" : "sort-icon"} />}{header.column.getIsSorted() === "desc" ? <span className="sr-only">sorted descending</span> : null}</button></th>)}</tr></thead><tbody>{visibleRows.map((row) => <tr key={row.id} className={`${selected.has(row.original.id) ? "in-lineup" : ""} ${row.original.locked ? "locked-row" : ""} ${row.original.excluded ? "excluded-row" : ""}`}>{row.getAllCells().map((cell) => <td key={cell.id}>{flexRender(cell.column.columnDef.cell, cell.getContext())}</td>)}</tr>)}</tbody></table>{visibleRows.length === 0 && <div className="empty-state"><Search size={20} /><strong>No players match</strong><span>Try a different name, team, or position.</span></div>}</div>
+    {lineupLabel && <div className="lineup-legend"><span className="lineup-mark" aria-hidden="true"><Check size={11} strokeWidth={3} /></span><span>{lineupLabel}</span></div>}
     <div className="pool-footer"><span>Showing <strong>{visibleRows.length}</strong> of {activeCount} players</span><span className="pool-legend"><LockKeyhole size={12} /> locked <span className="legend-dot" /> excluded from pool</span></div>
   </div>;
 }

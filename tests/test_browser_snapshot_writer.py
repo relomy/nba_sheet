@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 from pathlib import Path
+from typing import cast
 
 from nba_sheet import config
 from nba_sheet.paths import repo_file
@@ -13,6 +14,7 @@ from tests.browser_snapshot_helpers import (
     CAPTURED_AT,
     ETR_UPDATED_AT,
     GOLDEN_SNAPSHOT_PATH,
+    TIPOFFS,
     etr_opto,
     etr_table,
     golden_etr_table,
@@ -94,3 +96,43 @@ def test_snapshot_path_env_override(monkeypatch, tmp_path: Path) -> None:
 
     monkeypatch.setenv("NBA_SHEET_BROWSER_SNAPSHOT_FILE", "out/snap.json")
     assert config.browser_snapshot_path() == repo_file("out", "snap.json")
+
+
+def test_rebuild_carries_the_saved_top_lineups(tmp_path: Path) -> None:
+    from nba_sheet.services.browser_snapshot_writer import rebuild_browser_snapshot
+    from nba_sheet.services.run_results import RunResults, save_run_results
+    from nba_sheet.services.types import EtrTopNAnalysis
+
+    analysis = {
+        "requested_count": 5,
+        "found_count": 5,
+        "min_lineup_diff": 2,
+        "must_have_min_appearances": 3,
+        "core_locks": [],
+        "must_haves": [],
+        "strong_pool": [],
+        "ranked_lineups": [],
+        "warning": None,
+        "exposures": [
+            {
+                "name": "Ava Point",
+                "team": "ATL",
+                "position": "PG",
+                "appearances": 5,
+                "exposure_pct": 100.0,
+                "avg_points": 45.0,
+            }
+        ],
+    }
+    saved = tmp_path / "run_results.json"
+    save_run_results(
+        saved,
+        RunResults(
+            etr_table(), etr_opto(), cast(EtrTopNAnalysis, analysis), ETR_UPDATED_AT, False, TIPOFFS, CAPTURED_AT
+        ),
+    )
+
+    text = rebuild_browser_snapshot(saved, tmp_path / "snap.json")
+
+    assert text is not None
+    assert '"topLineups": {\n    "count": 5,\n    "appearances": {\n      "ava-point-atl": 5' in text

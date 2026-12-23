@@ -47,5 +47,6 @@ def rebuild_browser_snapshot(results_path: str | Path, snapshot_path: str | Path
             results.team_tipoffs,
             results.captured_at,
             results.etr_updated_at_is_fallback,
+            results.topn_analysis,
         ),
     )
