@@ -1,8 +1,10 @@
 {
-  "setup": ["uv sync --locked --all-groups"],
+  "setup": ["uv sync --locked --all-groups", "npm ci"],
   "checks": [
     "base=${FACTORY_DIFF_BASE:?} && QUALITY_BASE_REF=$base scripts/check-quality.sh",
     "uv run --locked pytest",
+    "npm test",
+    "npx tsc -b",
     "sh scripts/check-token-budget.sh --base \"${FACTORY_DIFF_BASE:?}\""
   ]
 }

@@ -71,6 +71,32 @@ two path-filtered jobs on pull requests:
 
 Keep the workflow's `on.pull_request.paths` the union of the job filters.
 
+Software factory runs install the web app (`npm ci` in setup) and run `npm test`
+and `npx tsc -b` as checks, so a web change is checked there as well. The drift
+test stays outside the factory checks. `vitest.config.ts` collects tests under
+`web/` only, so `npm test` ignores spec files inside `.venv`.
+
+## UI changes
+
+Run the example-data dev server (no Worker; `/api` answers 404, so the page
+shows `web/fixtures/synthetic-example-snapshot.json`):
+
+```bash
+node node_modules/vite/bin/vite.js --host 127.0.0.1
+```
+
+A change to what a user sees is one under `web/src/`, `web/public/`,
+`web/fixtures/synthetic-example-snapshot.json`, `index.html` or
+`vite.config.ts`. The software factory's browser-review allowlist keeps the
+same list; keep the two in step.
+
+A UI PR shows each changed view in screenshots:
+
+- at 390 px and at 1440 px wide, in the dark theme;
+- from example data only. This repo is public: never show real ETR data;
+- on phone width, show that the key columns can be read together with the
+  player name, without scrolling sideways to match a value to its player.
+
 ## Golden browser snapshot
 
 `tests/test_browser_snapshot_golden.py` compares the snapshot builder's output
