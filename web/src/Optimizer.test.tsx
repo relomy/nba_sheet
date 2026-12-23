@@ -177,3 +177,36 @@ describe("optimizer ownership and value columns", () => {
     expect(names()).toEqual(["Di D", "Ann A", "Cy C", "Bob B"]);
   });
 });
+
+describe("optimizer compact player table", () => {
+  const player = (id: string, name: string, salary: number): Player =>
+    ({ id, name, team: "OKC", positions: ["PG", "SG"], salary, projection: 40, minutes: 0, locked: false, excluded: false });
+  const renderPool = (pool: Player[]) => render(<Optimizer initialPlayers={pool} onBack={vi.fn()} onPlayersChange={vi.fn()} onPoolChanged={vi.fn()} onSolved={vi.fn()} theme="light" onThemeChange={vi.fn()} />);
+  const row = (name: string) => [...document.querySelectorAll("tbody tr")].find((node) => node.textContent?.includes(name))!;
+
+  it("renders a full and a short salary, for CSS to show one of them", () => {
+    renderPool([player("1", "Shai Gilgeous-Alexander", 11800), player("2", "Ann A", 4000), player("3", "Odd Salary", 5050), player("4", "Zero Z", 0)]);
+    const salary = (name: string) => row(name).querySelector("td:nth-child(2)")!;
+    expect(salary("Shai").querySelector(".money-full")!.textContent).toBe("$11,800");
+    expect(salary("Shai").querySelector(".money-short")!.textContent).toBe("$11.8K");
+    expect(salary("Ann A").querySelector(".money-short")!.textContent).toBe("$4.0K");
+    expect(salary("Odd").querySelector(".money-short")!.textContent).toBe("$5,050");
+    expect(salary("Zero").querySelector(".money-short")!.textContent).toBe("$0");
+  });
+
+  it("puts the full name in a title so a clipped name can still be read, and hides the initials from assistive technology", () => {
+    renderPool([player("1", "Shai Gilgeous-Alexander", 11800)]);
+    const name = document.querySelector(".player-name")!;
+    expect(name.getAttribute("title")).toBe("Shai Gilgeous-Alexander");
+    expect(name.textContent).toBe("Shai Gilgeous-Alexander");
+    expect(document.querySelector(".avatar")!.getAttribute("aria-hidden")).toBe("true");
+  });
+
+  it("keeps the lock, exclude and projection controls under their existing names", () => {
+    renderPool([player("1", "Ann A", 4000)]);
+    expect(screen.getByRole("button", { name: "Lock Ann A" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Exclude Ann A" })).toBeDefined();
+    expect(screen.getByLabelText("Projection for Ann A")).toBeDefined();
+    expect(row("Ann A").querySelector("td:nth-child(2)")!.textContent).toContain("$4,000");
+  });
+});
