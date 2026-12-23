@@ -330,11 +330,16 @@ def test_top_lineups_carry_the_found_count_and_appearances_by_player_id() -> Non
     assert snapshot["topLineups"] == {"count": 4, "appearances": {"ava-point-atl": 4, "ben-shooter-bos": 2}}
 
 
-def test_no_top_lineups_without_analysis_or_found_lineups() -> None:
+def _top_lineups_logs(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [r.getMessage() for r in caplog.records if r.getMessage().startswith("BROWSER_SNAPSHOT_TOP_LINEUPS")]
+
+
+def test_no_top_lineups_without_analysis_or_found_lineups(caplog: pytest.LogCaptureFixture) -> None:
     for topn in (None, _topn(0, {})):
         snapshot = _build_with_topn(topn)
         assert snapshot is not None
         assert "topLineups" not in snapshot
+    assert _top_lineups_logs(caplog) == []
 
 
 def test_malformed_analysis_never_stops_the_snapshot(caplog: pytest.LogCaptureFixture) -> None:
@@ -342,10 +347,12 @@ def test_malformed_analysis_never_stops_the_snapshot(caplog: pytest.LogCaptureFi
 
     assert snapshot is not None
     assert "topLineups" not in snapshot
+    assert _top_lineups_logs(caplog) == ["BROWSER_SNAPSHOT_TOP_LINEUPS_SKIPPED reason=invalid_analysis"]
 
 
-def test_appearances_above_the_found_count_are_dropped_not_published() -> None:
+def test_appearances_above_the_found_count_are_dropped_not_published(caplog: pytest.LogCaptureFixture) -> None:
     snapshot = _build_with_topn(_topn(3, {"Ava Point": 4}))
 
     assert snapshot is not None
     assert "topLineups" not in snapshot
+    assert _top_lineups_logs(caplog) == ["BROWSER_SNAPSHOT_TOP_LINEUPS_SKIPPED reason=invalid_analysis"]

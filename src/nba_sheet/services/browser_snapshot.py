@@ -155,7 +155,7 @@ def _top_lineups(analysis: EtrTopNAnalysis | None, ids_by_name: dict[str, str]) 
 
     Best-effort: the optional data never stops the snapshot, so a malformed analysis is logged and left out.
     """
-    if not analysis:
+    if not analysis or analysis.get("found_count") == 0:
         return {}
     try:
         count, appearances = _checked_top_lineups(analysis, ids_by_name)
