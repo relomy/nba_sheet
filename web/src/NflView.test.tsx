@@ -69,6 +69,19 @@ describe("the NFL view with uploaded data", () => {
       ["Player", "Pos", "Team", "Salary", "Proj", "Pts/$1k", "Ceiling", "Total own", "CPT own", "CPT salary", "CPT proj"]);
   });
 
+  it("lists Showdown rows with no slate under their own option, last", async () => {
+    const unslated = { ...showdown, players: showdown.players.map((player, index) => (index === 0 ? { ...player, slate: null } : player)) };
+    routes({ "/api/nfl/main": () => Response.json(main), "/api/nfl/showdown": () => Response.json(unslated) });
+    await show();
+    fireEvent.click(screen.getByRole("button", { name: "Showdown" }));
+    const slate = screen.getByRole<HTMLSelectElement>("combobox");
+
+    expect(Array.from(slate.options).map((option) => [option.value, option.textContent])).toEqual([["BUF@MIA", "BUF@MIA"], ["KC@DEN", "KC@DEN"], ["", "No slate"]]);
+    fireEvent.change(slate, { target: { value: "" } });
+    expect(names()).toEqual([unslated.players[0].player]);
+    expect(screen.getByText("1 of 1 players")).toBeDefined();
+  });
+
   it("keeps the position and team under a long player's name", async () => {
     await show();
 

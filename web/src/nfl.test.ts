@@ -14,6 +14,13 @@ describe("parseNflFile", () => {
     expect(file.players.some((player) => String(player.player).length > 40)).toBe(true);
   });
 
+  it("puts rows with no slate in a last, blank slate", () => {
+    const players = [{ slate: "B@A" }, { slate: null }, { slate: "A@C" }, { slate: "" }];
+
+    expect(nflSlates(players)).toEqual(["A@C", "B@A", ""]);
+    expect(nflSlates([{ slate: null }])).toEqual([""]);
+  });
+
   it("gives the Showdown example at least two slates", () => {
     const file = parseNflFile(showdown, "showdown");
 

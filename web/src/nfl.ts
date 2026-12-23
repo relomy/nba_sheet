@@ -69,4 +69,12 @@ export function sortNfl(players: NflPlayer[], key: string, direction: "asc" | "d
   });
 }
 
-export const nflSlates = (players: NflPlayer[]): string[] => [...new Set(players.map((player) => player.slate).filter((slate): slate is string => typeof slate === "string" && slate !== ""))].sort();
+/** A row's slate; a row ETR sent without one has the blank slate. */
+export const slateOf = (player: NflPlayer): string => (typeof player.slate === "string" ? player.slate : "");
+
+/** The slates to pick from, named ones sorted; the blank slate, when some row has no slate, comes last. */
+export function nflSlates(players: NflPlayer[]): string[] {
+  const all = new Set(players.map(slateOf));
+  const named = [...all].filter((slate) => slate !== "").sort();
+  return all.has("") ? [...named, ""] : named;
+}

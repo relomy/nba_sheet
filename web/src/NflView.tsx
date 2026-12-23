@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { ArrowDown, ArrowUp, Search } from "lucide-react";
-import { formatNfl, NFL_COLUMNS, NFL_LABELS, nflSlates, sortNfl, type NflColumn, type NflFile, type NflPlayer, type NflSource } from "./nfl";
+import { formatNfl, NFL_COLUMNS, NFL_LABELS, nflSlates, slateOf, sortNfl, type NflColumn, type NflFile, type NflPlayer, type NflSource } from "./nfl";
 import { fetchNfl, type PublishedNfl } from "./nfl-loader";
 import "./nfl.css";
 
@@ -28,14 +28,14 @@ function NflTable({ source, file }: { source: NflSource; file: NflFile }) {
   const [sort, setSort] = useState<{ key: string; direction: "asc" | "desc" }>({ key: "projection", direction: "desc" });
   const rows = useMemo(() => {
     const needle = query.trim().toLowerCase();
-    const shown = file.players.filter((player) => (source === "main" || player.slate === slate) && String(player.player).toLowerCase().includes(needle));
+    const shown = file.players.filter((player) => (source === "main" || slateOf(player) === slate) && String(player.player).toLowerCase().includes(needle));
     return sortNfl(shown, sort.key, sort.direction);
   }, [file, source, slate, query, sort]);
   const toggle = (key: string) => setSort((current) => ({ key, direction: current.key === key && current.direction === "desc" ? "asc" : "desc" }));
   return <>
     <div className="nfl-toolbar">
       <label className="nfl-search"><Search size={14} /><input type="search" aria-label="Search NFL players" placeholder="Search players" value={query} onChange={(event) => setQuery(event.target.value)} /></label>
-      {source === "showdown" && slates.length > 0 && <label className="nfl-slate">Slate <select value={slate} onChange={(event) => setSlate(event.target.value)}>{slates.map((name) => <option key={name}>{name}</option>)}</select></label>}
+      {source === "showdown" && slates.length > 0 && <label className="nfl-slate">Slate <select value={slate} onChange={(event) => setSlate(event.target.value)}>{slates.map((name) => <option key={name} value={name}>{name || "No slate"}</option>)}</select></label>}
       <span className="nfl-age">{ageText(file.time, file.timeKind)}</span>
     </div>
     <div className="nfl-scroll"><table className="nfl-table">
@@ -43,7 +43,7 @@ function NflTable({ source, file }: { source: NflSource; file: NflFile }) {
         <button onClick={() => toggle(column.key)}>{column.label}{sort.key === column.key && (sort.direction === "asc" ? <ArrowUp size={10} /> : <ArrowDown size={10} />)}</button></th>)}</tr></thead>
       <tbody>{rows.map((player, index) => <tr key={`${player.player}-${player.slate ?? ""}-${index}`}>{columns.map((column) => <Cell key={column.key} column={column} player={player} />)}</tr>)}</tbody>
     </table></div>
-    <div className="nfl-count">{rows.length} of {source === "main" ? file.players.length : file.players.filter((player) => player.slate === slate).length} players</div>
+    <div className="nfl-count">{rows.length} of {source === "main" ? file.players.length : file.players.filter((player) => slateOf(player) === slate).length} players</div>
   </>;
 }
 
