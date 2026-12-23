@@ -14,6 +14,7 @@ from tests.browser_snapshot_helpers import (
     CAPTURED_AT,
     ETR_UPDATED_AT,
     GOLDEN_SNAPSHOT_PATH,
+    TIPOFFS,
     etr_opto,
     etr_table,
     golden_etr_table,
@@ -101,7 +102,6 @@ def test_rebuild_carries_the_saved_top_lineups(tmp_path: Path) -> None:
     from nba_sheet.services.browser_snapshot_writer import rebuild_browser_snapshot
     from nba_sheet.services.run_results import RunResults, save_run_results
     from nba_sheet.services.types import EtrTopNAnalysis
-    from tests.browser_snapshot_helpers import CAPTURED_AT, ETR_UPDATED_AT, TIPOFFS, etr_opto, etr_table
 
     analysis = {
         "requested_count": 5,
