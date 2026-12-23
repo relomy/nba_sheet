@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from nba_sheet.services.file_handler import atomic_write_text
-from nba_sheet.services.nfl_saved import NflSaved, NflSavedError, load_nfl_rows
+from nba_sheet.services.nfl_saved import NflSaved, NflSavedMissing, load_nfl_rows
 
 NFL_FILE_VERSION = 1
 
@@ -73,11 +73,11 @@ def rebuild_nfl_file(
 ) -> str | None:
     """Rebuild one source's file from its saved rows and return its text.
 
-    Missing or unreadable saved rows are logged and skipped, leaving the file as is. An unexpected build error propagates.
+    Missing saved rows are logged and skipped, leaving the file as is. Unreadable ones and any build error propagate.
     """
     try:
         saved = load_nfl_rows(saved_path, source)
-    except NflSavedError as error:
+    except NflSavedMissing as error:
         logger.warning("NFL_FILE_SKIPPED source=%s reason=%s", source, error)
         return None
     text = build(saved)

@@ -9,7 +9,7 @@ import pytest
 from nba_sheet import config
 from nba_sheet.cli import snapshot_upload
 from nba_sheet.services import nfl_dashboard
-from nba_sheet.services.nfl_saved import save_nfl_rows
+from nba_sheet.services.nfl_saved import NflSavedError, save_nfl_rows
 from tests.snapshot_upload_helpers import FakeClient
 
 pytestmark = pytest.mark.usefixtures("hermetic_entry_point")
@@ -170,6 +170,22 @@ def test_an_unbuildable_file_uploads_its_last_good_build_then_exits_nonzero(nba_
         "nfl_main.json": b"last good",
         "nfl_showdown.json": b"ok",
     }
+    assert "NFL_FILE_FAILED source=Main" in caplog.text
+
+
+def test_unreadable_saved_rows_are_a_failed_build_that_uploads_the_last_good_file_then_exits_nonzero(
+    nba_snapshot, caplog
+):
+    save_nfl_rows(config.nfl_saved_path("Showdown"), "Showdown", TIME, SHOWDOWN)
+    config.nfl_saved_path("Main").write_text("{corrupt")
+    config.nfl_dashboard_path("Main").write_text("last good")
+    client = FakeClient()
+
+    with pytest.raises(NflSavedError):
+        run(client)
+
+    assert bodies(client)["nfl_main.json"] == b"last good"
+    assert "nfl_showdown.json" in bodies(client)
     assert "NFL_FILE_FAILED source=Main" in caplog.text
 
 

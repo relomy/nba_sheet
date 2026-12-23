@@ -21,7 +21,11 @@ logger = logging.getLogger(__name__)
 
 
 class NflSavedError(Exception):
-    """The saved rows are missing, unreadable, or of a newer format."""
+    """The saved rows are unreadable, or of a newer or another format."""
+
+
+class NflSavedMissing(NflSavedError):
+    """No rows have been saved yet."""
 
 
 @dataclass(frozen=True)
@@ -53,7 +57,7 @@ def load_nfl_rows(path: str | Path, source: str) -> NflSaved:
     try:
         text = Path(path).read_text(encoding="utf-8")
     except FileNotFoundError as error:
-        raise NflSavedError(f"nfl_saved_missing path={path}") from error
+        raise NflSavedMissing(f"nfl_saved_missing path={path}") from error
     except (OSError, UnicodeDecodeError) as error:
         raise NflSavedError(f"nfl_saved_unreadable error={error}") from error
     try:

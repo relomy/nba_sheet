@@ -170,8 +170,9 @@ It uploads whichever of the three files exist. A missing file is logged (`SNAPSH
 reason=snapshot_missing` for the snapshot, `NFL_UPLOAD_SKIPPED reason=file_missing` for an NFL file) and stops
 nothing else; with an `R2_*` setting unset or blank (`docs/configuration.md`) it logs
 `reason=r2_settings_unset`, uploads nothing and exits 0. A file that can't be built is logged
-(`BROWSER_SNAPSHOT_FAILED`, `NFL_FILE_FAILED`) and its last good build is uploaded; a missing or unreadable input is
-only a logged skip (`NFL_FILE_SKIPPED`). A failed upload is logged as `UPLOAD_FAILED` and the remaining files still
+(`BROWSER_SNAPSHOT_FAILED`, `NFL_FILE_FAILED`) and its last good build is uploaded; for the snapshot a missing or
+unreadable input is only a logged skip, and for an NFL file only missing saved rows are (`NFL_FILE_SKIPPED`): saved
+rows that exist but are unreadable or of a newer format count as a failed build. A failed upload is logged as `UPLOAD_FAILED` and the remaining files still
 upload. After all of them, any build or upload error makes the command exit nonzero (the first error's traceback is on
 stderr). (`cli/snapshot_upload.py:run_cli`)
 
