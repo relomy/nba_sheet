@@ -278,7 +278,7 @@ printf '\n    3-59/5 * * * * %s/.venv/bin/python %s/snapshot_upload.py >> %s/log
 note "A local browser_snapshot.json or run_results.json (the pipeline writes it) must exist or the uploader skips."
 if confirm "Is this the Pi checkout, so I can run the uploader once and check R2 now?"; then
   mkdir -p logs
-  if [[ -f browser_snapshot.json ]] && ( set -a; . "$ENV_FILE"; set +a; .venv/bin/python snapshot_upload.py ) ; then
+  if [[ -f browser_snapshot.json || -f run_results.json ]] && ( set -a; . "$ENV_FILE"; set +a; .venv/bin/python snapshot_upload.py ) ; then
     if ( set -a; . "$ENV_FILE"; set +a; .venv/bin/python - <<'PY'
 import os, boto3
 c = boto3.client("s3", endpoint_url=f"https://{os.environ['R2_ACCOUNT_ID']}.r2.cloudflarestorage.com",
@@ -290,7 +290,7 @@ PY
     ); then printf '  %s✓ verified%s object browser_snapshot.json is in the bucket\n' "$GREEN" "$RESET"
     else warn "uploader ran but the object check failed"; SKIPPED+=("R2 object check failed: see logs/snapshot_upload.log"); fi
   else
-    warn "no local browser_snapshot.json or the uploader failed (traceback above)"
+    warn "no local browser_snapshot.json or run_results.json, or the uploader failed (traceback above)"
     SKIPPED+=("first upload not verified: run snapshot_upload.py on the Pi, check the bucket")
   fi
 else
