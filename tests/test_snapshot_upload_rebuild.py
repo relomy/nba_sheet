@@ -130,3 +130,26 @@ def test_naive_time_is_an_unexpected_build_error_that_uploads_then_exits_nonzero
 
     assert [put["Body"] for put in client.puts] == [b"last good"]
     assert "BROWSER_SNAPSHOT_FAILED" in caplog.text
+
+
+def test_rebuild_returns_the_text_it_wrote_and_none_when_it_skipped(files):
+    snapshot, saved = files
+    snapshot.write_text("last good")
+
+    assert browser_snapshot_writer.rebuild_browser_snapshot(saved, snapshot) is None
+
+    save_run_results(saved, results())
+    assert browser_snapshot_writer.rebuild_browser_snapshot(saved, snapshot) == GOLDEN_SNAPSHOT_PATH.read_text()
+
+    save_run_results(saved, results(etr_updated_at_is_fallback=True))
+    assert browser_snapshot_writer.rebuild_browser_snapshot(saved, snapshot) is None
+
+
+def test_uploads_the_text_it_built_not_a_re_read_of_the_file(files, monkeypatch):
+    _, saved = files
+    save_run_results(saved, results())
+    monkeypatch.setattr(browser_snapshot_writer, "atomic_write_text", lambda path, text: path.write_text("swapped"))
+
+    client = run()
+
+    assert [put["Body"] for put in client.puts] == [GOLDEN_SNAPSHOT_PATH.read_bytes()]
