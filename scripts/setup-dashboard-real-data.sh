@@ -275,7 +275,7 @@ CHECKOUT="$(pwd)"
 say "On the Pi, in the nba_sheet checkout (after pulling this branch and running uv sync), run: mkdir -p logs"
 say "Add this line with crontab -e (three minutes after each 5-minute pipeline run starts, so the run can finish):"
 printf '\n    3-59/5 * * * * %s/.venv/bin/python %s/snapshot_upload.py >> %s/logs/snapshot_upload.log 2>&1\n\n' "$CHECKOUT" "$CHECKOUT" "$CHECKOUT"
-note "A local browser_snapshot.json must exist or the uploader skips (the pipeline writes it)."
+note "A local browser_snapshot.json or run_results.json (the pipeline writes it) must exist or the uploader skips."
 if confirm "Is this the Pi checkout, so I can run the uploader once and check R2 now?"; then
   mkdir -p logs
   if [[ -f browser_snapshot.json ]] && ( set -a; . "$ENV_FILE"; set +a; .venv/bin/python snapshot_upload.py ) ; then

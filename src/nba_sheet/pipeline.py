@@ -8,8 +8,6 @@ from typing import NamedTuple, Protocol
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.clock import Now
-from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs
-from nba_sheet.services.browser_snapshot_writer import BrowserSnapshotWriter
 from nba_sheet.services.dfs_sheet_service import DfsSheetService
 from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.implementations.etr_service import EtrService
@@ -18,6 +16,7 @@ from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.metrics import ETR
 from nba_sheet.services.notification_settings import NotificationSettings
 from nba_sheet.services.pipeline_types import PipelineSetup, RunConfig, Services, UpdateCheck
+from nba_sheet.services.run_results import RunResults
 from nba_sheet.services.topn_structure_notification_state import TopNNotificationStateStore
 from nba_sheet.services.types import (
     EtrFetchResult,
@@ -124,7 +123,7 @@ class PipelineDeps(NamedTuple):
     handle_notifications_and_changes: HandleNotificationsAndChanges
     write_final_outputs: FinalOutputsWriter
     write_last_updated: Callable[[str, datetime | None, datetime | None, str | None, str | None], None]
-    write_browser_snapshot: BrowserSnapshotWriter
+    save_run_results: Callable[[RunResults], None]
     notification_state_store: NotificationStateStore
     topn_notification_state_store: TopNNotificationStateStore
     clock: Now  # the entry point's clock; run_pipeline reads it once and passes the value down
@@ -274,14 +273,17 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         config.ignored_players_signature,
     )
 
-    _write_browser_snapshot(
+    _save_run_results(
         deps,
-        now,
-        data_dict,
-        optimal_lineups,
-        last_updated_on_etr,
-        team_tipoffs,
-        check.etr_updated_at_is_fallback,
+        RunResults(
+            etr_table=data_dict,
+            etr_opto=optimal_lineups.get(ETR.key),
+            topn_analysis=etr_topn_analysis,
+            etr_updated_at=last_updated_on_etr,
+            etr_updated_at_is_fallback=check.etr_updated_at_is_fallback,
+            team_tipoffs=team_tipoffs,
+            captured_at=now,
+        ),
     )
     _write_nfl_projections(deps, services, now)
 
@@ -294,26 +296,9 @@ def _write_nfl_projections(deps: PipelineDeps, services: Services, now: datetime
         logging.getLogger(__name__).exception("ETR NFL fetch failed")
 
 
-def _write_browser_snapshot(
-    deps: PipelineDeps,
-    now: datetime,
-    etr_table: ProjectionTable,
-    optimal_lineups: OptimalLineups,
-    etr_updated_at: datetime | None,
-    team_tipoffs: TeamTipoffs,
-    etr_updated_at_is_fallback: bool,
-) -> None:
-    """Best-effort: the snapshot is an experimental local output that nothing downstream relies on."""
+def _save_run_results(deps: PipelineDeps, results: RunResults) -> None:
+    """Best-effort: the uploader builds the browser snapshot from these, and a failure here changes nothing else."""
     try:
-        deps.write_browser_snapshot(
-            BrowserSnapshotInputs(
-                etr_table,
-                optimal_lineups.get(ETR.key),
-                etr_updated_at,
-                team_tipoffs,
-                now,
-                etr_updated_at_is_fallback,
-            )
-        )
+        deps.save_run_results(results)
     except Exception:
-        logging.getLogger(__name__).exception("BROWSER_SNAPSHOT_FAILED")
+        logging.getLogger(__name__).exception("RUN_RESULTS_SAVE_FAILED")

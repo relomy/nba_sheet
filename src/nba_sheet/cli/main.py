@@ -11,7 +11,6 @@ from nba_sheet import clock
 from nba_sheet import config as app_config
 from nba_sheet.logging import configure_logging
 from nba_sheet.pipeline import PipelineDeps, run_pipeline
-from nba_sheet.services.browser_snapshot_writer import write_browser_snapshot
 from nba_sheet.services.data_fetch import (
     enrich_with_schedule,
     fetch_etr_data,
@@ -31,6 +30,7 @@ from nba_sheet.services.projections_pipeline import (
     write_etr_sheet,
     write_flabs_sheet,
 )
+from nba_sheet.services.run_results import save_run_results
 from nba_sheet.services.run_setup import check_update_conditions, setup_services_and_config
 from nba_sheet.services.topn_structure_notification_state import JsonFileTopNNotificationStateStore
 
@@ -76,7 +76,7 @@ def main(force_update: bool = False) -> None:
         handle_notifications_and_changes=handle_notifications_and_changes,
         write_final_outputs=write_final_outputs,
         write_last_updated=write_last_updated,
-        write_browser_snapshot=partial(write_browser_snapshot, app_config.browser_snapshot_path()),
+        save_run_results=partial(save_run_results, app_config.run_results_path()),
         notification_state_store=JsonFileNotificationStateStore(app_config.optimized_lineups_path()),
         topn_notification_state_store=JsonFileTopNNotificationStateStore(app_config.topn_notification_state_path()),
         clock=partial(clock.now, UTC),

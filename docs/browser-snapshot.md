@@ -71,8 +71,10 @@ result. The default practice player pool has no recommendation or timestamps.
 
 ## Pipeline mapping
 
-Each pipeline run that proceeds past the update check writes one snapshot to
-`browser_snapshot.json` (see `docs/outputs.md`), after the last-updated write.
+Each pipeline run that proceeds past the update check saves its results to
+`run_results.json` (see `docs/outputs.md`), after the last-updated write. The
+uploader builds the snapshot from that file, in one place only, and writes
+`browser_snapshot.json` (`services/browser_snapshot_writer.py:rebuild_browser_snapshot`).
 It is built from the run's in-memory ETR table and ETR Opto, never read back
 from the Sheet, by `services/browser_snapshot.py:build_browser_snapshot`. The
 pipeline only writes the local file; [Upload](#upload) publishes it.
@@ -86,7 +88,7 @@ pipeline only writes the local file; [Upload](#upload) publishes it.
 | `idScheme` | Optional, ignored by the browser: `"source"` when any numeric ETR `slateId` is used, otherwise `"derived"`. Individual rows without a usable source ID still use derived IDs. |
 | `recommendation` | The ETR Opto lineup after late swap: picks with their filled slot (PG, SG, SF, PF, C, G, F, UTIL), total points and salary. |
 | `source` | `"ETR"` and ETR's update time in UTC. |
-| `capturedAt` | The pipeline's injected clock in UTC when the snapshot was built. |
+| `capturedAt` | The pipeline run's start time (its injected clock) in UTC, saved with the results. A rebuild keeps it, so it never makes data look fresher. |
 | `metric` | `"ETR DK Points"`. |
 | `slate` | `"NBA Main"`, `"DraftKings"`, `"Classic"`, the shared salary cap, and the earliest tipoff among the pool's teams as the date. |
 | `snapshotId` | `draftkings-classic-nba-main-<Eastern slate date>`, stable per slate family. |
@@ -98,18 +100,29 @@ it is absent.
 The recommendation reflects the Sheet's required and ignored players while the
 pool lists everyone, so a browser re-solve can differ from it.
 
+**Saved results.** `run_results.json` (format `version` 1) holds the full ETR table, the ETR Opto, the whole
+Top-N analysis (saved, not yet used), ETR's update time and whether it is a fallback, the team tipoffs and the
+run's start time. Times are timezone-aware and round-trip exactly; missing ownership stays `null`, not 0. The
+pipeline replaces it atomically, so the uploader never reads a half-written file. A save failure logs
+`RUN_RESULTS_SAVE_FAILED` and changes nothing else in the run. An older version that can be read still loads, with
+absent fields unknown (a missing fallback flag counts as a fallback); a newer or unreadable file is skipped.
+(`services/run_results.py`)
+
 **Skips.** No file is written, and any previous file stays in place, when there
 is no ETR Opto, no ETR update time, fewer than eight pool players, no tipoffs,
 a duplicate player ID, or a failed self-check of the parser's invariants. Each
-run logs one outcome: `BROWSER_SNAPSHOT_WRITTEN`,
-`BROWSER_SNAPSHOT_SKIPPED reason=<reason>`, or `BROWSER_SNAPSHOT_FAILED` with
-the traceback. A failure never stops Sheet writes, the last-updated write or
-notifications.
+uploader run logs one outcome: `BROWSER_SNAPSHOT_WRITTEN`,
+`BROWSER_SNAPSHOT_SKIPPED reason=<reason>` (also `run_results_missing` and `run_results_unreadable`), or
+`BROWSER_SNAPSHOT_FAILED` with the traceback. `browser_snapshot.json` stays the last good build and is what gets
+uploaded when there is nothing to build from, or the build is skipped or fails; an unexpected build error also
+makes the command exit nonzero, after the upload.
 
 ## Upload
 
 `snapshot_upload.py` is a standalone command with its own cron line; neither the
-pipeline nor `the_scheduler.py` runs it. Each run puts the local file's exact
+pipeline nor `the_scheduler.py` runs it. Each run first rebuilds the snapshot from
+`run_results.json` (no ETR, FantasyLabs, Sheet, Discord or optimizer), so a deploy that changes the builder shows up on
+the next run with no new ETR data. It then puts the local file's exact
 bytes to the R2 object `browser_snapshot.json` as `application/json`,
 overwriting it, whether or not the file changed.
 (`services/snapshot_upload.py:upload_snapshot`)
