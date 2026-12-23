@@ -121,4 +121,17 @@ describe("the NFL view without data", () => {
 
     expect(screen.getByText("Made Up Runner")).toBeDefined();
   });
+
+  it("loads a failed source again when the user retries", async () => {
+    let answer = () => new Response("", { status: 500 });
+    routes({ "/api/nfl/main": () => answer(), "/api/nfl/showdown": () => Response.json(showdown) });
+    await show();
+    expect(screen.getByRole("alert")).toBeDefined();
+
+    answer = () => Response.json(main);
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry" })); await new Promise((resolve) => setTimeout(resolve, 20)); });
+
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("Sample Quarterback")).toBeDefined();
+  });
 });

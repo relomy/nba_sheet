@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Search } from "lucide-react";
 import { formatNfl, NFL_COLUMNS, NFL_LABELS, nflSlates, slateOf, sortNfl, type NflColumn, type NflFile, type NflPlayer, type NflSource } from "./nfl";
 import { fetchNfl, type PublishedNfl } from "./nfl-loader";
@@ -51,11 +51,16 @@ function NflTable({ source, file }: { source: NflSource; file: NflFile }) {
 export function NflView() {
   const [source, setSource] = useState<NflSource>("main");
   const [results, setResults] = useState<Partial<Record<NflSource, PublishedNfl>>>({});
-  useEffect(() => {
-    let ignore = false;
-    for (const name of SOURCES) void fetchNfl(name).then((result) => { if (!ignore) setResults((current) => ({ ...current, [name]: result })); });
-    return () => { ignore = true; };
+  const mounted = useRef(true);
+  const load = useCallback((name: NflSource) => {
+    setResults((current) => ({ ...current, [name]: undefined }));
+    void fetchNfl(name).then((result) => { if (mounted.current) setResults((current) => ({ ...current, [name]: result })); });
   }, []);
+  useEffect(() => {
+    mounted.current = true;
+    for (const name of SOURCES) load(name);
+    return () => { mounted.current = false; };
+  }, [load]);
   const result = results[source];
   return <section className="nfl-view" aria-label="NFL projections">
     <div className="nfl-heading"><div><div className="eyebrow"><span className="eyebrow-rule" /> NFL <span className="eyebrow-sep">/</span> DRAFTKINGS</div><h1>ETR projections</h1></div>
@@ -63,7 +68,7 @@ export function NflView() {
     {result?.status === "example" && <div className="nfl-banner" role="status">Example data. Made-up players for the local dev server, not ETR's projections.</div>}
     {!result && <p className="nfl-state" role="status">Loading {NFL_LABELS[source]} projections…</p>}
     {result?.status === "unpublished" && <p className="nfl-state" role="status">No NFL {NFL_LABELS[source]} projections have been uploaded yet.</p>}
-    {result?.status === "failed" && <p className="nfl-state" role="alert">{result.notice}</p>}
+    {result?.status === "failed" && <div className="nfl-state"><span role="alert">{result.notice}</span> <button onClick={() => load(source)}>Retry</button></div>}
     {(result?.status === "loaded" || result?.status === "example") && <NflTable key={source} source={source} file={result.file} />}
   </section>;
 }
