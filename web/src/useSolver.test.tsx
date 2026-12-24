@@ -1,20 +1,10 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
+import { FakeWorker } from "./fake-worker";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { LineupPick, Player } from "./model";
 import { useSolver } from "./useSolver";
 
 afterEach(cleanup);
-
-class FakeWorker {
-  onmessage: ((event: MessageEvent) => void) | null = null;
-  onerror: ((event: ErrorEvent) => void) | null = null;
-  terminated = false;
-  posted: unknown[] = [];
-  postMessage(message: unknown) { this.posted.push(message); }
-  terminate() { this.terminated = true; }
-  reply(data: unknown) { act(() => this.onmessage?.(new MessageEvent("message", { data }))); }
-  fail(message: string) { act(() => this.onerror?.({ message } as ErrorEvent)); }
-}
 
 const player = (id: string, projection = 30): Player =>
   ({ id, name: `Player ${id}`, team: "BOS", positions: ["PG"], salary: 5000, projection, minutes: 30, locked: false, excluded: false });

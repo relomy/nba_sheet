@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from "react";
 
-export type Sort = { key: string; direction: "asc" | "desc" };
+export type Sort<Key extends string = string> = { key: Key; direction: "asc" | "desc" };
 
 const PHONE = "(max-width: 700px)";
 const phoneQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(PHONE) : null);
@@ -33,8 +33,8 @@ export function PlayerName({ name, shorten = true }: { name: string; shorten?: b
 }
 
 /** A column heading that sorts. A second key names the value stacked beneath the first. */
-export function SortHeader({ keys, label, labels, short, sub, sort, onSort, className }: {
-  keys: string[]; label: string; labels: Record<string, string>; short?: string; sub?: string; sort: Sort; onSort: (keys: string[]) => void; className?: string;
+export function SortHeader<Key extends string>({ keys, label, labels, short, sub, sort, onSort, className }: {
+  keys: Key[]; label: string; labels: Record<Key, string>; short?: string; sub?: string; sort: Sort<Key>; onSort: (keys: Key[]) => void; className?: string;
 }) {
   const active = keys.includes(sort.key);
   const onTop = sort.key === keys[0];

@@ -1,26 +1,23 @@
-import { eligible, SLOTS, type LineupPick, type Player, type Slot } from "./model";
+import { eligible, money, SLOTS, type LineupPick, type Player, type Slot } from "./model";
 import type { SlateSnapshot } from "./snapshot";
 
-/** Every unsolved-able choice the user has made, keyed by kind and player ID: edits, locks and exclusions. */
-export type Changes = ReadonlyMap<string, number>;
+/** Whether the user's projection differs from the source's. */
+export const isEdited = (player: Player, source: Player) => player.projection !== source.projection;
 
-export function changesOf(players: Player[], source: ReadonlyMap<string, Player>): Changes {
-  return new Map(players.flatMap((player): [string, number][] => [
-    ...(player.projection !== source.get(player.id)?.projection ? [[`e:${player.id}`, player.projection] as [string, number]] : []),
-    ...(player.locked ? [[`l:${player.id}`, 1] as [string, number]] : []),
-    ...(player.excluded ? [[`x:${player.id}`, 1] as [string, number]] : []),
-  ]));
+/** Which columns a table shows beyond the fixed ones. Judged on a whole pool, so filtering never changes them. */
+export const optionalColumns = (players: Player[]) => ({
+  minutes: players.some((player) => player.minutes !== 0),
+  ownership: players.some((player) => player.ownership !== undefined),
+});
+
+/** The lineup as spreadsheet text, tab-separated. */
+export function clipboardText(picks: LineupPick[]): string {
+  const rows = picks.map(({ slot, player }) => `${slot}\t${player.name}\t${player.team}\t${player.positions.join("/")}\t${money(player.salary)}\t${player.projection.toFixed(1)}`);
+  return `Slot\tPlayer\tTeam\tEligible\tSalary\tProjection\n${rows.join("\n")}`;
 }
 
-export const hasEdits = (changes: Changes) => [...changes.keys()].some((key) => key.startsWith("e:"));
-
-/** What the change bar says, given the current changes and those the user's lineup was solved with. */
-export function barState(now: Changes, solved: Changes | null): { text: string; canOptimize: boolean } | null {
-  const plural = (count: number, kind = "") => `${count} ${kind}change${count === 1 ? "" : "s"}`;
-  if (!solved) return now.size ? { text: plural(now.size), canOptimize: true } : null;
-  const unsolved = [...new Set([...now.keys(), ...solved.keys()])].filter((key) => now.get(key) !== solved.get(key)).length;
-  if (!unsolved) return null;
-  return now.size ? { text: plural(unsolved, "new "), canOptimize: true } : { text: "All changes undone", canOptimize: false };
+export function csvText(picks: LineupPick[]): string {
+  return ["Slot,Player,Team,Eligibility,Salary,Projection", ...picks.map(({ slot, player }) => [slot, player.name, player.team, player.positions.join("/"), player.salary, player.projection].map((value) => `"${String(value).replaceAll('"', '""')}"`).join(","))].join("\n");
 }
 
 export const totalPoints = (picks: LineupPick[]) => picks.reduce((sum, { player }) => sum + player.projection, 0);

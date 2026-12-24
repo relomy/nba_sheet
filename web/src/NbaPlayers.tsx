@@ -1,42 +1,36 @@
 import { Fragment, useMemo } from "react";
 import { ChevronDown, Search } from "lucide-react";
-import type { Player } from "./model";
-import { PHONE_SORTS, SORT_LABELS, sortPlayers, type SortKey } from "./nba";
-import { InMark, Ownership, PlayerPanel, Positions, Salary, StateMark, TopChip, TopKey, ValueText, type PlayerActions } from "./NbaPlayer";
+import { isEdited, optionalColumns, PHONE_SORTS, SORT_LABELS, sortPlayers, type SortKey } from "./nba";
+import { InMark, Ownership, PlayerPanel, Positions, Salary, StateMark, TopChip, TopKey, ValueText, type RowEditor } from "./NbaPlayer";
 import type { TopLineups } from "./snapshot";
 import { firstDirection, PlayerName, SortHeader, type Sort } from "./table-parts";
+import type { LineupSession } from "./useLineupSession";
 
 const POSITIONS = ["All", "PG", "SG", "SF", "PF", "C"];
 
-export type Filters = { query: string; position: string; team: string; sort: Sort };
+export type Filters = { query: string; position: string; team: string; sort: Sort<SortKey> };
 export const NO_FILTERS: Filters = { query: "", position: "All", team: "All", sort: { key: "projection", direction: "desc" } };
 
 type Props = {
-  players: Player[];
-  source: ReadonlyMap<string, Player>;
+  session: Pick<LineupSession, "players" | "source">;
   top?: TopLineups;
   lineupIds: ReadonlySet<string>;
   lineupLabel: string;
   phone: boolean;
   filters: Filters;
   onFilters: (filters: Filters) => void;
-  open: string | null;
-  onOpen: (id: string | null) => void;
-  actions: PlayerActions;
+  editor: RowEditor;
   searchRef: React.RefObject<HTMLInputElement | null>;
-  /** Changes when the pool is reset, the one time an order is rebuilt without the user asking. */
-  resets: number;
 };
 
-export function NbaPlayers({ players, source, top, lineupIds, lineupLabel, phone, filters, onFilters, open, onOpen, actions, searchRef, resets }: Props) {
+export function NbaPlayers({ session: { players, source }, top, lineupIds, lineupLabel, phone, filters, onFilters, editor: { open, onOpen, actions }, searchRef }: Props) {
   // Columns are decided from the whole pool, so searching never shows or hides one.
-  const showMinutes = players.some((player) => player.minutes !== 0);
-  const showOwnership = players.some((player) => player.ownership !== undefined);
+  const { minutes: showMinutes, ownership: showOwnership } = optionalColumns(players);
   const offered = (key: SortKey) => !(key === "ownership" && !showOwnership) && !(key === "minutes" && !showMinutes) && !(key === "top" && !top) && (!phone || PHONE_SORTS.includes(key));
-  const sort: Sort = offered(filters.sort.key as SortKey) ? filters.sort : NO_FILTERS.sort;
+  const sort = offered(filters.sort.key) ? filters.sort : NO_FILTERS.sort;
 
-  // Rows keep their order while values are edited; only a new sort, a reset or returning to the tab reorders them.
-  const order = useMemo(() => sortPlayers(players, sort.key as SortKey, sort.direction, top).map((player) => player.id), [sort.key, sort.direction, resets, source]);
+  // Rows keep their order while values are edited; only a new sort, a new snapshot or a remount (reset, return to the tab) reorders them.
+  const order = useMemo(() => sortPlayers(players, sort.key, sort.direction, top).map((player) => player.id), [sort.key, sort.direction, source]);
   const byId = new Map(players.map((player) => [player.id, player]));
   const needle = filters.query.trim().toLowerCase();
   const rows = order.map((id) => byId.get(id)!).filter((player) =>
@@ -45,7 +39,7 @@ export function NbaPlayers({ players, source, top, lineupIds, lineupLabel, phone
     && `${player.name} ${player.team} ${player.positions.join(" ")}`.toLowerCase().includes(needle));
   const teams = [...new Set(players.map((player) => player.team))].sort();
 
-  const onSort = (keys: string[]) => onFilters({ ...filters, sort: keys.includes(sort.key)
+  const onSort = (keys: SortKey[]) => onFilters({ ...filters, sort: keys.includes(sort.key)
     ? { key: sort.key, direction: sort.direction === "asc" ? "desc" : "asc" }
     : { key: keys[0], direction: firstDirection(keys[0]) } });
   const header = (keys: SortKey[], label: string, className: string, extra: { short?: string; sub?: string } = {}) =>
@@ -59,7 +53,10 @@ export function NbaPlayers({ players, source, top, lineupIds, lineupLabel, phone
       <select className="sheet-select nba-team" aria-label="Team" value={filters.team} onChange={(event) => onFilters({ ...filters, team: event.target.value })}>
         <option value="All">Team</option>{teams.map((team) => <option key={team}>{team}</option>)}
       </select>
-      {phone && <label className="sheet-sort"><span>Sort</span><select className="sheet-select" value={sort.key} onChange={(event) => onFilters({ ...filters, sort: { key: event.target.value, direction: firstDirection(event.target.value) } })}>
+      {phone && <label className="sheet-sort"><span>Sort</span><select className="sheet-select" value={sort.key} onChange={(event) => {
+        const key = PHONE_SORTS.find((offer) => offer === event.target.value)!;
+        onFilters({ ...filters, sort: { key, direction: firstDirection(key) } });
+      }}>
         {PHONE_SORTS.filter(offered).map((key) => <option key={key} value={key}>{SORT_LABELS[key]}</option>)}
       </select></label>}
       <div className="sheet-chips" role="group" aria-label="Position">{POSITIONS.map((position) => <button key={position} type="button" aria-pressed={filters.position === position} onClick={() => onFilters({ ...filters, position })}><span>{position}</span></button>)}</div>
@@ -91,7 +88,7 @@ export function NbaPlayers({ players, source, top, lineupIds, lineupLabel, phone
         </tr></thead>
         <tbody>{rows.map((player) => {
           const original = source.get(player.id)!;
-          const edited = player.projection !== original.projection ? "nba-edited" : "";
+          const edited = isEdited(player, original) ? "nba-edited" : "";
           const isOpen = open === player.id;
           const inLineup = lineupIds.has(player.id);
           const salary = <span className={sorted("salary")}><Salary value={player.salary} /></span>;

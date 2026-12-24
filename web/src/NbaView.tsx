@@ -1,25 +1,21 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { money, updatePlayer, type LineupPick, type Player } from "./model";
-import { arrangeSlots, barState, changesOf, compareText, freshness, hasEdits, inSlotOrder, withCurrent, type Changes } from "./nba";
+import { useCallback, useEffect, useRef, useState } from "react";
+import type { LineupPick } from "./model";
+import { clipboardText, csvText, freshness } from "./nba";
 import { NbaLineup, type Viewing } from "./NbaLineup";
 import { NbaPlayers, NO_FILTERS, type Filters } from "./NbaPlayers";
 import { NbaSlateDetails, openingTab, TABS, type NbaTab } from "./NbaSlateDetails";
-import type { PlayerActions } from "./NbaPlayer";
+import type { RowEditor } from "./NbaPlayer";
 import type { SlateSnapshot } from "./snapshot";
 import type { PublishedSnapshot } from "./snapshot-loader";
 import { Segmented } from "./AppHeader";
-import { useSolver } from "./useSolver";
+import { useLineupSession, type PlayerActions } from "./useLineupSession";
 import { usePhone } from "./table-parts";
 import "./nba.css";
 
 const CLIPBOARD_BLOCKED = "Clipboard access was blocked. Use Export CSV to save the lineup.";
 
-function csv(picks: LineupPick[]): string {
-  return ["Slot,Player,Team,Eligibility,Salary,Projection", ...picks.map(({ slot, player }) => [slot, player.name, player.team, player.positions.join("/"), player.salary, player.projection].map((value) => `"${String(value).replaceAll('"', '""')}"`).join(","))].join("\n");
-}
-
 function download(picks: LineupPick[], filename: string) {
-  const url = URL.createObjectURL(new Blob([csv(picks)], { type: "text/csv;charset=utf-8" }));
+  const url = URL.createObjectURL(new Blob([csvText(picks)], { type: "text/csv;charset=utf-8" }));
   const link = document.createElement("a");
   link.href = url; link.download = filename; link.click();
   URL.revokeObjectURL(url);
@@ -52,8 +48,6 @@ type Props = {
   /** How the request for the published snapshot ended; null while it is pending. */
   published: PublishedSnapshot | null;
   onRetry: () => void;
-  players: Player[];
-  onPlayersChange: (players: Player[]) => void;
   onImport: () => void;
   onClear: () => void;
   onShowExample: () => void;
@@ -63,29 +57,22 @@ type Props = {
   active: boolean;
 };
 
-export function NbaView({ snapshot, published, onRetry, players, onPlayersChange, onImport, onClear, onShowExample, error, onDismissError, active }: Props) {
+export function NbaView({ snapshot, published, onRetry, onImport, onClear, onShowExample, error, onDismissError, active }: Props) {
   const phone = usePhone();
   const [tab, setTab] = useState<NbaTab>(openingTab);
   const [viewing, setViewing] = useState<Viewing>("builtin");
-  const [mine, setMine] = useState<{ picks: LineupPick[]; solved: Changes } | null>(null);
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [open, setOpen] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /** Keys the players table, so a reset rebuilds its row order. */
   const [resets, setResets] = useState(0);
   const [shown, setShown] = useState(snapshot);
   // A new snapshot drops everything that was about the last one's players, even one that reuses its version.
   if (shown !== snapshot) {
     setShown(snapshot);
-    setViewing("builtin"); setMine(null); setFilters(NO_FILTERS); setOpen(null); setMessage("");
+    setViewing("builtin"); setFilters(NO_FILTERS); setOpen(null); setMessage("");
   }
-
-  const source = useMemo(() => new Map((snapshot?.players ?? []).map((player) => [player.id, player])), [snapshot]);
-  const byId = useMemo(() => new Map(players.map((player) => [player.id, player])), [players]);
-  const changes = changesOf(players, source);
-  const recommended = useMemo(() => inSlotOrder(snapshot?.recommendation.picks ?? []), [snapshot]);
-  const builtIn = withCurrent(recommended, byId);
-  const minePicks = mine && withCurrent(mine.picks, byId);
 
   const rootRef = useRef<HTMLElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -102,41 +89,33 @@ export function NbaView({ snapshot, published, onRetry, players, onPlayersChange
   // A solve can finish after the user has moved to NFL, and must not scroll that page.
   const activeRef = useRef(active);
   activeRef.current = active;
-  const solver = useSolver(players, {
-    onSolved: (picks) => {
-      setMine({ picks: arrangeSlots(picks, recommended), solved: changes });
+  const session = useLineupSession(snapshot, {
+    onSolved: () => {
       setViewing("mine"); setTab("lineup"); setOpen(null); setMessage("");
       if (activeRef.current) document.documentElement.scrollTop = 0;
       focusNext.current = '[aria-label="Lineup shown"] button:last-child';
     },
   });
-  const solving = solver.status === "solving";
-  const failure = solver.status === "infeasible" || solver.status === "error" ? solver.message : "";
-  const { cancel } = solver;
-  useEffect(() => cancel, [snapshot, cancel]);
+  const { builtIn, mine, comparison, changeBar, solving, failure, cancel } = session;
 
-  const change = (next: Player[]) => {
-    // A solve in flight, or a failure, was about the pool as it was.
-    cancel();
-    setMessage("");
-    onPlayersChange(next);
-  };
-  const patch = (id: string, update: (player: Player) => Partial<Player>) => change(updatePlayer(players, id, update(byId.get(id)!)));
+  // A message was about the pool as it was.
   const actions: PlayerActions = {
-    project: (id, projection) => patch(id, () => ({ projection })),
-    lock: (id) => patch(id, (player) => ({ locked: !player.locked, excluded: false })),
-    exclude: (id) => patch(id, (player) => ({ excluded: !player.excluded, locked: false })),
+    project: (id, projection) => { setMessage(""); session.actions.project(id, projection); },
+    lock: (id) => { setMessage(""); session.actions.lock(id); },
+    exclude: (id) => { setMessage(""); session.actions.exclude(id); },
     undo: (id) => {
       focusNext.current = '[data-focus="lock"]';
-      patch(id, () => ({ projection: source.get(id)!.projection, locked: false, excluded: false }));
+      setMessage("");
+      session.actions.undo(id);
     },
   };
+  const editor: RowEditor = { open, onOpen: setOpen, actions };
   const reset = () => {
-    change(players.map((player) => ({ ...player, projection: source.get(player.id)!.projection, locked: false, excluded: false })));
-    setMine(null); setViewing("builtin"); setResets((count) => count + 1);
+    session.reset();
+    setMessage(""); setViewing("builtin"); setResets((count) => count + 1);
     focusNext.current = '[aria-label="NBA view"] [aria-pressed="true"]';
   };
-  const solve = () => { setMessage(""); solver.solve(); };
+  const solve = () => { setMessage(""); session.optimize(); };
   const showTab = (next: NbaTab) => {
     setTab(next); setOpen(null); setMessage("");
   };
@@ -167,14 +146,11 @@ export function NbaView({ snapshot, published, onRetry, players, onPlayersChange
 
   const synthetic = snapshot?.snapshotId.startsWith("synthetic-") ?? false;
   const age = snapshot && !synthetic ? freshness(snapshot.source.updatedAt, Date.now()) : null;
-  const bar = barState(changes, mine?.solved ?? null);
-  const comparison = minePicks ? compareText(minePicks, builtIn, hasEdits(changes)) : "";
-  const announcement = solving ? "Optimizing your lineup…" : bar ? bar.text : mine && viewing === "mine" ? `Your lineup is ready. ${comparison}` : "";
+  const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : mine && viewing === "mine" ? `Your lineup is ready. ${comparison}` : "";
 
   const copy = async (picks: LineupPick[]) => {
-    const text = picks.map(({ slot, player }) => `${slot}\t${player.name}\t${player.team}\t${player.positions.join("/")}\t${money(player.salary)}\t${player.projection.toFixed(1)}`).join("\n");
     try {
-      await navigator.clipboard.writeText(`Slot\tPlayer\tTeam\tEligible\tSalary\tProjection\n${text}`);
+      await navigator.clipboard.writeText(clipboardText(picks));
       setMessage(viewing === "mine" ? "Copied your lineup (Mine)." : "Copied the built-in lineup.");
     } catch {
       setMessage(CLIPBOARD_BLOCKED);
@@ -225,27 +201,26 @@ export function NbaView({ snapshot, published, onRetry, players, onPlayersChange
     {errorBox}
     <p className="sr-only" role="status">{announcement}</p>
     {tab === "players"
-      ? <NbaPlayers players={players} source={source} top={snapshot.topLineups} phone={phone}
-          lineupIds={new Set((viewing === "mine" && minePicks ? minePicks : builtIn).map(({ player }) => player.id))}
-          lineupLabel={viewing === "mine" && minePicks ? "In your lineup" : "In built-in lineup"}
-          filters={filters} onFilters={setFilters} open={open} onOpen={setOpen} actions={actions} searchRef={searchRef} resets={resets} />
-      : <NbaLineup builtIn={builtIn} mine={minePicks} viewing={viewing} phone={phone}
+      ? <NbaPlayers key={resets} session={session} top={snapshot.topLineups} phone={phone}
+          lineupIds={new Set((viewing === "mine" && mine ? mine : builtIn).map(({ player }) => player.id))}
+          lineupLabel={viewing === "mine" && mine ? "In your lineup" : "In built-in lineup"}
+          filters={filters} onFilters={setFilters} editor={editor} searchRef={searchRef} />
+      : <NbaLineup session={session} viewing={viewing} phone={phone}
           onViewing={(next) => { setViewing(next); setOpen(null); setMessage(""); }}
-          comparison={comparison} onReset={bar || solving ? null : reset}
-          source={source} players={players} salaryCap={snapshot.slate.salaryCap} top={snapshot.topLineups}
-          open={open} onOpen={setOpen} actions={actions}
+          onReset={changeBar || solving ? null : reset}
+          salaryCap={snapshot.slate.salaryCap} top={snapshot.topLineups} editor={editor}
           onCopy={(picks) => void copy(picks)}
           onExport={(picks) => download(picks, viewing === "mine" ? "my-lineup.csv" : "recommended-lineup.csv")}
           status={<p className="nba-status" role="status">{message}</p>}
-          solving={solving} hasChanges={changes.size > 0} onChoosePlayers={() => showTab("players")}
+          onChoosePlayers={() => showTab("players")}
           details={<NbaSlateDetails snapshot={snapshot} synthetic={synthetic} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />}
-    {(bar || solving || failure) && <div className="nba-dock" ref={dockRef}>
+    {(changeBar || solving || failure) && <div className="nba-dock" ref={dockRef}>
       <div className="nba-bar" role="group" aria-label="Changes">
-        <span className="nba-count">{solving ? "Optimizing…" : bar?.text ?? "Not optimized"}</span>
-        {(bar || mine) && <button type="button" className="nba-link" onClick={reset}>Reset</button>}
+        <span className="nba-count">{solving ? "Optimizing…" : changeBar?.text ?? "Not optimized"}</span>
+        {(changeBar || mine) && <button type="button" className="nba-link" onClick={reset}>Reset</button>}
         {solving
           ? <button type="button" className="nba-primary" onClick={cancel}>Cancel</button>
-          : (bar?.canOptimize ?? true) && <button type="button" className="nba-primary" onClick={solve} aria-keyshortcuts="Meta+Enter Control+Enter">Optimize</button>}
+          : (changeBar?.canOptimize ?? true) && <button type="button" className="nba-primary" onClick={solve} aria-keyshortcuts="Meta+Enter Control+Enter">Optimize</button>}
       </div>
       {failure && <p className="nba-fail" role="alert">{failure}</p>}
     </div>}

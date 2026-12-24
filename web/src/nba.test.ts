@@ -1,25 +1,9 @@
 import { describe, expect, it } from "vitest";
 import type { LineupPick, Player, Slot } from "./model";
-import { arrangeSlots, barState, compareText, editText, nextHalfPoint, parseProjection, sortPlayers } from "./nba";
+import { arrangeSlots, compareText, editText, nextHalfPoint, parseProjection, sortPlayers } from "./nba";
 
 const player = (id: string, overrides: Partial<Player> = {}): Player =>
   ({ id, name: `Player ${id}`, team: "BOS", positions: ["PG"], salary: 5000, projection: 30, minutes: 30, locked: false, excluded: false, ...overrides });
-
-describe("the change bar", () => {
-  const changes = (entries: [string, number][]) => new Map(entries);
-
-  it("counts what is not solved yet", () => {
-    expect(barState(changes([]), null)).toBeNull();
-    expect(barState(changes([["l:1", 1]]), null)).toEqual({ text: "1 change", canOptimize: true });
-    expect(barState(changes([["e:1", 31], ["x:2", 1]]), changes([["e:1", 30]]))).toEqual({ text: "2 new changes", canOptimize: true });
-  });
-
-  it("says when everything solved with has been undone, and nothing when nothing differs", () => {
-    expect(barState(changes([]), changes([["x:2", 1]]))).toEqual({ text: "All changes undone", canOptimize: false });
-    expect(barState(changes([]), changes([]))).toBeNull();
-    expect(barState(changes([["x:2", 1]]), changes([["x:2", 1]]))).toBeNull();
-  });
-});
 
 describe("half-point steps", () => {
   it.each([[32.7, 33, 32.5], [33, 33.5, 32.5], [32.68, 33, 32.5], [0.2, 0.5, 0], [0, 0.5, 0]])("moves %s up to %s and down to %s", (value, up, down) => {
