@@ -34,7 +34,7 @@ if TYPE_CHECKING:
 
 _EASTERN = ZoneInfo("America/New_York")
 _LATE_AFTER = timedelta(minutes=5)  # one pipeline run; a fetch starting this long after its window is late
-_LAST_WINDOW_DURATION = timedelta(minutes=45)  # the other windows stay open until the next one starts
+_LAST_WINDOW_DURATION = timedelta(minutes=15)  # to 20:15 kickoff; other windows stay open until the next starts
 _MAIN_WINDOWS = (
     (),
     (time(10),),
@@ -46,9 +46,10 @@ _MAIN_WINDOWS = (
 )
 # The repo has no NFL schedule source and a standalone game can fall on any day, so every day is checked.
 # Every window fetches: with several games in a day, ETR may post each one's slate at a different time.
-_SHOWDOWN_DAY = (time(11), time(14), time(17), time(19, 30))  # 19:30 is after inactives for an 8:15 kickoff
+# 19:30 follows inactives for an 8:15 kickoff; 20:00 catches late news.
+_SHOWDOWN_DAY = (time(11), time(14), time(17), time(19, 30), time(20))
 # Sunday's standalone game is at night, and its Main windows already take the day.
-_SHOWDOWN_WINDOWS = (*(_SHOWDOWN_DAY,) * 6, (time(17), time(19, 30)))
+_SHOWDOWN_WINDOWS = (*(_SHOWDOWN_DAY,) * 6, (time(17), time(19, 30), time(20)))
 _MAIN_URL = "https://establishtherun.com/draftkings-fanduel-yahoo-projections/"
 _SHOWDOWN_URL = "https://establishtherun.com/draftkings-showdown-and-fanduel-single-game-projections/"
 _SHOWDOWN_HEADERS = [

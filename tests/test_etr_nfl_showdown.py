@@ -114,8 +114,8 @@ def _showdown_starts(minutes):
 @pytest.mark.parametrize(
     ("day", "hours"),
     [  # a week of December 2026, Monday 21st to Sunday 27th
-        *[(day, ["11:00", "14:00", "17:00", "19:30"]) for day in range(21, 27)],
-        (27, ["17:00", "19:30"]),
+        *[(day, ["11:00", "14:00", "17:00", "19:30", "20:00"]) for day in range(21, 27)],
+        (27, ["17:00", "19:30", "20:00"]),
     ],
 )
 def test_showdown_windows_for_each_day_of_the_week(day, hours):
@@ -153,7 +153,7 @@ def test_a_slate_posted_after_an_earlier_one_was_saved_is_fetched_at_the_next_wi
 
     published = services.sheet.write_values_to_sheet_range.call_args_list[0].args[0]
     assert {row[3] for row in published[1:]} == {"KC@DEN", "BUF@MIA"}
-    for hour, minute in ((17, 0), (19, 30)):
+    for hour, minute in ((17, 0), (19, 30), (20, 0)):
         _run_at(nfl_state, _at(hour, minute)).etr_service.get.assert_called_once()
 
 

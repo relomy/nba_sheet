@@ -47,7 +47,9 @@ def _run(nfl_state, services, when):
         (_at(17), _window("Showdown", 17)),  # a Showdown window supersedes a Main one
         (_at(19, 29), _window("Showdown", 17)),
         (_at(19, 30), _window("Showdown", 19, 30)),
-        (_at(20, 14), _window("Showdown", 19, 30)),
+        (_at(19, 59), _window("Showdown", 19, 30)),
+        (_at(20), _window("Showdown", 20)),
+        (_at(20, 14), _window("Showdown", 20)),
         (_at(20, 15), None),
         (_at(23, 59), None),
         (_at(0, day=21), None),
@@ -144,4 +146,4 @@ def test_a_simulated_sunday_makes_one_attempt_per_window(nfl_state):
         except ValueError:
             pass  # a placeholder page that fails to parse still spends its window
 
-    assert services.etr_service.get.call_count == windows == 7
+    assert services.etr_service.get.call_count == windows == 8
