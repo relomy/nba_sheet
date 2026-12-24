@@ -6,10 +6,11 @@ import showdown from "../fixtures/synthetic-nfl-showdown.json";
 import { changeBar, click, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
 
 const published = { ...example, snapshotId: "published-slate" };
-const newer = { ...published, metric: "Newer metric", source: { ...published.source, updatedAt: "2030-01-01T00:00:00Z" } };
-const older = { ...published, source: { ...published.source, updatedAt: "1990-01-01T00:00:00Z" } };
+const [first, ...others] = published.players;
+const newer = { ...published, metric: "Newer metric", players: [{ ...first, minutes: first.minutes + 1 }, ...others], source: { ...published.source, updatedAt: "2030-01-01T00:00:00Z" } };
+const older = { ...newer, source: { ...published.source, updatedAt: "1990-01-01T00:00:00Z" } };
 const newerMain = { ...main, time: "2030-01-01T00:00:00+00:00", players: main.players.filter((player) => player.position !== "QB") };
-const newerShowdown = { ...showdown, time: "2030-01-01T00:00:00+00:00" };
+const newerShowdown = { ...showdown, time: "2030-01-01T00:00:00+00:00", players: showdown.players.slice(1) };
 
 /** What each route answers now; a test changes it, then returns to the tab. */
 let routes: Record<string, unknown>;
@@ -83,6 +84,18 @@ describe("newer NBA data", () => {
       expect(notice()).toBe("");
       expect(screen.queryByRole("alert")).toBeNull();
     });
+
+  it("stays away when the same data is published again under a later time", async () => {
+    await start();
+    routes["/api/snapshot"] = newer;
+    await returnToTab();
+    await click("Dismiss newer lineup notice");
+
+    routes["/api/snapshot"] = { ...newer, capturedAt: "2031-01-01T00:00:00Z" };
+    await returnToTab();
+
+    expect(notice()).toBe("");
+  });
 
   it("warns that changes won't carry over, keeps them until Load, then opens on Built-in without them", async () => {
     await start();
@@ -234,5 +247,55 @@ describe("newer NFL data", () => {
     expect(notice()).toBe("");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText("Sample Quarterback")).toBeDefined();
+  });
+});
+
+describe("switching sports", () => {
+  const asked = () => fetchMock.mock.calls.map(([url]) => url);
+  const switchTo = async (sport: "NBA" | "NFL") => { await click(sport); await settle(); };
+
+  // StrictMode, on in tests as on the dev server, runs NFL's first load twice.
+  const FIRST_LOOK = ["/api/nfl/main", "/api/nfl/showdown", "/api/nfl/main", "/api/nfl/showdown"];
+
+  it("asks for nothing more on a first look at NFL, even after the tab was away, or on a switch with it never away", async () => {
+    await start();
+    await returnToTab();
+    fetchMock.mockClear();
+    await switchTo("NFL");
+    expect(asked()).toEqual(FIRST_LOOK);
+    fetchMock.mockClear();
+    clock += 61_000;
+
+    await switchTo("NBA");
+    await switchTo("NFL");
+
+    expect(asked()).toEqual([]);
+  });
+
+  it("checks NFL when it comes on screen after a return on NBA", async () => {
+    await start();
+    await openNfl();
+    await switchTo("NBA");
+    routes["/api/nfl/main"] = newerMain;
+    await returnToTab();
+    expect(asked()).toEqual(["/api/snapshot"]);
+
+    await switchTo("NFL");
+
+    expect(asked()).toEqual(["/api/snapshot", "/api/nfl/main", "/api/nfl/showdown"]);
+    expect(notice()).toContain("Newer projections available");
+  });
+
+  it("checks NBA when it comes on screen after a return on NFL", async () => {
+    await start();
+    await openNfl();
+    routes["/api/snapshot"] = newer;
+    await returnToTab();
+    expect(asked()).toEqual(["/api/nfl/main", "/api/nfl/showdown"]);
+
+    await switchTo("NBA");
+
+    expect(asked()).toEqual(["/api/nfl/main", "/api/nfl/showdown", "/api/snapshot"]);
+    expect(notice()).toContain("Newer lineup available");
   });
 });

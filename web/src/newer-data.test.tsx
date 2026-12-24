@@ -4,49 +4,65 @@ import example from "../fixtures/synthetic-example-snapshot.json";
 import main from "../fixtures/synthetic-nfl-main.json";
 import { CHECK_INTERVAL_MS, isNewerNfl, newerNfl, newerSnapshot, useNewerData } from "./newer-data";
 import { parseNflFile, type NflFile } from "./nfl";
-import { parseSnapshot } from "./snapshot";
+import { parseSnapshot, type SlateSnapshot } from "./snapshot";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 const base = parseSnapshot(example);
-const snapshot = (updatedAt: string, capturedAt = base.capturedAt) => ({ ...base, source: { ...base.source, updatedAt }, capturedAt });
+const EARLY = "2026-12-18T12:00:00Z";
+const LATE = "2026-12-18T13:00:00Z";
+const snapshot = (updatedAt: string, capturedAt: string, changes: Partial<SlateSnapshot> = {}): SlateSnapshot =>
+  ({ ...base, source: { ...base.source, updatedAt }, capturedAt, ...changes });
+const [first, ...others] = base.players;
+const changed: Partial<SlateSnapshot> = { players: [{ ...first, projection: first.projection + 1 }, ...others] };
 
 describe("a newer NBA snapshot", () => {
-  const shown = snapshot("2026-12-18T12:00:00Z", "2026-12-18T12:05:00Z");
+  const shown = snapshot(EARLY, EARLY);
+  const offered = (latest: SlateSnapshot) => newerSnapshot(latest, shown) !== null;
 
-  it("has a later source update, or the same one and a later capture", () => {
-    expect(newerSnapshot(snapshot("2026-12-18T13:00:00Z", "2026-12-18T12:00:00Z"), shown)).not.toBeNull();
-    expect(newerSnapshot(snapshot("2026-12-18T12:00:00Z", "2026-12-18T12:06:00Z"), shown)).not.toBeNull();
+  it("has a later source update, or the same one and a later capture, and different content", () => {
+    expect(offered(snapshot(LATE, EARLY, changed))).toBe(true);
+    const [pick, ...picks] = base.recommendation.picks;
+    const spare = base.players.find((player) => !base.recommendation.picks.some((used) => used.player.id === player.id))!;
+    expect(offered(snapshot(EARLY, LATE, { recommendation: { ...base.recommendation, picks: [{ ...pick, player: spare }, ...picks] } }))).toBe(true);
   });
 
-  it("is neither the same data nor older data", () => {
-    expect(newerSnapshot(snapshot("2026-12-18T07:00:00-05:00", "2026-12-18T12:05:00Z"), shown)).toBeNull();
-    expect(newerSnapshot(snapshot("2026-12-18T11:00:00Z", "2026-12-18T13:00:00Z"), shown)).toBeNull();
-    expect(newerSnapshot(snapshot("2026-12-18T12:00:00Z", "2026-12-18T12:00:00Z"), shown)).toBeNull();
+  it("sees a change in the top lineups alone", () => {
+    const { count, appearances } = base.topLineups!;
+    const [id, seen] = [...appearances][0];
+    expect(offered(snapshot(LATE, LATE, { topLineups: { count, appearances: new Map([...appearances, [id, seen - 1]]) } }))).toBe(true);
+  });
+
+  it("is not the same content under a later time", () => {
+    expect(offered(snapshot(EARLY, LATE))).toBe(false);
+    expect(offered(snapshot(LATE, EARLY))).toBe(false);
+    expect(offered(snapshot(LATE, LATE, { players: [...base.players].reverse() }))).toBe(false);
+  });
+
+  it("is not different content that is no later", () => {
+    expect(offered(snapshot("2026-12-18T07:00:00-05:00", EARLY, changed))).toBe(false);
+    expect(offered(snapshot("2026-12-18T11:00:00Z", LATE, changed))).toBe(false);
   });
 });
 
 describe("a newer NFL file", () => {
   const held = parseNflFile(main, "main");
-  const file = (time: string, timeKind: NflFile["timeKind"] = held.timeKind, players = held.players): NflFile => ({ ...held, time, timeKind, players });
+  const file = (time: string, players = held.players, timeKind: NflFile["timeKind"] = held.timeKind): NflFile => ({ ...held, time, timeKind, players });
   const later = "2026-12-19T00:00:00Z";
   const earlier = "2026-12-17T00:00:00Z";
-  const changed = held.players.slice(1);
+  const fewer = held.players.slice(1);
 
-  it("has a later time of the same kind", () => {
-    expect(isNewerNfl(file(later), held)).toBe(true);
-    expect(isNewerNfl(file(held.time), held)).toBe(false);
-    expect(isNewerNfl(file(earlier, held.timeKind, changed), held)).toBe(false);
-  });
-
-  it("needs different players too when the time kinds differ", () => {
-    expect(isNewerNfl(file(later, "fetched_at"), held)).toBe(false);
-    expect(isNewerNfl(file(later, "fetched_at", changed), held)).toBe(true);
-    expect(isNewerNfl(file(earlier, "fetched_at", changed), held)).toBe(false);
+  it("has a later time and different players, whatever the kind of time", () => {
+    expect(isNewerNfl(file(later, fewer), held)).toBe(true);
+    expect(isNewerNfl(file(later, fewer, "fetched_at"), held)).toBe(true);
+    expect(isNewerNfl(file(later), held)).toBe(false);
+    expect(isNewerNfl(file(later, held.players, "fetched_at"), held)).toBe(false);
+    expect(isNewerNfl(file(held.time, fewer), held)).toBe(false);
+    expect(isNewerNfl(file(earlier, fewer), held)).toBe(false);
   });
 
   it("is judged per source, counting a source that had nothing uploaded", () => {
-    const newer = newerNfl({ main: file(later), showdown: file(later) }, { main: file(later), showdown: null });
+    const newer = newerNfl({ main: file(later), showdown: file(later) }, { main: held, showdown: null });
     expect(Object.keys(newer!.data)).toEqual(["showdown"]);
     expect(newerNfl({ showdown: file(later) }, { main: held })).toBeNull();
   });
@@ -114,6 +130,42 @@ describe("checking when the tab returns", () => {
     clock = 2 * CHECK_INTERVAL_MS;
     await returnToTab();
     expect(result.current.offer).toBe(3);
+  });
+
+  it("checks what comes on screen only if the tab was away since it was last fetched or checked", async () => {
+    const fetchLatest = vi.fn(async () => 2);
+    const { result, rerender } = start(fetchLatest);
+    const leaveAndShow = async () => { rerender({ shown: null }); await act(async () => rerender({ shown: 1 })); };
+
+    await leaveAndShow();
+    expect(fetchLatest).not.toHaveBeenCalled();
+
+    rerender({ shown: null });
+    await returnToTab();
+    await act(async () => rerender({ shown: 1 }));
+    expect(fetchLatest).toHaveBeenCalledTimes(1);
+    clock = CHECK_INTERVAL_MS;
+    await leaveAndShow();
+    expect(fetchLatest).toHaveBeenCalledTimes(1);
+
+    rerender({ shown: null });
+    await returnToTab();
+    act(() => result.current.fetched());
+    await act(async () => rerender({ shown: 1 }));
+    expect(fetchLatest).toHaveBeenCalledTimes(1);
+  });
+
+  it("holds the switch to the same minute", async () => {
+    const fetchLatest = vi.fn(async () => 2);
+    const { rerender } = start(fetchLatest);
+    await returnToTab();
+
+    await returnToTab();
+    rerender({ shown: null });
+    clock = CHECK_INTERVAL_MS - 1;
+    await act(async () => rerender({ shown: 1 }));
+
+    expect(fetchLatest).toHaveBeenCalledTimes(1);
   });
 
   it("compares a late answer with what is on screen by then", async () => {

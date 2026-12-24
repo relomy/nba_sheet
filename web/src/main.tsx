@@ -62,6 +62,7 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
   };
 
   const retry = () => {
+    newer.fetched();
     setPublished(null);
     setError("");
     setRequest(fetchSnapshot());

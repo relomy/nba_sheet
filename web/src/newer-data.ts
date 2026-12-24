@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { NflFile, NflSource } from "./nfl";
-import { snapshotVersion, type SlateSnapshot } from "./snapshot";
+import type { SlateSnapshot } from "./snapshot";
 
 /** The shortest time between two checks. */
 export const CHECK_INTERVAL_MS = 60_000;
@@ -8,19 +8,30 @@ export const CHECK_INTERVAL_MS = 60_000;
 /** Newer data than what is on screen, and the version of each part of it. */
 export type Newer<T> = { data: T; versions: string[] };
 
+/** Rows as text, whatever order they came in. */
+const rows = (values: unknown[]) => values.map((value) => JSON.stringify(value)).sort();
+
+/** What a snapshot shows, apart from when it was made. */
+const snapshotContent = ({ slate, players, recommendation, topLineups }: SlateSnapshot) => JSON.stringify([
+  slate, rows(players), rows(recommendation.picks), recommendation.points, recommendation.salary,
+  // A Map, which JSON would write as {}.
+  topLineups && [topLineups.count, rows([...topLineups.appearances])],
+]);
+const nflContent = (file: NflFile) => JSON.stringify(rows(file.players));
+
+/**
+ * Newer means later and different: a pipeline run or a fetch can publish the same data under a later time, and
+ * loading that would cost the user their edits for nothing. A version is the content, so dismissing covers it too.
+ */
 export function newerSnapshot(latest: SlateSnapshot, shown: SlateSnapshot): Newer<SlateSnapshot> | null {
   const order = Date.parse(latest.source.updatedAt) - Date.parse(shown.source.updatedAt)
     || Date.parse(latest.capturedAt) - Date.parse(shown.capturedAt);
-  return order > 0 ? { data: latest, versions: [snapshotVersion(latest)] } : null;
+  const content = snapshotContent(latest);
+  return order > 0 && content !== snapshotContent(shown) ? { data: latest, versions: [content] } : null;
 }
 
-/**
- * A later time is newer. When the two `timeKind`s differ, the times measure different things (ETR's update, or our
- * fetch, which can come long after the update it delivers), so the players must differ too.
- */
 export function isNewerNfl(latest: NflFile, shown: NflFile): boolean {
-  if (Date.parse(latest.time) <= Date.parse(shown.time)) return false;
-  return latest.timeKind === shown.timeKind || JSON.stringify(latest.players) !== JSON.stringify(shown.players);
+  return Date.parse(latest.time) > Date.parse(shown.time) && nflContent(latest) !== nflContent(shown);
 }
 
 export type NflFiles = Partial<Record<NflSource, NflFile>>;
@@ -35,14 +46,15 @@ export function newerNfl(latest: NflFiles, shown: NflShown): Newer<NflFiles> | n
     // Undefined is a source still loading, or one that failed and offers its own Retry.
     if (current === undefined || (current && !isNewerNfl(file, current))) continue;
     data[source] = file;
-    versions.push(`${source}:${file.timeKind}:${file.time}`);
+    versions.push(`${source}:${nflContent(file)}`);
   }
   return versions.length ? { data, versions } : null;
 }
 
 /**
- * Checks for newer data each time the tab becomes visible again. It only reports what it found: showing it is the
- * caller's choice, and the data it hands over is the data the check fetched.
+ * Checks for newer data when the tab becomes visible again: at once for what is on screen, and for the rest when it
+ * next comes on screen. It only reports what it found: showing it is the caller's choice, and the data it hands over
+ * is the data the check fetched.
  */
 export function useNewerData<Shown, Latest, Data = Latest>({ shown, fetchLatest, pick, now = Date.now }: {
   /** The published data on screen; null while there is none to compare with, which also stops checking. */
@@ -51,29 +63,42 @@ export function useNewerData<Shown, Latest, Data = Latest>({ shown, fetchLatest,
   fetchLatest: (previous: Latest | null) => Promise<Latest | null>;
   pick: (latest: Latest, shown: Shown) => Newer<Data> | null;
   now?: () => number;
-}): { offer: Data | null; dismiss: () => void } {
+}): { offer: Data | null; dismiss: () => void; fetched: () => void } {
   const [latest, setLatest] = useState<Latest | null>(null);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
   const checkedAt = useRef(-Infinity);
+  /** Whether the tab has been away since this data was last fetched or checked. */
+  const due = useRef(false);
   const current = useRef({ shown, fetchLatest, latest, now });
   current.current = { shown, fetchLatest, latest, now };
 
-  useEffect(() => {
-    const check = () => {
-      const { shown, fetchLatest, latest, now } = current.current;
-      if (document.visibilityState !== "visible" || shown === null || now() - checkedAt.current < CHECK_INTERVAL_MS) return;
-      checkedAt.current = now();
-      void fetchLatest(latest).then((found) => { if (found !== null) setLatest(() => found); });
-    };
-    document.addEventListener("visibilitychange", check);
-    return () => document.removeEventListener("visibilitychange", check);
+  const check = useCallback(() => {
+    const { shown, fetchLatest, latest, now } = current.current;
+    if (!due.current || document.visibilityState !== "visible" || shown === null || now() - checkedAt.current < CHECK_INTERVAL_MS) return;
+    due.current = false;
+    checkedAt.current = now();
+    void fetchLatest(latest).then((found) => { if (found !== null) setLatest(() => found); });
   }, []);
+
+  useEffect(() => {
+    const returned = () => {
+      if (document.visibilityState !== "visible") return;
+      due.current = true;
+      check();
+    };
+    document.addEventListener("visibilitychange", returned);
+    return () => document.removeEventListener("visibilitychange", returned);
+  }, [check]);
+
+  const onScreen = shown !== null;
+  useEffect(() => { if (onScreen) check(); }, [onScreen, check]);
 
   // Compared on every render with what is on screen now, so a late answer can't offer something stale.
   const newer = latest !== null && shown !== null ? pick(latest, shown) : null;
   const offered = newer && newer.versions.some((version) => !dismissed.has(version)) ? newer : null;
   return {
     offer: offered?.data ?? null,
+    fetched: () => { due.current = false; },
     dismiss: () => setDismissed((seen) => new Set([...seen, ...(offered?.versions ?? [])])),
   };
 }
