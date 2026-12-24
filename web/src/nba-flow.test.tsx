@@ -8,6 +8,10 @@ afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const BUILT_IN = ["Austin Reaves", "Cam Thomas", "OG Anunoby", "Naz Reid", "Daniel Gafford", "Coby White", "Jabari Smith Jr.", "Walker Kessler"];
 const optimize = async () => { await click("Optimize"); SolvingWorker.last!.finish(); };
+const importFile = async (value: unknown) => {
+  const file = { text: async () => JSON.stringify(value) };
+  await act(async () => { fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } }); });
+};
 
 describe("the NBA lineup flow", () => {
   it("opens on the built-in lineup with its published points and no change bar", async () => {
@@ -47,7 +51,7 @@ describe("the NBA lineup flow", () => {
     expect(screen.getByText(/^Mine is [\d.]+ points (higher|lower), using your projections\.$/)).toBeDefined();
     expect(screen.getByText("Out:").closest("p")!.textContent).toContain("A. Reaves");
     const fresh = mine.filter((name) => !BUILT_IN.includes(name));
-    expect(screen.getAllByText("New")).toHaveLength(fresh.length);
+    expect(screen.getAllByText("New", { selector: "em" })).toHaveLength(fresh.length);
 
     // Built-in keeps its players, and now scores with the user's projections.
     await click("Built-in");
@@ -55,7 +59,7 @@ describe("the NBA lineup flow", () => {
 
     await click("Edit Cam Thomas");
     await click("Exclude");
-    expect(changeBar()).toContain("1 change since your last optimize");
+    expect(changeBar()).toContain("1 new change");
     await click("Reset");
 
     expect(changeBar()).toBe("");
@@ -133,6 +137,94 @@ describe("the NBA lineup flow", () => {
     await act(async () => { SolvingWorker.last!.onerror?.({ message: "boom" } as ErrorEvent); });
 
     expect(screen.getByRole("alert").textContent).toBe("boom");
+  });
+});
+
+describe("a solve that finishes late", () => {
+  const solvedMine = async () => {
+    await startApp();
+    await click("Edit Austin Reaves");
+    await click("Exclude");
+    await optimize();
+    return lineupNames("Mine");
+  };
+
+  it("is dropped when the pool was edited meanwhile", async () => {
+    const before = await solvedMine();
+    await click("Edit Cam Thomas");
+    await click("Exclude");
+    await click("Optimize");
+    const stale = SolvingWorker.last!;
+    await click("Excluded");
+    stale.finish();
+
+    expect(lineupNames("Mine")).toEqual(before);
+  });
+
+  it("is dropped when a snapshot was imported meanwhile", async () => {
+    await solvedMine();
+    await press("Enter", { metaKey: true });
+    const stale = SolvingWorker.last!;
+    await importFile({ ...example, snapshotId: "saved-other" });
+    stale.finish();
+    await click("Mine");
+
+    expect(screen.getByText("You haven't built a lineup yet")).toBeDefined();
+  });
+
+  it("does not scroll the NFL page", async () => {
+    await startApp();
+    await press("Enter", { metaKey: true });
+    await click("NFL");
+    const scrolled = vi.spyOn(document.documentElement, "scrollTop", "set");
+    SolvingWorker.last!.finish();
+
+    expect(scrolled).not.toHaveBeenCalled();
+    await click("NBA");
+    expect(pressed("Lineup shown")).toBe("Mine");
+  });
+});
+
+describe("importing a snapshot", () => {
+  it("goes to the top and says what arrived", async () => {
+    await startApp();
+    const scrolled = vi.spyOn(document.documentElement, "scrollTop", "set");
+    await importFile({ ...example, snapshotId: "saved-other", slate: { ...example.slate, name: "Friday slate" } });
+
+    expect(scrolled).toHaveBeenCalledWith(0);
+    expect(screen.getByText("Imported Friday slate.").getAttribute("role")).toBe("status");
+  });
+});
+
+describe("what a screen reader hears", () => {
+  it("names a row's lock, exclusion and newness", async () => {
+    await startApp();
+    const described = (name: string) => {
+      const button = screen.getByRole("button", { name: `Edit ${name}` });
+      return button.getAttribute("aria-description") ?? document.getElementById(button.getAttribute("aria-describedby")!)!.textContent!;
+    };
+    await click("Edit Cam Thomas");
+    await click("Lock");
+    await click("Edit Austin Reaves");
+    await click("Exclude");
+
+    expect(described("Cam Thomas")).toContain("Locked");
+    expect(described("Austin Reaves")).toContain("Excluded");
+    await optimize();
+    const added = lineupNames("Mine").find((name) => !BUILT_IN.includes(name))!;
+    expect(described(added)).toContain("New");
+    await tab("Players");
+    expect(described("Cam Thomas")).toBe("Locked, In your lineup");
+    expect(described("Austin Reaves")).toBe("Excluded");
+  });
+
+  it("shows an edited projection's source value unrounded", async () => {
+    await startApp({ ...example, snapshotId: "saved-precise", recommendation: { ...example.recommendation, points: example.recommendation.points + 0.04 },
+      players: example.players.map((player) => (player.name === "OG Anunoby" ? { ...player, projection: 32.64 } : player)) });
+    await click("Edit OG Anunoby");
+    await type(projection("OG Anunoby"), "32.6");
+
+    expect(screen.getByText("was 32.64")).toBeDefined();
   });
 });
 

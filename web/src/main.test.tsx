@@ -110,7 +110,7 @@ describe("a late published snapshot", () => {
 
     await answer(published());
 
-    expect(screen.getByText("Imported slate", { exact: false, selector: ".sheet-fresh" })).toBeDefined();
+    expect(document.querySelector(".sheet-fresh")!.textContent).toContain("Imported slate");
     expect(screen.queryByText(NEWER)).toBeNull();
   });
 

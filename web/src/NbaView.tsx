@@ -87,11 +87,14 @@ export function NbaView({ snapshot, players, onPlayersChange, onTouched, onImpor
     else rootRef.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
   });
 
+  // A solve can finish after the user has moved to NFL, and must not scroll that page.
+  const activeRef = useRef(active);
+  activeRef.current = active;
   const solver = useSolver(players, {
     onSolved: (picks) => {
       setMine({ picks: arrangeSlots(picks, published), solved: changes });
       setViewing("mine"); setTab("lineup"); setOpen(null); setMessage("");
-      document.documentElement.scrollTop = 0;
+      if (activeRef.current) document.documentElement.scrollTop = 0;
       focusNext.current = '[aria-label="Lineup shown"] button:last-child';
     },
   });
@@ -185,13 +188,16 @@ export function NbaView({ snapshot, players, onPlayersChange, onTouched, onImpor
 
   return <section className="nba-view sheet-view" aria-label="NBA lineups" ref={rootRef}>
     <div className="sheet-heading nba-heading">
-      <h1>NBA projections</h1>
+      <div>
+        <h1>NBA projections</h1>
+        {/* Two lines on a phone, as on NFL, so the title and switch sit where they do there. */}
+        <p className="sheet-fresh">
+          {synthetic && <span className="nba-example-line"><span className="nba-example">Example data</span></span>}
+          <span>{snapshot.slate.name}</span>
+          {age && <span data-level={age.level}>{age.text}</span>}
+        </p>
+      </div>
       <Segmented label="NBA view" options={TABS} value={tab} onChange={showTab} />
-      <p className="sheet-fresh">
-        {synthetic && <span className="nba-example">Example data</span>}
-        {snapshot.slate.name}
-        {age && <> · <span data-level={age.level}>{age.text}</span></>}
-      </p>
     </div>
     {age && age.level !== "ok" && <div className="sheet-banner" role="status">{age.advice}</div>}
     {errorBox}

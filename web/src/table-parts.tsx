@@ -14,7 +14,7 @@ const isPhone = () => phoneQuery()?.matches ?? false;
 export const usePhone = () => useSyncExternalStore(watchPhone, isPhone);
 
 /** Names sort A to Z first; numbers highest first. */
-export const firstDirection = (key: string): Sort["direction"] => (["player", "name", "team", "position"].includes(key) ? "asc" : "desc");
+export const firstDirection = (key: string): Sort["direction"] => (["player", "name", "team", "position", "opponent"].includes(key) ? "asc" : "desc");
 
 /** "J. Surname", or nothing for a one-word name. */
 export function shortName(name: string): { initial: string; rest: string } | null {

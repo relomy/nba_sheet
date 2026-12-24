@@ -30,6 +30,7 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
   const fileRef = React.useRef<HTMLInputElement>(null);
   const userActivity = React.useRef<UserActivity>("none");
   const [newerAvailable, setNewerAvailable] = useState(false);
+  const [imported, setImported] = useState("");
   const recordActivity = useCallback((activity: Exclude<UserActivity, "none">) => {
     // Replacing the example is final: working with it afterwards doesn't make it the example again.
     if (userActivity.current !== "replaced") userActivity.current = activity;
@@ -76,6 +77,7 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
       const next = parseSnapshot(value);
       recordActivity("replaced");
       showSnapshot(next);
+      return next;
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : "Could not read this snapshot.");
     }
@@ -85,7 +87,15 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
     const file = event.target.files?.[0];
     event.target.value = "";
     if (!file) return;
-    try { loadSnapshot(JSON.parse(await file.text())); } catch { setError("This file is not valid snapshot JSON."); }
+    // Cleared first, so importing the same slate again is announced again.
+    setImported("");
+    try {
+      const next = loadSnapshot(JSON.parse(await file.text()));
+      if (!next) return;
+      // Import is at the bottom of the page; the new slate starts at the top.
+      document.documentElement.scrollTop = 0;
+      setImported(`Imported ${next.slate.name}.`);
+    } catch { setError("This file is not valid snapshot JSON."); }
   };
 
   const clearSnapshot = () => {
@@ -93,6 +103,7 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
     setSnapshot(null);
     setPlayers([]);
     setError("");
+    setImported("");
   };
 
   return <main className={`app-shell sport-${view}${newerAvailable ? " has-notice" : ""}`}>
@@ -108,6 +119,7 @@ function App({ publishedSnapshot }: { publishedSnapshot: Promise<PublishedSnapsh
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importFile} />
       </div>
     </div>
+    <p className="sr-only" role="status">{imported}</p>
     {newerAvailable && <div className="update-notice" role="status">A newer snapshot is available, reload to load it.</div>}
   </main>;
 }

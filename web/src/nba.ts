@@ -16,11 +16,11 @@ export const hasEdits = (changes: Changes) => [...changes.keys()].some((key) => 
 
 /** What the change bar says, given the current changes and those the user's lineup was solved with. */
 export function barState(now: Changes, solved: Changes | null): { text: string; canOptimize: boolean } | null {
-  const plural = (count: number) => `${count} change${count === 1 ? "" : "s"}`;
+  const plural = (count: number, kind = "") => `${count} ${kind}change${count === 1 ? "" : "s"}`;
   if (!solved) return now.size ? { text: plural(now.size), canOptimize: true } : null;
   const unsolved = [...new Set([...now.keys(), ...solved.keys()])].filter((key) => now.get(key) !== solved.get(key)).length;
   if (!unsolved) return null;
-  return now.size ? { text: `${plural(unsolved)} since your last optimize`, canOptimize: true } : { text: "All changes undone", canOptimize: false };
+  return now.size ? { text: plural(unsolved, "new "), canOptimize: true } : { text: "All changes undone", canOptimize: false };
 }
 
 export const totalPoints = (picks: LineupPick[]) => picks.reduce((sum, { player }) => sum + player.projection, 0);

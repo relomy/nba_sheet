@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { firstDirection } from "./table-parts";
 import main from "../fixtures/synthetic-nfl-main.json";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
 import { formatNfl, nflPositions, nflSlates, opponentText, ownershipAllZero, parseNflFile, sortNfl } from "./nfl";
@@ -88,5 +89,12 @@ describe("sortNfl", () => {
   it("sorts text without touching the input", () => {
     expect(sortNfl(players, "player", "desc").map((player) => player.player)).toEqual(["d", "c", "b", "a"]);
     expect(players[0].player).toBe("a");
+  });
+});
+
+describe("the first sort of a column", () => {
+  it("is A to Z for text and highest first for numbers", () => {
+    expect(["player", "position", "team", "opponent"].map(firstDirection)).toEqual(["asc", "asc", "asc", "asc"]);
+    expect(["projection", "salary"].map(firstDirection)).toEqual(["desc", "desc"]);
   });
 });

@@ -11,7 +11,7 @@ describe("the change bar", () => {
   it("counts what is not solved yet", () => {
     expect(barState(changes([]), null)).toBeNull();
     expect(barState(changes([["l:1", 1]]), null)).toEqual({ text: "1 change", canOptimize: true });
-    expect(barState(changes([["e:1", 31], ["x:2", 1]]), changes([["e:1", 30]]))).toEqual({ text: "2 changes since your last optimize", canOptimize: true });
+    expect(barState(changes([["e:1", 31], ["x:2", 1]]), changes([["e:1", 30]]))).toEqual({ text: "2 new changes", canOptimize: true });
   });
 
   it("says when everything solved with has been undone, and nothing when nothing differs", () => {

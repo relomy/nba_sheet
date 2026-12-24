@@ -41,6 +41,8 @@ export const Positions = ({ player }: { player: Player }) => <span className="nb
   {player.positions.map((position, index) => <span key={position}>{index > 0 && "/"}<span className="sheet-pos" data-pos={position}>{position}</span></span>)}
 </span>;
 
+const Missing = ({ what }: { what: string }) => <><span aria-hidden="true">–</span><span className="sr-only">{what}</span></>;
+
 /** A salary that stays short on screen and whole when read aloud. */
 export const Salary = ({ value }: { value: number }) => <>
   <span aria-hidden="true">{shortMoney(value)}</span><span className="sr-only">{money(value)}</span>
@@ -48,11 +50,11 @@ export const Salary = ({ value }: { value: number }) => <>
 
 export function ValueText({ player }: { player: Player }) {
   const value = valueOf(player);
-  return value === undefined ? <span aria-label="no value">–</span> : <><span className="sr-only">Points per $1K </span>{value.toFixed(2)}</>;
+  return value === undefined ? <Missing what="no value" /> : <><span className="sr-only">Points per $1K </span>{value.toFixed(2)}</>;
 }
 
 export const Ownership = ({ player }: { player: Player }) =>
-  player.ownership === undefined ? <span aria-label="ownership not available">–</span> : <>{player.ownership.toFixed(1)}%</>;
+  player.ownership === undefined ? <Missing what="ownership not available" /> : <>{player.ownership.toFixed(1)}%</>;
 
 /** Keeps what is being typed until the field is left, so "33." can become "33.5". */
 function ProjectionStepper({ player, onProject }: { player: Player; onProject: (projection: number) => void }) {
@@ -77,7 +79,7 @@ export function PlayerPanel({ player, source, top, actions }: { player: Player; 
   const count = top?.appearances.get(player.id);
   return <div className="nba-panel" role="group" aria-label={`Edit ${player.name}`}>
     <div className="nba-panel-projection">
-      <span>Projection<small>{edited ? `was ${source.projection.toFixed(1)}` : "from source"}</small></span>
+      <span>Projection<small>{edited ? `was ${editText(source.projection)}` : "from source"}</small></span>
       <ProjectionStepper player={player} onProject={(projection) => actions.project(player.id, projection)} />
     </div>
     <div className="nba-panel-toggles">

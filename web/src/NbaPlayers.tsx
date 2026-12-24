@@ -115,7 +115,7 @@ export function NbaPlayers({ players, source, top, lineupIds, lineupLabel, phone
               </>}
               {showOwnership && <td><span className={sorted("ownership")}><Ownership player={player} /></span></td>}
               {!phone && top && <td><TopChip id={player.id} top={top} /></td>}
-              <td className="nba-col-edit"><button type="button" aria-expanded={isOpen} aria-label={`Edit ${player.name}`}><ChevronDown size={16} aria-hidden="true" /></button></td>
+              <td className="nba-col-edit"><button type="button" aria-description={[player.locked && "Locked", player.excluded && "Excluded", inLineup && lineupLabel].filter(Boolean).join(", ") || undefined} aria-expanded={isOpen} aria-label={`Edit ${player.name}`}><ChevronDown size={16} aria-hidden="true" /></button></td>
             </tr>
             {isOpen && <tr className="nba-panel-row"><td colSpan={columns}><PlayerPanel player={player} source={original} top={top} actions={actions} /></td></tr>}
           </Fragment>;
