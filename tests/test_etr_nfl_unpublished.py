@@ -56,7 +56,7 @@ def test_valid_projections_publish_beside_a_message_only_dataset(nfl_state):
 
 def test_showdown_valid_projections_publish_beside_a_message_only_dataset(nfl_state):
     services, _ = _run(nfl_state, SHOWDOWN_HTML + f"<script>{_QUOTED}</script>", "Showdown")
-    assert services.sheet.write_values_to_sheet_range.called
+    assert services.sheet.write_values_to_sheet_range.call_count == 2
 
 
 @pytest.mark.parametrize(
