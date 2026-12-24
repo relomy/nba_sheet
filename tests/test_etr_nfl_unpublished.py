@@ -98,3 +98,15 @@ def test_other_parse_errors_still_raise_without_page_facts(nfl_state, caplog):
     with pytest.raises(ValueError, match="no DraftKings players"):
         _run(nfl_state, f"{_SECTION}<script>const PROJECTION_DATASET_9 = JSON.parse({empty});</script>")
     assert "page facts" not in caplog.text
+
+
+@pytest.mark.parametrize("source", ["Main", "Showdown"])
+def test_malformed_rows_beside_a_message_only_dataset_still_raise(nfl_state, caplog, source):
+    caplog.set_level(logging.INFO)
+    rows = [{"player": "x", "site": "DraftKings", "salary": "n/a", "projection": 1}]
+    bad = json.dumps(json.dumps({"rows": rows}))
+    other = _QUOTED.replace("_9", "_8")
+    page = f"{_SECTION}<script>{other}</script><script>const PROJECTION_DATASET_9 = JSON.parse({bad});</script>"
+    with pytest.raises((KeyError, TypeError)):
+        _run(nfl_state, page, source)
+    assert "not published yet" not in caplog.text
