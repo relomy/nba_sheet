@@ -50,7 +50,7 @@ class _Run:
         self.requests_html: str | None = None  # a usable requests page clears the cooldown; the browser does not
         self.bot = FakeBot()
         monkeypatch.setattr(etr_provider, "LOCK_PATH", str(tmp_path / "etr.lock"))
-        monkeypatch.setattr(etr_provider, "fetch_projections_html", lambda *_a: self.html)
+        monkeypatch.setattr(etr_provider, "fetch_projections_html", lambda *_a, **_k: self.html)
 
     def invoke(self, at: datetime) -> None:
         self.now = at

@@ -81,19 +81,24 @@ class CookieSessionService:
         if self.verify_login():
             self.is_logged_in = True
             return True
+        self._note_rejected_session(timestamp)
         return False
 
-    def _read_cookie_file(self) -> tuple[Any, float] | None:
+    def _note_rejected_session(self, saved_at: float) -> None:
+        """Hook for a subclass to report why verify_login refused a saved session."""
+
+    def _read_cookie_file(self, *, discard_invalid: bool = True) -> tuple[Any, float] | None:
         try:
             with open(self.COOKIE_FILE, "rb") as file:
                 snapshot = os.fstat(file.fileno())
                 if snapshot.st_size == 0:
-                    self.logger.info("Cookie file is empty. Deleting it.")
-                else:
-                    return self._decode_cookie_file(file, snapshot)
+                    self.logger.info("Cookie file is empty.")
+                elif (saved := self._decode_cookie_file(file, snapshot)) is not None:
+                    return saved
         except FileNotFoundError:
             return None
-        self._remove_cookie_snapshot(snapshot)
+        if discard_invalid:
+            self._remove_cookie_snapshot(snapshot)
         return None
 
     def _decode_cookie_file(self, file: IO[bytes], snapshot: os.stat_result) -> tuple[Any, float] | None:
@@ -104,7 +109,6 @@ class CookieSessionService:
         except (pickle.UnpicklingError, ValueError, TypeError, EOFError, AttributeError, ImportError) as ex:
             self.logger.error("Error loading cookies: %s", ex)
             self.logger.warning("Cookie file is invalid or corrupted. It will be ignored.")
-            self._remove_cookie_snapshot(snapshot)
             return None
         return cookies, timestamp
 

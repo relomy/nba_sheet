@@ -24,7 +24,7 @@ def test_rendered_html_diagnostic_uses_explicit_path(monkeypatch, tmp_path, caps
     monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "u", "etr_password": "p"})
     monkeypatch.setattr(check_etr, "LOCK_PATH", str(tmp_path / "etr.lock"))
 
-    def fetch(username, password, url, *, debug_html_path):
+    def fetch(username, password, url, *, debug_html_path, **_shared):
         assert (username, password, url) == ("u", "p", check_etr.ETR_PROJECTIONS_URL)
         assert debug_html_path == output
         debug_html_path.write_text(PROJECTION_HTML)
@@ -166,7 +166,7 @@ def _stub_rendered(monkeypatch, tmp_path, fetch):
 
 
 def test_rendered_html_reports_exception_class_and_redacted_message(monkeypatch, tmp_path, capsys):
-    def fetch(username, password, url, *, debug_html_path):
+    def fetch(username, password, url, *, debug_html_path, **_shared):
         raise TimeoutError(f"timed out for {username} with {password} " + "x" * 1000)
 
     _stub_rendered(monkeypatch, tmp_path, fetch)
@@ -181,7 +181,7 @@ def test_rendered_html_reports_exception_class_and_redacted_message(monkeypatch,
 
 
 def test_rendered_html_reports_login_failure_as_sign_in_required(monkeypatch, tmp_path, capsys):
-    def fetch(username, password, url, *, debug_html_path):
+    def fetch(username, password, url, *, debug_html_path, **_shared):
         raise BrowserLoginError("ETR login form not found.")
 
     _stub_rendered(monkeypatch, tmp_path, fetch)

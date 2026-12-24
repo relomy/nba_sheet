@@ -57,7 +57,7 @@ class _Run:
         real_acquire = etr_provider.acquire_lock
         monkeypatch.setattr(etr_provider, "acquire_lock", lambda path: None if self.lock_held else real_acquire(path))
 
-    def _fetch(self, *_args):
+    def _fetch(self, *_args, **_kwargs):
         self.fetches += 1
         if self.html is None:
             raise TimeoutError("boom")
