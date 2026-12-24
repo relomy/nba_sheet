@@ -22,7 +22,7 @@ class EtrPage:
     """A fetched ETR page: its text, HTTP status and final URL."""
 
     text: str
-    status: int | str
+    status: int
     url: str
 
 
