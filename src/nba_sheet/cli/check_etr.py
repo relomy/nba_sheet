@@ -5,8 +5,9 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+from collections.abc import Callable
 from datetime import UTC
-from functools import partial
+from functools import partial, wraps
 from importlib import import_module
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -39,6 +40,7 @@ from nba_sheet.services.slate_window import production_slate_window
 logger = logging.getLogger(__name__)
 
 _MESSAGE_LIMIT = 200
+_BLOCKS = {EtrPageCategory.ACCOUNT_BLOCKED, EtrPageCategory.LOCKED_OUT, EtrPageCategory.RATE_LIMITED}
 
 
 def _report_cooldown(result: dict[str, object], now: Now) -> None:
@@ -51,6 +53,33 @@ def _report_cooldown(result: dict[str, object], now: Now) -> None:
     decision = cooldown.peek()
     if not decision.allowed:
         _report_skip(result, decision)
+
+
+def _finish(result: dict[str, object], now: Now) -> None:
+    """Print the result; a block or 429 this check saw also holds the updater back."""
+    category = result.get("category")
+    if isinstance(category, str) and category in _BLOCKS:
+        cooldown = EtrCooldown(etr_cooldown_path(), now, production_slate_window, nba_scheduling=True)
+        if not cooldown.record_outside_failure(category):
+            logger.warning("The ETR block could not be recorded; the updater may contact ETR too soon.")
+    print(json.dumps(result, sort_keys=True))
+
+
+def _unless_held[**P](check: Callable[P, int]) -> Callable[P, int]:
+    """Run the check only while no block hold is active; otherwise report the hold without contacting ETR."""
+
+    @wraps(check)
+    def run(*args: P.args, **kwargs: P.kwargs) -> int:
+        hold = EtrCooldown(etr_cooldown_path(), partial(clock.now, UTC)).block_hold()
+        if hold is None:
+            return check(*args, **kwargs)
+        result: dict[str, object] = {"url": ETR_PROJECTIONS_URL, "usable_rows": 0}
+        _report_skip(result, hold)
+        logger.warning("ETR was not contacted: a block hold is active.")
+        print(json.dumps(result, sort_keys=True))
+        return 1
+
+    return run
 
 
 def _report_skip(result: dict[str, object], decision: CooldownDecision) -> None:
@@ -129,6 +158,7 @@ def _chromium_login_cookies(profile: str | None):
         ]
 
 
+@_unless_held
 def _check_chromium(profile: str | None) -> int:
     """Probe the existing ETR login without touching the updater cache."""
     result: dict[str, object] = {"url": ETR_PROJECTIONS_URL, "usable_rows": 0}
@@ -152,10 +182,11 @@ def _check_chromium(profile: str | None) -> int:
         # Diagnostic CLI: any failure becomes a JSON error code; the traceback goes to the log.
         logger.exception("Chromium session check failed")
         result["error"] = "chromium_session_check_failed"
-    print(json.dumps(result, sort_keys=True))
+    _finish(result, now)
     return 0 if result["usable_rows"] else 1
 
 
+@_unless_held
 def _check_rendered_html(path: Path) -> int:
     now = partial(clock.now, UTC)  # a clock, not a value: the cooldown and cookie jar read it as time passes
     service = _configured_service(now)
@@ -176,8 +207,14 @@ def _check_rendered_html(path: Path) -> int:
         # Diagnostic CLI: any failure becomes JSON fields; the traceback goes to the log.
         logger.exception("Rendered projection check failed")
         _record_exception(result, exc, service)
-    print(json.dumps(result, sort_keys=True))
+    _finish(result, now)
     return 0 if result["usable_rows"] else 1
+
+
+def _record_login_stop(result: dict[str, object], service: EtrService) -> None:
+    category = EtrPageCategory.SIGN_IN_CAPPED if service.sign_in_capped else service.terminal_failure
+    if category is not None:
+        result["category"] = category.value
 
 
 def _configured_service(now: Now) -> EtrService:
@@ -186,6 +223,7 @@ def _configured_service(now: Now) -> EtrService:
     return EtrService(config["etr_username"], config["etr_password"], now=now)
 
 
+@_unless_held
 def main() -> int:
     now = partial(clock.now, UTC)  # a clock, not a value: the cooldown and cookie jar read it as time passes
     service = _configured_service(now)
@@ -196,6 +234,7 @@ def main() -> int:
         service.COOKIE_FILE = str(Path(directory) / "cookies.pkl")
         service.login()
         result["authenticated"] = service.is_logged_in
+        _record_login_stop(result, service)
         if service.is_logged_in:
             response = service.get(url)
             result["status"] = response.status_code
@@ -209,7 +248,7 @@ def main() -> int:
             )
             updated = parser.parse_projections_last_updated(response.text)
             result["updated_at"] = updated.isoformat() if updated else None
-    print(json.dumps(result, sort_keys=True))
+    _finish(result, now)
     return 0 if result.get("status") == 200 and result.get("usable_rows", 0) else 1
 
 

@@ -38,9 +38,11 @@ def test_category_values_are_greppable_names():
     assert [c.value for c in EtrPageCategory] == [
         "account_blocked",
         "rate_limited",
+        "locked_out",
         "response_uninspectable",
         "cloudflare_challenge",
         "sign_in_required",
+        "sign_in_capped",
         "unusable_projections",
         "usable",
     ]

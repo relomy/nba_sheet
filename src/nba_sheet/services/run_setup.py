@@ -206,8 +206,8 @@ def login_etr(
     service = service_factory(username, password, now=now)
     if not decision.allowed:
         return service, decision
-    if _try_login(service, logger):
-        return service, decision
+    if _try_login(service, logger) or getattr(service, "sign_in_capped", False):
+        return service, decision  # at the daily limit nothing failed; the browser may still hold a session
     terminal = _login_terminal_category(service)
     if terminal is not None:
         record_outcome(cooldown, Failed(terminal), logger)

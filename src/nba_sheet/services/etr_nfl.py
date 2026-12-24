@@ -18,10 +18,12 @@ from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 
 from nba_sheet import config
+from nba_sheet.services.etr_cooldown import LOGIN_FAILED
 from nba_sheet.services.etr_nfl_page import EtrPage, handle_unparsed_page
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.classifier import EtrPageCategory
+from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS
 from nba_sheet.services.nfl_saved import save_nfl_rows
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
 
@@ -79,7 +81,7 @@ _HEADERS = [
     "Small Own%",
     "Large Own%",
 ]
-_TERMINAL = {EtrPageCategory.ACCOUNT_BLOCKED, EtrPageCategory.RATE_LIMITED}
+_TERMINAL = {EtrPageCategory.ACCOUNT_BLOCKED, EtrPageCategory.RATE_LIMITED, EtrPageCategory.LOCKED_OUT}
 logger = logging.getLogger(__name__)
 
 
@@ -402,12 +404,25 @@ def _record_terminal(services: Services, etr: EtrService) -> bool:
     return True
 
 
+def _record_login_failure(services: Services) -> None:
+    """Start the shared cooldown, unless no sign-in was made (a saved-session check failed, or the daily limit)."""
+    if not services.etr_service.sign_in_counted:
+        return
+    if not services.etr_cooldown.record_outside_failure(LOGIN_FAILED):
+        logger.warning("ETR NFL could not persist shared failure cooldown")
+
+
+def _login_failed(etr: EtrService) -> bool:
+    """Whether this run's login failed. NBA reaching its sign-in limit leaves NFL's share to try."""
+    return etr.login_attempted and not etr.is_logged_in and not etr.sign_in_capped
+
+
 def _fetch_window(services: Services, window: str, state: NflState, source: str) -> EtrPage | None:
     etr = services.etr_service
     if etr.terminal_failure is not None:
         logger.info("ETR NFL fetch skipped: terminal response")
         return None
-    if etr.login_attempted and not etr.is_logged_in:
+    if _login_failed(etr):
         logger.info("ETR NFL fetch skipped: ETR authentication already failed")
         return None
     if not _admit_nfl_contact(services, state):
@@ -424,12 +439,18 @@ def _fetch_window(services: Services, window: str, state: NflState, source: str)
 
 def _authenticate(services: Services, state: NflState) -> bool:
     etr = services.etr_service
+    etr.sign_in_sport = "nfl"
     with _nfl_step("authentication"):
-        etr.login()
+        try:
+            etr.login()
+        except (*ETR_HTTP_ERRORS, OSError):
+            _record_login_failure(services)
+            raise
     if _record_terminal(services, etr):
         return False
     if not etr.is_logged_in:
         logger.warning("ETR NFL fetch skipped: ETR authentication failed")
+        _record_login_failure(services)
         return False
     return _admit_nfl_contact(services, state)
 

@@ -43,11 +43,13 @@ INTERVAL_NOT_ELAPSED = "interval_not_elapsed"
 AFTER_LAST_TIP = "after_last_tip"
 NBA_SCHEDULE = "nba_schedule"
 LOGIN_FAILED = "requests_login_failed"
+# These go straight to the cap in force; a 429 backs off like any other failure.
+_CAP_CATEGORIES = {ACCOUNT_BLOCKED, EtrPageCategory.LOCKED_OUT, EtrPageCategory.RESPONSE_UNINSPECTABLE}
 
 
 def _backoff(count: int, cap: timedelta = COOLDOWN_CAP_PRE) -> timedelta:
     """The cooldown after `count` consecutive failures: base, doubling, up to `cap`."""
-    return min(COOLDOWN_BASE * COOLDOWN_FACTOR ** (count - 1), cap)
+    return min(COOLDOWN_BASE * COOLDOWN_FACTOR ** min(count - 1, 16), cap)  # an unbounded power overflows
 
 
 def _cap(window: SlateWindow | None, known: bool, now: datetime) -> timedelta:
@@ -108,6 +110,35 @@ def _nba_resume(
 def _failure_resume(window: SlateWindow | None, now: datetime, wait: timedelta, independent: bool) -> datetime:
     until = now + wait
     return until if independent else clamp_resume(window, now, until)
+
+
+def _severity(category: str, count: int, cap: timedelta) -> tuple[int, timedelta]:
+    """(failure count, wait) for one failure."""
+    if category == EtrPageCategory.SIGN_IN_CAPPED:  # not an ETR failure, so it does not lengthen later waits
+        return max(count - 1, 1), timedelta(0)
+    if category in _CAP_CATEGORIES:
+        return max(count, _cap_level()), cap
+    return count, _backoff(count, cap)
+
+
+def _hold_stands(latest: CooldownState, changes: dict[str, Any], now: datetime) -> bool:
+    """Whether the stored hold outranks this change: an NFL hold over an NBA outcome, a block over a shorter one."""
+    if not changes.get("independent_failure") and _active_independent_hold(latest, now):
+        return True
+    held, new = latest.do_not_contact_before, changes.get("do_not_contact_before")
+    if held is None or new is None or not now < held or held <= new:
+        return False
+    return latest.last_category in TERMINAL_CATEGORIES and changes["last_category"] in TERMINAL_CATEGORIES
+
+
+def _hold(
+    category: str, window: SlateWindow | None, now: datetime, wait: timedelta, independent: bool
+) -> dict[str, Any]:
+    """The hold a failure starts. The sign-in limit starts none: a saved session still works."""
+    if category == EtrPageCategory.SIGN_IN_CAPPED:
+        return {}
+    until = _failure_resume(window, now, wait, independent)
+    return {"do_not_contact_before": until, "independent_failure": independent}
 
 
 def _contact_limit(
@@ -233,7 +264,7 @@ class EtrCooldown:
             return False
         with lock:
             latest = self._load()
-            if not changes.get("independent_failure") and _active_independent_hold(latest, self._clock()):
+            if _hold_stands(latest, changes, self._clock()):
                 for field in ("failure_count", "last_category", "do_not_contact_before", "independent_failure"):
                     changes.pop(field, None)
             self._state = replace(latest, **changes)
@@ -292,6 +323,14 @@ class EtrCooldown:
     def independent_contact_hold(self) -> CooldownDecision | None:
         """Return any active NFL hold."""
         return _active_independent_hold(self._load(), self._clock())
+
+    def block_hold(self) -> CooldownDecision | None:
+        """The active hold, when a block or 429 started it."""
+        state = self._load()
+        until = state.do_not_contact_before
+        if until is None or self._clock() >= until or state.last_category not in TERMINAL_CATEGORIES:
+            return None
+        return CooldownDecision(False, state.last_category, until)
 
     def contact_lock(self, *, wait_seconds: float = 0) -> IO[Any] | None:
         """Lock account contact and cooldown writes."""
@@ -357,6 +396,13 @@ class EtrCooldown:
         """The requests login failed: start or extend the shared cooldown, whatever the browser fallback then does."""
         return self._fail(LOGIN_FAILED, outcome_known=False)
 
+    def record_outside_failure(self, category: str) -> bool:
+        """A failure outside NBA's own attempt (an NFL sign-in, `check_etr`), under NBA's ordinary slate rules."""
+        self._state = self._load()
+        self._attempt_base = None
+        self._override_slate = None
+        return self._fail(category, outcome_known=False)
+
     def record_failure(self, category: str) -> bool:
         """Extend the cooldown, within the cap and window in force now. False when the state could not be written.
 
@@ -371,17 +417,9 @@ class EtrCooldown:
         if self._attempt_base is None:
             self._attempt_base = self._state.failure_count
         count = self._attempt_base + 1
-        wait = _backoff(count, cap)
-        if category in (ACCOUNT_BLOCKED, EtrPageCategory.RESPONSE_UNINSPECTABLE):
-            count, wait = max(count, _cap_level()), cap
-        until = _failure_resume(window, now, wait, independent)
-        changes: dict[str, Any] = {"browser_delivered": False}
+        count, wait = _severity(category, count, cap)
+        changes: dict[str, Any] = {"browser_delivered": False, "failure_count": count, "last_category": category}
+        changes.update(_hold(category, window, now, wait, independent))
         if self._override_slate and outcome_known:
             changes["pre_tip_attempt_failed"] = True
-        return self._update(
-            failure_count=count,
-            last_category=category,
-            do_not_contact_before=until,
-            independent_failure=independent,
-            **changes,
-        )
+        return self._update(**changes)

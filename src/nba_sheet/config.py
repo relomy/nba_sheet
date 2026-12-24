@@ -260,6 +260,10 @@ def etr_cooldown_path() -> Path:
     return _path_from_env("NBA_SHEET_ETR_COOLDOWN_FILE", repo_file("etr_cooldown.json"))
 
 
+def etr_sign_ins_path() -> Path:
+    return _path_from_env("NBA_SHEET_ETR_SIGN_INS_FILE", repo_file("etr_sign_ins.json"))
+
+
 def etr_player_data_path() -> Path:
     return _path_from_env("NBA_SHEET_ETR_DATA_FILE", repo_file("etr_player_data.json"))
 

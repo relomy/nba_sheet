@@ -18,6 +18,8 @@ _REASONS = {
     ACCOUNT_BLOCKED: "ETR blocked the account for unusually high activity",
     EtrPageCategory.RATE_LIMITED: "ETR rate limited the request (HTTP 429)",
     EtrPageCategory.RESPONSE_UNINSPECTABLE: "The browser could not inspect an ETR response for an account block",
+    EtrPageCategory.LOCKED_OUT: "ETR temporarily locked the account out",
+    EtrPageCategory.SIGN_IN_CAPPED: "the daily ETR sign-in limit is reached",
     "cloudflare_challenge": "Cloudflare challenged the request",
     "sign_in_required": "ETR sign-in is required",
     "unusable_projections": "ETR returned no usable projections",

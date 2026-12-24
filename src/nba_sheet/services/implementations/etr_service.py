@@ -9,6 +9,7 @@ from curl_cffi import requests as curl_requests
 from nba_sheet import config as app_config
 from nba_sheet.clock import Now
 from nba_sheet.services.cookie_session_service import CookieSessionService
+from nba_sheet.services.etr_sign_ins import SignInSport, take_sign_in
 from nba_sheet.services.implementations.etr.browser_login import acquire_lock
 from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, is_etr_url, terminal_category
 
@@ -24,6 +25,12 @@ def _redirect_target(url: str, location: str) -> str:
     if urlsplit(target).scheme != "https" or not is_etr_url(target):
         raise curl_requests.RequestsError("ETR redirected outside its HTTPS site.")
     return target
+
+
+def _reject_repeated_post(status: int) -> None:
+    """A 307 or 308 would send the credentials again, past the daily sign-in limit."""
+    if status not in _GET_REDIRECTS:
+        raise curl_requests.RequestsError(f"ETR asked to repeat a POST (HTTP {status}); not re-sent.")
 
 
 class EtrService(CookieSessionService):
@@ -58,6 +65,9 @@ class EtrService(CookieSessionService):
         self.username = username
         self.password = password
         self.login_attempted = False
+        self.sign_in_sport: SignInSport = "nba"  # whose share of the daily limit the next sign-in uses
+        self.sign_in_capped = False  # the last login was stopped by that limit
+        self.sign_in_counted = False  # the last login went past the saved session to a counted sign-in
         self.terminal_failure: EtrPageCategory | None = None
         self._terminal_response: curl_requests.Response | None = None
 
@@ -95,13 +105,15 @@ class EtrService(CookieSessionService):
             if status not in _REDIRECTS or not (location := response.headers.get("location")):
                 return response
             url = _redirect_target(url, location)
-            if status in _GET_REDIRECTS:
+            if post:
+                _reject_repeated_post(status)
                 post = False
         raise curl_requests.RequestsError("ETR exceeded the redirect limit.")
 
     def login(self) -> None:
         """Log in to ETR, reusing stored cookies when possible."""
         self.login_attempted = True
+        self.sign_in_capped = self.sign_in_counted = False
         if self.terminal_failure is not None:
             return
         # Attempt to load cookies from file if available
@@ -119,6 +131,10 @@ class EtrService(CookieSessionService):
             self.logger.warning("Login failed.")
 
     def _submit_credentials(self) -> bool:
+        if not take_sign_in(self.sign_in_sport, self._now()):
+            self.sign_in_capped = True
+            return False
+        self.sign_in_counted = True
         # Payload for the login form
         payload = {
             "log": self.username,

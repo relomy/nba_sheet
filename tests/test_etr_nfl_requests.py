@@ -139,8 +139,8 @@ def test_nfl_can_use_its_window_when_nba_skips(nfl_state, now, schedule, blocked
 
 
 @pytest.mark.parametrize("login_attempted", [False, True])
-def test_nfl_authentication_failure_skips_projection_without_shared_cooldown(nfl_state, login_attempted):
-    etr = Mock(login_attempted=login_attempted, is_logged_in=False, terminal_failure=None)
+def test_nfl_authentication_failure_skips_projection_and_starts_shared_cooldown(nfl_state, login_attempted):
+    etr = Mock(login_attempted=login_attempted, is_logged_in=False, terminal_failure=None, sign_in_capped=False)
     cooldown = EtrCooldown(nfl_state.cooldown_path, lambda: NOW)
     services = Mock(etr_service=etr, etr_cooldown=cooldown)
 
@@ -148,7 +148,7 @@ def test_nfl_authentication_failure_skips_projection_without_shared_cooldown(nfl
 
     assert etr.login.call_count == (0 if login_attempted else 1)
     etr.get.assert_not_called()
-    assert not cooldown.contact_hold_active()
+    assert cooldown.contact_hold_active() is not login_attempted  # a skipped login records nothing of its own
 
 
 def test_hidden_shared_cooldown_stops_nfl(nfl_state):
@@ -415,7 +415,7 @@ def test_pipeline_logs_failing_nfl_stage_after_nba_writes(nfl_state, caplog, sta
 
     assert f"ETR NFL step failed: {stage}" in caplog.text
     assert factory.rec.names().index("write_etr") < factory.rec.names().index("nfl")
-    assert not services.etr_cooldown.contact_hold_active()
+    assert services.etr_cooldown.contact_hold_active() is (stage == "authentication")
 
 
 @pytest.mark.parametrize(("month", "day", "hour"), [(6, 18, 10), (12, 15, 20), (12, 17, 18)])
