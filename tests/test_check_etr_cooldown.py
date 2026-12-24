@@ -17,6 +17,12 @@ from tests.etr_helpers import PROJECTION_HTML
 
 pytestmark = pytest.mark.usefixtures("frozen_now")
 
+
+@pytest.fixture(autouse=True)
+def _isolate_cookie_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(EtrService, "COOKIE_FILE", str(tmp_path / "cookies_etr.pkl"))
+
+
 BLOCK_PAGE = "<html>We've noticed unusually high activity on this account. Please try again later.</html>"
 
 
@@ -77,7 +83,7 @@ def _run_chromium(monkeypatch, tmp_path, fetch) -> int:
 
 
 def _run_default(monkeypatch, tmp_path, fetch) -> int:
-    monkeypatch.setattr(EtrService, "login", lambda self: setattr(self, "is_logged_in", True))
+    monkeypatch.setattr(EtrService, "load_cookies", lambda self: setattr(self, "is_logged_in", True) or True)
 
     def get(self, url):
         response = requests.Response()

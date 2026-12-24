@@ -5,6 +5,7 @@ import math
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import datetime
+from functools import partial
 from typing import TYPE_CHECKING, cast
 
 from curl_cffi import requests as curl_requests
@@ -109,7 +110,7 @@ class EtrProvider:
         self._etr_service = etr_service
         self._logger = logger or logging.getLogger(__name__)
         self._parser = EtrParser()
-        self._fetch_html = fetch_html or fetch_projections_html
+        self._fetch_html = fetch_html or partial(fetch_projections_html, session=etr_service)
         self._lock_path = lock_path or LOCK_PATH
         self._contact_hold = contact_hold
 

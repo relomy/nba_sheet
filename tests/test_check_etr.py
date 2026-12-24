@@ -14,12 +14,17 @@ from tests.etr_helpers import PROJECTION_HTML
 pytestmark = pytest.mark.usefixtures("frozen_now")
 
 
+@pytest.fixture(autouse=True)
+def _isolate_cookie_file(monkeypatch, tmp_path):
+    monkeypatch.setattr(EtrService, "COOKIE_FILE", str(tmp_path / "cookies_etr.pkl"))
+
+
 def test_rendered_html_diagnostic_uses_explicit_path(monkeypatch, tmp_path, capsys):
     output = tmp_path / "debug.html"
     monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "u", "etr_password": "p"})
     monkeypatch.setattr(check_etr, "LOCK_PATH", str(tmp_path / "etr.lock"))
 
-    def fetch(username, password, url, *, debug_html_path):
+    def fetch(username, password, url, *, debug_html_path, **_shared):
         assert (username, password, url) == ("u", "p", check_etr.ETR_PROJECTIONS_URL)
         assert debug_html_path == output
         debug_html_path.write_text(PROJECTION_HTML)
@@ -65,7 +70,7 @@ def test_chromium_check_sends_only_etr_login_and_stops_on_challenge(monkeypatch,
 
 def test_check_etr_failed_auth_exits_nonzero_without_fetching(monkeypatch, capsys):
     monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "u", "etr_password": "p"})
-    monkeypatch.setattr(EtrService, "login", lambda self: None)
+    monkeypatch.setattr(EtrService, "load_cookies", lambda self: False)
 
     def unexpected_get(self, url):
         raise AssertionError("Diagnostic fetched projections after failed authentication")
@@ -81,9 +86,10 @@ def test_check_etr_isolates_cookie_state_and_rejects_missing_projections(monkeyp
     monkeypatch.setattr(EtrService, "COOKIE_FILE", str(cookie))
     monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "u", "etr_password": "p"})
 
-    def login(self):
+    def load_cookies(self):
         self.is_logged_in = True
         self.save_cookies()
+        return True
 
     def get(self, url):
         response = requests.Response()
@@ -91,7 +97,7 @@ def test_check_etr_isolates_cookie_state_and_rejects_missing_projections(monkeyp
         response._content = b"<html>No projections</html>"
         return response
 
-    monkeypatch.setattr(EtrService, "login", login)
+    monkeypatch.setattr(EtrService, "load_cookies", load_cookies)
     monkeypatch.setattr(EtrService, "get", get)
     assert check_etr.main() == 1
     result = json.loads(capsys.readouterr().out)
@@ -103,8 +109,9 @@ def test_check_etr_isolates_cookie_state_and_rejects_missing_projections(monkeyp
 def test_check_etr_success_checks_production_url(monkeypatch, capsys):
     monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "u", "etr_password": "p"})
 
-    def login(self):
+    def load_cookies(self):
         self.is_logged_in = True
+        return True
 
     def get(self, url):
         assert url == check_etr.ETR_PROJECTIONS_URL
@@ -116,7 +123,7 @@ def test_check_etr_success_checks_production_url(monkeypatch, capsys):
             <tbody><tr><td>Player A</td><td>BOS</td><td>PG</td><td>5400</td><td>30.1</td></tr></tbody></table></div>"""
         return response
 
-    monkeypatch.setattr(EtrService, "login", login)
+    monkeypatch.setattr(EtrService, "load_cookies", load_cookies)
     monkeypatch.setattr(EtrService, "get", get)
     assert check_etr.main() == 0
     result = json.loads(capsys.readouterr().out)
@@ -131,8 +138,9 @@ def test_check_etr_success_checks_production_url(monkeypatch, capsys):
 def test_check_etr_rejects_unusable_projection_schema(monkeypatch, capsys, points, position, salary):
     monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "u", "etr_password": "p"})
 
-    def login(self):
+    def load_cookies(self):
         self.is_logged_in = True
+        return True
 
     def get(self, url):
         response = requests.Response()
@@ -141,7 +149,7 @@ def test_check_etr_rejects_unusable_projection_schema(monkeypatch, capsys, point
         <tbody><tr><td>Player A</td><td>BOS</td><td>{position}</td><td>{salary}</td><td>{points}</td></tr></tbody></table>""".encode()
         return response
 
-    monkeypatch.setattr(EtrService, "login", login)
+    monkeypatch.setattr(EtrService, "load_cookies", load_cookies)
     monkeypatch.setattr(EtrService, "get", get)
     assert check_etr.main() == 1
 
@@ -158,7 +166,7 @@ def _stub_rendered(monkeypatch, tmp_path, fetch):
 
 
 def test_rendered_html_reports_exception_class_and_redacted_message(monkeypatch, tmp_path, capsys):
-    def fetch(username, password, url, *, debug_html_path):
+    def fetch(username, password, url, *, debug_html_path, **_shared):
         raise TimeoutError(f"timed out for {username} with {password} " + "x" * 1000)
 
     _stub_rendered(monkeypatch, tmp_path, fetch)
@@ -173,7 +181,7 @@ def test_rendered_html_reports_exception_class_and_redacted_message(monkeypatch,
 
 
 def test_rendered_html_reports_login_failure_as_sign_in_required(monkeypatch, tmp_path, capsys):
-    def fetch(username, password, url, *, debug_html_path):
+    def fetch(username, password, url, *, debug_html_path, **_shared):
         raise BrowserLoginError("ETR login form not found.")
 
     _stub_rendered(monkeypatch, tmp_path, fetch)
@@ -244,7 +252,7 @@ def test_chromium_check_does_not_call_a_usable_page_a_challenge(monkeypatch, cap
 
 def test_default_mode_reports_block_page_category(monkeypatch, capsys):
     monkeypatch.setattr(check_etr, "load_config", lambda: {"etr_username": "u", "etr_password": "p"})
-    monkeypatch.setattr(EtrService, "login", lambda self: setattr(self, "is_logged_in", True))
+    monkeypatch.setattr(EtrService, "load_cookies", lambda self: setattr(self, "is_logged_in", True) or True)
 
     def get(self, url):
         response = requests.Response()

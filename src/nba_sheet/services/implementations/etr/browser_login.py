@@ -33,6 +33,11 @@ from nba_sheet.services.implementations.etr.classifier import (
     is_etr_url,
     terminal_category,
 )
+from nba_sheet.services.implementations.etr.session_cookies import (
+    SharedSession,
+    keep_browser_session,
+    start_browser_session,
+)
 
 LOGIN_URL = "https://establishtherun.com/wp-login.php"
 ACCOUNT_URL = "https://establishtherun.com/my-account/"
@@ -159,6 +164,8 @@ def log_in(page: Any, username: str, password: str, *, guard: BrowserNetworkGuar
         )
     page.fill("#user_login", username)
     page.fill("#user_pass", password)
+    if page.locator("#rememberme").count():  # unticked, WordPress drops the login when the browser closes
+        page.check("#rememberme")
     # Wait for the submit-triggered navigation itself; checking the URL right after click()
     # can read the login page before the redirect has started.
     with page.expect_navigation(wait_until="load") as navigation:
@@ -191,11 +198,15 @@ def _navigate_to_projections(
     projections_url: str,
     guard: BrowserNetworkGuard | None,
     debug_html_path: Path | None,
+    *,
+    keep_in: SharedSession | None,
 ) -> str:
     if _account_logged_in(page, guard):
         logger.info("Reusing saved browser session.")
     else:
         log_in(page, username, password, guard=guard)
+        if keep_in is not None:
+            keep_browser_session(page.context, keep_in)
     _check_network(guard)
     response = page.goto(projections_url, wait_until="load")
     html = page.content()
@@ -213,11 +224,16 @@ def fetch_projections_html(
     headless: bool | None = None,
     *,
     debug_html_path: Path | None = None,
+    session: SharedSession | None = None,
+    save_sign_in: bool = True,
 ) -> str:
     """Return the rendered projections page HTML using a persistent browser profile.
 
     The profile keeps WordPress cookies between runs, so login is only needed when the
     saved session has expired. headless=None reads ETR_HEADLESS: "1" means headless.
+
+    session shares the requests login: the browser starts with its cookies and, unless
+    save_sign_in is false, writes a new sign-in back to it.
     """
     if headless is None:
         headless = os.environ.get("ETR_HEADLESS") == "1"
@@ -228,8 +244,11 @@ def fetch_projections_html(
             page = context.pages[0] if context.pages else context.new_page()
             page.set_default_timeout(TIMEOUT_MS)
             guard = BrowserNetworkGuard(context.new_cdp_session(page), is_etr_url)
+            keep_in = start_browser_session(context, session, save_sign_in)
             try:
-                return _navigate_to_projections(page, username, password, projections_url, guard, debug_html_path)
+                return _navigate_to_projections(
+                    page, username, password, projections_url, guard, debug_html_path, keep_in=keep_in
+                )
             except PlaywrightError:
                 _check_network(guard)
                 raise
