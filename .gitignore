@@ -52,6 +52,10 @@ etr_browser_login.lock
 etr_sign_ins.lock
 etr_login_debug.png
 etr_browser_profile/
+
+# ETR runtime lock files (left in the repo root by the running app)
+/cookies_*.lock
+/etr_*.lock
 .claude/
 !web/fixtures/synthetic-nfl-main.json
 !web/fixtures/synthetic-nfl-showdown.json
