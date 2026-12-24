@@ -60,7 +60,7 @@ def test_showdown_fetch_saves_draftkings_players_in_worksheet_order_with_fetch_t
     etr_nfl.publish_nfl_projections(services_for(nfl_state, SHOWDOWN_HTML, SHOWDOWN_NOW), SHOWDOWN_NOW, state=nfl_state)
 
     data = saved(SHOWDOWN_PATH())
-    assert data["time"] == "2026-12-18T00:02:00+00:00"
+    assert data["time"] == "2026-12-18T00:32:00+00:00"
     assert [p["player"] for p in data["players"]] == ["Other Slate Kicker", "Sample Quarterback", "Zed Receiver"]
     assert data["players"][2]["site"] == "DK"
     assert not MAIN_PATH().exists()
@@ -94,7 +94,7 @@ def test_showdown_unchanged_content_keeps_the_file_and_writes_a_missing_one(nfl_
     etr_nfl.publish_nfl_projections(first, SHOWDOWN_NOW, state=nfl_state)
     digest = first.sheet.write_values_to_sheet_range.call_args_list[-1].args[0][0][3]
     prior = [["Fetched At (UTC)", "x", "Content Hash", digest]]
-    later = SHOWDOWN_NOW + timedelta(days=4, hours=1)
+    later = SHOWDOWN_NOW + timedelta(days=4)
     before = SHOWDOWN_PATH().read_bytes()
 
     etr_nfl.publish_nfl_projections(services_for(nfl_state, SHOWDOWN_HTML, later, prior), later, state=nfl_state)
@@ -112,7 +112,7 @@ def test_showdown_unchanged_content_keeps_the_file_and_writes_a_missing_one(nfl_
 def test_invalid_showdown_dataset_leaves_the_last_good_file(nfl_state, html):
     etr_nfl.publish_nfl_projections(services_for(nfl_state, SHOWDOWN_HTML, SHOWDOWN_NOW), SHOWDOWN_NOW, state=nfl_state)
     before = SHOWDOWN_PATH().read_bytes()
-    later = SHOWDOWN_NOW + timedelta(days=4, hours=1)
+    later = SHOWDOWN_NOW + timedelta(days=4)
 
     with pytest.raises(ValueError, match="Showdown dataset"):
         etr_nfl.publish_nfl_projections(services_for(nfl_state, html, later), later, state=nfl_state)

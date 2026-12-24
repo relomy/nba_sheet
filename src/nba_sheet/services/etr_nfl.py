@@ -43,15 +43,11 @@ _MAIN_WINDOWS = (
     (time(10), time(12), time(15)),
     (time(8), time(9), time(12), time(12, 45), time(15, 45)),
 )
-_SHOWDOWN_WINDOWS = (
-    (time(10), time(19), time(20)),
-    (),
-    (),
-    (time(19), time(20)),
-    (),
-    (time(19),),
-    (time(19), time(20)),
-)
+# The repo has no NFL schedule source and a standalone game can fall on any day, so every day is checked.
+# Every window fetches: with several games in a day, ETR may post each one's slate at a different time.
+_SHOWDOWN_DAY = (time(11), time(14), time(17), time(19, 30))  # 19:30 is after inactives for an 8:15 kickoff
+# Sunday's standalone game is at night, and its Main windows already take the day.
+_SHOWDOWN_WINDOWS = (*(_SHOWDOWN_DAY,) * 6, (time(17), time(19, 30)))
 _MAIN_URL = "https://establishtherun.com/draftkings-fanduel-yahoo-projections/"
 _SHOWDOWN_URL = "https://establishtherun.com/draftkings-showdown-and-fanduel-single-game-projections/"
 _SHOWDOWN_HEADERS = [
