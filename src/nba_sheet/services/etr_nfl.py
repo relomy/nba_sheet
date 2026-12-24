@@ -18,9 +18,10 @@ from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 
 from nba_sheet import config
+from nba_sheet.services.etr_nfl_page import EtrPage, handle_unparsed_page
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.implementations.etr import browser_login
-from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, classify_etr_page
+from nba_sheet.services.implementations.etr.classifier import EtrPageCategory
 from nba_sheet.services.nfl_saved import save_nfl_rows
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
 
@@ -165,10 +166,15 @@ def _main_dataset(html: str) -> tuple[datetime, list[dict]]:
     match = re.search(pattern, html)
     if match is None:
         raise ValueError("Missing NFL Main projection rows")
-    players = json.loads(json.loads(match[1]))["rows"]
+    return stamp.astimezone(UTC), _main_players(json.loads(json.loads(match[1]))["rows"])
+
+
+def _main_players(players: list[dict]) -> list[dict]:
     if not players:
         raise ValueError("NFL Main dataset contains no DraftKings players")
-    return stamp.astimezone(UTC), players
+    if len(players) == 1 and "message" in players[0]:
+        raise ValueError("NFL Main dataset holds only a message row")
+    return players
 
 
 def _player_row(player: dict) -> list[str]:
@@ -227,27 +233,29 @@ def _showdown_players(html: str) -> list[dict]:
     return players
 
 
-def _showdown_dataset(html: str) -> tuple[list[dict], list[list[str]], int]:
+def _showdown_dataset(players: list[dict]) -> tuple[list[dict], list[list[str]], int]:
     """Return DraftKings players and their worksheet rows, both in worksheet order, and the number of slates."""
-    pairs = sorted(((_showdown_row(player), player) for player in _showdown_players(html)), key=lambda pair: pair[0])
+    pairs = sorted(((_showdown_row(player), player) for player in players), key=lambda pair: pair[0])
     rows = [row for row, _ in pairs]
     return [player for _, player in pairs], rows, len({row[3] for row in rows})
 
 
-def _publish_nfl(html: str, source: str, sheet: DfsSheetService, state: NflState, now: datetime) -> None:
+def _dataset_rows(source: str, players: list[dict]) -> tuple[list[dict], list[list[str]], int]:
+    if source == "Main":
+        return players, [_player_row(player) for player in players], 1
+    return _showdown_dataset(players)
+
+
+def _publish_nfl(page: EtrPage, source: str, sheet: DfsSheetService, state: NflState, now: datetime) -> None:
     with _nfl_step("parse"):
         try:
-            if source == "Main":
-                stamp, players = _main_dataset(html)
-                rows, slates = [_player_row(player) for player in players], 1
-            else:
-                players, rows, slates = _showdown_dataset(html)
-                stamp = now
-        except _MissingDraftKingsDataset:
-            if classify_etr_page(html) != EtrPageCategory.SIGN_IN_REQUIRED:
+            stamp, players = _main_dataset(page.text) if source == "Main" else (now, _showdown_players(page.text))
+        except Exception as exc:
+            if not handle_unparsed_page(page, source, missing_dataset=isinstance(exc, _MissingDraftKingsDataset)):
                 raise
-            logger.warning("ETR NFL fetch skipped: authentication failed category=%s", EtrPageCategory.SIGN_IN_REQUIRED)
             return
+        # Row errors on a dataset that did parse are not an unpublished page; they raise as before.
+        players, rows, slates = _dataset_rows(source, players)
     logger.info("ETR NFL %s fetched players=%d slates=%d", source, len(rows), slates)
     with _nfl_step("sheet publication"), state.publication_lock():
         _publish_rows(sheet, state, source, players, rows, stamp)
@@ -360,9 +368,9 @@ def publish_nfl_projections(services: Services, now: datetime, *, state: NflStat
         logger.info("ETR NFL fetch skipped: another NFL attempt is in flight")
         return
     with lock:
-        html = _fetch_window(services, window, state, source)
-    if html is not None:
-        _publish_nfl(html, source, services.sheet, state, now)
+        page = _fetch_window(services, window, state, source)
+    if page is not None:
+        _publish_nfl(page, source, services.sheet, state, now)
 
 
 def _admit_nfl_contact(services: Services, state: NflState) -> bool:
@@ -394,7 +402,7 @@ def _record_terminal(services: Services, etr: EtrService) -> bool:
     return True
 
 
-def _fetch_window(services: Services, window: str, state: NflState, source: str) -> str | None:
+def _fetch_window(services: Services, window: str, state: NflState, source: str) -> EtrPage | None:
     etr = services.etr_service
     if etr.terminal_failure is not None:
         logger.info("ETR NFL fetch skipped: terminal response")
@@ -426,11 +434,11 @@ def _authenticate(services: Services, state: NflState) -> bool:
     return _admit_nfl_contact(services, state)
 
 
-def _request_page(services: Services, etr: EtrService, source: str) -> str | None:
+def _request_page(services: Services, etr: EtrService, source: str) -> EtrPage | None:
     with _nfl_step("transport"):
         logger.info("ETR NFL %s fetch started", source)
         response = etr.get(_MAIN_URL if source == "Main" else _SHOWDOWN_URL)
         if _record_terminal(services, etr):
             return None
         response.raise_for_status()
-        return response.text
+        return EtrPage(response.text, response.status_code, str(response.url))
