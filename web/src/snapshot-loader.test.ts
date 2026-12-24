@@ -2,12 +2,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import etrGoldenSnapshot from "../fixtures/etr-golden-snapshot.json";
 import { fetchSnapshot } from "./snapshot-loader";
 
-const UNREACHABLE = { status: "failed", notice: "Couldn't load the latest snapshot; showing the example." };
+const UNREACHABLE = { status: "failed", notice: "Couldn't load the latest snapshot." };
 
 beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
 describe("loading the published snapshot", () => {
@@ -25,11 +26,18 @@ describe("loading the published snapshot", () => {
     expect(console.error).not.toHaveBeenCalled();
   });
 
-  it("reports nothing published on a 404, without logging a failure", async () => {
+  it("reports nothing published on a 404 in the deployed build, without logging a failure", async () => {
+    vi.stubEnv("DEV", false);
     vi.stubGlobal("fetch", vi.fn(async () => new Response("Not Found", { status: 404 })));
 
     expect(await fetchSnapshot()).toEqual({ status: "unpublished" });
     expect(console.error).not.toHaveBeenCalled();
+  });
+
+  it("gives the dev server the example on a 404", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("Not Found", { status: 404 })));
+
+    expect(await fetchSnapshot()).toMatchObject({ status: "example", snapshot: { snapshotId: expect.stringMatching(/^synthetic-/) } });
   });
 
   it.each([
@@ -55,7 +63,7 @@ describe("loading the published snapshot", () => {
   it("reports and logs why the parser rejects a snapshot", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...etrGoldenSnapshot, schemaVersion: 2 })));
 
-    expect(await fetchSnapshot()).toEqual({ status: "failed", notice: "Unsupported snapshot schema. Expected version 1." });
+    expect(await fetchSnapshot()).toEqual({ status: "failed", notice: "Couldn't load the latest snapshot. Unsupported snapshot schema. Expected version 1." });
     expect(vi.mocked(console.error).mock.calls).toEqual([["SNAPSHOT_LOAD_FAILED", expect.objectContaining({ message: "Unsupported snapshot schema. Expected version 1." })]]);
   });
 });

@@ -1,7 +1,6 @@
 @import "./sheet.css";
 /* Room for the change bar is always there, so its arrival never moves the page. */
 .sport-nba .page-wrap{padding-bottom:calc(max(var(--dock-h,0px),76px) + 24px + env(safe-area-inset-bottom))}
-.sport-nba.has-notice .page-wrap{padding-bottom:calc(max(var(--dock-h,0px),76px) + 84px + env(safe-area-inset-bottom))}
 html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 .nba-heading>div:first-child{min-width:0}
 .nba-heading .sheet-fresh span{white-space:nowrap}
@@ -24,7 +23,6 @@ html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 .nba-count{flex:1;min-width:0;font-weight:600}
 .nba-primary{min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--accent-color);color:var(--on-accent);font-weight:700}
 .nba-fail{margin:0;padding:6px 6px 4px 0;color:var(--danger);font-size:13px;font-weight:600}
-.update-notice{position:fixed;z-index:20;left:50%;bottom:calc(var(--dock-h,0px) + 20px + env(safe-area-inset-bottom));transform:translateX(-50%);width:min(520px,calc(100% - 24px));padding:10px 14px;border:1px solid var(--accent-color);border-radius:10px;background:var(--surface);color:var(--text);font-size:13px;box-shadow:0 10px 30px #0005}
 
 /* Rows */
 .nba-row{cursor:pointer}
@@ -80,6 +78,7 @@ html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 .nba-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .nba-keyrow{padding-top:10px}
 .nba-out{margin:0;padding:10px 0;color:var(--muted-text);font-size:13px}
+.nba-loading{margin:0;padding:24px 0;color:var(--muted-text)}
 .nba-mine-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 14px;text-align:center}
 .nba-mine-empty strong{font-size:16px}
 .nba-mine-empty p{max-width:300px;margin:0 0 10px;color:var(--muted-text)}
@@ -125,7 +124,7 @@ html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 .nba-heading .sheet-fresh span+span{margin-left:0}
 .nba-heading .sheet-fresh [data-level]:before{content:none}
 .nba-heading .sheet-fresh .nba-example-line{height:1.35em}
-.nba-which,.nba-pad,.nba-totals,.nba-actions,.nba-status,.nba-out,.nba-details,.nba-legend,.nba-error{margin-left:14px;margin-right:14px}
+.nba-loading,.nba-which,.nba-pad,.nba-totals,.nba-actions,.nba-status,.nba-out,.nba-details,.nba-legend,.nba-error{margin-left:14px;margin-right:14px}
 .nba-details>.nba-status,.nba-details .nba-status{margin:0}
 .nba-actions+.nba-status{margin-bottom:0}
 .sheet-table th.nba-col-salary,.sheet-table th.nba-col-proj{width:58px}

@@ -1,40 +1,47 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import etrGoldenSnapshot from "../fixtures/etr-golden-snapshot.json";
+import { SolvingWorker } from "./nba-test-helpers";
 
 const EXAMPLE = "Example data";
 // The golden snapshot's metric, which the example does not share.
 const PUBLISHED = etrGoldenSnapshot.metric;
-const NOTICE = "Couldn't load the latest snapshot; showing the example.";
-const NEWER = "A newer snapshot is available, reload to load it.";
+const LOADING = "Loading the latest lineup…";
+const UNPUBLISHED = "Nothing has been published yet";
+const FAILED = "Couldn't load the latest snapshot.";
 
 beforeEach(() => {
   vi.resetModules();
   localStorage.clear();
   vi.spyOn(console, "error");
+  vi.stubGlobal("Worker", SolvingWorker as unknown as typeof Worker);
   document.body.innerHTML = '<div id="root"></div>';
 });
 afterEach(() => {
   cleanup();
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
+  vi.unstubAllEnvs();
 });
 
-/** Starts the app with `/api/snapshot` left pending until the test answers it. */
+/** Starts the app with `/api/snapshot` left pending until the test answers it, each time it is asked. */
 async function startApp() {
-  let answer!: (response: Response) => void;
-  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((resolve) => { answer = resolve; })));
+  let resolve!: (response: Response) => void;
+  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((done) => { resolve = done; })));
   await act(async () => { await import("./main"); });
   return (response: Response) => act(async () => {
-    answer(response);
+    resolve(response);
     // Let the body be read and parsed before asserting.
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await new Promise((done) => setTimeout(done, 20));
   });
 }
 
 const tab = (name: string) => act(async () => { fireEvent.click(within(screen.getByRole("group", { name: "NBA view" })).getByRole("button", { name })); });
 const click = (name: string | RegExp) => act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
+const button = (name: string | RegExp) => screen.queryByRole("button", { name });
 const published = () => Response.json(etrGoldenSnapshot);
+const unpublished = () => new Response("Not Found", { status: 404 });
 const failed = () => new Response("Forbidden", { status: 403 });
 
 async function importSnapshot(value: unknown) {
@@ -43,105 +50,137 @@ async function importSnapshot(value: unknown) {
   await act(async () => { fireEvent.change(input, { target: { files: [file] } }); });
 }
 
-describe("opening the dashboard", () => {
-  it("shows the synthetic example while the fetch is pending, then the published snapshot", async () => {
-    const answer = await startApp();
+describe("while the published snapshot is loading", () => {
+  it("shows the title and tabs but no lineup, players or actions", async () => {
+    await startApp();
 
-    expect(screen.getByText(EXAMPLE)).toBeDefined();
+    for (const name of ["Lineup", "Players"]) {
+      await tab(name);
+      expect(screen.getByRole("heading", { name: "NBA projections" })).toBeDefined();
+      expect(screen.queryByText(EXAMPLE)).toBeNull();
+      expect(screen.queryByRole("table")).toBeNull();
+      expect(screen.queryByRole("searchbox")).toBeNull();
+      expect(button(/^(Edit|Copy|Export|Import|Optimize)/)).toBeNull();
+    }
+    await act(async () => { fireEvent.keyDown(document.body, { key: "Enter", ctrlKey: true }); });
+    expect(screen.queryByRole("group", { name: "Changes" })).toBeNull();
+  });
 
+  it("says it is loading only after 300 ms", async () => {
+    vi.useFakeTimers();
+    await startApp();
+
+    await act(async () => { vi.advanceTimersByTime(299); });
+    expect(screen.queryByText(LOADING)).toBeNull();
+    await act(async () => { vi.advanceTimersByTime(1); });
+    expect(screen.getByText(LOADING).getAttribute("role")).toBe("status");
+  });
+
+  it("still switches to NFL", async () => {
+    await startApp();
+
+    await click("NFL");
+
+    expect(screen.getByRole("heading", { name: "ETR projections" })).toBeDefined();
+  });
+});
+
+describe("once the request ends", () => {
+  it("shows the published snapshot with its saved edits, on the chosen opening tab", async () => {
+    localStorage.setItem("nba-open-tab", "players");
+    let answer = await startApp();
+    await answer(published());
+    await click("Edit Nikola Jokic");
+    await click("Exclude");
+    cleanup();
+    vi.resetModules();
+    document.body.innerHTML = '<div id="root"></div>';
+
+    answer = await startApp();
     await answer(published());
 
+    expect(screen.getByRole("searchbox", { name: "Search players" })).toBeDefined();
+    expect(screen.getByRole("group", { name: "Changes" }).textContent).toContain("1 change");
+    await tab("Lineup");
     expect(screen.getByText(PUBLISHED)).toBeDefined();
     expect(screen.queryByText(EXAMPLE)).toBeNull();
   });
 
-  it("keeps the example without a notice when nothing is published", async () => {
+  it("shows no example in a deployed build with nothing published, until asked", async () => {
+    vi.stubEnv("DEV", false);
     const answer = await startApp();
 
-    await answer(new Response("Not Found", { status: 404 }));
+    await answer(unpublished());
+
+    expect(screen.getByText(UNPUBLISHED)).toBeDefined();
+    expect(screen.queryByText(EXAMPLE)).toBeNull();
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(button("Retry")).toBeNull();
+    expect(button("Import snapshot")).toBeDefined();
+    await click("Show example data");
+    expect(screen.getByText(EXAMPLE)).toBeDefined();
+  });
+
+  it("shows the labelled example on the dev server with nothing published", async () => {
+    const answer = await startApp();
+
+    await answer(unpublished());
 
     expect(screen.getByText(EXAMPLE)).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("keeps the example and says so when the fetch fails", async () => {
+  it("says the load failed, without an example, and loads on Retry", async () => {
     vi.mocked(console.error).mockImplementation(() => {});
     const answer = await startApp();
 
     await answer(failed());
 
-    expect(screen.getByText(EXAMPLE)).toBeDefined();
-    expect(screen.getByRole("alert").textContent).toContain(NOTICE);
-  });
-});
+    expect(screen.getByRole("alert").textContent).toBe(FAILED);
+    expect(screen.queryByText(EXAMPLE)).toBeNull();
+    expect(button("Import snapshot")).not.toBeNull();
+    expect(button("Show example data")).not.toBeNull();
 
-describe("a late published snapshot", () => {
-  it("does not replace the pool of someone working with it, and says a newer one is available", async () => {
-    const answer = await startApp();
-    await tab("Players");
-    await click("Edit Nikola Jokic");
-    await click("Exclude");
-    const search = screen.getByRole<HTMLInputElement>("searchbox", { name: "Search players" });
-    await act(async () => { fireEvent.change(search, { target: { value: "Jokic" } }); });
-    expect(screen.queryByText(NEWER)).toBeNull();
-
-    await answer(published());
-
-    expect(screen.getByText(NEWER)).toBeDefined();
-    expect(screen.getByRole("button", { name: "Excluded" })).toBeDefined();
-    // The view was not remounted: its own state survives the notice appearing.
-    expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Search players" }).value).toBe("Jokic");
-    expect(screen.getByText(EXAMPLE)).toBeDefined();
-  });
-
-  it("drops the newer-snapshot notice once the user replaces the example", async () => {
-    const answer = await startApp();
-    await tab("Players");
-    await answer(published());
-
-    await importSnapshot(etrGoldenSnapshot);
-
-    expect(screen.queryByText(NEWER)).toBeNull();
-  });
-
-  it("does not replace an imported snapshot", async () => {
-    const answer = await startApp();
-    await importSnapshot({ ...etrGoldenSnapshot, slate: { ...etrGoldenSnapshot.slate, name: "Imported slate" } });
-
-    await answer(published());
-
-    expect(document.querySelector(".sheet-fresh")!.textContent).toContain("Imported slate");
-    expect(screen.queryByText(NEWER)).toBeNull();
-  });
-
-  it("does not bring back an example the user hid", async () => {
-    const answer = await startApp();
-    await act(async () => { screen.getByText("Hide example data").click(); });
-
-    await answer(published());
-
-    expect(screen.getByText("No published snapshot loaded")).toBeDefined();
-    expect(screen.queryByText(NEWER)).toBeNull();
-  });
-
-  it("still arrives after an import that was rejected, clearing that error as an import would", async () => {
-    const answer = await startApp();
-    await importSnapshot({ schemaVersion: 2 });
-    expect(screen.getByRole("alert").textContent).toContain("Unsupported snapshot schema. Expected version 1.");
-
+    await click("Retry");
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(button("Import snapshot")).toBeNull();
     await answer(published());
 
     expect(screen.getByText(PUBLISHED)).toBeDefined();
+  });
+
+  it("shows the example after a failure when asked", async () => {
+    vi.mocked(console.error).mockImplementation(() => {});
+    const answer = await startApp();
+    await answer(failed());
+
+    await click("Show example data");
+
+    expect(screen.getByText(EXAMPLE)).toBeDefined();
+  });
+
+  it("imports after a failure, keeping the failure on screen if the file is rejected", async () => {
+    vi.mocked(console.error).mockImplementation(() => {});
+    const answer = await startApp();
+    await answer(failed());
+
+    await importSnapshot({ schemaVersion: 2 });
+    expect(screen.getByText("Unsupported snapshot schema. Expected version 1.")).toBeDefined();
+    expect(screen.getByText(FAILED)).toBeDefined();
+
+    await importSnapshot({ ...etrGoldenSnapshot, slate: { ...etrGoldenSnapshot.slate, name: "Imported slate" } });
+
+    expect(document.querySelector(".sheet-fresh")!.textContent).toContain("Imported slate");
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("reports no failure over a snapshot the user imported", async () => {
-    vi.mocked(console.error).mockImplementation(() => {});
+  it("says no snapshot is loaded after the published one is cleared", async () => {
     const answer = await startApp();
-    await importSnapshot(etrGoldenSnapshot);
+    await answer(published());
 
-    await answer(failed());
+    await act(async () => { screen.getByText("Clear imported snapshot").click(); });
 
-    expect(screen.queryByRole("alert")).toBeNull();
+    expect(screen.getByText("No snapshot loaded")).toBeDefined();
   });
 });

@@ -6,6 +6,7 @@ import { NbaPlayers, NO_FILTERS, type Filters } from "./NbaPlayers";
 import { NbaSlateDetails, openingTab, TABS, type NbaTab } from "./NbaSlateDetails";
 import type { PlayerActions } from "./NbaPlayer";
 import type { SlateSnapshot } from "./snapshot";
+import type { PublishedSnapshot } from "./snapshot-loader";
 import { Segmented } from "./AppHeader";
 import { useSolver } from "./useSolver";
 import { usePhone } from "./table-parts";
@@ -36,12 +37,23 @@ function useDockHeight() {
   }, []);
 }
 
+/** Held back briefly, so a quick load doesn't flash it. */
+function Loading() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setSlow(true), 300);
+    return () => clearTimeout(timer);
+  }, []);
+  return <p className="nba-loading" role="status">{slow ? "Loading the latest lineup…" : ""}</p>;
+}
+
 type Props = {
   snapshot: SlateSnapshot | null;
+  /** How the request for the published snapshot ended; null while it is pending. */
+  published: PublishedSnapshot | null;
+  onRetry: () => void;
   players: Player[];
   onPlayersChange: (players: Player[]) => void;
-  /** The user has started working with this slate, so it must not be swapped under them. */
-  onTouched: () => void;
   onImport: () => void;
   onClear: () => void;
   onShowExample: () => void;
@@ -51,7 +63,7 @@ type Props = {
   active: boolean;
 };
 
-export function NbaView({ snapshot, players, onPlayersChange, onTouched, onImport, onClear, onShowExample, error, onDismissError, active }: Props) {
+export function NbaView({ snapshot, published, onRetry, players, onPlayersChange, onImport, onClear, onShowExample, error, onDismissError, active }: Props) {
   const phone = usePhone();
   const [tab, setTab] = useState<NbaTab>(openingTab);
   const [viewing, setViewing] = useState<Viewing>("builtin");
@@ -71,8 +83,8 @@ export function NbaView({ snapshot, players, onPlayersChange, onTouched, onImpor
   const source = useMemo(() => new Map((snapshot?.players ?? []).map((player) => [player.id, player])), [snapshot]);
   const byId = useMemo(() => new Map(players.map((player) => [player.id, player])), [players]);
   const changes = changesOf(players, source);
-  const published = useMemo(() => inSlotOrder(snapshot?.recommendation.picks ?? []), [snapshot]);
-  const builtIn = withCurrent(published, byId);
+  const recommended = useMemo(() => inSlotOrder(snapshot?.recommendation.picks ?? []), [snapshot]);
+  const builtIn = withCurrent(recommended, byId);
   const minePicks = mine && withCurrent(mine.picks, byId);
 
   const rootRef = useRef<HTMLElement>(null);
@@ -92,7 +104,7 @@ export function NbaView({ snapshot, players, onPlayersChange, onTouched, onImpor
   activeRef.current = active;
   const solver = useSolver(players, {
     onSolved: (picks) => {
-      setMine({ picks: arrangeSlots(picks, published), solved: changes });
+      setMine({ picks: arrangeSlots(picks, recommended), solved: changes });
       setViewing("mine"); setTab("lineup"); setOpen(null); setMessage("");
       if (activeRef.current) document.documentElement.scrollTop = 0;
       focusNext.current = '[aria-label="Lineup shown"] button:last-child';
@@ -106,7 +118,6 @@ export function NbaView({ snapshot, players, onPlayersChange, onTouched, onImpor
   const change = (next: Player[]) => {
     // A solve in flight, or a failure, was about the pool as it was.
     cancel();
-    onTouched();
     setMessage("");
     onPlayersChange(next);
   };
@@ -125,13 +136,10 @@ export function NbaView({ snapshot, players, onPlayersChange, onTouched, onImpor
     setMine(null); setViewing("builtin"); setResets((count) => count + 1);
     focusNext.current = '[aria-label="NBA view"] [aria-pressed="true"]';
   };
-  const solve = () => { onTouched(); setMessage(""); solver.solve(); };
+  const solve = () => { setMessage(""); solver.solve(); };
   const showTab = (next: NbaTab) => {
-    if (next === "players") onTouched();
     setTab(next); setOpen(null); setMessage("");
   };
-  const openPlayer = (id: string | null) => { if (id) onTouched(); setOpen(id); };
-  const filter = (next: Filters) => { onTouched(); setFilters(next); };
 
   useEffect(() => {
     if (!active || !snapshot) return;
@@ -175,12 +183,26 @@ export function NbaView({ snapshot, players, onPlayersChange, onTouched, onImpor
 
   const errorBox = error && <div className="nba-error" ref={errorRef}><span role="alert">{error}</span><button type="button" className="nba-link" onClick={onDismissError}>Dismiss</button></div>;
 
+  const tabs = <Segmented label="NBA view" options={TABS} value={tab} onChange={showTab} />;
+
+  // The blank lines stand in for the slate name and its age, so the title and switch don't move once it loads.
+  if (!snapshot && !published) return <section className="nba-view sheet-view" aria-label="NBA lineups">
+    <div className="sheet-heading nba-heading">
+      <div><h1>NBA projections</h1><p className="sheet-fresh" aria-hidden="true"><span>&nbsp;</span><span>&nbsp;</span></p></div>
+      {tabs}
+    </div>
+    <Loading />
+  </section>;
+
   if (!snapshot) return <section className="nba-view sheet-view" aria-label="NBA lineups">
     <div className="sheet-heading"><h1>NBA projections</h1></div>
     {errorBox}
     <div className="nba-mine-empty">
-      <strong>No published snapshot loaded</strong>
+      {published?.status === "failed"
+        ? <strong role="alert">{published.notice}</strong>
+        : <strong role="status">{published?.status === "unpublished" ? "Nothing has been published yet" : "No snapshot loaded"}</strong>}
       <p>Import a saved recommendation with its matching player pool to see the real pipeline output here.</p>
+      {published?.status === "failed" && <button type="button" className="nba-wide" onClick={onRetry}>Retry</button>}
       <button type="button" className="nba-wide" onClick={onImport}>Import snapshot</button>
       <button type="button" className="nba-link" onClick={onShowExample}>Show example data</button>
     </div>
@@ -197,7 +219,7 @@ export function NbaView({ snapshot, players, onPlayersChange, onTouched, onImpor
           {age && <span data-level={age.level}>{age.text}</span>}
         </p>
       </div>
-      <Segmented label="NBA view" options={TABS} value={tab} onChange={showTab} />
+      {tabs}
     </div>
     {age && age.level !== "ok" && <div className="sheet-banner" role="status">{age.advice}</div>}
     {errorBox}
@@ -206,12 +228,12 @@ export function NbaView({ snapshot, players, onPlayersChange, onTouched, onImpor
       ? <NbaPlayers players={players} source={source} top={snapshot.topLineups} phone={phone}
           lineupIds={new Set((viewing === "mine" && minePicks ? minePicks : builtIn).map(({ player }) => player.id))}
           lineupLabel={viewing === "mine" && minePicks ? "In your lineup" : "In built-in lineup"}
-          filters={filters} onFilters={filter} open={open} onOpen={openPlayer} actions={actions} searchRef={searchRef} resets={resets} />
+          filters={filters} onFilters={setFilters} open={open} onOpen={setOpen} actions={actions} searchRef={searchRef} resets={resets} />
       : <NbaLineup builtIn={builtIn} mine={minePicks} viewing={viewing} phone={phone}
-          onViewing={(next) => { onTouched(); setViewing(next); setOpen(null); setMessage(""); }}
+          onViewing={(next) => { setViewing(next); setOpen(null); setMessage(""); }}
           comparison={comparison} onReset={bar || solving ? null : reset}
           source={source} players={players} salaryCap={snapshot.slate.salaryCap} top={snapshot.topLineups}
-          open={open} onOpen={openPlayer} actions={actions}
+          open={open} onOpen={setOpen} actions={actions}
           onCopy={(picks) => void copy(picks)}
           onExport={(picks) => download(picks, viewing === "mine" ? "my-lineup.csv" : "recommended-lineup.csv")}
           status={<p className="nba-status" role="status">{message}</p>}

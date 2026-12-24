@@ -1,13 +1,14 @@
 # Browser snapshot contract
 
-The browser shows one complete saved slate snapshot as JSON. It opens on the
-synthetic example and fetches the published one from `/api/snapshot`
-(`docs/deploy-dashboard.md`), which replaces the example as an import would,
-unless the user has already started working with the example (opened Players or a player, switched Built-in | Mine,
-or optimized), imported a file or hidden the example. Someone who is working with it is told a newer snapshot is
-available and can reload to load it. If none is published (404) the example
-stays; any other failure also shows a notice, which for a snapshot that fails
-validation is the reason. A snapshot can also be
+The browser shows one complete saved slate snapshot as JSON. It fetches the
+published one from `/api/snapshot` (`docs/deploy-dashboard.md`). Until that
+request ends, the page shows its title and tabs and, after 300 ms, "Loading the
+latest lineup…"; there is no lineup, player list, Copy, Import or change bar. A
+loaded snapshot opens with its saved edits on the chosen opening tab. If none is
+published (404), or the request or validation fails, the page says which and
+offers Import snapshot and Show example data, plus Retry after a failure. The
+example appears only when asked for, except on the local dev server, which shows
+it when nothing is published. A snapshot can also be
 imported from a local file. Both go through the same validation. The dashboard
 keeps the recommendation immutable and uses the matching pool for personal
 optimizer work (see [NBA pages](#nba-pages)).
