@@ -187,6 +187,18 @@ The line runs the checkout's virtualenv directly, so run `uv sync` after pulling
 to keep its dependencies current. `logs/` must exist before the first run, or the
 redirect fails.
 
+## Newer data
+
+When the tab becomes visible again, at most once a minute, the page asks again for the published data of the sport on
+screen. It only offers what it finds, in a bar at the bottom: **Load** shows the data already fetched, and dismissing
+hides the bar until something newer still is published. A failed check is silent, including one blocked by an expired
+Cloudflare Access login. There is no check while an import or the example is on screen (`web/src/newer-data.ts`).
+
+- A snapshot is newer if `source.updatedAt` is later, or equal with a later `capturedAt`. Loading it carries over no
+  edits, locks, exclusions or Mine, and the bar says so when there are any.
+- An NFL file is newer if its `time` is later; each source is compared with its own. If `time_kind` differs, the
+  players must differ too, because a fetch time can be well after the update it delivered.
+
 ## NBA pages
 
 NBA has two tabs. **Lineup** (the default) switches between **Built-in**, the published recommendation, and **Mine**,

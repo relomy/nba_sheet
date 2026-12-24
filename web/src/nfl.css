@@ -1,5 +1,5 @@
 @import "./sheet.css";
-.sport-nfl .page-wrap{padding:4px var(--gutter) 26px}
+.sport-nfl .page-wrap{padding:4px var(--gutter) calc(var(--dock-h,0px) + 26px + env(safe-area-inset-bottom))}
 .nfl-view .sheet-fresh time:before{content:"· "}
 .nfl-state{margin:0;padding:24px 0;color:var(--muted-text)}
 .nfl-state button{min-height:44px;min-width:44px;border:0;background:none;color:var(--text);font-weight:600;text-decoration:underline}
@@ -8,7 +8,7 @@
 .sheet-pos[data-pos="WR"]{color:var(--accent-color)}
 .sheet-pos[data-pos="TE"]{color:var(--warning)}
 @media(max-width:700px){
-.sport-nfl .page-wrap{padding:0}
+.sport-nfl .page-wrap{padding:0 0 calc(var(--dock-h,0px) + 24px + env(safe-area-inset-bottom))}
 .nfl-view .sheet-fresh span,.nfl-view .sheet-fresh time{display:block;white-space:nowrap}
 .nfl-view .sheet-fresh time:before{content:none}
 .nfl-state{padding-left:14px;padding-right:14px}

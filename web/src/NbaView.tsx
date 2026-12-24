@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { LineupPick } from "./model";
 import { clipboardText, csvText, freshness } from "./nba";
 import { NbaLineup, type Viewing } from "./NbaLineup";
@@ -10,6 +10,7 @@ import type { PublishedSnapshot } from "./snapshot-loader";
 import { Segmented } from "./AppHeader";
 import { useLineupSession, type PlayerActions } from "./useLineupSession";
 import { usePhone } from "./table-parts";
+import { Dock, NewerNotice } from "./Dock";
 import "./nba.css";
 
 const CLIPBOARD_BLOCKED = "Clipboard access was blocked. Use Export CSV to save the lineup.";
@@ -19,18 +20,6 @@ function download(picks: LineupPick[], filename: string) {
   const link = document.createElement("a");
   link.href = url; link.download = filename; link.click();
   URL.revokeObjectURL(url);
-}
-
-/** Publishes the change bar's height, so the page can leave room for it and anything can sit above it. */
-function useDockHeight() {
-  const observer = useRef<ResizeObserver | null>(null);
-  return useCallback((node: HTMLDivElement | null) => {
-    observer.current?.disconnect();
-    const root = document.documentElement;
-    if (!node || typeof ResizeObserver === "undefined") { root.style.removeProperty("--dock-h"); return; }
-    observer.current = new ResizeObserver(() => root.style.setProperty("--dock-h", `${node.offsetHeight}px`));
-    observer.current.observe(node);
-  }, []);
 }
 
 /** Held back briefly, so a quick load doesn't flash it. */
@@ -55,9 +44,11 @@ type Props = {
   onDismissError: () => void;
   /** Whether NBA is the sport on screen; its shortcuts are dead otherwise. */
   active: boolean;
+  /** A newer published snapshot than the one on screen. */
+  newer: { offered: boolean; onLoad: () => void; onDismiss: () => void };
 };
 
-export function NbaView({ snapshot, published, onRetry, onImport, onClear, onShowExample, error, onDismissError, active }: Props) {
+export function NbaView({ snapshot, published, onRetry, onImport, onClear, onShowExample, error, onDismissError, active, newer }: Props) {
   const phone = usePhone();
   const [tab, setTab] = useState<NbaTab>(openingTab);
   const [viewing, setViewing] = useState<Viewing>("builtin");
@@ -139,7 +130,6 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     return () => window.removeEventListener("keydown", onKeyDown);
   });
 
-  const dockRef = useDockHeight();
   const errorRef = useRef<HTMLDivElement>(null);
   // Import sits at the bottom of the page, so its failure has to come into view.
   useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" }); }, [error]);
@@ -158,6 +148,9 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   };
 
   const errorBox = error && <div className="nba-error" ref={errorRef}><span role="alert">{error}</span><button type="button" className="nba-link" onClick={onDismissError}>Dismiss</button></div>;
+
+  /** The notice's buttons disappear with it. */
+  const leaveNotice = () => { focusNext.current = '[aria-label="NBA view"] [aria-pressed="true"]'; };
 
   const tabs = <Segmented label="NBA view" options={TABS} value={tab} onChange={showTab} />;
 
@@ -214,15 +207,22 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
           status={<p className="nba-status" role="status">{message}</p>}
           onChoosePlayers={() => showTab("players")}
           details={<NbaSlateDetails snapshot={snapshot} synthetic={synthetic} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />}
-    {(changeBar || solving || failure) && <div className="nba-dock" ref={dockRef}>
-      <div className="nba-bar" role="group" aria-label="Changes">
-        <span className="nba-count">{solving ? "Optimizing…" : changeBar?.text ?? "Not optimized"}</span>
-        {(changeBar || mine) && <button type="button" className="nba-link" onClick={reset}>Reset</button>}
-        {solving
-          ? <button type="button" className="nba-primary" onClick={cancel}>Cancel</button>
-          : (changeBar?.canOptimize ?? true) && <button type="button" className="nba-primary" onClick={solve} aria-keyshortcuts="Meta+Enter Control+Enter">Optimize</button>}
-      </div>
-      {failure && <p className="nba-fail" role="alert">{failure}</p>}
-    </div>}
+    {active && <Dock>
+      <NewerNotice offered={newer.offered} title="Newer lineup available"
+        detail={session.hasChanges || mine ? "Your changes won't carry over" : undefined}
+        loadedText="Loaded the newer lineup." dismissLabel="Dismiss newer lineup notice"
+        onLoad={() => { leaveNotice(); newer.onLoad(); }}
+        onDismiss={() => { leaveNotice(); newer.onDismiss(); }} />
+      {(changeBar || solving || failure) && <div className="dock-bar">
+        <div className="dock-row" role="group" aria-label="Changes">
+          <span className="nba-count">{solving ? "Optimizing…" : changeBar?.text ?? "Not optimized"}</span>
+          {(changeBar || mine) && <button type="button" className="nba-link" onClick={reset}>Reset</button>}
+          {solving
+            ? <button type="button" className="nba-primary" onClick={cancel}>Cancel</button>
+            : (changeBar?.canOptimize ?? true) && <button type="button" className="nba-primary" onClick={solve} aria-keyshortcuts="Meta+Enter Control+Enter">Optimize</button>}
+        </div>
+        {failure && <p className="nba-fail" role="alert">{failure}</p>}
+      </div>}
+    </Dock>}
   </section>;
 }
