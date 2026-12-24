@@ -266,6 +266,20 @@ describe("editing a projection", () => {
     await tab("Players");
     expect(playerNames()[0]).toBe("OG Anunoby");
   });
+
+  it("re-sorts rows on a reset", async () => {
+    await startApp();
+    await tab("Players");
+    const before = playerNames();
+    await click("Edit OG Anunoby");
+    await type(projection("OG Anunoby"), "99");
+    await tab("Lineup");
+    await tab("Players");
+
+    await click("Reset");
+
+    expect(playerNames()).toEqual(before);
+  });
 });
 
 describe("the Players tab", () => {

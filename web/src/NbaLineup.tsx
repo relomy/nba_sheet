@@ -1,51 +1,44 @@
 import { Fragment } from "react";
 import { ChevronDown } from "lucide-react";
-import { money, type LineupPick, type Player } from "./model";
-import { totalPoints, totalSalary } from "./nba";
-import { Ownership, PlayerPanel, Positions, Salary, StateMark, TopChip, TopKey, ValueText, type PlayerActions } from "./NbaPlayer";
+import { money, type LineupPick } from "./model";
+import { isEdited, optionalColumns, totalPoints, totalSalary } from "./nba";
+import { Ownership, PlayerPanel, Positions, Salary, StateMark, TopChip, TopKey, ValueText, type RowEditor } from "./NbaPlayer";
 import type { TopLineups } from "./snapshot";
 import { Segmented } from "./AppHeader";
 import { PlayerName, shortName } from "./table-parts";
+import type { LineupSession } from "./useLineupSession";
 
 export type Viewing = "builtin" | "mine";
 const VIEWS = [{ value: "builtin", label: "Built-in" }, { value: "mine", label: "Mine" }] as const;
 
 type Props = {
-  builtIn: LineupPick[];
-  /** The user's solved lineup, if there is one. */
-  mine: LineupPick[] | null;
+  session: Pick<LineupSession, "builtIn" | "mine" | "comparison" | "source" | "solving" | "hasChanges">;
   viewing: Viewing;
   onViewing: (viewing: Viewing) => void;
-  comparison: string;
   /** Offered beside the comparison when the change bar is not there to offer it. */
   onReset: (() => void) | null;
-  source: ReadonlyMap<string, Player>;
-  players: Player[];
   salaryCap: number;
   top?: TopLineups;
   phone: boolean;
-  open: string | null;
-  onOpen: (id: string | null) => void;
-  actions: PlayerActions;
+  editor: RowEditor;
   onCopy: (picks: LineupPick[]) => void;
   onExport: (picks: LineupPick[]) => void;
   status: React.ReactNode;
-  solving: boolean;
-  hasChanges: boolean;
   onChoosePlayers: () => void;
   details: React.ReactNode;
 };
 
 export function NbaLineup(props: Props) {
-  const { builtIn, mine, viewing, phone, salaryCap, details, comparison, onReset } = props;
+  const { session, viewing, phone, salaryCap, details, onReset } = props;
+  const { builtIn, mine, comparison, solving, hasChanges } = session;
   const picks = viewing === "mine" ? mine : builtIn;
 
   const which = <div className="nba-which"><Segmented label="Lineup shown" options={VIEWS} value={viewing} onChange={props.onViewing} /></div>;
   const compare = mine && <p className="nba-compare"><span>{comparison}</span>{onReset && <button type="button" className="nba-link" onClick={onReset}>Reset</button>}</p>;
   const empty = !picks && <div className="nba-mine-empty">
     <strong>You haven't built a lineup yet</strong>
-    <p>{props.solving ? "Optimizing your lineup…" : props.hasChanges ? "Your changes are ready. Tap Optimize to build it." : "Exclude, lock or edit a player, then tap Optimize. Built-in stays as it is."}</p>
-    {!props.hasChanges && !props.solving && <button type="button" className="nba-wide" onClick={props.onChoosePlayers}>Choose players</button>}
+    <p>{solving ? "Optimizing your lineup…" : hasChanges ? "Your changes are ready. Tap Optimize to build it." : "Exclude, lock or edit a player, then tap Optimize. Built-in stays as it is."}</p>
+    {!hasChanges && !solving && <button type="button" className="nba-wide" onClick={props.onChoosePlayers}>Choose players</button>}
   </div>;
   const summary = picks && <>
     <dl className="nba-totals">
@@ -68,9 +61,8 @@ export function NbaLineup(props: Props) {
   </div>;
 }
 
-function Roster({ picks, builtIn, viewing, source, players, top, phone, open, onOpen, actions }: Props & { picks: LineupPick[] }) {
-  const showMinutes = players.some((player) => player.minutes !== 0);
-  const showOwnership = players.some((player) => player.ownership !== undefined);
+function Roster({ picks, session: { builtIn, source }, viewing, top, phone, editor: { open, onOpen, actions } }: Props & { picks: LineupPick[] }) {
+  const { minutes: showMinutes, ownership: showOwnership } = optionalColumns([...source.values()]);
   const builtInIds = new Set(builtIn.map(({ player }) => player.id));
   const ids = new Set(picks.map(({ player }) => player.id));
   const out = viewing === "mine" ? builtIn.filter(({ player }) => !ids.has(player.id)) : [];
@@ -86,7 +78,7 @@ function Roster({ picks, builtIn, viewing, source, players, top, phone, open, on
       </tr></thead>
       <tbody>{picks.map(({ slot, player }) => {
         const original = source.get(player.id)!;
-        const edited = player.projection !== original.projection;
+        const edited = isEdited(player, original);
         const isOpen = open === player.id;
         return <Fragment key={slot}>
           <tr className={`nba-row ${player.excluded ? "nba-excluded" : ""} ${isOpen ? "nba-open" : ""}`} onClick={() => onOpen(isOpen ? null : player.id)}>

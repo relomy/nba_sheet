@@ -2,16 +2,12 @@ import { useState } from "react";
 import { Ban, Check, Lock } from "lucide-react";
 import type { Player } from "./model";
 import { money, shortMoney } from "./model";
-import { editText, nextHalfPoint, parseProjection, valueOf } from "./nba";
+import { editText, isEdited, nextHalfPoint, parseProjection, valueOf } from "./nba";
 import type { TopLineups } from "./snapshot";
+import type { PlayerActions } from "./useLineupSession";
 
-/** What the player panel can do, all of it local to this browser. */
-export type PlayerActions = {
-  project: (id: string, projection: number) => void;
-  lock: (id: string) => void;
-  exclude: (id: string) => void;
-  undo: (id: string) => void;
-};
+/** Which row is open, and what its panel can do. */
+export type RowEditor = { open: string | null; onOpen: (id: string | null) => void; actions: PlayerActions };
 
 const TOP_NOTE = "The pipeline builds them from the Sheet's required and ignored players, so they don't change with edits made here.";
 const topLabel = (count: number, total: number) => `In ${count} of the pipeline's top ${total} lineups`;
@@ -75,7 +71,7 @@ function ProjectionStepper({ player, onProject }: { player: Player; onProject: (
 }
 
 export function PlayerPanel({ player, source, top, actions }: { player: Player; source: Player; top?: TopLineups; actions: PlayerActions }) {
-  const edited = player.projection !== source.projection;
+  const edited = isEdited(player, source);
   const count = top?.appearances.get(player.id);
   return <div className="nba-panel" role="group" aria-label={`Edit ${player.name}`}>
     <div className="nba-panel-projection">

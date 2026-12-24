@@ -3,9 +3,7 @@ import { createRoot } from "react-dom/client";
 import { NbaView } from "./NbaView";
 import { NflView } from "./NflView";
 import { AppHeader, Segmented } from "./AppHeader";
-import type { Player } from "./model";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
-import { restorePersonalState, savePersonalState } from "./personal-state";
 import { fetchSnapshot, type PublishedSnapshot } from "./snapshot-loader";
 import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
 import "./style.css";
@@ -23,7 +21,6 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
   /** How the last request ended; null while it is pending. */
   const [published, setPublished] = useState<PublishedSnapshot | null>(null);
   const [snapshot, setSnapshot] = useState<SlateSnapshot | null>(null);
-  const [players, setPlayers] = useState<Player[]>([]);
   const [view, setView] = useState<"nba" | "nfl">("nba");
   const [nflOpened, setNflOpened] = useState(false);
   const [error, setError] = useState("");
@@ -32,7 +29,6 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
   /** Puts a snapshot on screen, whether the user imported it or the request delivered it. */
   const showSnapshot = useCallback((next: SlateSnapshot) => {
     setSnapshot(next);
-    setPlayers(restorePersonalState(next, localStorage));
     setError("");
   }, []);
 
@@ -54,10 +50,6 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
   };
 
   useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("baseline-theme", theme); } catch { /* Theme still applies for this session. */ } }, [theme]);
-  useEffect(() => {
-    if (!snapshot) return;
-    try { savePersonalState(snapshot, players, localStorage); } catch { /* Browser privacy settings may disable local storage. */ }
-  }, [snapshot, players]);
 
   const loadSnapshot = (value: unknown) => {
     try {
@@ -86,7 +78,6 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
 
   const clearSnapshot = () => {
     setSnapshot(null);
-    setPlayers([]);
     setError("");
     setImported("");
   };
@@ -98,8 +89,8 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
     <div className="page-wrap" id="top">
       {nflOpened && <div hidden={view !== "nfl"}><NflView /></div>}
       <div hidden={view !== "nba"}>
-        <NbaView snapshot={snapshot} published={published} onRetry={retry} players={players} active={view === "nba"} error={error} onDismissError={() => setError("")}
-          onPlayersChange={setPlayers} onImport={() => fileRef.current?.click()}
+        <NbaView snapshot={snapshot} published={published} onRetry={retry} active={view === "nba"} error={error} onDismissError={() => setError("")}
+          onImport={() => fileRef.current?.click()}
           onClear={clearSnapshot} onShowExample={() => loadSnapshot(syntheticExample)} />
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importFile} />
       </div>
