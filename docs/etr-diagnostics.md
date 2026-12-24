@@ -68,7 +68,8 @@ contain authenticated page data. The updater itself does not write this HTML.
 When a check fails, its JSON output can include these fields:
 
 - `category`: why the fetch failed, from the same classifier the updater logs:
-  `account_blocked` (ETR's "unusually high activity" page), `rate_limited` (HTTP 429), `cloudflare_challenge`,
+  `account_blocked` (ETR's "unusually high activity" page), `rate_limited` (HTTP 429), `locked_out` ("you are
+  temporarily locked out"), `sign_in_capped` (the daily sign-in limit), `cloudflare_challenge`,
   `response_uninspectable`, `sign_in_required`, `unusable_projections`, or `error` for an exception that
   fits none of these.
 - `exception_class` and `exception_message`: set when an exception was raised.
@@ -97,20 +98,27 @@ When a check fails, its JSON output can include these fields:
   skips ETR until the next day. Logged at INFO; there is no `until`.
   In the 15 min before first tip, the updater makes one attempt per slate that
   overrides the minimum interval and cooldowns for failures other than
-  `account_blocked`, `rate_limited`, and `response_uninspectable`.
+  `account_blocked`, `rate_limited`, `locked_out`, and `response_uninspectable`.
   `check_etr` reports that decision, so none of these keys appears while the
   override is still unused; it never uses the override up (the updater's marker
   is `pre_tip_attempt_slate` in the state file).
 
 The cooldown is shared (amends #187 story 12): a failed requests login starts or
 extends it with `category` `requests_login_failed`, even if the browser fallback
-then supplies projections, and while it is active the updater skips every ETR
+then supplies projections (a failed NFL login does too, without touching the
+pre-tip attempt), and while it is active the updater skips every ETR
 call, the browser fallback included. Only a usable requests-path fetch clears
 it. NFL Main checks the shared failure hold even when an NBA schedule reason
-takes precedence in the log. An NFL 429 or account block starts the shared
-hold at that attempt. NBA release time and previous NBA attempt timing cannot
-shorten that hold. Updater runs share a lock around admission, ETR requests,
+takes precedence in the log. Updater runs share a lock around admission, ETR requests,
 and cooldown outcomes.
+
+A block stops all ETR contact from the moment it is seen, for NBA and NFL: 12 h
+after `account_blocked` or `locked_out`, 4 h after `rate_limited`. The slate
+window, the pre-tip attempt and NBA release time never shorten it.
+
+Sign-in attempts are also limited per day (`docs/outputs.md`,
+`etr_sign_ins.json`), and `check_etr` uses the NBA share: the default mode signs
+in every time it runs.
 
 An active cooldown also logs a warning with the same category
 and time. When none is active, or the state file is missing or unreadable, the keys are
@@ -125,7 +133,7 @@ A failing check therefore never starts, extends or clears a cooldown.
 Every probe counts as ETR activity. Each mode contacts ETR (a login, a
 projections request, or a browser session), and ETR can count these against the
 account just as it counts updater traffic. While a cooldown is active, and
-especially after `account_blocked` or `rate_limited`, do not run `check_etr` repeatedly; wait for
+especially after `account_blocked`, `locked_out` or `rate_limited`, do not run `check_etr` repeatedly; wait for
 the `until` time.
 
 The rendered browser pauses ETR responses before Chromium renders them or
@@ -173,6 +181,9 @@ never includes credentials, cookies, webhook URLs or page bodies.
 | Category in the log and state file | Wording in the alert |
 | --- | --- |
 | `account_blocked` | ETR blocked the account for unusually high activity |
+| `rate_limited` | ETR rate limited the request (HTTP 429) |
+| `locked_out` | ETR temporarily locked the account out |
+| `sign_in_capped` | the daily ETR sign-in limit is reached |
 | `cloudflare_challenge` | Cloudflare challenged the request |
 | `sign_in_required` | ETR sign-in is required |
 | `unusable_projections` | ETR returned no usable projections |

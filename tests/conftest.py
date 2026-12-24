@@ -51,6 +51,12 @@ def _no_schedule_lookup_for_etr_timing(monkeypatch: pytest.MonkeyPatch) -> None:
 def _isolate_etr_cooldown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep every test's ETR cooldown state out of the repo root, where it would leak between runs."""
     monkeypatch.setenv("NBA_SHEET_ETR_COOLDOWN_FILE", str(tmp_path / "etr_cooldown.json"))
+    monkeypatch.setenv("NBA_SHEET_ETR_SIGN_INS_FILE", str(tmp_path / "etr_sign_ins.json"))
+    try:
+        browser_login = importlib.import_module("nba_sheet.services.implementations.etr.browser_login")
+    except ModuleNotFoundError:  # the optimizer-drift CI job does not install playwright's dependants
+        return
+    monkeypatch.setattr(browser_login, "_now", lambda: clock_lock.FIXED_NOW)
 
 
 @pytest.fixture(autouse=True)

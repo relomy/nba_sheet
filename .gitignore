@@ -49,6 +49,7 @@ config.json
 
 # ETR browser login lock
 etr_browser_login.lock
+etr_sign_ins.lock
 etr_login_debug.png
 etr_browser_profile/
 .claude/

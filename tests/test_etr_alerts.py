@@ -102,7 +102,7 @@ def test_blocked_alert_names_category(run) -> None:
     run.invoke(IN_WINDOW)
     assert run.bot.sent[0] == (
         "ETR is blocked: ETR blocked the account for unusually high activity. "
-        "Projections are stale. Next ETR attempt: 5:40 PM ET."
+        "Projections are stale. Next ETR attempt: 5:10 AM ET."
     )
 
 

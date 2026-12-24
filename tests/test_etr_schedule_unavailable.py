@@ -122,7 +122,7 @@ def test_nba_day_off_leaves_shared_failure_visible_and_untouched(tmp_path) -> No
     assert (decision.allowed, decision.category, decision.until) == (False, "nba_schedule", None)
     assert path.read_bytes() == saved
     decision = shared.peek()
-    assert (decision.allowed, decision.category, decision.until) == (False, "rate_limited", NOON + HOUR)
+    assert (decision.allowed, decision.category, decision.until) == (False, "rate_limited", NOON + 4 * HOUR)
 
 
 def test_failure_while_schedule_unavailable_records_no_long_cooldown(tmp_path) -> None:

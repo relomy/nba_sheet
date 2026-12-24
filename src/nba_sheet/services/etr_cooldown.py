@@ -43,11 +43,18 @@ INTERVAL_NOT_ELAPSED = "interval_not_elapsed"
 AFTER_LAST_TIP = "after_last_tip"
 NBA_SCHEDULE = "nba_schedule"
 LOGIN_FAILED = "requests_login_failed"
+# How long a block stops all contact. ETR does not say how long its blocks last: an account block or lockout
+# waits out half a day; a 429 has come back day after day, so it waits as long as the longest ordinary cooldown.
+BLOCK_HOLDS: dict[str, timedelta] = {
+    ACCOUNT_BLOCKED: timedelta(hours=12),
+    EtrPageCategory.LOCKED_OUT: timedelta(hours=12),
+    EtrPageCategory.RATE_LIMITED: timedelta(hours=4),
+}
 
 
 def _backoff(count: int, cap: timedelta = COOLDOWN_CAP_PRE) -> timedelta:
     """The cooldown after `count` consecutive failures: base, doubling, up to `cap`."""
-    return min(COOLDOWN_BASE * COOLDOWN_FACTOR ** (count - 1), cap)
+    return min(COOLDOWN_BASE * COOLDOWN_FACTOR ** min(count - 1, 16), cap)  # an unbounded power overflows
 
 
 def _cap(window: SlateWindow | None, known: bool, now: datetime) -> timedelta:
@@ -108,6 +115,27 @@ def _nba_resume(
 def _failure_resume(window: SlateWindow | None, now: datetime, wait: timedelta, independent: bool) -> datetime:
     until = now + wait
     return until if independent else clamp_resume(window, now, until)
+
+
+def _severity(category: str, count: int, cap: timedelta, independent: bool) -> tuple[int, timedelta, bool]:
+    """(failure count, wait, whether the slate window may not shorten it) for one failure."""
+    if category == EtrPageCategory.SIGN_IN_CAPPED:  # not an ETR failure, so it does not lengthen later waits
+        return max(count - 1, 1), timedelta(0), independent
+    if category in BLOCK_HOLDS:
+        return max(count, _cap_level()), BLOCK_HOLDS[category], True
+    if category == EtrPageCategory.RESPONSE_UNINSPECTABLE:
+        return max(count, _cap_level()), cap, independent
+    return count, _backoff(count, cap), independent
+
+
+def _hold(
+    category: str, window: SlateWindow | None, now: datetime, wait: timedelta, independent: bool
+) -> dict[str, Any]:
+    """The hold a failure starts. The sign-in limit starts none: a saved session still works."""
+    if category == EtrPageCategory.SIGN_IN_CAPPED:
+        return {}
+    until = _failure_resume(window, now, wait, independent)
+    return {"do_not_contact_before": until, "independent_failure": independent}
 
 
 def _contact_limit(
@@ -357,6 +385,13 @@ class EtrCooldown:
         """The requests login failed: start or extend the shared cooldown, whatever the browser fallback then does."""
         return self._fail(LOGIN_FAILED, outcome_known=False)
 
+    def record_independent_login_failure(self) -> bool:
+        """An NFL sign-in failed: start an ordinary shared cooldown without touching NBA's pre-tip attempt."""
+        self._state = self._load()
+        self._attempt_base = None
+        self._override_slate = None
+        return self._fail(LOGIN_FAILED, outcome_known=False)
+
     def record_failure(self, category: str) -> bool:
         """Extend the cooldown, within the cap and window in force now. False when the state could not be written.
 
@@ -371,17 +406,9 @@ class EtrCooldown:
         if self._attempt_base is None:
             self._attempt_base = self._state.failure_count
         count = self._attempt_base + 1
-        wait = _backoff(count, cap)
-        if category in (ACCOUNT_BLOCKED, EtrPageCategory.RESPONSE_UNINSPECTABLE):
-            count, wait = max(count, _cap_level()), cap
-        until = _failure_resume(window, now, wait, independent)
-        changes: dict[str, Any] = {"browser_delivered": False}
+        count, wait, independent = _severity(category, count, cap, independent)
+        changes: dict[str, Any] = {"browser_delivered": False, "failure_count": count, "last_category": category}
+        changes.update(_hold(category, window, now, wait, independent))
         if self._override_slate and outcome_known:
             changes["pre_tip_attempt_failed"] = True
-        return self._update(
-            failure_count=count,
-            last_category=category,
-            do_not_contact_before=until,
-            independent_failure=independent,
-            **changes,
-        )
+        return self._update(**changes)

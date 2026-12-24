@@ -112,10 +112,10 @@ def test_cooldown_grows_one_two_four_four(run) -> None:
     assert run.fetches == 4
 
 
-def test_block_page_jumps_to_four_hours(run) -> None:
+def test_block_page_holds_for_twelve_hours(run) -> None:
     run.html = BLOCK
     run.invoke()
-    assert _until(run) == T0 + timedelta(hours=4)
+    assert _until(run) == T0 + timedelta(hours=12)
 
 
 def test_resumes_exactly_at_resume_time(run) -> None:
@@ -190,7 +190,7 @@ def test_curl_cffi_login_error_records_a_login_failure(monkeypatch, tmp_path) ->
     assert state["do_not_contact_before"] is not None
 
 
-def test_login_429_records_one_hour_and_denies_projection_fetch(monkeypatch, tmp_path) -> None:
+def test_login_429_holds_four_hours_and_denies_projection_fetch(monkeypatch, tmp_path) -> None:
     service = EtrService("u", "p", now=lambda: T0)
     monkeypatch.setattr(service, "COOKIE_FILE", str(tmp_path / "cookies.pkl"))
     monkeypatch.setattr(service.session, "get", lambda *_a, **_kw: SimpleNamespace(status_code=429, text=""))
@@ -207,9 +207,9 @@ def test_login_429_records_one_hour_and_denies_projection_fetch(monkeypatch, tmp
         service_factory=lambda *_a, **_kw: service,
     )
 
-    assert decision == CooldownDecision(False, "rate_limited", T0 + timedelta(hours=1))
+    assert decision == CooldownDecision(False, "rate_limited", T0 + timedelta(hours=4))
     state = json.loads(path.read_text())
-    assert state["failure_count"] == 1
+    assert state["failure_count"] == 3
     assert state["last_category"] == "rate_limited"
 
 

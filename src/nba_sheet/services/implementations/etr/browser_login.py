@@ -14,6 +14,8 @@ import fcntl
 import logging
 import os
 from dataclasses import dataclass
+from datetime import UTC
+from functools import partial
 from pathlib import Path
 from time import monotonic, sleep
 from typing import IO, Any
@@ -21,7 +23,9 @@ from typing import IO, Any
 from playwright.sync_api import Error as PlaywrightError
 from playwright.sync_api import sync_playwright
 
+from nba_sheet import clock
 from nba_sheet.paths import repo_file
+from nba_sheet.services.etr_sign_ins import take_sign_in
 from nba_sheet.services.implementations.etr.browser_network import BrowserNetworkGuard
 from nba_sheet.services.implementations.etr.classifier import (
     ERROR_CATEGORY,
@@ -38,6 +42,7 @@ DEBUG_SCREENSHOT_PATH = str(repo_file("etr_login_debug.png"))
 PROFILE_DIR = str(repo_file("etr_browser_profile"))
 
 logger = logging.getLogger(__name__)
+_now = partial(clock.now, UTC)
 
 
 class BrowserLoginError(RuntimeError):
@@ -52,16 +57,19 @@ class EtrRateLimitedError(BrowserLoginError):
     """Raised when an ETR navigation returns HTTP 429."""
 
 
+class EtrLockedOutError(BrowserLoginError):
+    """Raised when ETR says the account or address is temporarily locked out."""
+
+
+class EtrSignInCappedError(BrowserLoginError):
+    """Raised instead of submitting credentials when the day's sign-in limit is reached."""
+
+
 def browser_failure_category(exc: Exception) -> str:
     """Map a browser exception to a failure category name; unknown exceptions are `error`."""
-    if isinstance(exc, EtrAccountBlockedError):
-        return EtrPageCategory.ACCOUNT_BLOCKED.value
-    if isinstance(exc, EtrRateLimitedError):
-        return EtrPageCategory.RATE_LIMITED.value
-    if isinstance(exc, EtrResponseUnreadableError):
-        return EtrPageCategory.RESPONSE_UNINSPECTABLE.value
-    if isinstance(exc, BrowserLoginError):
-        return EtrPageCategory.SIGN_IN_REQUIRED.value
+    for kind, category in _FAILURE_CATEGORIES:
+        if isinstance(exc, kind):
+            return category.value
     return ERROR_CATEGORY
 
 
@@ -72,6 +80,8 @@ def _check_terminal(response: Any, html: str, where: str) -> None:
 def _raise_terminal(category: EtrPageCategory | None, where: str) -> None:
     if category is EtrPageCategory.RATE_LIMITED:
         raise EtrRateLimitedError(f"ETR returned HTTP 429 at {where}.")
+    if category is EtrPageCategory.LOCKED_OUT:
+        raise EtrLockedOutError(f"ETR lockout page seen at {where}.")
     if category is EtrPageCategory.ACCOUNT_BLOCKED:
         raise EtrAccountBlockedError(f"ETR account blocked page seen at {where}.")
 
@@ -85,6 +95,17 @@ def _check_network(guard: BrowserNetworkGuard | None) -> None:
         _raise_terminal(guard.category, "browser response")
         if guard.error is not None:
             raise EtrResponseUnreadableError(guard.error)
+
+
+# First match wins, so every subclass comes before BrowserLoginError.
+_FAILURE_CATEGORIES = (
+    (EtrAccountBlockedError, EtrPageCategory.ACCOUNT_BLOCKED),
+    (EtrRateLimitedError, EtrPageCategory.RATE_LIMITED),
+    (EtrLockedOutError, EtrPageCategory.LOCKED_OUT),
+    (EtrSignInCappedError, EtrPageCategory.SIGN_IN_CAPPED),
+    (EtrResponseUnreadableError, EtrPageCategory.RESPONSE_UNINSPECTABLE),
+    (BrowserLoginError, EtrPageCategory.SIGN_IN_REQUIRED),
+)
 
 
 @dataclass(frozen=True)
@@ -124,6 +145,8 @@ def _save_debug_screenshot(page: Any) -> str:
 
 
 def log_in(page: Any, username: str, password: str, *, guard: BrowserNetworkGuard | None = None) -> None:
+    if not take_sign_in("nba", _now()):  # only NBA and the diagnostics use the browser
+        raise EtrSignInCappedError("The daily ETR sign-in limit is reached.")
     response = page.goto(LOGIN_URL, wait_until="load")
     _check_network(guard)
     _check_terminal(response, page.content(), "login form")

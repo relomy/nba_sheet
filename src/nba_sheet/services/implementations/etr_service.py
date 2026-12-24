@@ -9,6 +9,7 @@ from curl_cffi import requests as curl_requests
 from nba_sheet import config as app_config
 from nba_sheet.clock import Now
 from nba_sheet.services.cookie_session_service import CookieSessionService
+from nba_sheet.services.etr_sign_ins import SignInSport, take_sign_in
 from nba_sheet.services.implementations.etr.browser_login import acquire_lock
 from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, is_etr_url, terminal_category
 
@@ -58,6 +59,8 @@ class EtrService(CookieSessionService):
         self.username = username
         self.password = password
         self.login_attempted = False
+        self.sign_in_sport: SignInSport = "nba"  # whose share of the daily limit the next sign-in uses
+        self.sign_in_capped = False  # the last login was stopped by that limit
         self.terminal_failure: EtrPageCategory | None = None
         self._terminal_response: curl_requests.Response | None = None
 
@@ -102,6 +105,7 @@ class EtrService(CookieSessionService):
     def login(self) -> None:
         """Log in to ETR, reusing stored cookies when possible."""
         self.login_attempted = True
+        self.sign_in_capped = False
         if self.terminal_failure is not None:
             return
         # Attempt to load cookies from file if available
@@ -119,6 +123,9 @@ class EtrService(CookieSessionService):
             self.logger.warning("Login failed.")
 
     def _submit_credentials(self) -> bool:
+        if not take_sign_in(self.sign_in_sport, self._now()):
+            self.sign_in_capped = True
+            return False
         # Payload for the login form
         payload = {
             "log": self.username,

@@ -126,28 +126,17 @@ def test_cooldown_cap_is_thirty_minutes_inside_the_window(tmp_path) -> None:
 
 
 @pytest.mark.parametrize(
-    ("now", "window", "wait"),
-    [
-        (NOON, WINDOW, 4 * HOUR),
-        (START - 30 * MIN, WINDOW, 30 * MIN),
-        (START + 10 * MIN, WINDOW, 30 * MIN),
-        (NOON, None, 4 * HOUR),
-    ],
+    ("now", "window"),
+    [(NOON, WINDOW), (START - 90 * MIN, WINDOW), (START - 30 * MIN, WINDOW), (START + 10 * MIN, WINDOW), (NOON, None)],
 )
-def test_block_page_starts_the_cap_in_force(tmp_path, now, window, wait) -> None:
+def test_block_page_hold_is_never_shortened_by_the_slate_window(tmp_path, now, window) -> None:
     clock = FakeClock(now)
     cooldown = _cooldown(tmp_path, clock, window)
     cooldown.begin()
     cooldown.record_failure(ACCOUNT_BLOCKED)
-    assert _until(tmp_path) == now + wait
-
-
-def test_block_page_before_the_window_is_bounded_by_the_window_start(tmp_path) -> None:
-    clock = FakeClock(START - 90 * MIN)
-    cooldown = _cooldown(tmp_path, clock)
-    cooldown.begin()
-    cooldown.record_failure(ACCOUNT_BLOCKED)
-    assert _until(tmp_path) == START
+    assert _until(tmp_path) == now + 12 * HOUR
+    clock.now = now + 12 * HOUR - MIN
+    assert not _cooldown(tmp_path, clock, window).peek().allowed
 
 
 def test_failure_after_a_block_stays_at_the_cap(tmp_path) -> None:

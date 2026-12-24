@@ -180,6 +180,11 @@ def _check_rendered_html(path: Path) -> int:
     return 0 if result["usable_rows"] else 1
 
 
+def _record_sign_in_limit(result: dict[str, object], service: EtrService) -> None:
+    if service.sign_in_capped:
+        result["category"] = EtrPageCategory.SIGN_IN_CAPPED.value
+
+
 def _configured_service(now: Now) -> EtrService:
     load_dotenv()
     config = load_config()
@@ -196,6 +201,7 @@ def main() -> int:
         service.COOKIE_FILE = str(Path(directory) / "cookies.pkl")
         service.login()
         result["authenticated"] = service.is_logged_in
+        _record_sign_in_limit(result, service)
         if service.is_logged_in:
             response = service.get(url)
             result["status"] = response.status_code

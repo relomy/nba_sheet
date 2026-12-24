@@ -70,7 +70,7 @@ def test_block_page_from_the_login_uses_the_block_cooldown_without_the_browser(r
     run.invoke()
     assert run.browser_starts == 0
     assert run.state()["last_category"] == ACCOUNT_BLOCKED
-    assert run.until() == T0 + timedelta(hours=4)
+    assert run.until() == T0 + timedelta(hours=12)
 
 
 def test_requests_success_clears_the_cooldown(run) -> None:

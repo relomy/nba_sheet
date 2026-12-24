@@ -54,13 +54,13 @@ def test_failures_grow_cooldown_to_cap(tmp_path, failures, hours) -> None:
     assert datetime.fromisoformat(state["do_not_contact_before"]) == clock.now + timedelta(hours=hours)
 
 
-def test_block_jumps_to_four_hours_and_next_failure_stays_capped(tmp_path) -> None:
+def test_block_holds_twelve_hours_and_next_failure_stays_capped(tmp_path) -> None:
     clock = FakeClock()
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("account_blocked")
-    assert datetime.fromisoformat(_state(tmp_path)["do_not_contact_before"]) == T0 + timedelta(hours=4)
-    clock.now = T0 + timedelta(hours=4)
+    assert datetime.fromisoformat(_state(tmp_path)["do_not_contact_before"]) == T0 + timedelta(hours=12)
+    clock.now = T0 + timedelta(hours=12)
     cooldown = _cooldown(tmp_path, clock)
     assert cooldown.begin().allowed
     cooldown.record_failure("sign_in_required")
@@ -72,7 +72,7 @@ def test_active_cooldown_blocks_until_exactly_resume_time(tmp_path) -> None:
     cooldown = _cooldown(tmp_path, clock)
     cooldown.begin()
     cooldown.record_failure("account_blocked")
-    resume = T0 + timedelta(hours=4)
+    resume = T0 + timedelta(hours=12)
 
     clock.now = resume - timedelta(seconds=1)
     decision = _cooldown(tmp_path, clock).begin()
