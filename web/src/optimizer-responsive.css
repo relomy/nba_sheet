@@ -7,7 +7,8 @@
 body{background:var(--page);color:var(--text)}
 button:focus-visible,input:focus-visible,select:focus-visible{outline-color:var(--accent-color)}
 .nav-context,.slate-badge,.hero-sub,.hero-row h1,.strip-item strong,.panel-heading h2,.player-name,.player-table td,.salary-label-row strong,.slot-player strong,.slot-stats strong{color:var(--text)}
-.eyebrow-rule,.live-dot,.sample-pip,.engine-dot,.footer-dot{color:var(--accent-color);background-color:var(--accent-color)}
+.eyebrow-rule,.live-dot,.sample-pip,.engine-dot{color:var(--accent-color);background-color:var(--accent-color)}
+.footer-dot{color:var(--accent-color)}
 .context-kicker,.eyebrow,.section-overline,.strip-label,.player-meta,.muted,.pool-footer,.salary-foot,.roster-title,.slot-player span,.solver-foot,.page-footer,.hero-sub{color:var(--muted-text)}
 .ghost-btn,.secondary-btn,.slate-badge,.subtle-icon,.filter-wrap,.searchbox,.lineup-status,.count-pill,.slot-code{border-color:var(--border)}
 .ghost-btn,.secondary-btn,.filter-wrap,.lineup-status,.slot-code,.strip-icon,.count-pill{background:var(--surface-raised);color:var(--text)}

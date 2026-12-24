@@ -1,8 +1,7 @@
 /* The NFL page sits on the design's white in light theme; the NBA page keeps its grey. */
 :root[data-theme="light"] .app-shell.sport-nfl{--page:#fff;--surface:#f1f4f8;--surface-raised:#fff;--border:#cfd8e3;--subtle-text:#5f6e85;--seg-track:#f1f4f8}
 .app-shell.sport-nfl{background:var(--page)}
-.sport-nfl .app-header-inner,.sport-nfl .page-wrap{max-width:1040px;padding-left:20px;padding-right:20px}
-.sport-nfl .page-wrap{padding-top:4px;padding-bottom:26px}
+.sport-nfl .page-wrap{padding:4px var(--gutter) 26px}
 .nfl-view{font-variant-numeric:tabular-nums;line-height:1.35}
 .nfl-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0}
 .nfl-heading h1{margin:0;color:var(--text);font-size:21px;line-height:1.2;font-weight:680;letter-spacing:-.015em;white-space:nowrap}
@@ -40,6 +39,7 @@
 .nfl-table td .nfl-sorted{font-weight:700}
 .nfl-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:620}
 .nfl-name-short{display:none}
+.nfl-name-short b{font-weight:inherit}
 .nfl-pos{font-weight:700;color:var(--muted-text)}
 .nfl-who .nfl-pos{margin-right:5px}
 .nfl-pos[data-pos="QB"]{color:var(--danger)}
@@ -47,9 +47,13 @@
 .nfl-pos[data-pos="WR"]{color:var(--accent-color)}
 .nfl-pos[data-pos="TE"]{color:var(--warning)}
 .nfl-view :is(button,select):focus-visible,.nfl-search input:focus-visible{outline:2px solid var(--accent-color);outline-offset:-2px}
+@media(min-width:701px){.nfl-controls{padding-bottom:12px}}
+/* In between, the name gives way first so every column stays on screen. */
+@media(min-width:701px) and (max-width:999px){.nfl-table .nfl-name{max-width:clamp(130px,20vw,260px)}.nfl-table td,.nfl-table th button{padding-left:4px;padding-right:4px}}
+/* Wide enough for every column to get an even share beside a capped player column. */
+@media(min-width:1000px){.nfl-table{table-layout:fixed}.nfl-table th.nfl-who{width:280px}}
 @media(max-width:700px){
 .sport-nfl .page-wrap{padding:0}
-.sport-nfl .app-header-inner{padding-left:14px;padding-right:14px}
 .nfl-view{container-type:inline-size;padding-bottom:4px}
 .nfl-heading{padding:12px 14px}
 .nfl-fresh span,.nfl-fresh time{display:block;white-space:nowrap}
