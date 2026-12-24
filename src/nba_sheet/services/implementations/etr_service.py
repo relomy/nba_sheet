@@ -65,6 +65,7 @@ class EtrService(CookieSessionService):
         self.username = username
         self.password = password
         self.login_attempted = False
+        self.challenged = False  # Cloudflare challenged the latest response
         self.sign_in_sport: SignInSport = "nba"  # whose share of the daily limit the next sign-in uses
         self.sign_in_capped = False  # the last login was stopped by that limit
         self.sign_in_counted = False  # the last login went past the saved session to a counted sign-in
@@ -76,6 +77,7 @@ class EtrService(CookieSessionService):
         return self.terminal_failure is EtrPageCategory.ACCOUNT_BLOCKED
 
     def _stop_on(self, response: curl_requests.Response) -> bool:
+        self.challenged = getattr(response, "headers", {}).get("cf-mitigated") == "challenge"
         category = terminal_category(getattr(response, "status_code", 200), response.text)
         if category is None:
             return False

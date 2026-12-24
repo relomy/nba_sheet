@@ -7,13 +7,34 @@ uv run --locked python -m nba_sheet.cli.check_etr
 ```
 
 The check uses the same configuration loader and projections URL as the updater.
-It creates a temporary cookie file and does not change saved cookies, projection
-files, update timestamps, Google Sheets, or notifications. Output contains only
-the URL, authentication outcome, HTTP status, content type, projection row count,
-usable player count, and parsed update timestamp. Usable players need a team,
-recognized DraftKings position, positive salary, and finite positive points.
-A failed login or no usable projections returns a
-nonzero exit code. It does not print credentials or response HTML.
+By default it does not sign in: it tries the updater's saved session
+(`cookies_etr.pkl`) on a temporary copy, so the updater's file is never changed or
+deleted. ETR appears to keep one active session per account (not proven), so a
+fresh sign-in can log the updater out. The check does not change projection files,
+update timestamps, Google Sheets, or notifications. Output contains only the URL,
+authentication outcome, HTTP status, content type, projection row count, usable
+player count, parsed update timestamp and the fields below. Usable players need a
+team, recognized DraftKings position, positive salary, and finite positive points.
+No accepted session or no usable projections returns a nonzero exit code. It does
+not print credentials, cookies or response HTML.
+
+Without an accepted saved session, nothing is submitted and no sign-in is counted.
+`error` is then `no_usable_saved_session` (the file is missing, expired or
+unreadable) or `saved_session_rejected` (ETR did not accept it). A Cloudflare
+challenge or a block is reported as `category` instead, without either value.
+
+To sign in on purpose:
+
+```bash
+uv run --locked python -m nba_sheet.cli.check_etr --sign-in
+```
+
+This submits the credentials once, counted toward the daily limit, even if the
+saved session still works. It may end other ETR sessions on the account. On
+success it replaces the updater's cookie file, so the updater continues on the new
+login, and reports `session_saved: true` (`false`, with a nonzero exit code, when
+the file could not be written). A failed sign-in leaves the file as it was.
+`--sign-in` cannot be combined with `--chromium` or `--rendered-html`.
 
 Configuration normally comes from the repository's `config.json`, with top-level
 `etr_username` and `etr_password` fields. `NBA_SHEET_CONFIG_FILE` can select a
@@ -60,7 +81,8 @@ an HTML capture explicitly:
 uv run --locked python -m nba_sheet.cli.check_etr --rendered-html /path/to/etr-debug.html
 ```
 
-This uses the updater's persistent browser profile and lock. The output file may
+This uses the updater's persistent browser profile and lock. It signs in (counted)
+when that profile has no working session, even without `--sign-in`. The output file may
 contain authenticated page data. The updater itself does not write this HTML.
 
 ## Failure fields and the ETR cooldown
@@ -119,8 +141,8 @@ and cooldown outcomes.
 later block never shortens a longer block hold.
 
 Sign-in attempts are also limited per day (`docs/outputs.md`,
-`etr_sign_ins.json`), and `check_etr` uses the NBA share: the default mode signs
-in every time it runs.
+`etr_sign_ins.json`), and `check_etr --sign-in` uses the NBA share. The default
+mode submits no credentials.
 
 An active cooldown also logs a warning with the same category
 and time. When none is active, or the state file is missing or unreadable, the keys are
@@ -133,8 +155,8 @@ one exception: a block, lockout or 429 the check sees is recorded as a cooldown.
 While such a hold is active every mode reports it and exits 1 without contacting
 ETR. Other cooldowns do not stop the check, and other failures record nothing.
 
-Every probe counts as ETR activity. Each mode contacts ETR (a login, a
-projections request, or a browser session), and ETR can count these against the
+Every probe counts as ETR activity. Each mode contacts ETR (a session check, a
+sign-in, a projections request, or a browser session), and ETR can count these against the
 account just as it counts updater traffic. While a cooldown is active, and
 especially after `account_blocked`, `locked_out` or `rate_limited`, do not run `check_etr` repeatedly; wait for
 the `until` time.

@@ -28,6 +28,7 @@ class CookieSessionService:
         self._now = now
         self.session: Any = self._new_session()
         self.is_logged_in = False
+        self.saved_session_tried = False  # a load got as far as asking the server
 
     def _new_session(self) -> Any:
         """Build the HTTP session; subclasses override to change the client."""
@@ -40,13 +41,15 @@ class CookieSessionService:
     def _cookie_file_access(self) -> AbstractContextManager:
         return nullcontext()
 
-    def save_cookies(self) -> None:
-        """Persist session cookies with a timestamp to the configured cookie file."""
+    def save_cookies(self) -> bool:
+        """Persist session cookies with a timestamp to the configured cookie file; False when that failed."""
         try:
             self._replace_cookie_file()
             self.logger.info("Cookies saved successfully.")
         except (OSError, pickle.PickleError, TypeError, AttributeError, ValueError, RecursionError) as ex:
             self.logger.error("Failed to save cookies: %s", ex)
+            return False
+        return True
 
     def _replace_cookie_file(self) -> None:
         target = Path(self.COOKIE_FILE)
@@ -74,6 +77,7 @@ class CookieSessionService:
             self.logger.info("Cookies have expired.")
             return False
         self.session.cookies.update(cookies)
+        self.saved_session_tried = True
         if self.verify_login():
             self.is_logged_in = True
             return True
