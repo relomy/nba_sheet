@@ -10,7 +10,7 @@ import re
 from collections.abc import Callable
 from contextlib import contextmanager
 from dataclasses import dataclass
-from datetime import UTC, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
@@ -22,7 +22,7 @@ from nba_sheet.services.etr_nfl_page import EtrPage, handle_unparsed_page
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.classifier import EtrPageCategory
-from nba_sheet.services.nfl_saved import save_nfl_rows
+from nba_sheet.services.nfl_saved import NflSavedError, load_nfl_rows, save_nfl_rows
 from nba_sheet.services.sheet_config import SheetNames, SheetRanges
 
 if TYPE_CHECKING:
@@ -41,15 +41,11 @@ _MAIN_WINDOWS = (
     (time(10), time(12), time(15)),
     (time(8), time(9), time(12), time(12, 45), time(15, 45)),
 )
-_SHOWDOWN_WINDOWS = (
-    (time(10), time(19), time(20)),
-    (),
-    (),
-    (time(19), time(20)),
-    (),
-    (time(19),),
-    (time(19), time(20)),
-)
+# The repo has no NFL schedule source and a standalone game can fall on any day, so every day is checked.
+_LATE_SHOWDOWN = time(19, 30)  # after inactives for an 8:15 kickoff
+_SHOWDOWN_DAY = (time(11), time(14), time(17), _LATE_SHOWDOWN)
+# Sunday's standalone game is at night, and its Main windows already take the day.
+_SHOWDOWN_WINDOWS = (*(_SHOWDOWN_DAY,) * 6, (time(17), _LATE_SHOWDOWN))
 _MAIN_URL = "https://establishtherun.com/draftkings-fanduel-yahoo-projections/"
 _SHOWDOWN_URL = "https://establishtherun.com/draftkings-showdown-and-fanduel-single-game-projections/"
 _SHOWDOWN_HEADERS = [
@@ -125,6 +121,15 @@ class NflState:
         path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(path, window)
         return True
+
+    def record_new_slate(self, day: date) -> None:
+        atomic_write_text(self.cooldown_path.with_suffix(".nfl-slate.txt"), day.isoformat())
+
+    def new_slate_saved(self, day: date) -> bool:
+        try:
+            return self.cooldown_path.with_suffix(".nfl-slate.txt").read_text(encoding="utf-8") == day.isoformat()
+        except FileNotFoundError:
+            return False
 
     def browser_lock(self):
         return browser_login.acquire_lock(self.browser_lock_path)
@@ -266,7 +271,19 @@ def _publish_rows(
 ) -> None:
     """Write the worksheet, then save the parsed rows; Main's time is ETR's, Showdown's is when it was fetched."""
     written = _write_if_newer(sheet, stamp, rows) if source == "Main" else _write_if_changed(sheet, rows, stamp)
+    new_slate = source == "Showdown" and written and _adds_a_slate(players)
     _save_nfl(state, source, stamp, players, written)
+    if new_slate:
+        state.record_new_slate(stamp.astimezone(_EASTERN).date())
+
+
+def _adds_a_slate(players: list[dict]) -> bool:
+    """Whether these Showdown rows name a slate the saved rows do not. Call before saving them."""
+    try:
+        saved = load_nfl_rows(config.nfl_saved_path("Showdown"), "Showdown").players
+    except NflSavedError:
+        return True
+    return bool({str(p.get("slate")) for p in players} - {str(p.get("slate")) for p in saved})
 
 
 def _save_nfl(state: NflState, source: str, time: datetime, players: list[dict], written: bool) -> None:
@@ -353,16 +370,26 @@ def _nfl_step(stage: str):
         raise
 
 
+def _due_source(eastern: datetime, state: NflState) -> tuple[str, str] | None:
+    """The scheduled source, unless today's new Showdown slate is saved and only the late refresh remains."""
+    scheduled = _scheduled_source(eastern)
+    early_showdown = scheduled is not None and scheduled[0] == "Showdown" and eastern.time() < _LATE_SHOWDOWN
+    if early_showdown and state.new_slate_saved(eastern.date()):
+        logger.info("ETR NFL Showdown fetch skipped: a new slate was saved today; next is the late refresh")
+        return None
+    return scheduled
+
+
 def publish_nfl_projections(services: Services, now: datetime, *, state: NflState | None = None) -> None:
     eastern = now.astimezone(_EASTERN)
     if not is_nfl_season(eastern):
         logger.info("ETR NFL fetch skipped: off-season")
         return
-    scheduled = _scheduled_source(eastern)
+    state = state or NflState(config.etr_cooldown_path(), browser_login.LOCK_PATH)
+    scheduled = _due_source(eastern, state)
     if scheduled is None:
         return
     source, window = scheduled
-    state = state or NflState(config.etr_cooldown_path(), browser_login.LOCK_PATH)
     lock = state.attempt_lock()
     if lock is None:
         logger.info("ETR NFL fetch skipped: another NFL attempt is in flight")

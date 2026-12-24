@@ -38,7 +38,7 @@ def test_showdown_publishes_all_draftkings_slates_with_fetch_metadata(nfl_state,
     ]
     assert body.args[1] == "A3"
     assert body.kwargs == {"sheet_name": "ETR NFL Showdown"}
-    assert meta.args[0][0][:3] == ["Fetched At (UTC)", "2026-12-18T00:02:00+00:00", "Content Hash"]
+    assert meta.args[0][0][:3] == ["Fetched At (UTC)", "2026-12-18T00:32:00+00:00", "Content Hash"]
     assert [r.getMessage() for r in caplog.records] == [
         "ETR NFL Showdown fetch started",
         "ETR NFL Showdown fetched players=3 slates=2",
@@ -56,7 +56,7 @@ def test_showdown_unchanged_reordered_content_writes_nothing(nfl_state, caplog):
     assert reordered != showdown_html(original)
     second = _showdown_services(nfl_state, reordered, [["Fetched At (UTC)", "x", "Content Hash", digest]])
 
-    etr_nfl.publish_nfl_projections(second, SHOWDOWN_NOW + timedelta(days=4, hours=1), state=nfl_state)
+    etr_nfl.publish_nfl_projections(second, SHOWDOWN_NOW + timedelta(days=4), state=nfl_state)
 
     second.sheet.clear_sheet_range.assert_not_called()
     second.sheet.write_values_to_sheet_range.assert_not_called()
@@ -109,10 +109,73 @@ def test_showdown_window_edges_and_season(nfl_state):
     eastern = ZoneInfo("America/New_York")
     key = etr_nfl._window_key
     sd = etr_nfl._SHOWDOWN_WINDOWS
-    assert key(datetime(2026, 12, 17, 19, 0, tzinfo=eastern), sd)
-    assert key(datetime(2026, 12, 17, 19, 4, 59, tzinfo=eastern), sd)
-    assert key(datetime(2026, 12, 17, 19, 5, tzinfo=eastern), sd) is None
-    assert key(datetime(2026, 12, 14, 10, 0, tzinfo=eastern), sd)
+    assert key(datetime(2026, 12, 17, 19, 30, tzinfo=eastern), sd)
+    assert key(datetime(2026, 12, 17, 19, 34, 59, tzinfo=eastern), sd)
+    assert key(datetime(2026, 12, 17, 19, 35, tzinfo=eastern), sd) is None
+
+
+@pytest.mark.parametrize(
+    ("day", "hours"),
+    [  # a week of December 2026, Monday 21st to Sunday 27th
+        *[(day, ["11:00", "14:00", "17:00", "19:30"]) for day in range(21, 27)],
+        (27, ["17:00", "19:30"]),
+    ],
+)
+def test_showdown_windows_for_each_day_of_the_week(day, hours):
+    start = datetime(2026, 12, day, tzinfo=ZoneInfo("America/New_York"))
+    minutes = [start + timedelta(minutes=minute) for minute in range(0, 24 * 60, 5)]
+    assert [f"{m:%H:%M}" for m in minutes if etr_nfl._window_key(m, etr_nfl._SHOWDOWN_WINDOWS)] == hours
+
+
+@pytest.mark.parametrize("day", range(21, 28))
+def test_no_showdown_window_is_hidden_by_a_main_window(day):
+    date = datetime(2026, 12, day, tzinfo=ZoneInfo("America/New_York"))
+    for scheduled in etr_nfl._SHOWDOWN_WINDOWS[date.weekday()]:
+        source = etr_nfl._scheduled_source(date.replace(hour=scheduled.hour, minute=scheduled.minute))
+        assert source is not None
+        assert source[0] == "Showdown"
+
+
+def _at(hour, minute=0, day=25):
+    return datetime(2026, 12, day, hour, minute, tzinfo=ZoneInfo("America/New_York"))
+
+
+def _run_at(nfl_state, when, html=SHOWDOWN_HTML, prior=None):
+    services = _showdown_services(nfl_state, html, prior)
+    services.etr_cooldown = EtrCooldown(nfl_state.cooldown_path, lambda: when)
+    etr_nfl.publish_nfl_projections(services, when, state=nfl_state)
+    return services
+
+
+def _stored_hash(services):
+    return [["Fetched At (UTC)", "x", "Content Hash", services.sheet.write_values_to_sheet_range.call_args[0][0][0][3]]]
+
+
+def test_after_a_new_slate_is_saved_only_the_late_refresh_contacts_etr(nfl_state):
+    _run_at(nfl_state, _at(11)).etr_service.get.assert_called_once()
+    _run_at(nfl_state, _at(14)).etr_service.get.assert_not_called()
+    _run_at(nfl_state, _at(17)).etr_service.get.assert_not_called()
+    _run_at(nfl_state, _at(19, 30)).etr_service.get.assert_called_once()
+    _run_at(nfl_state, _at(11, day=26)).etr_service.get.assert_called_once()
+
+
+def test_changed_numbers_for_the_saved_slates_do_not_stop_the_retries(nfl_state):
+    first = _run_at(nfl_state, _at(19, 30, day=24))
+    rows = showdown_rows()
+    rows[0]["projection"] = 11
+
+    _run_at(nfl_state, _at(11), showdown_html(rows), _stored_hash(first))
+
+    _run_at(nfl_state, _at(14)).etr_service.get.assert_called_once()
+
+
+def test_a_page_not_posted_yet_is_retried_without_any_cooldown(nfl_state):
+    message = showdown_html([{"message": "Projections are not available yet"}])
+    for hour in (11, 14, 17):
+        services = _run_at(nfl_state, _at(hour), message)
+        services.etr_service.get.assert_called_once()
+        services.sheet.write_values_to_sheet_range.assert_not_called()
+    assert not services.etr_cooldown.contact_hold_active()
 
 
 def test_nfl_season_boundaries_are_inclusive():
@@ -127,9 +190,9 @@ def test_showdown_windows_follow_eastern_time_across_dst():
     eastern = ZoneInfo("America/New_York")
     sd = etr_nfl._SHOWDOWN_WINDOWS
     key = etr_nfl._window_key
-    # 19:00 EDT (UTC-4) and 19:00 EST (UTC-5) are both windows
-    assert key(datetime(2026, 9, 10, 23, 1, tzinfo=UTC).astimezone(eastern), sd)
-    assert key(datetime(2026, 12, 18, 0, 1, tzinfo=UTC).astimezone(eastern), sd)
+    # 19:30 EDT (UTC-4) and 19:30 EST (UTC-5) are both windows
+    assert key(datetime(2026, 9, 10, 23, 31, tzinfo=UTC).astimezone(eastern), sd)
+    assert key(datetime(2026, 12, 18, 0, 31, tzinfo=UTC).astimezone(eastern), sd)
 
 
 def test_showdown_window_claimed_once(nfl_state):
@@ -147,7 +210,7 @@ def test_showdown_changed_content_replaces_rows_and_changes_hash(nfl_state):
     rows[0]["projection"] = 11
     second = _showdown_services(nfl_state, showdown_html(rows), [["Fetched At (UTC)", "x", "Content Hash", digest]])
 
-    etr_nfl.publish_nfl_projections(second, SHOWDOWN_NOW + timedelta(days=4, hours=1), state=nfl_state)
+    etr_nfl.publish_nfl_projections(second, SHOWDOWN_NOW + timedelta(days=4), state=nfl_state)
 
     body, meta = second.sheet.write_values_to_sheet_range.call_args_list
     assert body.args[0][3][5] == "11"
@@ -161,7 +224,7 @@ def test_showdown_failed_publication_is_republished_in_a_later_window(nfl_state)
         etr_nfl.publish_nfl_projections(failing, SHOWDOWN_NOW, state=nfl_state)
 
     later = _showdown_services(nfl_state)  # the sheet never stored a hash
-    etr_nfl.publish_nfl_projections(later, SHOWDOWN_NOW + timedelta(hours=1), state=nfl_state)
+    etr_nfl.publish_nfl_projections(later, SHOWDOWN_NOW + timedelta(days=1), state=nfl_state)
 
     assert later.sheet.write_values_to_sheet_range.call_count == 2
 

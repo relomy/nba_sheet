@@ -8,7 +8,7 @@ from zoneinfo import ZoneInfo
 
 FIXTURES = Path(__file__).parent / "fixtures"
 NOW = datetime(2026, 12, 19, 10, tzinfo=ZoneInfo("America/New_York"))
-SHOWDOWN_NOW = datetime(2026, 12, 17, 19, 2, tzinfo=ZoneInfo("America/New_York"))
+SHOWDOWN_NOW = datetime(2026, 12, 17, 19, 32, tzinfo=ZoneInfo("America/New_York"))
 HTML = (FIXTURES / "etr_nfl_main.html").read_text(encoding="utf-8")
 SHOWDOWN_HTML = (FIXTURES / "etr_nfl_showdown.html").read_text(encoding="utf-8")
 
