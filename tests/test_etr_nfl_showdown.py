@@ -147,26 +147,17 @@ def _run_at(nfl_state, when, html=SHOWDOWN_HTML, prior=None):
     return services
 
 
-def _stored_hash(services):
-    return [["Fetched At (UTC)", "x", "Content Hash", services.sheet.write_values_to_sheet_range.call_args[0][0][0][3]]]
-
-
-def test_after_a_new_slate_is_saved_only_the_late_refresh_contacts_etr(nfl_state):
-    _run_at(nfl_state, _at(11)).etr_service.get.assert_called_once()
-    _run_at(nfl_state, _at(14)).etr_service.get.assert_not_called()
-    _run_at(nfl_state, _at(17)).etr_service.get.assert_not_called()
-    _run_at(nfl_state, _at(19, 30)).etr_service.get.assert_called_once()
-    _run_at(nfl_state, _at(11, day=26)).etr_service.get.assert_called_once()
-
-
-def test_changed_numbers_for_the_saved_slates_do_not_stop_the_retries(nfl_state):
-    first = _run_at(nfl_state, _at(19, 30, day=24))
+def test_a_slate_posted_after_an_earlier_one_was_saved_is_fetched_at_the_next_window(nfl_state):
     rows = showdown_rows()
-    rows[0]["projection"] = 11
+    early_game = [row for row in rows if row["slate"] == "KC@DEN"]
+    _run_at(nfl_state, _at(11), showdown_html(early_game))
 
-    _run_at(nfl_state, _at(11), showdown_html(rows), _stored_hash(first))
+    services = _run_at(nfl_state, _at(14), showdown_html(rows))
 
-    _run_at(nfl_state, _at(14)).etr_service.get.assert_called_once()
+    published = services.sheet.write_values_to_sheet_range.call_args_list[0].args[0]
+    assert {row[3] for row in published[1:]} == {"KC@DEN", "BUF@MIA"}
+    for hour, minute in ((17, 0), (19, 30)):
+        _run_at(nfl_state, _at(hour, minute)).etr_service.get.assert_called_once()
 
 
 def test_a_page_not_posted_yet_is_retried_without_any_cooldown(nfl_state):
