@@ -43,8 +43,6 @@ describe("useSolver", () => {
     workers[0].reply(success("1"));
 
     expect(result.current.status).toBe("idle");
-    expect(result.current.lineup).toEqual([pick]);
-    expect(result.current.isStale).toBe(false);
     expect(onSolved).toHaveBeenCalledWith([pick]);
     expect(workers[0].terminated).toBe(true);
   });
@@ -60,7 +58,6 @@ describe("useSolver", () => {
     expect(onSolved).not.toHaveBeenCalled();
 
     workers[1].reply(success("2"));
-    expect(result.current.lineup).toEqual([pick]);
     expect(onSolved).toHaveBeenCalledOnce();
   });
 
@@ -72,20 +69,7 @@ describe("useSolver", () => {
     expect(result.current.status).toBe("idle");
     expect(workers[0].terminated).toBe(true);
     workers[0].reply(success("1"));
-    expect(result.current.lineup).toEqual([]);
     expect(onSolved).not.toHaveBeenCalled();
-  });
-
-  it("starts and cancels the same worker when toggled twice before a render", () => {
-    const { result, workers } = setup();
-    act(() => {
-      result.current.toggleSolve();
-      result.current.toggleSolve();
-    });
-
-    expect(workers).toHaveLength(1);
-    expect(workers[0].terminated).toBe(true);
-    expect(result.current.status).toBe("idle");
   });
 
   it("surfaces infeasible results with the worker's detail", () => {
@@ -113,39 +97,6 @@ describe("useSolver", () => {
     workers[0].fail("");
 
     expect(result.current.message).toBe("The solver worker stopped unexpectedly.");
-  });
-
-  it("marks the lineup stale after a pool edit and fresh after re-solving", () => {
-    const { result, workers, rerender } = setup();
-    act(() => result.current.solve());
-    workers[0].reply(success("1"));
-    expect(result.current.isStale).toBe(false);
-
-    rerender({ players: [player("1", 99)] });
-    expect(result.current.isStale).toBe(true);
-
-    act(() => result.current.solve());
-    workers[1].reply(success("2"));
-    expect(result.current.isStale).toBe(false);
-  });
-
-  it("is never stale before a lineup exists", () => {
-    const { result, rerender } = setup();
-    rerender({ players: [player("1", 99)] });
-    expect(result.current.isStale).toBe(false);
-  });
-
-  it("reset cancels, clears the lineup and reports an empty lineup", () => {
-    const { result, workers, onSolved } = setup();
-    act(() => result.current.solve());
-    workers[0].reply(success("1"));
-    act(() => result.current.solve());
-    act(() => result.current.reset());
-
-    expect(workers[1].terminated).toBe(true);
-    expect(result.current.status).toBe("idle");
-    expect(result.current.lineup).toEqual([]);
-    expect(onSolved).toHaveBeenLastCalledWith([]);
   });
 
   it("terminates an in-flight worker on unmount", () => {

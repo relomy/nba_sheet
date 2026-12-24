@@ -39,8 +39,10 @@ alone; the static bundle holds no real data.
 
 A rejected token logs `ACCESS_DENIED reason=<why>`; unavailable keys log
 `ACCESS_KEYS_UNAVAILABLE reason=<why>` (`npx wrangler tail`). The
-dashboard shows its synthetic example on any non-200 response, with a notice
-that loading failed unless the response is 404 (nothing published yet).
+dashboard shows no lineup on any non-200 response: a 404 reads as nothing
+published yet, anything else as a failed load with Retry. Either screen offers
+Import snapshot and Show example data; the deployed build never shows the
+synthetic example unasked.
 
 ## Bindings
 
@@ -81,7 +83,8 @@ branch deploys immediately, including the Worker that serves real data, so check
 builds. Configure the feature branch as a preview branch in Workers Builds to
 get a branch preview. Wrangler Previews (`npx wrangler preview`) take their
 bindings from the `previews` block, not the top-level settings. That block is
-empty, so a preview gets no snapshot bucket and shows the synthetic example.
+empty, so a preview gets no snapshot bucket or Access variables: the Worker
+answers 403 and the dashboard shows the failed-load screen.
 `npx wrangler versions upload` and `npx wrangler deploy` use the top-level
 settings, so either one runs a feature branch's code against the production
 bucket: use the preview workflow for feature branches and reserve production
@@ -107,7 +110,7 @@ npx wrangler deploy --dry-run
 serves `index.html` for client-side routes.
 
 `npm run dev` runs no Worker; the dev server answers `/api/*` with 404, so the
-app shows the synthetic example as if nothing were published.
+app shows the synthetic example, which only the dev server does unasked.
 `npx wrangler dev` runs the built app with the Worker, which answers 403 without
 a valid Access token.
 

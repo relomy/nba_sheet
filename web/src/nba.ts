@@ -1,0 +1,129 @@
+import { eligible, SLOTS, type LineupPick, type Player, type Slot } from "./model";
+import type { SlateSnapshot } from "./snapshot";
+
+/** Every unsolved-able choice the user has made, keyed by kind and player ID: edits, locks and exclusions. */
+export type Changes = ReadonlyMap<string, number>;
+
+export function changesOf(players: Player[], source: ReadonlyMap<string, Player>): Changes {
+  return new Map(players.flatMap((player): [string, number][] => [
+    ...(player.projection !== source.get(player.id)?.projection ? [[`e:${player.id}`, player.projection] as [string, number]] : []),
+    ...(player.locked ? [[`l:${player.id}`, 1] as [string, number]] : []),
+    ...(player.excluded ? [[`x:${player.id}`, 1] as [string, number]] : []),
+  ]));
+}
+
+export const hasEdits = (changes: Changes) => [...changes.keys()].some((key) => key.startsWith("e:"));
+
+/** What the change bar says, given the current changes and those the user's lineup was solved with. */
+export function barState(now: Changes, solved: Changes | null): { text: string; canOptimize: boolean } | null {
+  const plural = (count: number, kind = "") => `${count} ${kind}change${count === 1 ? "" : "s"}`;
+  if (!solved) return now.size ? { text: plural(now.size), canOptimize: true } : null;
+  const unsolved = [...new Set([...now.keys(), ...solved.keys()])].filter((key) => now.get(key) !== solved.get(key)).length;
+  if (!unsolved) return null;
+  return now.size ? { text: plural(unsolved, "new "), canOptimize: true } : { text: "All changes undone", canOptimize: false };
+}
+
+export const totalPoints = (picks: LineupPick[]) => picks.reduce((sum, { player }) => sum + player.projection, 0);
+export const totalSalary = (picks: LineupPick[]) => picks.reduce((sum, { player }) => sum + player.salary, 0);
+
+/** The lineup with each player's current projection, lock and exclusion. */
+export const withCurrent = (picks: LineupPick[], byId: ReadonlyMap<string, Player>): LineupPick[] =>
+  picks.map(({ slot, player }) => ({ slot, player: byId.get(player.id) ?? player }));
+
+export const inSlotOrder = (picks: LineupPick[]) => [...picks].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
+
+/**
+ * The same players, legally re-seated so as many as possible keep the slot they have in `preferred`.
+ * Which slot the solver gives a player carries no meaning, and moving them would hide what changed.
+ */
+export function arrangeSlots(picks: LineupPick[], preferred: LineupPick[]): LineupPick[] {
+  const wanted = new Map(preferred.map(({ slot, player }) => [player.id, slot]));
+  const players = picks.map(({ player }) => player);
+  const seated: Player[] = [];
+  let best = picks;
+  let bestKept = -1;
+  const seat = (index: number, kept: number) => {
+    if (kept + SLOTS.length - index <= bestKept) return;
+    if (index === SLOTS.length) {
+      bestKept = kept;
+      best = seated.map((player, at) => ({ slot: SLOTS[at] as Slot, player }));
+      return;
+    }
+    for (const player of players) {
+      if (seated.includes(player) || !eligible(player, SLOTS[index])) continue;
+      seated.push(player);
+      seat(index + 1, kept + (wanted.get(player.id) === SLOTS[index] ? 1 : 0));
+      seated.pop();
+    }
+  };
+  if (picks.length === SLOTS.length) seat(0, 0);
+  return inSlotOrder(best);
+}
+
+export function compareText(mine: LineupPick[], builtIn: LineupPick[], edited: boolean): string {
+  const builtInIds = new Set(builtIn.map(({ player }) => player.id));
+  if (mine.every(({ player }) => builtInIds.has(player.id))) return "Mine is the same eight players as Built-in.";
+  // Compared as displayed, so the difference always agrees with the two totals.
+  const tenths = Math.round(totalPoints(mine) * 10) - Math.round(totalPoints(builtIn) * 10);
+  const using = edited ? ", using your projections" : "";
+  if (!tenths) return `Mine and Built-in score the same${using}.`;
+  return `Mine is ${(Math.abs(tenths) / 10).toFixed(1)} points ${tenths > 0 ? "higher" : "lower"}${using}.`;
+}
+
+/** The next half point up or down: 32.7 goes to 33.0 or 32.5, never to 33.2. */
+export function nextHalfPoint(value: number, direction: 1 | -1): number {
+  const halves = value * 2;
+  return Math.max(0, direction > 0 ? Math.floor(halves + 1e-6) + 1 : Math.ceil(halves - 1e-6) - 1) / 2;
+}
+
+/** A projection as the input shows it: exact, with at least one decimal. */
+export const editText = (value: number) => (Number(value.toFixed(1)) === value ? value.toFixed(1) : String(value));
+
+export function parseProjection(text: string): number | null {
+  const trimmed = text.trim().replace(",", ".");
+  return /^(\d+\.?\d*|\.\d+)$/.test(trimmed) ? Number(trimmed) : null;
+}
+
+export const valueOf = (player: Player) => (player.salary > 0 ? player.projection / (player.salary / 1000) : undefined);
+
+export type SortKey = "name" | "position" | "team" | "salary" | "value" | "projection" | "minutes" | "ownership" | "top";
+export const SORT_LABELS: Record<SortKey, string> = {
+  projection: "Projection", salary: "Salary", value: "Points per $1K", ownership: "Ownership", minutes: "Minutes",
+  name: "Player", position: "Position", team: "Team", top: "Top lineups",
+};
+/** The orders the phone's sort list offers; the other keys have a desktop column only. */
+export const PHONE_SORTS: SortKey[] = ["projection", "salary", "value", "ownership", "minutes", "name"];
+
+/** Players in sorted order, missing values last either way. */
+export function sortPlayers(players: Player[], key: SortKey, direction: "asc" | "desc", topLineups?: SlateSnapshot["topLineups"]): Player[] {
+  const read = (player: Player): string | number | undefined => {
+    if (key === "name") return player.name;
+    if (key === "team") return player.team;
+    if (key === "position") return player.positions.join("/");
+    if (key === "value") return valueOf(player);
+    if (key === "top") return topLineups?.appearances.get(player.id);
+    return player[key];
+  };
+  const sign = direction === "asc" ? 1 : -1;
+  return [...players].sort((a, b) => {
+    const [x, y] = [read(a), read(b)];
+    if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined);
+    return sign * (typeof x === "string" ? x.localeCompare(String(y)) : x - (y as number));
+  });
+}
+
+const HOUR = 3_600_000;
+const eastern = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...options, timeZone: "America/New_York" });
+
+export const formatDate = (value: string) => eastern({ dateStyle: "medium" }).format(new Date(value));
+export const formatDateTime = (value: string) => `${eastern({ dateStyle: "medium", timeStyle: "short" }).format(new Date(value))} ET`;
+
+/** How old the source is, how loudly to say so, and what to do about it. */
+export function freshness(updatedAt: string, now: number): { text: string; level: "ok" | "warning" | "danger"; advice: string } {
+  const hours = (now - Date.parse(updatedAt)) / HOUR;
+  if (hours < -0.1) return { text: "Source time is ahead", level: "warning", advice: "The source timestamp is ahead of this device clock; freshness could not be established." };
+  if (hours > 24) return { text: `Stale · ${Math.floor(hours / 24)}d old`, level: "danger", advice: "This snapshot's source timestamp is over 24 hours old. Verify the slate before using it." };
+  if (hours > 6) return { text: `Aging · ${Math.round(hours)}h old`, level: "warning", advice: "The source timestamp is several hours old. Check for late news before relying on it." };
+  const text = hours >= 1 ? `Updated ${Math.floor(hours)}h ago` : `Updated ${Math.max(1, Math.floor(hours * 60))}m ago`;
+  return { text, level: "ok", advice: "The source timestamp is recent. Confirm player availability before making decisions." };
+}

@@ -1,16 +1,17 @@
 # Browser snapshot contract
 
-The browser shows one complete saved slate snapshot as JSON. It opens on the
-synthetic example and fetches the published one from `/api/snapshot`
-(`docs/deploy-dashboard.md`), which replaces the example as an import would,
-unless the user has already opened the optimizer, imported a file or hidden the
-example. Someone who only opened the optimizer is told a newer snapshot is
-available and can reload to load it. If none is published (404) the example
-stays; any other failure also shows a notice, which for a snapshot that fails
-validation is the reason. A snapshot can also be
+The browser shows one complete saved slate snapshot as JSON. It fetches the
+published one from `/api/snapshot` (`docs/deploy-dashboard.md`). Until that
+request ends, the page shows its title and tabs and, after 300 ms, "Loading the
+latest lineup…"; there is no lineup, player list, Copy, Import or change bar. A
+loaded snapshot opens with its saved edits on the chosen opening tab. If none is
+published (404), or the request or validation fails, the page says which and
+offers Import snapshot and Show example data, plus Retry after a failure. The
+example appears only when asked for, except on the local dev server, which shows
+it when nothing is published. A snapshot can also be
 imported from a local file. Both go through the same validation. The dashboard
 keeps the recommendation immutable and uses the matching pool for personal
-optimizer work.
+optimizer work (see [NBA pages](#nba-pages)).
 
 ## Required shape
 
@@ -76,7 +77,7 @@ The included `web/fixtures/synthetic-example-snapshot.json` exists only to
 exercise rendering and comparison. Its source name says Synthetic fixture,
 its ID is synthetic, the UI brands it as example data, and its timestamp is a
 sentinel that the UI never presents as freshness. It is not a saved pipeline
-result. The default practice player pool has no recommendation or timestamps.
+result.
 
 ## Pipeline mapping
 
@@ -186,10 +187,15 @@ The line runs the checkout's virtualenv directly, so run `uv sync` after pulling
 to keep its dependencies current. `logs/` must exist before the first run, or the
 redirect fails.
 
-## Lineup marks on Customize lineup
+## NBA pages
 
-A check beside the team and position marks players in the lineup shown in the builder panel; with the panel empty
-(before a solve, or after Reset edits) it marks the recommended lineup. The legend below the table says
-"Recommended lineup" or "Your lineup", and neither appears for a slate without a recommendation until the user
-solves. The `topLineups` chip is stronger the more lineups include the player, and its tooltip notes that the
-pipeline's lineups do not change with browser edits.
+NBA has two tabs. **Lineup** (the default) switches between **Built-in**, the published recommendation, and **Mine**,
+the browser solve. **Players** is the whole pool. Tapping a player on either opens projection, Lock, Exclude and Undo
+changes. The change bar counts what has not been solved yet and offers Optimize and Reset. "Open NBA on" in Slate
+details remembers the opening tab in this browser. Mine is not saved: a reload opens on Built-in with the saved edits
+pending, and a new snapshot drops it.
+
+Once a projection is edited, both lineups are scored with the edited values, so raising a player cannot flatter Mine
+alone. Built-in's players never change. A green check marks players in the lineup being viewed, and the `topLineups`
+badge ("4/5") is left out, with its key, when the snapshot has none. The pipeline's lineups do not change with browser
+edits.

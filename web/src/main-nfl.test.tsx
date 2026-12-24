@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import main from "../fixtures/synthetic-nfl-main.json";
 
@@ -9,6 +9,7 @@ beforeEach(() => {
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
+const tab = (name: string) => act(async () => { fireEvent.click(within(screen.getByRole("group", { name: "NBA view" })).getByRole("button", { name })); });
 const click = (name: string | RegExp) => act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
 
 async function start(nfl: () => Response) {
@@ -28,17 +29,16 @@ describe("the NBA / NFL switch", () => {
 
   it("keeps NBA locks and exclusions while the user looks at NFL", async () => {
     await start(() => Response.json(main));
-    await click("Customize this slate");
-    await click("Exclude Nikola Jokic");
-    await click(/Slate overview/);
+    await tab("Players");
+    await click("Edit Nikola Jokic");
+    await click("Exclude");
 
     await click("NFL");
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
     expect(screen.getByText("Sample Quarterback")).toBeDefined();
     await click("NBA");
-    await click("Customize this slate");
 
-    expect(screen.getByRole("button", { name: "Include Nikola Jokic" })).toBeDefined();
+    expect(screen.getByRole("button", { name: "Excluded" })).toBeDefined();
   });
 
   it("leaves the NBA view alone when NFL fails to load", async () => {
@@ -50,6 +50,6 @@ describe("the NBA / NFL switch", () => {
     expect(screen.getByRole("alert").textContent).toBe("Couldn't load the NFL projections.");
     await click("NBA");
 
-    expect(screen.getByText("Synthetic example snapshot")).toBeDefined();
+    expect(screen.getByText("Example data")).toBeDefined();
   });
 });

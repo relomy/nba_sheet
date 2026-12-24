@@ -13,7 +13,7 @@ function Freshness({ time, kind }: { time: string; kind: "etr_updated_at" | "fet
   const stamp = new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York" }).format(new Date(time));
   const hours = Math.max(0, (Date.now() - Date.parse(time)) / 3_600_000);
   const age = hours < 1 ? `${Math.max(1, Math.floor(hours * 60))}m ago` : hours < 48 ? `${Math.floor(hours)}h ago` : `${Math.floor(hours / 24)}d ago`;
-  return <p className="nfl-fresh"><span>{kind === "etr_updated_at" ? "ETR updated" : "Fetched"} {age}</span> <time dateTime={time}>{stamp} ET</time></p>;
+  return <p className="sheet-fresh"><span>{kind === "etr_updated_at" ? "ETR updated" : "Fetched"} {age}</span> <time dateTime={time}>{stamp} ET</time></p>;
 }
 
 /** Loads and shows both NFL sources, independent of the NBA page around it. */
@@ -32,12 +32,12 @@ export function NflView() {
   }, [load]);
   const result = results[source];
   const file = result?.status === "loaded" || result?.status === "example" ? result.file : null;
-  return <section className="nfl-view" aria-label="NFL projections">
-    <div className="nfl-heading">
+  return <section className="nfl-view sheet-view" aria-label="NFL projections">
+    <div className="sheet-heading">
       <div><h1>ETR projections</h1>{file && <Freshness time={file.time} kind={file.timeKind} />}</div>
       <Segmented label="NFL slate type" options={OPTIONS} value={source} onChange={setSource} />
     </div>
-    {result?.status === "example" && <div className="nfl-banner" role="status">Example data. Made-up players for the local dev server, not ETR's projections.</div>}
+    {result?.status === "example" && <div className="sheet-banner" role="status">Example data. Made-up players for the local dev server, not ETR's projections.</div>}
     {!result && <p className="nfl-state" role="status">Loading {NFL_LABELS[source]} projections…</p>}
     {result?.status === "unpublished" && <p className="nfl-state" role="status">No NFL {NFL_LABELS[source]} projections have been uploaded yet.</p>}
     {result?.status === "failed" && <div className="nfl-state"><span role="alert">{result.notice}</span> <button type="button" onClick={() => load(source)}>Retry</button></div>}

@@ -9,7 +9,7 @@ beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
 
 const routes = (answers: Record<string, () => Response>) => vi.stubGlobal("fetch", vi.fn(async (url: string) => answers[url]()));
 const show = async () => { render(<NflView />); await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); }); };
-const names = () => screen.getAllByRole("row").slice(1).map((row) => (row.querySelector(".nfl-name-full") ?? row.querySelector(".nfl-name"))!.textContent);
+const names = () => screen.getAllByRole("row").slice(1).map((row) => (row.querySelector(".sheet-name-full") ?? row.querySelector(".sheet-name"))!.textContent);
 /** Each column heading's accessible name. */
 const headings = () => screen.getAllByRole("columnheader").map((header) => header.querySelector("button")!.getAttribute("aria-label"));
 const rowOf = (player: string) => screen.getAllByTitle(player)[0].closest("tr")!;
@@ -56,14 +56,14 @@ describe("the NFL view with uploaded data", () => {
     cleanup();
     onPhone();
     await show();
-    expect(rowOf("Zed Receiver").querySelector(".nfl-who small")!.textContent).toBe("WRDEN @ KC");
+    expect(rowOf("Zed Receiver").querySelector(".sheet-who small")!.textContent).toBe("WRDEN @ KC");
     expect(screen.queryByText(/vs @/)).toBeNull();
   });
 
   it("shows the age and exact time, telling ETR's time from when we fetched it", async () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-18T02:40:00+00:00"));
     await show();
-    const fresh = () => document.querySelector(".nfl-fresh")!.textContent;
+    const fresh = () => document.querySelector(".sheet-fresh")!.textContent;
     expect(fresh()).toBe("ETR updated 2h ago Dec 17, 2026, 7:36 PM ET");
 
     click("Showdown");
@@ -219,11 +219,11 @@ describe("the NFL view on a phone", () => {
   it("shortens a name on screen and keeps the full name for assistive technology", async () => {
     await show();
 
-    const cell = rowOf("Bartholomew Montgomery-Featherstonehaugh III").querySelector(".nfl-who")!;
+    const cell = rowOf("Bartholomew Montgomery-Featherstonehaugh III").querySelector(".sheet-who")!;
 
-    expect(cell.querySelector(".nfl-name-short")!.textContent).toBe("B. Montgomery-Featherstonehaugh III");
-    expect(cell.querySelector(".nfl-name-short")!.getAttribute("aria-hidden")).toBe("true");
-    expect(cell.querySelector(".nfl-name-full")!.hasAttribute("aria-hidden")).toBe(false);
+    expect(cell.querySelector(".sheet-name-short")!.textContent).toBe("B. Montgomery-Featherstonehaugh III");
+    expect(cell.querySelector(".sheet-name-short")!.getAttribute("aria-hidden")).toBe("true");
+    expect(cell.querySelector(".sheet-name-full")!.hasAttribute("aria-hidden")).toBe(false);
     expect(cell.querySelector("small")!.textContent).toBe("WRDEN vs KC");
   });
 });

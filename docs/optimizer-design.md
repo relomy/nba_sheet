@@ -31,17 +31,15 @@ npm run dev
 
 Open the Vite URL printed in the terminal. The app uses the included synthetic slate and requires no credentials or external data service.
 
-## Recommendation dashboard milestone
+## Current dashboard
 
-The recommendation-first shell and snapshot importer now sit in front of this
-optimizer. The bundled recommendation is explicitly synthetic and only
-exercises the display/comparison flow; it is not a pipeline recommendation.
-Real snapshot provenance and source time are still needed to validate pipeline
-parity. The JSON shape, validation rules, local persistence scope, and pipeline
-mapping are documented in [browser-snapshot.md](browser-snapshot.md).
+The NBA page is two tabs, Lineup and Players, described in [browser-snapshot.md](browser-snapshot.md#nba-pages);
+it replaces the recommendation overview and the separate optimizer page this first slice led to. The bundled
+recommendation is explicitly synthetic and only exercises the display and comparison flow; it is not a pipeline
+recommendation. Real snapshot provenance and source time are still needed to validate pipeline parity. The JSON
+shape, validation rules, local persistence scope and pipeline mapping are in
+[browser-snapshot.md](browser-snapshot.md).
 
-Select **Import snapshot** to load a JSON export. A valid import must include a
-recommendation and its exact player pool. **Customize this slate** opens that
-pool in the browser solver. Personal edits stay local to that snapshot version;
-the original recommendation remains fixed for comparison. Copy lineup and
-Export CSV produce practical text/CSV output. They do not upload to DraftKings.
+**Import snapshot** (in Slate details) loads a JSON export. A valid import must include a recommendation and its exact
+player pool. Personal edits stay local to that snapshot version; the published recommendation never changes. Copy and
+Export CSV produce practical text/CSV output of the lineup being viewed. They do not upload to DraftKings.
