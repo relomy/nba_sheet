@@ -105,26 +105,23 @@ def test_main_skip_reason_is_logged(nfl_state, caplog):
     assert "ETR NFL Main update skipped: no newer provider timestamp" in caplog.text
 
 
-def test_showdown_window_edges_and_season(nfl_state):
-    eastern = ZoneInfo("America/New_York")
-    key = etr_nfl._window_key
-    sd = etr_nfl._SHOWDOWN_WINDOWS
-    assert key(datetime(2026, 12, 17, 19, 30, tzinfo=eastern), sd)
-    assert key(datetime(2026, 12, 17, 19, 34, 59, tzinfo=eastern), sd)
-    assert key(datetime(2026, 12, 17, 19, 35, tzinfo=eastern), sd) is None
+def _showdown_starts(minutes):
+    opened = [etr_nfl._scheduled_source(minute) for minute in minutes]
+    keys = dict.fromkeys(window for source, window in filter(None, opened) if source == "Showdown")
+    return [f"{datetime.fromisoformat(key):%H:%M}" for key in keys]
 
 
 @pytest.mark.parametrize(
     ("day", "hours"),
     [  # a week of December 2026, Monday 21st to Sunday 27th
-        *[(day, ["11:00", "14:00", "17:00", "19:30"]) for day in range(21, 27)],
-        (27, ["17:00", "19:30"]),
+        *[(day, ["11:00", "14:00", "17:00", "19:30", "20:00"]) for day in range(21, 27)],
+        (27, ["17:00", "19:30", "20:00"]),
     ],
 )
 def test_showdown_windows_for_each_day_of_the_week(day, hours):
     start = datetime(2026, 12, day, tzinfo=ZoneInfo("America/New_York"))
     minutes = [start + timedelta(minutes=minute) for minute in range(0, 24 * 60, 5)]
-    assert [f"{m:%H:%M}" for m in minutes if etr_nfl._window_key(m, etr_nfl._SHOWDOWN_WINDOWS)] == hours
+    assert _showdown_starts(minutes) == hours
 
 
 @pytest.mark.parametrize("day", range(21, 28))
@@ -156,7 +153,7 @@ def test_a_slate_posted_after_an_earlier_one_was_saved_is_fetched_at_the_next_wi
 
     published = services.sheet.write_values_to_sheet_range.call_args_list[0].args[0]
     assert {row[3] for row in published[1:]} == {"KC@DEN", "BUF@MIA"}
-    for hour, minute in ((17, 0), (19, 30)):
+    for hour, minute in ((17, 0), (19, 30), (20, 0)):
         _run_at(nfl_state, _at(hour, minute)).etr_service.get.assert_called_once()
 
 
@@ -179,11 +176,11 @@ def test_nfl_season_boundaries_are_inclusive():
 
 def test_showdown_windows_follow_eastern_time_across_dst():
     eastern = ZoneInfo("America/New_York")
-    sd = etr_nfl._SHOWDOWN_WINDOWS
-    key = etr_nfl._window_key
     # 19:30 EDT (UTC-4) and 19:30 EST (UTC-5) are both windows
-    assert key(datetime(2026, 9, 10, 23, 31, tzinfo=UTC).astimezone(eastern), sd)
-    assert key(datetime(2026, 12, 18, 0, 31, tzinfo=UTC).astimezone(eastern), sd)
+    for when in (datetime(2026, 9, 10, 23, 31, tzinfo=UTC), datetime(2026, 12, 18, 0, 31, tzinfo=UTC)):
+        source = etr_nfl._scheduled_source(when.astimezone(eastern))
+        assert source is not None
+        assert source[1][11:16] == "19:30"
 
 
 def test_showdown_window_claimed_once(nfl_state):

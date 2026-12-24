@@ -33,7 +33,8 @@ if TYPE_CHECKING:
     from nba_sheet.services.pipeline_types import Services
 
 _EASTERN = ZoneInfo("America/New_York")
-_WINDOW_DURATION = timedelta(minutes=5)
+_LATE_AFTER = timedelta(minutes=5)  # one pipeline run; a fetch starting this long after its window is late
+_LAST_WINDOW_DURATION = timedelta(minutes=15)  # to 20:15 kickoff; other windows stay open until the next starts
 _MAIN_WINDOWS = (
     (),
     (time(10),),
@@ -45,9 +46,10 @@ _MAIN_WINDOWS = (
 )
 # The repo has no NFL schedule source and a standalone game can fall on any day, so every day is checked.
 # Every window fetches: with several games in a day, ETR may post each one's slate at a different time.
-_SHOWDOWN_DAY = (time(11), time(14), time(17), time(19, 30))  # 19:30 is after inactives for an 8:15 kickoff
+# 19:30 follows inactives for an 8:15 kickoff; 20:00 catches late news.
+_SHOWDOWN_DAY = (time(11), time(14), time(17), time(19, 30), time(20))
 # Sunday's standalone game is at night, and its Main windows already take the day.
-_SHOWDOWN_WINDOWS = (*(_SHOWDOWN_DAY,) * 6, (time(17), time(19, 30)))
+_SHOWDOWN_WINDOWS = (*(_SHOWDOWN_DAY,) * 6, (time(17), time(19, 30), time(20)))
 _MAIN_URL = "https://establishtherun.com/draftkings-fanduel-yahoo-projections/"
 _SHOWDOWN_URL = "https://establishtherun.com/draftkings-showdown-and-fanduel-single-game-projections/"
 _SHOWDOWN_HEADERS = [
@@ -86,21 +88,25 @@ def is_nfl_season(eastern: datetime) -> bool:
     return eastern.month >= 9 or eastern.month == 1 or (eastern.month == 2 and eastern.day <= 15)
 
 
-def _window_key(eastern: datetime, windows: tuple = _MAIN_WINDOWS) -> str | None:
-    for scheduled in windows[eastern.weekday()]:
-        start = datetime.combine(eastern.date(), scheduled, _EASTERN)
-        if start <= eastern < start + _WINDOW_DURATION:
-            return start.isoformat()
-    return None
+def _latest_window(eastern: datetime) -> tuple[str, datetime, datetime] | None:
+    """Source, start and close of today's latest window to have started. Main wins a shared start time."""
+    day = eastern.weekday()
+    sources = dict.fromkeys(_SHOWDOWN_WINDOWS[day], "Showdown") | dict.fromkeys(_MAIN_WINDOWS[day], "Main")
+    scheduled = max((start for start in sources if start <= eastern.time()), default=None)
+    if scheduled is None:
+        return None
+    start = datetime.combine(eastern.date(), scheduled, _EASTERN)
+    # An earlier window closes when the next starts, which makes that one the latest; a day bounds it here.
+    duration = _LAST_WINDOW_DURATION if scheduled == max(sources) else timedelta(days=1)
+    return sources[scheduled], start, start + duration
 
 
 def _scheduled_source(eastern: datetime) -> tuple[str, str] | None:
-    """Main wins whenever both sources are eligible."""
-    for source, windows in (("Main", _MAIN_WINDOWS), ("Showdown", _SHOWDOWN_WINDOWS)):
-        window = _window_key(eastern, windows)
-        if window is not None:
-            return source, window
-    return None
+    """The source and start of the open window."""
+    latest = _latest_window(eastern)
+    if latest is None or eastern >= latest[2]:
+        return None
+    return latest[0], latest[1].isoformat()
 
 
 @dataclass(frozen=True)
@@ -111,15 +117,20 @@ class NflState:
     browser_lock_path: str
     write_saved: Callable[[str | Path, str], None] = atomic_write_text
 
+    def _claim_path(self) -> Path:
+        return self.cooldown_path.with_suffix(".nfl-window.txt")
+
+    def window_claimed(self, window: str) -> bool:
+        try:
+            return self._claim_path().read_text(encoding="utf-8") >= window
+        except FileNotFoundError:
+            return False
+
     def claim_window(self, window: str) -> bool:
         """Save the attempt before contacting ETR while holding the NFL attempt lock."""
-        path = self.cooldown_path.with_suffix(".nfl-window.txt")
-        try:
-            previous = path.read_text(encoding="utf-8")
-        except FileNotFoundError:
-            previous = ""
-        if previous >= window:
+        if self.window_claimed(window):
             return False
+        path = self._claim_path()
         path.parent.mkdir(parents=True, exist_ok=True)
         atomic_write_text(path, window)
         return True
@@ -361,14 +372,20 @@ def publish_nfl_projections(services: Services, now: datetime, *, state: NflStat
         return
     source, window = scheduled
     state = state or NflState(config.etr_cooldown_path(), browser_login.LOCK_PATH)
+    page = _attempt_window(services, window, state, source, now)
+    if page is not None:
+        _publish_nfl(page, source, services.sheet, state, now)
+
+
+def _attempt_window(services: Services, window: str, state: NflState, source: str, now: datetime) -> EtrPage | None:
+    if state.window_claimed(window):  # silent: every later run of an open window lands here
+        return None
     lock = state.attempt_lock()
     if lock is None:
         logger.info("ETR NFL fetch skipped: another NFL attempt is in flight")
-        return
+        return None
     with lock:
-        page = _fetch_window(services, window, state, source)
-    if page is not None:
-        _publish_nfl(page, source, services.sheet, state, now)
+        return _fetch_window(services, window, state, source, now)
 
 
 def _admit_nfl_contact(services: Services, state: NflState) -> bool:
@@ -413,7 +430,14 @@ def _login_failed(etr: EtrService) -> bool:
     return etr.login_attempted and not etr.is_logged_in and not etr.sign_in_capped
 
 
-def _fetch_window(services: Services, window: str, state: NflState, source: str) -> EtrPage | None:
+def _log_if_late(source: str, window: str, now: datetime) -> None:
+    late = now - datetime.fromisoformat(window)
+    if late >= _LATE_AFTER:
+        minutes = late // timedelta(minutes=1)
+        logger.info("ETR NFL %s fetch running late: scheduled=%s minutes_late=%d", source, window, minutes)
+
+
+def _fetch_window(services: Services, window: str, state: NflState, source: str, now: datetime) -> EtrPage | None:
     etr = services.etr_service
     if etr.terminal_failure is not None:
         logger.info("ETR NFL fetch skipped: terminal response")
@@ -426,6 +450,7 @@ def _fetch_window(services: Services, window: str, state: NflState, source: str)
     if not state.claim_window(window):
         logger.info("ETR NFL fetch skipped: window already attempted")
         return None
+    _log_if_late(source, window, now)
     if not _admit_nfl_contact(services, state):
         return None
     if not etr.is_logged_in and not _authenticate(services, state):

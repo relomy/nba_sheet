@@ -19,7 +19,7 @@ logger = logging.getLogger(__name__)
 
 SignInSport = Literal["nba", "nfl"]
 # A backstop against runaway sign-ins, not a schedule: normal days must never reach it. NBA's is about twice the
-# 26 successful sign-ins of the busiest logged day; NFL's is about twice the 7 windows of its fullest day.
+# 26 successful sign-ins of the busiest logged day; NFL's is about twice the 8 windows of its fullest day.
 DAILY_LIMITS: dict[str, int] = {"nba": 50, "nfl": 15}
 _EASTERN = ZoneInfo("America/New_York")
 

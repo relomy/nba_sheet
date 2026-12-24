@@ -418,7 +418,7 @@ def test_pipeline_logs_failing_nfl_stage_after_nba_writes(nfl_state, caplog, sta
     assert services.etr_cooldown.contact_hold_active() is (stage == "authentication")
 
 
-@pytest.mark.parametrize(("month", "day", "hour"), [(6, 18, 10), (12, 15, 20), (12, 17, 18)])
+@pytest.mark.parametrize(("month", "day", "hour"), [(6, 18, 10), (12, 15, 9), (12, 17, 21)])
 def test_offseason_and_showdown_windows_make_no_requests(nfl_state, month, day, hour, caplog):
     services = Mock()
     now = NOW.replace(month=month, day=day, hour=hour)
