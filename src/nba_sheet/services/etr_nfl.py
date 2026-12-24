@@ -245,7 +245,7 @@ def _publish_nfl(page: EtrPage, source: str, sheet: DfsSheetService, state: NflS
                 players, rows, slates = _showdown_dataset(page.text)
                 stamp = now
         except Exception as exc:
-            if not handle_unparsed_page(page, source, exc, missing_dataset=isinstance(exc, _MissingDraftKingsDataset)):
+            if not handle_unparsed_page(page, source, missing_dataset=isinstance(exc, _MissingDraftKingsDataset)):
                 raise
             return
     logger.info("ETR NFL %s fetched players=%d slates=%d", source, len(rows), slates)

@@ -51,7 +51,7 @@ def _page_facts(page: EtrPage, source: str) -> str:
     )
 
 
-def handle_unparsed_page(page: EtrPage, source: str, error: Exception, *, missing_dataset: bool) -> bool:
+def handle_unparsed_page(page: EtrPage, source: str, *, missing_dataset: bool) -> bool:
     """Log why a page without DraftKings projections failed to parse; True when the fetch may end quietly."""
     if EtrParser().is_not_published(page.text):
         logger.info(_page_facts(page, source))
