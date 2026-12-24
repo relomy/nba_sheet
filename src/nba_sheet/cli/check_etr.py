@@ -1,10 +1,15 @@
-"""Check ETR authentication and parsing without updating sheets or saved state."""
+"""Check ETR authentication and parsing without updating sheets.
+
+By default the check uses the updater's saved session and never signs in. Only --sign-in submits credentials,
+and only it writes the saved session.
+"""
 
 from __future__ import annotations
 
 import argparse
 import json
 import logging
+import shutil
 from collections.abc import Callable
 from datetime import UTC
 from functools import partial, wraps
@@ -223,16 +228,49 @@ def _configured_service(now: Now) -> EtrService:
     return EtrService(config["etr_username"], config["etr_password"], now=now)
 
 
+def _resume_saved_session(result: dict[str, object], service: EtrService, copy: Path) -> None:
+    """Try the updater's saved session on a copy, so this check cannot change or delete the updater's file."""
+    try:
+        shutil.copyfile(service.COOKIE_FILE, copy)
+    except FileNotFoundError:
+        pass
+    except OSError as exc:
+        logger.warning("Could not read the saved ETR session: %s", type(exc).__name__)
+    service.COOKIE_FILE = str(copy)
+    if service.load_cookies() or service.terminal_failure is not None:
+        return
+    if service.challenged:  # Cloudflare answered, so ETR has not judged the session
+        result["category"] = EtrPageCategory.CLOUDFLARE_CHALLENGE.value
+    else:
+        result["error"] = "saved_session_rejected" if service.saved_session_tried else "no_usable_saved_session"
+
+
+def _sign_in(result: dict[str, object], service: EtrService, scratch: Path) -> None:
+    """Sign in afresh; only a successful login replaces the updater's saved session."""
+    saved = service.COOKIE_FILE
+    service.COOKIE_FILE = str(scratch)  # nothing there, so login() submits the credentials
+    service.login()
+    if service.is_logged_in:
+        service.COOKIE_FILE = saved
+        result["session_saved"] = service.save_cookies()
+
+
+def _exit_code(result: dict[str, object]) -> int:
+    """0 needs usable rows and, after a sign-in, a saved session."""
+    usable = result.get("status") == 200 and result.get("usable_rows", 0)
+    return 0 if usable and result.get("session_saved", True) else 1
+
+
 @_unless_held
-def main() -> int:
+def main(*, sign_in: bool = False) -> int:
     now = partial(clock.now, UTC)  # a clock, not a value: the cooldown and cookie jar read it as time passes
     service = _configured_service(now)
     url = ETR_PROJECTIONS_URL
     result: dict[str, object] = {"url": url, "authenticated": False}
     _report_cooldown(result, now)
     with TemporaryDirectory(prefix="nba-sheet-etr-check-") as directory:
-        service.COOKIE_FILE = str(Path(directory) / "cookies.pkl")
-        service.login()
+        establish = _sign_in if sign_in else _resume_saved_session
+        establish(result, service, Path(directory) / "cookies.pkl")
         result["authenticated"] = service.is_logged_in
         _record_login_stop(result, service)
         if service.is_logged_in:
@@ -249,19 +287,29 @@ def main() -> int:
             updated = parser.parse_projections_last_updated(response.text)
             result["updated_at"] = updated.isoformat() if updated else None
     _finish(result, now)
-    return 0 if result.get("status") == 200 and result.get("usable_rows", 0) else 1
+    return _exit_code(result)
 
 
-if __name__ == "__main__":
-    logging.basicConfig(level=logging.WARNING)
+def _argument_parser() -> argparse.ArgumentParser:
     arguments = argparse.ArgumentParser(description=__doc__)
     mode = arguments.add_mutually_exclusive_group()
     mode.add_argument("--chromium", action="store_true", help="Check an existing Chromium ETR session")
     mode.add_argument("--rendered-html", type=Path, metavar="PATH", help="Save the Playwright-rendered page to PATH")
+    mode.add_argument(
+        "--sign-in",
+        action="store_true",
+        help="Submit the credentials (counts toward the daily limit) and, on success, replace the updater's saved "
+        "session. This may end other ETR sessions on the account.",
+    )
     arguments.add_argument("--profile", help="Chromium profile name or path")
-    options = arguments.parse_args()
+    return arguments
+
+
+if __name__ == "__main__":
+    logging.basicConfig(level=logging.WARNING)
+    options = _argument_parser().parse_args()
     if options.chromium:
         raise SystemExit(_check_chromium(options.profile))
     if options.rendered_html is not None:
         raise SystemExit(_check_rendered_html(options.rendered_html))
-    raise SystemExit(main())
+    raise SystemExit(main(sign_in=options.sign_in))
