@@ -1,5 +1,7 @@
 import logging
+import re
 from pathlib import Path
+from typing import Any
 from urllib.parse import urljoin, urlsplit
 
 import requests.cookies
@@ -11,13 +13,20 @@ from nba_sheet.clock import Now
 from nba_sheet.services.cookie_session_service import CookieSessionService
 from nba_sheet.services.etr_sign_ins import SignInSport, take_sign_in
 from nba_sheet.services.implementations.etr.browser_login import acquire_lock
-from nba_sheet.services.implementations.etr.classifier import EtrPageCategory, is_etr_url, terminal_category
+from nba_sheet.services.implementations.etr.classifier import (
+    EtrPageCategory,
+    classify_etr_page,
+    is_etr_url,
+    terminal_category,
+)
+from nba_sheet.services.implementations.etr.session_cookies import jar_to_browser, replace_jar_login
 
 # curl_cffi's base error: RequestsError, Timeout, SessionClosed, ImpersonateError and the rest derive from it.
 ETR_HTTP_ERRORS = (CurlError,)
 _GET_REDIRECTS = {301, 302, 303}
 _REDIRECTS = _GET_REDIRECTS | {307, 308}
 _MAX_REDIRECTS = 30
+_LOGIN_FORM = re.compile(r"""id=["']loginform["']|name=["']pwd["']""", re.IGNORECASE)
 
 
 def _redirect_target(url: str, location: str) -> str:
@@ -70,6 +79,7 @@ class EtrService(CookieSessionService):
         self.sign_in_counted = False  # the last login went past the saved session to a counted sign-in
         self.terminal_failure: EtrPageCategory | None = None
         self._terminal_response: curl_requests.Response | None = None
+        self._account_response: curl_requests.Response | None = None
 
     @property
     def account_blocked(self) -> bool:
@@ -159,10 +169,43 @@ class EtrService(CookieSessionService):
     def verify_login(self) -> bool:
         """Verify the current session by requesting the account page."""
         # Check if the current session is logged in by requesting the account page
+        self._account_response = None
         if self.terminal_failure is not None:
             return False
-        account_response = self._request(self.account_url)
+        account_response = self._account_response = self._request(self.account_url)
         return self.terminal_failure is None and "You are logged in to" in account_response.text
+
+    def _note_rejected_session(self, saved_at: float) -> None:
+        """Say what ETR answered. No page text, URL, cookie or credential goes into the line."""
+        response = self._account_response
+        if response is None:
+            return
+        status = getattr(response, "status_code", 200)
+        cf_mitigated = getattr(response, "headers", {}).get("cf-mitigated")
+        category = terminal_category(status, response.text) or classify_etr_page(response.text, cf_mitigated)
+        self.logger.warning(
+            "ETR rejected the saved session: status=%s category=%s cf_mitigated=%s age_minutes=%d login_form=%s",
+            status,
+            category.value,
+            cf_mitigated is not None,
+            (self._now().timestamp() - saved_at) // 60,
+            _LOGIN_FORM.search(response.text) is not None,
+        )
+
+    def browser_cookies(self) -> list[dict[str, Any]]:
+        """The saved session's login cookies for the browser. Reads only; an unusable file is left as it is."""
+        saved = self._read_cookie_file(discard_invalid=False)
+        if saved is None or self._now().timestamp() - saved[1] >= self.COOKIE_EXPIRATION:
+            return []
+        cookies = saved[0]
+        return jar_to_browser(getattr(cookies, "jar", cookies), self._now())
+
+    def save_browser_cookies(self, cookies: list[Any]) -> None:
+        """Make the browser's sign-in the saved session."""
+        if replace_jar_login(self.session.cookies.jar, cookies):
+            self.save_cookies()
+        else:
+            self.logger.warning("The browser holds no ETR login cookie; the saved session is unchanged.")
 
     def get(self, url: str) -> curl_requests.Response:
         """Perform a GET request with the stored session."""

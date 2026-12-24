@@ -199,7 +199,12 @@ def _check_rendered_html(path: Path) -> int:
         else:
             with lock:
                 html = fetch_projections_html(
-                    service.username, service.password, ETR_PROJECTIONS_URL, debug_html_path=path
+                    service.username,
+                    service.password,
+                    ETR_PROJECTIONS_URL,
+                    debug_html_path=path,
+                    session=service,
+                    save_sign_in=False,  # a diagnostic reads the updater's session and never writes it
                 )
             result["usable_rows"] = _usable_rows(service, html)
             _record_page_category(result, html)
