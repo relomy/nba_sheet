@@ -1,96 +1,30 @@
-/* The NFL page sits on the design's white in light theme; the NBA page keeps its grey. */
-:root[data-theme="light"] .app-shell.sport-nfl{--page:#fff;--surface:#f1f4f8;--surface-raised:#fff;--border:#cfd8e3;--subtle-text:#5f6e85;--seg-track:#f1f4f8}
-.app-shell.sport-nfl{background:var(--page)}
+@import "./sheet.css";
 .sport-nfl .page-wrap{padding:4px var(--gutter) 26px}
-.nfl-view{font-variant-numeric:tabular-nums;line-height:1.35}
-.nfl-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0}
-.nfl-heading h1{margin:0;color:var(--text);font-size:21px;line-height:1.2;font-weight:680;letter-spacing:-.015em;white-space:nowrap}
-.nfl-fresh{margin:2px 0 0;color:var(--subtle-text);font-size:12px}
-.nfl-fresh time:before{content:"· "}
-.nfl-banner{margin:0 0 8px;color:var(--warning);font-size:12px}
+.nfl-view .sheet-fresh time:before{content:"· "}
 .nfl-state{margin:0;padding:24px 0;color:var(--muted-text)}
-.nfl-state button,.nfl-empty button{min-height:44px;min-width:44px;border:0;background:none;color:var(--text);font-weight:600;text-decoration:underline}
-.nfl-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:4px}
-.nfl-search{position:relative;display:flex;flex:1 1 160px;min-width:0;max-width:320px;color:var(--subtle-text)}
-.nfl-search svg{position:absolute;left:12px;top:14px}
-.nfl-search input{width:100%;height:44px;padding:0 8px 0 36px;border:1px solid transparent;border-radius:10px;background:var(--surface);color:var(--text);font-size:14px}
-.nfl-search input::placeholder{color:var(--subtle-text);opacity:1}
-.nfl-select{height:44px;padding:0 8px;border:1px solid transparent;border-radius:10px;background:var(--surface);color:var(--text);font-size:13px;font-weight:600;text-overflow:ellipsis}
-.nfl-sort{display:flex;align-items:center;padding-left:12px;border-radius:10px;background:var(--surface);color:var(--subtle-text);font-size:13px}
-.nfl-sort .nfl-select{max-width:120px;padding-left:5px}
-.nfl-chips{display:flex;overflow-x:auto;scrollbar-width:none}
-.nfl-chips button{flex:1 0 auto;min-height:44px;min-width:44px;padding:0 5px;border:0;background:none}
-.nfl-chips span{display:block;padding:5px 9px;border-radius:99px;color:var(--muted-text);font-size:12.5px;font-weight:600}
-.nfl-chips button[aria-pressed="true"] span{background:var(--text);color:var(--page)}
-.nfl-note{margin:0;padding:0 0 10px;color:var(--muted-text);font-size:12px}
-.nfl-empty{padding:32px 14px;text-align:center;color:var(--muted-text)}
-.nfl-scroll{overflow-x:auto}
-.nfl-table{width:100%;border-collapse:collapse;text-align:right}
-.nfl-table th{padding:0;background:var(--surface);color:var(--muted-text);font-size:12px;font-weight:600;vertical-align:middle}
-.nfl-table th button{width:100%;min-height:44px;padding:0 6px;border:0;background:none;color:inherit;font-size:12px;font-weight:600;line-height:1.25;text-align:right}
-.nfl-table th small{display:block;color:var(--subtle-text);font-size:11px;font-weight:500}
-.nfl-table td{padding:8px 6px;border-bottom:1px solid var(--hairline);font-size:14px;white-space:nowrap}
-.nfl-table td small{display:block;margin-top:1px;color:var(--subtle-text);font-size:12px}
-.nfl-table .nfl-who,.nfl-table .nfl-text{text-align:left}
-.nfl-table .nfl-who button,.nfl-table .nfl-text button{text-align:left}
-.nfl-table th:first-child button,.nfl-table td:first-child{padding-left:14px}
-.nfl-table th:last-child button,.nfl-table td:last-child{padding-right:14px}
-.nfl-table th .nfl-sorted{color:var(--accent-color)}
-.nfl-table td .nfl-sorted{font-weight:700}
-.nfl-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:620}
-.nfl-name-short{display:none}
-.nfl-name-short b{font-weight:inherit}
-.nfl-pos{font-weight:700;color:var(--muted-text)}
-.nfl-who .nfl-pos{margin-right:5px}
-.nfl-pos[data-pos="QB"]{color:var(--danger)}
-.nfl-pos[data-pos="RB"]{color:var(--success)}
-.nfl-pos[data-pos="WR"]{color:var(--accent-color)}
-.nfl-pos[data-pos="TE"]{color:var(--warning)}
-.nfl-view :is(button,select):focus-visible,.nfl-search input:focus-visible{outline:2px solid var(--accent-color);outline-offset:-2px}
-@media(min-width:701px){.nfl-controls{padding-bottom:12px}}
-/* In between, the name gives way first so every column stays on screen. */
-@media(min-width:701px) and (max-width:999px){.nfl-table .nfl-name{max-width:clamp(130px,20vw,260px)}.nfl-table td,.nfl-table th button{padding-left:4px;padding-right:4px}}
-/* Wide enough for every column to get an even share beside a capped player column. */
-@media(min-width:1000px){.nfl-table{table-layout:fixed}.nfl-table th.nfl-who{width:280px}}
+.nfl-state button{min-height:44px;min-width:44px;border:0;background:none;color:var(--text);font-weight:600;text-decoration:underline}
+.sheet-pos[data-pos="QB"]{color:var(--danger)}
+.sheet-pos[data-pos="RB"]{color:var(--success)}
+.sheet-pos[data-pos="WR"]{color:var(--accent-color)}
+.sheet-pos[data-pos="TE"]{color:var(--warning)}
 @media(max-width:700px){
 .sport-nfl .page-wrap{padding:0}
-.nfl-view{container-type:inline-size;padding-bottom:4px}
-.nfl-heading{padding:12px 14px}
-.nfl-fresh span,.nfl-fresh time{display:block;white-space:nowrap}
-.nfl-fresh time:before{content:none}
-.nfl-banner,.nfl-state,.nfl-note{padding-left:14px;padding-right:14px}
-.nfl-controls{padding:0 14px}
-.nfl-search{flex-basis:0;max-width:none}
-.nfl-search input{font-size:16px}
+.nfl-view .sheet-fresh span,.nfl-view .sheet-fresh time{display:block;white-space:nowrap}
+.nfl-view .sheet-fresh time:before{content:none}
+.nfl-state{padding-left:14px;padding-right:14px}
 .nfl-slate{max-width:104px;padding:0 4px}
-.nfl-chips{flex-basis:100%;margin:-4px -6px 0;padding:4px 0}
-.nfl-scroll{overflow-x:visible}
-.nfl-table{table-layout:fixed}
-.nfl-table th button{padding:0 4px}
-.nfl-table td{padding-left:4px;padding-right:4px}
 .nfl-col-salary{width:57px}.nfl-col-proj{width:70px}.nfl-col-value{width:50px}.nfl-col-own{width:64px}
 .nfl-showdown .nfl-col-salary{width:56px}.nfl-showdown .nfl-col-proj{width:49px}.nfl-showdown .nfl-col-value{width:47px}.nfl-showdown .nfl-col-ceiling{width:44px}.nfl-showdown .nfl-col-own{width:66px}
 .nfl-showdown.nfl-no-own .nfl-col-salary{width:58px}.nfl-showdown.nfl-no-own .nfl-col-proj{width:56px}.nfl-showdown.nfl-no-own .nfl-col-value{width:50px}.nfl-showdown.nfl-no-own .nfl-col-ceiling{width:66px}
 /* Showdown with ownership has six columns: names are always shortened. */
-.nfl-showdown:not(.nfl-no-own) .nfl-name-full{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.nfl-showdown:not(.nfl-no-own) .nfl-name-short{display:inline}
+.nfl-showdown:not(.nfl-no-own) .sheet-name-full{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.nfl-showdown:not(.nfl-no-own) .sheet-name-short{display:inline}
 }
 @container (max-width:385px){
-.nfl-heading h1{font-size:18px}
-.nfl-name{font-size:13px;letter-spacing:-.01em}
-.nfl-name-full{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.nfl-name-short{display:inline}
-.nfl-showdown:not(.nfl-no-own) .nfl-name-short b{display:none}
-.nfl-controls{gap:6px}
-.nfl-sort{padding-left:4px}
-.nfl-sort>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.nfl-sort .nfl-select{max-width:112px}
-.nfl-search input{padding-left:32px;padding-right:4px}
-.nfl-search svg{left:10px}
-.nfl-table th:first-child button,.nfl-table td:first-child{padding-left:10px}
-.nfl-showdown .nfl-table th button,.nfl-showdown .nfl-table td{padding-left:2px;padding-right:2px}
-.nfl-showdown .nfl-table th:first-child button,.nfl-showdown .nfl-table td:first-child{padding-left:10px}
-.nfl-showdown .nfl-table th:last-child button,.nfl-showdown .nfl-table td:last-child{padding-right:10px}
+.nfl-showdown:not(.nfl-no-own) .sheet-name-short b{display:none}
+.nfl-showdown .sheet-table th button,.nfl-showdown .sheet-table td{padding-left:2px;padding-right:2px}
+.nfl-showdown .sheet-table th:first-child button,.nfl-showdown .sheet-table td:first-child{padding-left:10px}
+.nfl-showdown .sheet-table th:last-child button,.nfl-showdown .sheet-table td:last-child{padding-right:10px}
 .nfl-showdown .nfl-col-salary,.nfl-showdown.nfl-no-own .nfl-col-salary{width:52px}.nfl-showdown .nfl-col-proj{width:48px}.nfl-showdown .nfl-col-value,.nfl-showdown.nfl-no-own .nfl-col-value{width:40px}.nfl-showdown .nfl-col-ceiling{width:36px}.nfl-showdown .nfl-col-own{width:58px}
 .nfl-showdown.nfl-no-own .nfl-col-proj{width:52px}.nfl-showdown.nfl-no-own .nfl-col-ceiling{width:58px}
 }

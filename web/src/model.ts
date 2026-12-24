@@ -27,14 +27,5 @@ export const money = (value: number) => `$${value.toLocaleString("en-US")}`;
 export const shortMoney = (value: number) => value > 0 && value % 100 === 0 ? `$${(value / 1000).toFixed(1)}K` : money(value);
 
 
-export const poolFingerprint = (players: Player[]) =>
-  players.map(({ id, projection, locked, excluded }) => `${id}:${projection}:${locked ? 1 : 0}:${excluded ? 1 : 0}`).join("|");
-
 export const updatePlayer = (players: Player[], id: string, update: Partial<Player>): Player[] =>
   players.map((player) => player.id === id ? { ...player, ...update } : player);
-
-export const resetProjections = (players: Player[], original: Player[]): Player[] =>
-  players.map((player) => ({ ...player, projection: original.find((item) => item.id === player.id)!.projection }));
-
-export const resetEdits = (original: Player[]): Player[] =>
-  original.map((player) => ({ ...player, locked: false, excluded: false }));

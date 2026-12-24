@@ -1,3 +1,2 @@
-@import "./optimizer-core.css";
-@import "./optimizer-responsive.css";
-@import "./dashboard.css";
+@import "tailwindcss";
+@import "./base.css";

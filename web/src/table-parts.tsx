@@ -1,0 +1,48 @@
+import { useSyncExternalStore } from "react";
+
+export type Sort = { key: string; direction: "asc" | "desc" };
+
+const PHONE = "(max-width: 700px)";
+const phoneQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(PHONE) : null);
+function watchPhone(changed: () => void): () => void {
+  const query = phoneQuery();
+  query?.addEventListener("change", changed);
+  return () => query?.removeEventListener("change", changed);
+}
+const isPhone = () => phoneQuery()?.matches ?? false;
+/** Whether the page is as narrow as a phone, which changes the columns and not only their styling. */
+export const usePhone = () => useSyncExternalStore(watchPhone, isPhone);
+
+/** Names sort A to Z first; numbers highest first. */
+export const firstDirection = (key: string): Sort["direction"] => (["player", "name", "team", "position"].includes(key) ? "asc" : "desc");
+
+/** "J. Surname", or nothing for a one-word name. */
+export function shortName(name: string): { initial: string; rest: string } | null {
+  const parts = /^(\S)\S*\s+(.+)$/.exec(name);
+  return parts ? { initial: parts[1], rest: parts[2] } : null;
+}
+
+/** One line per name. Narrow layouts swap in "J. Surname"; assistive technology always gets the full name. */
+export function PlayerName({ name, shorten = true }: { name: string; shorten?: boolean }) {
+  const short = shorten ? shortName(name) : null;
+  if (!short) return <span className="sheet-name" title={name}>{name}</span>;
+  return <span className="sheet-name" title={name}>
+    <span className="sheet-name-full">{name}</span>
+    <span className="sheet-name-short" aria-hidden="true"><b>{short.initial}. </b>{short.rest}</span>
+  </span>;
+}
+
+/** A column heading that sorts. A second key names the value stacked beneath the first. */
+export function SortHeader({ keys, label, labels, short, sub, sort, onSort, className }: {
+  keys: string[]; label: string; labels: Record<string, string>; short?: string; sub?: string; sort: Sort; onSort: (keys: string[]) => void; className?: string;
+}) {
+  const active = keys.includes(sort.key);
+  const onTop = sort.key === keys[0];
+  const arrow = <span aria-hidden="true">{sort.direction === "asc" ? " ↑" : " ↓"}</span>;
+  return <th scope="col" className={className} aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}>
+    <button type="button" aria-label={label} aria-description={active && !onTop ? `Sorted by ${labels[sort.key]}` : undefined} onClick={() => onSort(keys)}>
+      <span className={onTop ? "sheet-sorted" : undefined}>{short ?? label}{onTop && arrow}</span>
+      {sub && <small className={active && !onTop ? "sheet-sorted" : undefined}>{sub}{active && !onTop && arrow}</small>}
+    </button>
+  </th>;
+}

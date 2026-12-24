@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { LineupPick, Player } from "./model";
-import { poolFingerprint } from "./model";
 
 type SolveMessage = { requestId: string; kind: "success"; result: { picks: LineupPick[]; objective: number; salary: number } }
   | { requestId: string; kind: "infeasible" | "error"; detail: string };
@@ -10,12 +9,9 @@ const defaultWorker = () => new Worker(new URL("./solver.worker.ts", import.meta
 
 /** Owns the browser solve lifecycle: one worker per request, stale replies dropped, cleanup on unmount. */
 export function useSolver(players: Player[], { onSolved, createWorker = defaultWorker }: { onSolved: (picks: LineupPick[]) => void; createWorker?: () => Worker }) {
-  const [lineup, setLineup] = useState<LineupPick[]>([]);
-  const [solvedFingerprint, setSolvedFingerprint] = useState("");
   const [state, setState] = useState<SolveState>({ status: "idle" });
   const workerRef = useRef<Worker | null>(null);
   const requestRef = useRef(0);
-  const currentFingerprint = poolFingerprint(players);
 
   const cancel = useCallback(() => {
     requestRef.current += 1;
@@ -35,9 +31,7 @@ export function useSolver(players: Player[], { onSolved, createWorker = defaultW
       worker.terminate();
       workerRef.current = null;
       if (message.kind === "success") {
-        setLineup(message.result.picks);
         onSolved(message.result.picks);
-        setSolvedFingerprint(currentFingerprint);
         setState({ status: "idle" });
       } else {
         setState({ status: message.kind, message: message.detail });
@@ -51,16 +45,7 @@ export function useSolver(players: Player[], { onSolved, createWorker = defaultW
     };
     worker.postMessage({ players, requestId });
   };
-  const toggleSolve = () => {
-    if (workerRef.current) cancel();
-    else solve();
-  };
-  const reset = () => {
-    cancel();
-    setLineup([]);
-    onSolved([]);
-  };
   useEffect(() => () => workerRef.current?.terminate(), []);
 
-  return { status: state.status, message: state.message, lineup, isStale: Boolean(lineup.length && solvedFingerprint !== currentFingerprint), solve, cancel, toggleSolve, reset };
+  return { status: state.status, message: state.message, solve, cancel };
 }

@@ -5,21 +5,16 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "prototype": "vite --host 0.0.0.0 --open /?variant=A",
     "build": "tsc -b && vite build",
     "test": "vitest run",
     "preview": "vite preview --host 0.0.0.0"
   },
   "dependencies": {
-    "@tanstack/react-table": "^9.3.1",
-    "class-variance-authority": "^0.7.1",
-    "clsx": "^2.1.1",
     "highs": "^1.16.1",
     "jose": "^6.3.1",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",
-    "react-dom": "^19.3.1",
-    "tailwind-merge": "^3.7.3"
+    "react-dom": "^19.3.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",

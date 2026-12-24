@@ -1,9 +1,10 @@
-import { act, cleanup, fireEvent, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import etrGoldenSnapshot from "../fixtures/etr-golden-snapshot.json";
 
-const EXAMPLE = "Synthetic example snapshot";
-const PUBLISHED = "Saved pipeline snapshot";
+const EXAMPLE = "Example data";
+// The golden snapshot's metric, which the example does not share.
+const PUBLISHED = etrGoldenSnapshot.metric;
 const NOTICE = "Couldn't load the latest snapshot; showing the example.";
 const NEWER = "A newer snapshot is available, reload to load it.";
 
@@ -31,6 +32,7 @@ async function startApp() {
   });
 }
 
+const tab = (name: string) => act(async () => { fireEvent.click(within(screen.getByRole("group", { name: "NBA view" })).getByRole("button", { name })); });
 const click = (name: string | RegExp) => act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
 const published = () => Response.json(etrGoldenSnapshot);
 const failed = () => new Response("Forbidden", { status: 403 });
@@ -74,30 +76,28 @@ describe("opening the dashboard", () => {
 });
 
 describe("a late published snapshot", () => {
-  it("does not replace the pool of someone in the optimizer, and says a newer one is available", async () => {
+  it("does not replace the pool of someone working with it, and says a newer one is available", async () => {
     const answer = await startApp();
-    await click("Customize this slate");
-    await click("Exclude Nikola Jokic");
-    const search = screen.getByRole<HTMLInputElement>("textbox", { name: "Search players" });
+    await tab("Players");
+    await click("Edit Nikola Jokic");
+    await click("Exclude");
+    const search = screen.getByRole<HTMLInputElement>("searchbox", { name: "Search players" });
     await act(async () => { fireEvent.change(search, { target: { value: "Jokic" } }); });
     expect(screen.queryByText(NEWER)).toBeNull();
 
     await answer(published());
 
     expect(screen.getByText(NEWER)).toBeDefined();
-    expect(screen.getByRole("button", { name: "Include Nikola Jokic" })).toBeDefined();
-    // The optimizer was not remounted: its own state survives the notice appearing.
-    expect(screen.getByRole<HTMLInputElement>("textbox", { name: "Search players" }).value).toBe("Jokic");
-    await click(/Slate overview/);
+    expect(screen.getByRole("button", { name: "Excluded" })).toBeDefined();
+    // The view was not remounted: its own state survives the notice appearing.
+    expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Search players" }).value).toBe("Jokic");
     expect(screen.getByText(EXAMPLE)).toBeDefined();
-    expect(screen.getByText(NEWER)).toBeDefined();
   });
 
   it("drops the newer-snapshot notice once the user replaces the example", async () => {
     const answer = await startApp();
-    await click("Customize this slate");
+    await tab("Players");
     await answer(published());
-    await click(/Slate overview/);
 
     await importSnapshot(etrGoldenSnapshot);
 
@@ -110,13 +110,13 @@ describe("a late published snapshot", () => {
 
     await answer(published());
 
-    expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("Imported slate");
+    expect(screen.getByText("Imported slate", { exact: false, selector: ".sheet-fresh" })).toBeDefined();
     expect(screen.queryByText(NEWER)).toBeNull();
   });
 
   it("does not bring back an example the user hid", async () => {
     const answer = await startApp();
-    await click("Hide example recommendation");
+    await act(async () => { screen.getByText("Hide example data").click(); });
 
     await answer(published());
 

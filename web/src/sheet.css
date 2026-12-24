@@ -1,0 +1,72 @@
+/* The page pieces both sports share: heading, controls and the two-line table. */
+.sheet-view{container-type:inline-size;font-variant-numeric:tabular-nums;line-height:1.35}
+.sheet-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0}
+.sheet-heading h1{margin:0;color:var(--text);font-size:21px;line-height:1.2;font-weight:680;letter-spacing:-.015em;white-space:nowrap}
+.sheet-fresh{margin:2px 0 0;color:var(--subtle-text);font-size:12px}
+.sheet-banner{margin:0 0 8px;color:var(--warning);font-size:12px}
+.sheet-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:4px}
+.sheet-search{position:relative;display:flex;flex:1 1 160px;min-width:0;max-width:320px;color:var(--subtle-text)}
+.sheet-search svg{position:absolute;left:12px;top:14px}
+.sheet-search input{width:100%;height:44px;padding:0 8px 0 36px;border:1px solid transparent;border-radius:10px;background:var(--surface);color:var(--text);font-size:14px}
+.sheet-search input::placeholder{color:var(--subtle-text);opacity:1}
+.sheet-select{height:44px;padding:0 8px;border:1px solid transparent;border-radius:10px;background:var(--surface);color:var(--text);font-size:13px;font-weight:600;text-overflow:ellipsis}
+.sheet-sort{display:flex;align-items:center;padding-left:12px;border-radius:10px;background:var(--surface);color:var(--subtle-text);font-size:13px}
+.sheet-sort .sheet-select{max-width:120px;padding-left:5px}
+.sheet-chips{display:flex;overflow-x:auto;scrollbar-width:none}
+.sheet-chips button{flex:1 0 auto;min-height:44px;min-width:44px;padding:0 5px;border:0;background:none}
+.sheet-chips span{display:block;padding:5px 9px;border-radius:99px;color:var(--muted-text);font-size:12.5px;font-weight:600}
+.sheet-chips button[aria-pressed="true"] span{background:var(--text);color:var(--page)}
+.sheet-note{margin:0;padding:0 0 10px;color:var(--muted-text);font-size:12px}
+.sheet-empty{padding:32px 14px;text-align:center;color:var(--muted-text)}
+.sheet-empty button{min-height:44px;min-width:44px;border:0;background:none;color:var(--text);font-weight:600;text-decoration:underline}
+.sheet-scroll{overflow-x:auto}
+.sheet-table{width:100%;border-collapse:collapse;text-align:right}
+.sheet-table th{padding:0;background:var(--surface);color:var(--muted-text);font-size:12px;font-weight:600;vertical-align:middle}
+.sheet-table th button{width:100%;min-height:44px;padding:0 6px;border:0;background:none;color:inherit;font-size:12px;font-weight:600;line-height:1.25;text-align:right}
+.sheet-table th small{display:block;color:var(--subtle-text);font-size:11px;font-weight:500}
+.sheet-table td{padding:8px 6px;border-bottom:1px solid var(--hairline);font-size:14px;white-space:nowrap}
+.sheet-table td small{display:block;margin-top:1px;color:var(--subtle-text);font-size:12px}
+.sheet-table .sheet-who,.sheet-table .sheet-text{text-align:left}
+.sheet-table .sheet-who button,.sheet-table .sheet-text button{text-align:left}
+.sheet-table th:first-child button,.sheet-table td:first-child{padding-left:14px}
+.sheet-table th:last-child button,.sheet-table td:last-child{padding-right:14px}
+.sheet-table th .sheet-sorted{color:var(--accent-color)}
+.sheet-table td .sheet-sorted{font-weight:700}
+.sheet-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:620}
+.sheet-name-short{display:none}
+.sheet-name-short b{font-weight:inherit}
+.sheet-pos{font-weight:700;color:var(--muted-text)}
+.sheet-who .sheet-pos{margin-right:5px}
+.sheet-view :is(button,select,summary):focus-visible,.sheet-search input:focus-visible{outline:2px solid var(--accent-color);outline-offset:-2px}
+@media(min-width:701px){.sheet-controls{padding-bottom:12px}}
+/* In between, the name gives way first so every column stays on screen. */
+@media(min-width:701px) and (max-width:999px){.sheet-table .sheet-name{max-width:clamp(130px,20vw,260px)}.sheet-table td,.sheet-table th button{padding-left:4px;padding-right:4px}}
+/* Wide enough for every column to get an even share beside a capped player column. */
+@media(min-width:1000px){.sheet-table{table-layout:fixed}.sheet-table th.sheet-who{width:280px}}
+@media(max-width:700px){
+.app-shell .page-wrap{padding-left:0;padding-right:0;padding-top:0}
+.sheet-view{padding-bottom:4px}
+.sheet-heading{padding:12px 14px}
+.sheet-banner,.sheet-note{padding-left:14px;padding-right:14px}
+.sheet-controls{padding:0 14px}
+.sheet-search{flex-basis:0;max-width:none}
+.sheet-search input{font-size:16px}
+.sheet-chips{flex-basis:100%;margin:-4px -6px 0;padding:4px 0}
+.sheet-scroll{overflow-x:visible}
+.sheet-table{table-layout:fixed}
+.sheet-table th button{padding:0 4px}
+.sheet-table td{padding-left:4px;padding-right:4px}
+}
+@container (max-width:385px){
+.sheet-heading h1{font-size:18px}
+.sheet-name{font-size:13px;letter-spacing:-.01em}
+.sheet-name-full{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sheet-name-short{display:inline}
+.sheet-controls{gap:6px}
+.sheet-sort{padding-left:4px}
+.sheet-sort>span{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.sheet-sort .sheet-select{max-width:112px}
+.sheet-search input{padding-left:32px;padding-right:4px}
+.sheet-search svg{left:10px}
+.sheet-table th:first-child button,.sheet-table td:first-child{padding-left:10px}
+}

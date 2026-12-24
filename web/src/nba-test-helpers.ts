@@ -1,0 +1,63 @@
+import { act, fireEvent, screen, within } from "@testing-library/react";
+import loadHighs from "highs";
+import { vi } from "vitest";
+import type { Player } from "./model";
+import { solveLineup } from "./solver";
+
+const highs = await loadHighs();
+
+/** Stands in for the solver worker, running the repo's solver when the test says so. */
+export class SolvingWorker {
+  static last: SolvingWorker | null = null;
+  onmessage: ((event: MessageEvent) => void) | null = null;
+  onerror: ((event: ErrorEvent) => void) | null = null;
+  terminated = false;
+  private input: { players: Player[]; requestId: string } | null = null;
+  constructor() { SolvingWorker.last = this; }
+  postMessage(input: { players: Player[]; requestId: string }) { this.input = input; }
+  terminate() { this.terminated = true; }
+  finish() {
+    const { players, requestId } = this.input!;
+    const outcome = solveLineup(players, (lp) => highs.solve(lp, { output_flag: false, presolve: "on" }));
+    act(() => this.onmessage?.({ data: { requestId, ...outcome } } as MessageEvent));
+  }
+}
+
+const roots: { unmount: () => void }[] = [];
+
+/** Unmounts the last app, whose window shortcuts would otherwise answer the next test's keys. */
+export function resetPage() {
+  act(() => roots.splice(0).forEach((root) => root.unmount()));
+  vi.resetModules();
+  localStorage.clear();
+  SolvingWorker.last = null;
+  vi.stubGlobal("Worker", SolvingWorker as unknown as typeof Worker);
+  document.body.innerHTML = '<div id="root"></div>';
+}
+
+/** Starts the whole app; `/api/snapshot` answers with `snapshot`, or 404 without one. */
+export async function startApp(snapshot?: unknown) {
+  vi.stubGlobal("fetch", vi.fn(async (url: string) => (snapshot && url === "/api/snapshot" ? Response.json(snapshot) : new Response("", { status: 404 }))));
+  vi.doMock("react-dom/client", async () => {
+    const actual = await vi.importActual<typeof import("react-dom/client")>("react-dom/client");
+    return { createRoot: (element: Element) => { const root = actual.createRoot(element); roots.push(root); return root; } };
+  });
+  await act(async () => { await import("./main"); await new Promise((resolve) => setTimeout(resolve, 20)); });
+}
+
+export const onPhone = () => vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 700px)", addEventListener: () => {}, removeEventListener: () => {} }));
+
+export const click = (name: string | RegExp) => act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
+/** "Lineup" and "Players" also name choices in slate details, so a tab is picked from its own switch. */
+export const tab = (name: "Lineup" | "Players") => act(async () => { fireEvent.click(within(screen.getByRole("group", { name: "NBA view" })).getByRole("button", { name })); });
+export const press = (key: string, init: KeyboardEventInit = {}) => act(async () => { fireEvent.keyDown(document.body, { key, ...init }); });
+export const projection = (name: string) => screen.getByRole<HTMLInputElement>("textbox", { name: `Projection for ${name}` });
+export const type = (element: Element, value: string) => act(async () => { fireEvent.change(element, { target: { value } }); });
+
+export const lineupNames = (which: "Built-in" | "Mine") => within(screen.getByRole("table", { name: `${which} lineup` }))
+  .getAllByRole("button", { name: /^Edit / }).map((button) => button.getAttribute("aria-label")!.slice(5));
+export const playerNames = () => within(screen.getByRole("table", { name: "Players" }))
+  .getAllByRole("button", { name: /^Edit / }).map((button) => button.getAttribute("aria-label")!.slice(5));
+export const points = () => screen.getByText("Projected points").nextElementSibling!.textContent;
+export const changeBar = () => screen.queryByRole("group", { name: "Changes" })?.textContent ?? "";
+export const pressed = (group: string) => within(screen.getByRole("group", { name: group })).getAllByRole("button").find((button) => button.getAttribute("aria-pressed") === "true")!.textContent;
