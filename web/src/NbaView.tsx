@@ -190,7 +190,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
       </div>
       {tabs}
     </div>
-    {age && age.level !== "ok" && <div className="sheet-banner" role="status">{age.advice}</div>}
+    {age?.banner && <div className="sheet-banner" role="status">{age.advice}</div>}
     {errorBox}
     <p className="sr-only" role="status">{announcement}</p>
     {tab === "players"

@@ -422,9 +422,15 @@ describe("remembering and saving", () => {
     expect(screen.getByText("Clipboard access was blocked. Use Export CSV to save the lineup.")).toBeDefined();
   });
 
+  it("names the CSV button in full, though a phone shows only CSV", async () => {
+    onPhone();
+    await startApp();
+
+    expect(screen.getByRole("button", { name: "Export CSV" }).lastChild!.textContent).toBe("CSV");
+  });
+
   it.each([
     [2, "Updated 2h ago", null],
-    [8, "Aging · 8h old", "The source timestamp is several hours old. Check for late news before relying on it."],
     [49, "Stale · 2d old", "This snapshot's source timestamp is over 24 hours old. Verify the slate before using it."],
     [-2, "Source time is ahead", "The source timestamp is ahead of this device clock; freshness could not be established."],
   ])("labels a source updated %i hours ago", async (hours, label, warning) => {
@@ -435,5 +441,15 @@ describe("remembering and saving", () => {
     expect(screen.queryByText("Example data")).toBeNull();
     if (warning) expect(screen.getByText(warning, { selector: ".sheet-banner" })).toBeDefined();
     else expect(document.querySelector(".sheet-banner")).toBeNull();
+  });
+
+  it("keeps the advice about aging data beside its update time, with no banner", async () => {
+    const updatedAt = new Date(Date.now() - 20 * 3_600_000).toISOString();
+    await startApp({ ...example, snapshotId: "saved-aging", source: { ...example.source, updatedAt } });
+
+    expect(screen.getByText("Aging · 20h old")).toBeDefined();
+    expect(document.querySelector(".sheet-banner")).toBeNull();
+    const advice = screen.getByText("The source timestamp is several hours old. Check for late news before relying on it.");
+    expect(advice.parentElement!.firstChild!.textContent).toBe("Last update");
   });
 });

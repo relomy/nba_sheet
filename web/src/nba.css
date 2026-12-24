@@ -75,6 +75,7 @@ html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 .nba-totals small{display:block;color:var(--muted-text);font-size:12px;font-weight:500}
 .nba-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .nba-keyrow{padding-top:10px}
+.nba-keybelow{padding:10px 0 4px}
 .nba-out{margin:0;padding:10px 0;color:var(--muted-text);font-size:13px}
 .nba-loading{margin:0;padding:24px 0;color:var(--muted-text)}
 .nba-mine-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 14px;text-align:center}
@@ -90,6 +91,8 @@ html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 .nba-details dl div{display:flex;justify-content:space-between;gap:12px;padding:5px 0}
 .nba-details dt{color:var(--subtle-text)}
 .nba-details dd{margin:0;text-align:right}
+.nba-details dl div:has(.nba-advice){flex-wrap:wrap;row-gap:2px}
+.nba-details dd.nba-advice{flex-basis:100%;color:var(--muted-text);text-align:left}
 .nba-details>p.nba-status{padding:4px 0 10px}
 .nba-details>.nba-link{padding:0}
 .nba-open-on{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:6px 0}
@@ -122,9 +125,20 @@ html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 .nba-heading .sheet-fresh span+span{margin-left:0}
 .nba-heading .sheet-fresh [data-level]:before{content:none}
 .nba-heading .sheet-fresh .nba-example-line{height:1.35em}
-.nba-loading,.nba-which,.nba-pad,.nba-totals,.nba-actions,.nba-status,.nba-out,.nba-details,.nba-legend,.nba-error{margin-left:14px;margin-right:14px}
+.nba-loading,.nba-which,.nba-pad,.nba-summary,.nba-status,.nba-out,.nba-details,.nba-legend,.nba-error{margin-left:14px;margin-right:14px}
 .nba-details>.nba-status,.nba-details .nba-status{margin:0}
-.nba-actions+.nba-status{margin-bottom:0}
+/* One row: the totals, then Copy and CSV. */
+.nba-summary{display:flex;align-items:center;gap:8px;min-height:44px;margin-top:6px;margin-bottom:6px}
+.nba-totals{display:block;flex:1;min-width:0;margin:0;line-height:1.2}
+.nba-totals div{padding:0;background:none}
+.nba-totals dt{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+.nba-totals div:first-child dd::after{content:" pts";color:var(--muted-text);font-size:13px;font-weight:600}
+.nba-totals div+div dd{color:var(--muted-text);font-size:13px;font-weight:500}
+.nba-totals small{display:inline;font-size:inherit}
+.nba-totals small .nba-cap,.nba-long{display:none}
+.nba-actions{display:flex}
+.nba-summary+.nba-status:not(:empty){padding:0 0 6px}
+.nba-summary .nba-wide{width:auto;min-width:60px;padding:0 14px}
 .sheet-table th.nba-col-salary,.sheet-table th.nba-col-proj{width:58px}
 .sheet-table th.nba-col-own{width:56px}
 .nba-table th small,.nba-table th{line-height:1.25}

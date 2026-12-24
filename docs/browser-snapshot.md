@@ -214,3 +214,7 @@ Once a projection is edited, both lineups are scored with the edited values, so 
 alone. Built-in's players never change. A green check marks players in the lineup being viewed, and the `topLineups`
 badge ("4/5") is left out, with its key, when the snapshot has none. The pipeline's lineups do not change with browser
 edits.
+
+On a phone, Lineup puts projected points, salary used, Copy and CSV (Export CSV) on one row and the badge's key below the
+table. Stale data, and a source time ahead of the clock, show a warning under the title. Aging data shows only its age
+there; the advice is in Slate details under the source's update time.
