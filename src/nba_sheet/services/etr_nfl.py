@@ -18,6 +18,7 @@ from zoneinfo import ZoneInfo
 from bs4 import BeautifulSoup
 
 from nba_sheet import config
+from nba_sheet.services.etr_cooldown import LOGIN_FAILED
 from nba_sheet.services.etr_nfl_page import EtrPage, handle_unparsed_page
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.implementations.etr import browser_login
@@ -404,7 +405,10 @@ def _record_terminal(services: Services, etr: EtrService) -> bool:
 
 
 def _record_login_failure(services: Services) -> None:
-    if not services.etr_cooldown.record_independent_login_failure():
+    """Start the shared cooldown, unless no sign-in was made (a saved-session check failed, or the daily limit)."""
+    if not services.etr_service.sign_in_counted:
+        return
+    if not services.etr_cooldown.record_outside_failure(LOGIN_FAILED):
         logger.warning("ETR NFL could not persist shared failure cooldown")
 
 
@@ -446,8 +450,7 @@ def _authenticate(services: Services, state: NflState) -> bool:
         return False
     if not etr.is_logged_in:
         logger.warning("ETR NFL fetch skipped: ETR authentication failed")
-        if not etr.sign_in_capped:
-            _record_login_failure(services)
+        _record_login_failure(services)
         return False
     return _admit_nfl_contact(services, state)
 

@@ -18,9 +18,9 @@ from nba_sheet.services.file_handler import atomic_write_text
 logger = logging.getLogger(__name__)
 
 SignInSport = Literal["nba", "nfl"]
-# 20 a day in all, under the 26 successful sign-ins seen on the busiest logged day. NFL's 8 covers a sign-in
-# in every window of the fullest NFL day (Sunday: 5 Main, 2 Showdown) with one to spare.
-DAILY_LIMITS: dict[str, int] = {"nba": 12, "nfl": 8}
+# A backstop against runaway sign-ins, not a schedule: normal days must never reach it. NBA's is about twice the
+# 26 successful sign-ins of the busiest logged day; NFL's is about twice the 7 windows of its fullest day.
+DAILY_LIMITS: dict[str, int] = {"nba": 50, "nfl": 15}
 _EASTERN = ZoneInfo("America/New_York")
 
 

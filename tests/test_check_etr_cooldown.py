@@ -118,8 +118,8 @@ def test_active_cooldown_is_reported_and_warned(mode, state_path, monkeypatch, t
 
 
 @pytest.mark.parametrize("mode", RUNNERS)
-def test_check_is_not_blocked_by_cooldown(mode, state_path, monkeypatch, tmp_path, capsys) -> None:
-    _write_state(state_path, until=_future())
+def test_check_is_not_blocked_by_an_ordinary_cooldown(mode, state_path, monkeypatch, tmp_path, capsys) -> None:
+    _write_state(state_path, until=_future(), category="unusable_projections")
     code = RUNNERS[mode](monkeypatch, tmp_path, _adapt(mode, lambda *a, **k: PROJECTION_HTML))
     assert code == 0
     assert json.loads(capsys.readouterr().out)["usable_rows"] == 1

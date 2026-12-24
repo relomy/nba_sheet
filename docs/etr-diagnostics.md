@@ -109,12 +109,14 @@ then supplies projections (a failed NFL login does too, without touching the
 pre-tip attempt), and while it is active the updater skips every ETR
 call, the browser fallback included. Only a usable requests-path fetch clears
 it. NFL Main checks the shared failure hold even when an NBA schedule reason
-takes precedence in the log. Updater runs share a lock around admission, ETR requests,
+takes precedence in the log. An NFL 429, lockout or account block starts the
+shared hold at that attempt. NBA release time and previous NBA attempt timing
+cannot shorten that hold. Updater runs share a lock around admission, ETR requests,
 and cooldown outcomes.
 
-A block stops all ETR contact from the moment it is seen, for NBA and NFL: 12 h
-after `account_blocked` or `locked_out`, 4 h after `rate_limited`. The slate
-window, the pre-tip attempt and NBA release time never shorten it.
+`account_blocked` and `locked_out` go straight to the cap in force (4 h, or
+30 min in the slate window); `rate_limited` backs off like other failures. A
+later block never shortens a longer block hold.
 
 Sign-in attempts are also limited per day (`docs/outputs.md`,
 `etr_sign_ins.json`), and `check_etr` uses the NBA share: the default mode signs
@@ -125,10 +127,11 @@ and time. When none is active, or the state file is missing or unreadable, the k
 absent. The updater and `check_etr` share one decision function, so they
 cannot disagree about whether a block is active.
 
-`check_etr` only reads the cooldown state file (default `etr_cooldown.json`
-beside the other state files; `NBA_SHEET_ETR_COOLDOWN_FILE` overrides it). It
-never writes it, and an active cooldown does not stop the check from running.
-A failing check therefore never starts, extends or clears a cooldown.
+`check_etr` reads the cooldown state file (default `etr_cooldown.json`
+beside the other state files; `NBA_SHEET_ETR_COOLDOWN_FILE` overrides it), with
+one exception: a block, lockout or 429 the check sees is recorded as a cooldown.
+While such a hold is active every mode reports it and exits 1 without contacting
+ETR. Other cooldowns do not stop the check, and other failures record nothing.
 
 Every probe counts as ETR activity. Each mode contacts ETR (a login, a
 projections request, or a browser session), and ETR can count these against the
