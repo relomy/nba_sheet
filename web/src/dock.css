@@ -1,0 +1,8 @@
+/* Bars pinned at the bottom of the screen, shared by both sports. */
+.dock{position:fixed;z-index:10;left:50%;bottom:calc(12px + env(safe-area-inset-bottom));transform:translateX(-50%);display:flex;flex-direction:column;gap:8px;width:min(520px,calc(100% - 24px))}
+.dock-bar{padding:6px 6px 6px 14px;border:1px solid var(--control);border-radius:14px;background:var(--page);box-shadow:0 10px 30px #0005}
+.dock-row{display:flex;align-items:center;gap:6px;min-height:44px}
+.dock-text{flex:1;min-width:0;font-weight:600;line-height:1.3}
+.dock-text small{display:block;color:var(--muted-text);font-size:12px;font-weight:500}
+.dock-load{min-height:44px;min-width:44px;padding:0 16px;border:1px solid var(--control);border-radius:10px;background:var(--surface);font-weight:700}
+.dock-dismiss{flex:none;width:44px;height:44px;display:grid;place-items:center;border:0;border-radius:10px;background:none;color:var(--muted-text)}

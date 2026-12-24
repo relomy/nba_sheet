@@ -4,9 +4,13 @@ import { NbaView } from "./NbaView";
 import { NflView } from "./NflView";
 import { AppHeader, Segmented } from "./AppHeader";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
+import { newerSnapshot, useNewerData } from "./newer-data";
 import { fetchSnapshot, type PublishedSnapshot } from "./snapshot-loader";
 import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
 import "./style.css";
+
+/** The published snapshot as it is now, for the newer-data check; a failure or an example is no answer. */
+const latestSnapshot = () => fetchSnapshot().then((result) => (result.status === "loaded" ? result.snapshot : null));
 
 const SPORTS = [{ value: "nba", label: "NBA" }, { value: "nfl", label: "NFL" }] as const;
 
@@ -43,7 +47,22 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
     return () => { ignore = true; };
   }, [request, showSnapshot]);
 
+  // Only the published snapshot is checked: the user chose an import or the example.
+  const newer = useNewerData({
+    shown: view === "nba" && published?.status === "loaded" && published.snapshot === snapshot ? snapshot : null,
+    fetchLatest: latestSnapshot,
+    pick: newerSnapshot,
+  });
+  const loadNewer = () => {
+    if (!newer.offer) return;
+    setPublished({ status: "loaded", snapshot: newer.offer });
+    showSnapshot(newer.offer);
+    setImported("");
+    document.documentElement.scrollTop = 0;
+  };
+
   const retry = () => {
+    newer.fetched();
     setPublished(null);
     setError("");
     setRequest(fetchSnapshot());
@@ -87,9 +106,10 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
       <Segmented label="Sport" options={SPORTS} value={view} onChange={(name) => { setView(name); if (name === "nfl") setNflOpened(true); }} />
     </AppHeader>
     <div className="page-wrap" id="top">
-      {nflOpened && <div hidden={view !== "nfl"}><NflView /></div>}
+      {nflOpened && <div hidden={view !== "nfl"}><NflView active={view === "nfl"} /></div>}
       <div hidden={view !== "nba"}>
         <NbaView snapshot={snapshot} published={published} onRetry={retry} active={view === "nba"} error={error} onDismissError={() => setError("")}
+          newer={{ offered: newer.offer !== null, onLoad: loadNewer, onDismiss: newer.dismiss }}
           onImport={() => fileRef.current?.click()}
           onClear={clearSnapshot} onShowExample={() => loadSnapshot(syntheticExample)} />
         <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importFile} />

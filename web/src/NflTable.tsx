@@ -40,10 +40,14 @@ export function NflTable({ source, file }: { source: NflSource; file: NflFile })
   const phone = usePhone();
   const slates = useMemo(() => nflSlates(file.players), [file]);
   const positions = useMemo(() => nflPositions(file.players), [file]);
-  const [slate, setSlate] = useState(slates[0] ?? "");
-  const [position, setPosition] = useState("All");
+  const [chosenSlate, setSlate] = useState(slates[0] ?? "");
+  const [chosenPosition, setPosition] = useState("All");
   const [query, setQuery] = useState("");
   const [chosen, setSort] = useState<Sort>({ key: "projection", direction: "desc" });
+
+  // A newer file may no longer have the chosen slate or position.
+  const slate = slates.includes(chosenSlate) ? chosenSlate : slates[0] ?? "";
+  const position = positions.includes(chosenPosition) ? chosenPosition : "All";
 
   // Ownership is judged on the whole slate, never on the filtered rows.
   const slatePlayers = useMemo(() => (source === "main" ? file.players : file.players.filter((player) => slateOf(player) === slate)), [file, source, slate]);
