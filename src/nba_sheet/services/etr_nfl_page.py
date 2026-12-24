@@ -40,11 +40,18 @@ def _has_logout_link(soup: BeautifulSoup) -> bool:
     return False
 
 
+def _display_url(raw: str) -> str:
+    try:
+        parts = urlsplit(raw)
+    except ValueError:
+        return "<unparseable>"
+    return f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}{parts.path}"
+
+
 def _page_facts(page: EtrPage, source: str) -> str:
     soup = BeautifulSoup(page.text, "html.parser")
     title = re.sub(r"\s+", " ", soup.title.get_text() if soup.title else "").strip()[:_TITLE_LIMIT]
-    parts = urlsplit(page.url)
-    url = f"{parts.scheme}://{parts.netloc.rpartition('@')[2]}{parts.path}"
+    url = _display_url(page.url)
     return (
         f"ETR NFL page facts: source={source} status={page.status} url={url} title={title!r} "
         f"length={len(page.text)} login_form={_has_login_form(soup)} logout_link={_has_logout_link(soup)}"

@@ -110,3 +110,10 @@ def test_malformed_rows_beside_a_message_only_dataset_still_raise(nfl_state, cap
     with pytest.raises((KeyError, TypeError)):
         _run(nfl_state, page, source)
     assert "not published yet" not in caplog.text
+
+
+def test_unparseable_final_url_does_not_hide_the_outcome(nfl_state, caplog):
+    caplog.set_level(logging.INFO)
+    _assert_nothing_stored(*_run(nfl_state, f"<script>{_QUOTED}</script>", url="http://[::1/x?QUERYSECRET"))
+    assert "url=<unparseable>" in caplog.text
+    assert "QUERYSECRET" not in caplog.text
