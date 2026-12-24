@@ -57,7 +57,7 @@ def test_draftkings_main_uses_requests_and_writes_the_dataset_timestamp(nfl_stat
     services.sheet.clear_sheet_range.assert_called_once_with("A3:Z999", sheet_name="ETR NFL Projections")
 
 
-def test_nfl_sign_in_response_is_an_auth_failure_without_retry(nfl_state, caplog):
+def test_nfl_login_form_without_projections_is_not_called_an_auth_failure_and_is_not_retried(nfl_state, caplog):
     etr = Mock(is_logged_in=True, terminal_failure=None)
     etr.get.return_value = Mock(status_code=200, headers={}, text='<form action="/wp-login.php"></form>')
     cooldown = EtrCooldown(nfl_state.cooldown_path, lambda: NOW)
@@ -66,7 +66,8 @@ def test_nfl_sign_in_response_is_an_auth_failure_without_retry(nfl_state, caplog
     etr_nfl.publish_nfl_projections(services, NOW, state=nfl_state)
     etr_nfl.publish_nfl_projections(services, NOW + timedelta(minutes=1), state=nfl_state)
 
-    assert "category=sign_in_required" in caplog.text
+    assert "no DraftKings projections found, cause unknown" in caplog.text
+    assert "sign_in_required" not in caplog.text
     etr.get.assert_called_once()
     etr.login.assert_not_called()
     services.sheet.write_values_to_sheet_range.assert_not_called()
