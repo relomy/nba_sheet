@@ -9,6 +9,7 @@ import { useSolver } from "./useSolver";
 import { Button } from "./components/ui/button";
 import type { TopLineups } from "./snapshot";
 import { PlayerPool } from "./components/PlayerPool";
+import { AppHeader } from "./AppHeader";
 import "./style.css";
 
 export function Optimizer({ initialPlayers, recommendedIds, topLineups, onBack, onPlayersChange, onPoolChanged, onSolved, theme, onThemeChange }: { initialPlayers: Player[]; recommendedIds?: ReadonlySet<string>; topLineups?: TopLineups; onBack: () => void; onPlayersChange: (players: Player[]) => void; onPoolChanged: () => void; onSolved: (picks: LineupPick[]) => void; theme: "light" | "dark"; onThemeChange: () => void }) {
@@ -64,7 +65,7 @@ export function Optimizer({ initialPlayers, recommendedIds, topLineups, onBack, 
   });
 
   return <main className="app-shell">
-    <header className="topbar"><a className="brand" href="#top" aria-label="Slate dashboard"><div className="brand-mark"><Activity size={18} strokeWidth={2.4} /></div><span>slate<span className="brand-dot">.</span></span></a><div className="topbar-right"><button className="theme-toggle" type="button" onClick={onThemeChange} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`} aria-pressed={theme === "dark"}>{theme === "dark" ? "☼" : "☾"}<span>{theme === "dark" ? "Light" : "Dark"}</span></button></div></header>
+    <AppHeader theme={theme} onThemeChange={onThemeChange} />
     <div className="page-wrap" id="top">
       <section className="slate-header"><div><button className="back-link" onClick={onBack}>← Slate overview</button><h1>Customize lineup</h1><p>Explore the saved player pool and run a personal what-if solve.</p></div><div className="hero-actions"><button className="ghost-btn" onClick={resetEdits}><RotateCcw size={15} /> Reset edits</button><button className="secondary-btn" disabled={!players.some((player) => player.projection !== original.find((item) => item.id === player.id)?.projection)} onClick={resetProjections}><ArrowLeftRight size={15} /> Reset projections</button></div></section>
       <section className="slate-strip" aria-label="Slate details"><div className="strip-item"><span className="strip-icon"><BarChart3 size={16} /></span><div><span className="strip-label">PLAYER POOL</span><strong>{activePlayers.length} <small>players</small></strong></div></div><div className="strip-separator" /><div className="strip-item"><span className="strip-icon"><Clock3 size={16} /></span><div><span className="strip-label">SLATE TYPE</span><strong>Classic <small>DraftKings</small></strong></div></div><div className="strip-separator" /><div className="strip-item"><span className="strip-icon"><Target size={16} /></span><div><span className="strip-label">ROSTER</span><strong>8 <small>slots · $50k cap</small></strong></div></div></section>

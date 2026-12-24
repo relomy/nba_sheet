@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import main from "../fixtures/synthetic-nfl-main.json";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
-import { formatNfl, nflSlates, parseNflFile, sortNfl } from "./nfl";
+import { formatNfl, nflPositions, nflSlates, opponentText, ownershipAllZero, parseNflFile, sortNfl } from "./nfl";
 
 describe("parseNflFile", () => {
   it("reads the example files, keeping blanks as null and zeros as zeros", () => {
@@ -43,10 +43,38 @@ describe("parseNflFile", () => {
 describe("formatNfl", () => {
   it("shows blank as blank and zero as zero", () => {
     expect(formatNfl(null, "number")).toBe("");
-    expect(formatNfl(0, "number")).toBe("0");
-    expect(formatNfl(0, "percent")).toBe("0%");
-    expect(formatNfl(8800, "money")).toBe("$8,800");
-    expect(formatNfl(14.4, "percent")).toBe("14.4%");
+    expect(formatNfl(0, "number")).toBe("0.0");
+    expect(formatNfl(0, "percent")).toBe("0.0%");
+  });
+
+  it("rounds to one decimal, two for value, and shows salary in thousands", () => {
+    expect(formatNfl(14.75, "number")).toBe("14.8");
+    expect(formatNfl(40.25, "percent")).toBe("40.3%");
+    expect(formatNfl(2, "value")).toBe("2.00");
+    expect(formatNfl(8800, "money")).toBe("$8.8K");
+  });
+});
+
+describe("opponentText", () => {
+  it.each([["@LV", "@ LV"], ["TB", "vs TB"], [null, ""], ["", ""]])("writes %s as %s", (opponent, text) => {
+    expect(opponentText(opponent)).toBe(text);
+  });
+});
+
+describe("ownershipAllZero", () => {
+  const zero = { total_own: 0, cpt_own: 0 };
+
+  it("holds only when every row has exactly zero in both fields", () => {
+    expect(ownershipAllZero([zero, zero])).toBe(true);
+    expect(ownershipAllZero([zero, { total_own: 0, cpt_own: null }])).toBe(false);
+    expect(ownershipAllZero([zero, { total_own: 0.1, cpt_own: 0 }])).toBe(false);
+    expect(ownershipAllZero([])).toBe(false);
+  });
+});
+
+describe("nflPositions", () => {
+  it("lists the positions present in football order", () => {
+    expect(nflPositions([{ position: "DST" }, { position: "WR" }, { position: null }, { position: "QB" }, { position: "WR" }])).toEqual(["QB", "WR", "DST"]);
   });
 });
 

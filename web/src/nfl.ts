@@ -3,28 +3,27 @@ export type NflSource = "main" | "showdown";
 export type NflValue = string | number | null;
 export type NflPlayer = Record<string, NflValue>;
 export type NflFile = { source: NflSource; time: string; timeKind: "etr_updated_at" | "fetched_at"; players: NflPlayer[] };
-/** `short` is the heading shown on phones; `label` stays the accessible name. */
-export type NflColumn = { key: string; label: string; format: "text" | "money" | "number" | "percent"; wide?: boolean; short?: string };
+export type NflColumn = { key: string; label: string; format: "text" | "money" | "number" | "percent" | "value" };
 
 export const NFL_ROUTES: Record<NflSource, string> = { main: "/api/nfl/main", showdown: "/api/nfl/showdown" };
 export const NFL_LABELS: Record<NflSource, string> = { main: "Main", showdown: "Showdown" };
 
-const text = (key: string, label: string, wide = true): NflColumn => ({ key, label, format: "text", wide });
+const text = (key: string, label: string): NflColumn => ({ key, label, format: "text" });
 const num = (key: string, label: string, format: NflColumn["format"] = "number"): NflColumn => ({ key, label, format });
 
-// The player, salary, projection, points per $1k and ownership come first: they are what a phone shows without scrolling.
+/** Every field each source shows, in desktop column order. Phones stack them (NflTable). */
 export const NFL_COLUMNS: Record<NflSource, NflColumn[]> = {
   main: [
-    { key: "player", label: "Player", format: "text" }, text("position", "Pos"), text("team", "Team"), text("opponent", "Opp"),
-    num("salary", "Salary", "money"), num("projection", "Proj"), num("points_per_1k", "Pts/$1k"),
-    { ...num("small_own", "Small own", "percent"), short: "Sm own" }, { ...num("large_own", "Large own", "percent"), short: "Lg own" },
+    text("player", "Player"), text("position", "Pos"), text("team", "Team"), text("opponent", "Opp"),
+    num("salary", "Salary", "money"), num("projection", "Proj"), num("points_per_1k", "Value", "value"),
+    num("small_own", "Small own", "percent"), num("large_own", "Large own", "percent"),
     num("floor", "Floor"), num("ceiling", "Ceiling"),
   ],
   showdown: [
-    { key: "player", label: "Player", format: "text" }, text("position", "Pos"), text("team", "Team"),
-    num("salary", "Salary", "money"), num("projection", "Proj"), num("points_per_1k", "Pts/$1k"),
-    { ...num("total_own", "Total own", "percent"), short: "Own" }, num("cpt_own", "CPT own", "percent"),
-    num("ceiling", "Ceiling"), num("cpt_salary", "CPT salary", "money"), num("cpt_projection", "CPT proj"),
+    text("player", "Player"), text("position", "Pos"), text("team", "Team"),
+    num("salary", "Salary", "money"), num("projection", "Proj"), num("points_per_1k", "Value", "value"),
+    num("total_own", "Total own", "percent"), num("cpt_own", "Captain own", "percent"),
+    num("ceiling", "Ceiling"), num("cpt_salary", "Captain salary", "money"), num("cpt_projection", "Captain proj"),
   ],
 };
 
@@ -51,15 +50,32 @@ export function parseNflFile(value: unknown, source: NflSource): NflFile {
   return { source, time: value.time, timeKind: value.time_kind, players };
 }
 
-const numbers = new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 });
-
-/** Blank stays blank and zero stays zero. */
+/** Blank stays blank and zero stays zero. Salary is in thousands. */
 export function formatNfl(value: NflValue | undefined, format: NflColumn["format"]): string {
   if (value === null || value === undefined) return "";
   if (typeof value === "string") return value;
-  if (format === "money") return `$${numbers.format(value)}`;
-  if (format === "percent") return `${numbers.format(value)}%`;
-  return numbers.format(value);
+  if (format === "money") return `$${(value / 1000).toFixed(1)}K`;
+  if (format === "percent") return `${value.toFixed(1)}%`;
+  return value.toFixed(format === "value" ? 2 : 1);
+}
+
+/** ETR marks an away game with a leading "@". */
+export function opponentText(opponent: NflValue | undefined): string {
+  if (typeof opponent !== "string" || opponent === "") return "";
+  return opponent.startsWith("@") ? `@ ${opponent.slice(1).trim()}` : `vs ${opponent}`;
+}
+
+/** Whether ETR reports no ownership at all: every row has exactly zero for both fields. Blank is not zero. */
+export const ownershipAllZero = (players: NflPlayer[]): boolean =>
+  players.length > 0 && players.every((player) => player.total_own === 0 && player.cpt_own === 0);
+
+const POSITION_ORDER = ["QB", "RB", "WR", "TE", "K", "DST"];
+
+/** The positions present, in football order; any other follows, sorted. */
+export function nflPositions(players: NflPlayer[]): string[] {
+  const rank = (position: string) => (POSITION_ORDER.indexOf(position) + 1 || POSITION_ORDER.length + 1);
+  const found = new Set(players.flatMap((player) => (typeof player.position === "string" && player.position ? [player.position] : [])));
+  return [...found].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
 }
 
 /** Sorts by one column; blanks go last in either direction. */
