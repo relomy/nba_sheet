@@ -80,7 +80,12 @@ describe("an NFL lineup session", () => {
     expect(player(LONG).captainValue!.projection).toBe(25.9);
 
     run((session) => session.actions.project(idOf(slate, LONG), 22.3));
-    expect(player(LONG).captainValue).toEqual({ salary: 12300, projection: 33.45 });
+    expect(player(LONG).captainValue).toEqual({ salary: 12300, projection: 33.5 });
+    // To one decimal, halves up, whatever floating point makes of the product.
+    for (const [edit, captain] of [[31.5, 47.3], [0.1, 0.2], [2.7, 4.1], [17.25, 25.9], [20, 30], [0, 0]]) {
+      run((session) => session.actions.project(idOf(slate, LONG), edit));
+      expect([edit, player(LONG).captainValue!.projection]).toEqual([edit, captain]);
+    }
     run((session) => session.actions.undo(idOf(slate, LONG)));
     expect(player(LONG).captainValue!.projection).toBe(25.9);
   });

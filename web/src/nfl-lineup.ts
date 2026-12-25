@@ -99,10 +99,16 @@ export function arrangeNfl(contest: ContestId, picks: LineupPick[], preferred: L
   return slots.flatMap(({ id }) => (id === "FLEX" ? [seat("FLEX")(flex)] : group(id).filter((player) => player !== flex).map(seat(id))));
 }
 
+/**
+ * One and a half times, to one decimal, rounding halves up. The first rounding, to thousandths, removes float noise:
+ * 22.3 * 1.5 is a hair under 33.45.
+ */
+const captainTimes = (projection: number) => Math.round(Math.round(projection * 1500) / 100) / 10;
+
 /** The captain's projection follows an edit at one and a half times; an unedited player keeps ETR's own. */
 function captainOfEdit(player: Player, source: Player): Player {
   if (!source.captainValue || !isEdited(player, source)) return player;
-  return { ...player, captainValue: { salary: source.captainValue.salary, projection: Math.round(player.projection * 1.5e6) / 1e6 } };
+  return { ...player, captainValue: { salary: source.captainValue.salary, projection: captainTimes(player.projection) } };
 }
 
 export function nflPool(slate: NflSlate): LineupPool {
