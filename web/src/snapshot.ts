@@ -59,9 +59,12 @@ export function parseSnapshot(value: unknown): SlateSnapshot {
     if (entry.ownership !== undefined && (!finite(entry.ownership) || entry.ownership < 0 || entry.ownership > 100)) {
       throw new Error(`Player ${entry.id} ownership must be a number from 0 to 100 when present.`);
     }
+    if (entry.tipoff !== undefined && !timestamp(entry.tipoff)) {
+      throw new Error(`Player ${entry.id} tip-off must be a timestamp when present.`);
+    }
     if (ids.has(entry.id)) throw new Error(`Duplicate player ID: ${entry.id}`);
     ids.add(entry.id);
-    return { id: entry.id, name: entry.name, team: entry.team, positions: entry.positions, salary: entry.salary, projection: entry.projection, minutes: entry.minutes, ...(entry.ownership === undefined ? {} : { ownership: entry.ownership }), locked: false, excluded: false };
+    return { id: entry.id, name: entry.name, team: entry.team, positions: entry.positions, salary: entry.salary, projection: entry.projection, minutes: entry.minutes, ...(entry.ownership === undefined ? {} : { ownership: entry.ownership }), ...(entry.tipoff === undefined ? {} : { tipoff: entry.tipoff }), locked: false, excluded: false };
   });
   const raw = value.recommendation;
   if (!record(raw) || !Array.isArray(raw.picks) || raw.picks.length !== SLOTS.length || !finite(raw.points) || !finite(raw.salary)) {

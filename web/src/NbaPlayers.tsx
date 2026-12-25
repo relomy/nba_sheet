@@ -1,7 +1,7 @@
 import { Fragment, useMemo } from "react";
 import { ChevronDown, Search } from "lucide-react";
-import { isEdited, optionalColumns, PHONE_SORTS, SORT_LABELS, sortPlayers, type SortKey } from "./nba";
-import { InMark, Ownership, PlayerPanel, Positions, Salary, StateMark, TopChip, TopKey, ValueText, type RowEditor } from "./NbaPlayer";
+import { isEdited, optionalColumns, PHONE_SORTS, SORT_LABELS, sortPlayers, spansDays, type SortKey } from "./nba";
+import { InMark, Ownership, PlayerPanel, Positions, Salary, StateMark, TipoffTime, TopChip, TopKey, ValueText, type RowEditor } from "./NbaPlayer";
 import type { TopLineups } from "./snapshot";
 import { firstDirection, PlayerName, SortHeader, type Sort } from "./table-parts";
 import type { LineupSession } from "./useLineupSession";
@@ -31,6 +31,7 @@ export function NbaPlayers({ session: { players, source }, top, lineupIds, lineu
 
   // Rows keep their order while values are edited; only a new sort, a new snapshot or a remount (reset, return to the tab) reorders them.
   const order = useMemo(() => sortPlayers(players, sort.key, sort.direction, top).map((player) => player.id), [sort.key, sort.direction, source]);
+  const days = spansDays(players);
   const byId = new Map(players.map((player) => [player.id, player]));
   const needle = filters.query.trim().toLowerCase();
   const rows = order.map((id) => byId.get(id)!).filter((player) =>
@@ -97,7 +98,7 @@ export function NbaPlayers({ session: { players, source }, top, lineupIds, lineu
             <tr className={`nba-row ${player.excluded ? "nba-excluded" : ""} ${isOpen ? "nba-open" : ""}`} onClick={() => onOpen(isOpen ? null : player.id)}>
               <td className="sheet-who">
                 <span className="nba-name"><StateMark player={player} /><PlayerName name={player.name} />{inLineup && <><InMark /><span className="sr-only">{lineupLabel}</span></>}</span>
-                {phone && <small><Positions player={player} /> {player.team} <TopChip id={player.id} top={top} /></small>}
+                {(phone || player.tipoff) && <small><Positions player={player} /> {player.team}<TipoffTime player={player} days={days} short={phone} />{phone && <> <TopChip id={player.id} top={top} /></>}</small>}
               </td>
               {phone ? <>
                 <td>{salary}<small className={sorted("value")}><ValueText player={player} /></small></td>

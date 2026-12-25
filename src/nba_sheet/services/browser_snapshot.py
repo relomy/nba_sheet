@@ -165,6 +165,14 @@ def _top_lineups(analysis: EtrTopNAnalysis | None, ids_by_name: dict[str, str]) 
     return {"topLineups": {"count": count, "appearances": appearances}}
 
 
+def _add_tipoffs(players: list[dict[str, Any]], team_tipoffs: TeamTipoffs) -> None:
+    """Gives each player whose team has a known tip-off that time as UTC; the rest carry none."""
+    for player in players:
+        tip = team_tipoffs.get(player["team"].upper())
+        if tip is not None:
+            player["tipoff"] = _utc_iso(tip)
+
+
 def _slate_start(players: list[dict[str, Any]], team_tipoffs: TeamTipoffs) -> datetime | None:
     tips = [team_tipoffs[team] for team in {p["team"].upper() for p in players} if team in team_tipoffs]
     return min(tips, default=None)
@@ -200,6 +208,7 @@ def _build(inputs: BrowserSnapshotInputs, salary_cap: int) -> BrowserSnapshot:
     players, id_scheme = _pool(inputs.etr_table)
     if len(players) < ROSTER_SIZE:
         raise _Skip(f"pool_too_small players={len(players)}")
+    _add_tipoffs(players, inputs.team_tipoffs)
     slate_start = _slate_start(players, inputs.team_tipoffs)
     if slate_start is None:
         raise _Skip("no_tipoffs")

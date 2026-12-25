@@ -206,6 +206,7 @@ def _player(pid, name, team, positions, salary, projection, minutes):
         "salary": salary,
         "projection": projection,
         "minutes": minutes,
+        "tipoff": TIPOFFS[team].strftime("%Y-%m-%dT%H:%M:%SZ"),
     }
 
 
@@ -356,3 +357,18 @@ def test_appearances_above_the_found_count_are_dropped_not_published(caplog: pyt
     assert snapshot is not None
     assert "topLineups" not in snapshot
     assert _top_lineups_logs(caplog) == ["BROWSER_SNAPSHOT_TOP_LINEUPS_SKIPPED reason=invalid_analysis"]
+
+
+def test_players_carry_their_teams_tipoff_in_utc_and_none_when_unknown() -> None:
+    tipoffs = {team: tip for team, tip in TIPOFFS.items() if team != "DEN"}
+
+    snapshot = build_browser_snapshot(
+        BrowserSnapshotInputs(etr_table(), etr_opto(), ETR_UPDATED_AT, tipoffs, CAPTURED_AT)
+    )
+
+    assert snapshot is not None
+    tips = {player["name"]: player.get("tipoff") for player in snapshot["players"]}
+    assert tips["Ava Point"] == "2026-12-04T23:00:00Z"
+    assert tips["Ben Shooter"] == "2026-12-05T00:00:00Z"
+    assert tips["Élie Centré"] is None
+    assert "tipoff" not in next(p for p in snapshot["players"] if p["name"] == "Élie Centré")

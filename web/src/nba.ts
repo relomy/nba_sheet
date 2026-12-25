@@ -130,3 +130,21 @@ export function freshness(updatedAt: string, now: number): { text: string; level
   const text = hours >= 1 ? `Updated ${Math.floor(hours)}h ago` : `Updated ${Math.max(1, Math.floor(hours * 60))}m ago`;
   return { text, level: "ok", advice: "The source timestamp is recent. Confirm player availability before making decisions." };
 }
+
+const ET = { timeZone: "America/New_York" } as const;
+const etDay = new Intl.DateTimeFormat("en-CA", { ...ET, year: "numeric", month: "2-digit", day: "2-digit" });
+const etWeekday = new Intl.DateTimeFormat("en-US", { ...ET, weekday: "short" });
+const etClock = new Intl.DateTimeFormat("en-US", { ...ET, hour: "numeric", minute: "2-digit", hour12: true });
+
+/** Whether the players' tip-offs fall on more than one ET date, so each row has to name its day. */
+export const spansDays = (players: Player[]) =>
+  new Set(players.flatMap(({ tipoff }) => tipoff ? [etDay.format(new Date(tipoff))] : [])).size > 1;
+
+/** "7:30 PM" in ET (`7:30p` when short), with the weekday first when the slate spans days; empty when the tip-off is unknown. */
+export function tipoffText(tipoff: string | undefined, { days, short }: { days: boolean; short: boolean }): string {
+  if (!tipoff) return "";
+  const at = new Date(tipoff);
+  const [time, period] = etClock.format(at).replace(/\u202f/g, " ").split(" ");
+  const clock = short ? `${time}${period.slice(0, 1).toLowerCase()}` : `${time} ${period}`;
+  return days ? `${etWeekday.format(at)} ${clock}` : clock;
+}
