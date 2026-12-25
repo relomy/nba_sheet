@@ -20,6 +20,7 @@ const lineup = (players: Player[], id: NflContest) => {
     ids: picks.map(({ player }) => player.id).sort(),
     captain: picks.find(({ slot }) => slot === "CPT")?.player.id,
     slots: picks.map(({ slot }) => slot).sort(),
+    seats: picks.map(({ player, slot }) => `${slot} ${player.id} ${player.positions[0]}`).sort(),
   };
 };
 
@@ -126,22 +127,21 @@ function* subsets<T>(items: T[], size: number, from = 0): Generator<T[]> {
   }
 }
 
-type Candidate = { ids: string[]; objective: number; salary: number };
+type Candidate = { ids: string[]; captain?: string; objective: number; salary: number };
 
-/** The same order the solver follows: score, then salary, then the lowest IDs (GLOSSARY.md, "Lineup tie-break"). */
+/** The order NFL follows: score, then salary (GLOSSARY.md, "Lineup tie-break"). Lineups equal on both may differ. */
 function better(a: Candidate, b: Candidate): boolean {
   if (Math.abs(a.objective - b.objective) > 1e-6) return a.objective > b.objective;
-  if (a.salary !== b.salary) return a.salary > b.salary;
-  const [x, y] = [a.ids.join(), b.ids.join()];
-  return x < y;
+  return a.salary > b.salary;
 }
 
-/** Every legal lineup, judged by rules written apart from the solver's. */
-function bruteForce(players: Player[], id: NflContest): Candidate | null {
+/** Every legal lineup, judged by rules written apart from the solver's, and the best of them. */
+function bruteForce(players: Player[], id: NflContest): { best: Candidate; legal: Map<string, Candidate> } | null {
   const usable = players.filter((each) => !each.excluded && each.projection > 0);
   const required = players.filter((each) => each.locked || each.captain).map((each) => each.id);
   const captain = players.find((each) => each.captain)?.id;
   let best: Candidate | null = null;
+  const all = new Map<string, Candidate>();
   for (const chosen of subsets(usable, id === "nfl-main" ? 9 : 6)) {
     const ids = chosen.map((each) => each.id).sort();
     if (required.some((needed) => !ids.includes(needed))) continue;
@@ -158,15 +158,22 @@ function bruteForce(players: Player[], id: NflContest): Candidate | null {
         if (!lead.captainValue || (captain && lead.id !== captain)) continue;
         lineups.push({
           ids,
+          captain: lead.id,
           objective: total("projection") - lead.projection + lead.captainValue.projection,
           salary: total("salary") - lead.salary + lead.captainValue.salary,
         });
       }
     }
-    for (const lineup of lineups) if (lineup.salary <= 50000 && (!best || better(lineup, best))) best = lineup;
+    for (const lineup of lineups) {
+      if (lineup.salary > 50000) continue;
+      all.set(key(lineup), lineup);
+      if (!best || better(lineup, best)) best = lineup;
+    }
   }
-  return best;
+  return best && { best, legal: all };
 }
+
+const key = ({ ids, captain }: { ids: string[]; captain?: string }) => `${ids.join()} ${captain ?? ""}`;
 
 /** Coarse salaries and projections, so ties happen; some pools get a lock, an exclusion or a forced captain. */
 function randomPool(seed: number, id: NflContest): Player[] {
@@ -191,7 +198,7 @@ function randomPool(seed: number, id: NflContest): Player[] {
 }
 
 describe.each<NflContest>(["nfl-main", "nfl-showdown"])("%s against brute force", (id) => {
-  it("picks the same lineup on small random pools", { timeout: 120_000 }, () => {
+  it("matches the best score and then salary with a legal lineup on small random pools", { timeout: 120_000 }, () => {
     let found = 0;
     for (let seed = 1; seed <= 60; seed++) {
       const players = randomPool(seed, id);
@@ -203,10 +210,50 @@ describe.each<NflContest>(["nfl-main", "nfl-showdown"])("%s against brute force"
       }
       found++;
       const actual = lineup(players, id);
-      expect(actual.ids, `seed ${seed}`).toEqual(expected.ids);
-      expect(actual.salary, `seed ${seed}`).toBe(expected.salary);
-      expect(actual.objective, `seed ${seed}`).toBeCloseTo(expected.objective, 6);
+      const same = expected.legal.get(key(actual));
+      expect(same, `seed ${seed}: not a legal lineup`).toBeDefined();
+      for (const seat of actual.seats) {
+        const [slot, , position] = seat.split(" ");
+        const fits = slot === "CPT" || (slot === "FLEX" ? id === "nfl-showdown" || ["RB", "WR", "TE"].includes(position) : slot === position);
+        expect(fits, `seed ${seed}: ${seat}`).toBe(true);
+      }
+      expect(same!.salary, `seed ${seed}`).toBe(actual.salary);
+      expect(actual.salary, `seed ${seed}`).toBe(expected.best.salary);
+      expect(actual.objective, `seed ${seed}`).toBeCloseTo(expected.best.objective, 6);
     }
     expect(found).toBeGreaterThan(30);
+  });
+});
+
+/** Two prices and two projections, so very many lineups tie on score and salary. */
+function tiedPool(seed: number, id: NflContest): Player[] {
+  const next = random(seed);
+  const counts = id === "nfl-main" ? { QB: 4, RB: 8, WR: 10, TE: 5, DST: 4 } : { QB: 2, RB: 4, WR: 5, TE: 2, DST: 2 };
+  return Object.entries(counts).flatMap(([position, count]) => Array.from({ length: count }, (_, number) => {
+    const team = `T${next(id === "nfl-main" ? 6 : 2)}`;
+    const base = player(`${position}${number}`, position, 10 + next(2) * 5, 4000 + next(2) * 1000, team, id === "nfl-main" ? `G${Number(team[1]) >> 1}` : "G0");
+    return id === "nfl-main" ? base : captainable(base);
+  }));
+}
+
+function shuffled<T>(items: T[], seed: number): T[] {
+  const next = random(seed);
+  const out = [...items];
+  for (let index = out.length - 1; index > 0; index--) {
+    const other = next(index + 1);
+    [out[index], out[other]] = [out[other], out[index]];
+  }
+  return out;
+}
+
+describe.each<NflContest>(["nfl-main", "nfl-showdown"])("%s tied lineups", (id) => {
+  it("gives the same lineup whatever order the rows arrive in", { timeout: 120_000 }, () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const players = tiedPool(seed, id);
+      const expected = lineup(players, id);
+      for (let order = 1; order <= 5; order++) {
+        expect(lineup(shuffled(players, seed * 100 + order), id), `seed ${seed}, order ${order}`).toEqual(expected);
+      }
+    }
   });
 });

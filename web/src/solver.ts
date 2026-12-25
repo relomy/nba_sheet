@@ -114,6 +114,8 @@ export function decodeSolution(
 }
 
 
+const byCodeUnit = (a: string, b: string) => (a < b ? -1 : a > b ? 1 : 0);
+
 export type HighsSolve = (lp: string) => { Status: string; Columns?: object };
 
 /**
@@ -121,6 +123,8 @@ export type HighsSolve = (lp: string) => { Status: string; Columns?: object };
  * then the lineup holding the lowest player IDs among those tied on both (GLOSSARY.md,
  * "Lineup tie-break"). Each stage pins the earlier stages, so the score objective is never perturbed.
  * Player IDs compare by UTF-16 code unit, which matches Python's code-point order for ASCII/BMP IDs.
+ * A contest with `tiesEndAtSalary` stops after the salary stage. Its model lists players in ID order, so the same
+ * pool gives the same lineup however its rows arrive.
  * A failed salary stage is reported through `warn` and keeps the best-score lineup.
  */
 export function solveLineup(
@@ -129,8 +133,9 @@ export function solveLineup(
   warn: (message: string) => void = console.warn,
   contest: Contest = CONTESTS.nba,
 ): ReturnType<typeof classifySolveResult> {
+  const pool = contest.tiesEndAtSalary ? [...players].sort((a, b) => byCodeUnit(a.id, b.id)) : players;
   const run = (stage: LpStage) => {
-    const { lp, variables } = buildLp(players, stage, contest);
+    const { lp, variables } = buildLp(pool, stage, contest);
     const output = solve(lp);
     return classifySolveResult(output.Status, output.Columns as Record<string, { Primal?: number }> | undefined, variables, contest);
   };
@@ -142,13 +147,14 @@ export function solveLineup(
   const bySalary = run({ maximize: "salary", scoreFloor });
   if (bySalary.kind !== "success") warn(`Lineup tie-break salary stage found no lineup (${bySalary.detail}); keeping the best-score lineup.`);
   let best = bySalary.kind === "success" ? bySalary.result : first.result;
+  if (contest.tiesEndAtSalary) return { kind: "success", result: best };
   const tied: LpStage = { scoreFloor, salaryFloor: best.salary };
 
   let ids = new Set(best.picks.map(({ player }) => player.id));
   // Infeasible here means no other lineup ties; HiGHS failures other than infeasible throw from classifySolveResult.
   if (run({ ...tied, excludeLineup: [...ids] }).kind !== "success") return { kind: "success", result: best };
 
-  const candidateIds = [...new Set(buildLp(players, {}, contest).variables.map(({ player }) => player.id))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const candidateIds = [...new Set(buildLp(pool, {}, contest).variables.map(({ player }) => player.id))].sort(byCodeUnit);
   const kept: string[] = [];
   for (const id of candidateIds) {
     if (kept.length === ids.size) break;

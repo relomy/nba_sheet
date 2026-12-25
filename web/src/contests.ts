@@ -16,6 +16,11 @@ export type Contest = {
   spreadOver?: (player: Player) => string;
   /** What to say when no lineup is legal. */
   infeasible: string;
+  /**
+   * Keep the first lineup found with the best score and then the highest salary, without the lowest-player-ID stage.
+   * That stage is what makes the Python and browser optimizers agree, so only a contest Python does not build may set it.
+   */
+  tiesEndAtSalary?: boolean;
   /** Extra HiGHS options for this contest's solves. */
   highs?: { mip_rel_gap: number };
 };
@@ -42,6 +47,7 @@ export const CONTESTS: Record<ContestId, Contest> = {
     cap: NFL_CAP,
     spreadOver: (player) => player.game!,
     infeasible: NFL_INFEASIBLE,
+    tiesEndAtSalary: true,
     highs: EXACT,
   },
   "nfl-showdown": {
@@ -50,6 +56,7 @@ export const CONTESTS: Record<ContestId, Contest> = {
     // A game has two teams, so two of them is one player from each.
     spreadOver: (player) => player.team,
     infeasible: NFL_INFEASIBLE,
+    tiesEndAtSalary: true,
     highs: EXACT,
   },
 };
