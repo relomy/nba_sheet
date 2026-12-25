@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import loadHighs from "highs";
-import { CONTESTS } from "./contests";
+import { CONTESTS, type Contest } from "./contests";
 import type { Player } from "./model";
 import { solveLineup } from "./solver";
 
@@ -208,5 +208,68 @@ describe.each<NflContest>(["nfl-main", "nfl-showdown"])("%s against brute force"
       expect(actual.objective, `seed ${seed}`).toBeCloseTo(expected.objective, 6);
     }
     expect(found).toBeGreaterThan(30);
+  });
+});
+
+describe("NFL Main pruning", () => {
+  const whole: Contest = { ...CONTESTS["nfl-main"], prune: undefined };
+  const solveWith = (players: Player[], contest: Contest) =>
+    solveLineup(players, (lp) => highs.solve(lp, { output_flag: false, presolve: "on", ...contest.highs }), console.warn, contest);
+  const summary = (players: Player[], contest: Contest) => {
+    const outcome = solveWith(players, contest);
+    if (outcome.kind !== "success") return outcome.kind;
+    const { picks, objective, salary } = outcome.result;
+    return { ids: picks.map(({ player }) => player.id).sort(), objective: Math.round(objective * 1e6) / 1e6, salary };
+  };
+
+  /** A pool deep enough to prune, on few games and few price and projection steps, with locks and exclusions. */
+  function deepPool(seed: number): Player[] {
+    const next = random(seed);
+    const games = 1 + next(4);
+    const spread = seed % 2 ? 40 : 8;
+    // In every third pool one game is far better than the rest, so the two-game rule decides the lineup.
+    const lead = seed % 3 ? 0 : 60;
+    const players = (["QB", "RB", "WR", "TE", "DST"] as const).flatMap((position, index) =>
+      Array.from({ length: [6, 14, 18, 8, 5][index] }, (_, number) => {
+        const game = next(games);
+        const base = player(`${position}${String(number).padStart(2, "0")}`, position,
+          1 + next(spread) / (seed % 2 ? 2 : 1) + (game === 0 ? lead : 0), 3000 + next(lead ? 3 : 8) * 500, `T${game}${next(2)}`, `G${game}`);
+        return { ...base, locked: next(40) === 0, excluded: next(10) === 0 };
+      }));
+    return players.map((each) => (each.excluded ? { ...each, locked: false } : each));
+  }
+
+  it("gives the same lineup, score and salary as the whole pool", { timeout: 120_000 }, () => {
+    let found = 0, infeasible = 0, dropped = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const players = deepPool(seed);
+      dropped += players.length - CONTESTS["nfl-main"].prune!(players).length;
+      const expected = summary(players, whole);
+      expect(summary(players, CONTESTS["nfl-main"]), `seed ${seed}`).toEqual(expected);
+      if (expected === "infeasible") infeasible++;
+      else found++;
+    }
+    // The comparison means something only if both outcomes happen and players really are dropped.
+    expect(found).toBeGreaterThan(100);
+    expect(infeasible).toBeGreaterThan(20);
+    expect(dropped).toBeGreaterThan(1000);
+  });
+
+  const rivals = (games: string[], fields: Partial<Player> = {}) =>
+    games.flatMap((game, at) => [0, 1, 2].map((n) => ({ ...player(`r${at}${n}`, "RB", 10, 5000, `T${at}`, game), ...fields })));
+  const kept = (players: Player[]) => CONTESTS["nfl-main"].prune!(players).map((each) => each.id);
+  const low = player("low", "RB", 9, 5000, "T9", "G9");
+
+  it("needs three better running backs in each of two games", () => {
+    expect(kept([low, ...rivals(["G1", "G2"])])).not.toContain("low");
+    expect(kept([low, ...rivals(["G1"])])).toContain("low");
+    expect(kept([low, ...rivals(["G1", "G2"]).slice(1)])).toContain("low");
+  });
+
+  it("never drops a locked player, and counts only eligible players who are clearly better and no dearer", () => {
+    expect(kept([{ ...low, locked: true }, ...rivals(["G1", "G2"])])).toContain("low");
+    for (const fields of [{ excluded: true }, { salary: 5100 }, { projection: 9 + 1e-7 }, { game: "" }]) {
+      expect(kept([low, ...rivals(["G1", "G2"], fields)]), JSON.stringify(fields)).toContain("low");
+    }
   });
 });

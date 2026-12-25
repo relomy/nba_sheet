@@ -1,16 +1,10 @@
-import { CONTESTS, rosterSize, slotValue, type Contest, type ContestId, type ContestSlot } from "./contests";
+import { CONTESTS, fills, rosterSize, SCORE_TIE_TOLERANCE, slotValue, type Contest, type ContestId, type ContestSlot } from "./contests";
 import type { LineupPick, Player } from "./model";
+
+export { SCORE_TIE_TOLERANCE };
 
 export type SolveInput = { players: Player[]; requestId: string; contest?: ContestId };
 export type SolveResult = { picks: LineupPick[]; objective: number; salary: number; status: "optimal" };
-
-// Lineups within this many points of the best score count as tied on score. Keep in sync with
-// SCORE_TIE_TOLERANCE in src/nba_sheet/services/implementations/optimizer.py (see GLOSSARY.md, "Lineup tie-break").
-// Why 1e-6: projections are quoted to a couple of decimals, so lineup totals that genuinely differ
-// differ by about 0.01 or more, thousands of times the tolerance. A slate total is a few hundred
-// points, where double-precision summation noise is around 1e-13 and HiGHS's feasibility tolerance
-// is 1e-7, so solver noise stays below the tolerance and a real score gap stays above it.
-export const SCORE_TIE_TOLERANCE = 1e-6;
 
 // Extra LP settings for the tie-break stages; the default is the plain score-maximizing solve.
 export type LpStage = {
@@ -22,13 +16,6 @@ export type LpStage = {
 };
 
 type Value = { salary: number; projection: number };
-
-// The one eligibility rule: the solver, and the Python optimizer's `_is_candidate`, drop everyone else.
-const fills = (player: Player, slot: ContestSlot) => {
-  const value = slotValue(player, slot);
-  return !player.excluded && value !== undefined && value.projection > 0 && Number.isFinite(value.projection)
-    && Number.isFinite(value.salary) && slot.accepts(player);
-};
 
 type Variable = { name: string; player: Player; slot: ContestSlot["id"]; value: Value };
 
@@ -129,8 +116,9 @@ export function solveLineup(
   warn: (message: string) => void = console.warn,
   contest: Contest = CONTESTS.nba,
 ): ReturnType<typeof classifySolveResult> {
+  const pool = contest.prune?.(players) ?? players;
   const run = (stage: LpStage) => {
-    const { lp, variables } = buildLp(players, stage, contest);
+    const { lp, variables } = buildLp(pool, stage, contest);
     const output = solve(lp);
     return classifySolveResult(output.Status, output.Columns as Record<string, { Primal?: number }> | undefined, variables, contest);
   };
@@ -148,7 +136,7 @@ export function solveLineup(
   // Infeasible here means no other lineup ties; HiGHS failures other than infeasible throw from classifySolveResult.
   if (run({ ...tied, excludeLineup: [...ids] }).kind !== "success") return { kind: "success", result: best };
 
-  const candidateIds = [...new Set(buildLp(players, {}, contest).variables.map(({ player }) => player.id))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+  const candidateIds = [...new Set(buildLp(pool, {}, contest).variables.map(({ player }) => player.id))].sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const kept: string[] = [];
   for (const id of candidateIds) {
     if (kept.length === ids.size) break;
