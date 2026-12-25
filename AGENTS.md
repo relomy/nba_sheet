@@ -17,7 +17,8 @@ handoff, follow [`docs/WORKFLOW.md`](docs/WORKFLOW.md).
 
 ## Further guidance
 - **Testing, dependencies, hooks, splitting an over-budget Python file** — `docs/TESTING.md`
-- **UI changes** (example-data server, UI paths, screenshots) — `docs/TESTING.md#ui-changes`
+- **UI changes** — read `DESIGN.md` first (colour meanings, layout rules, rejected designs), then
+  `docs/TESTING.md#ui-changes` (example-data server, UI paths, screenshots)
 - **Token budget** (blocked commit or CI check on file size) — `docs/TESTING.md#token-budget`
 - **Coding standards** (read during review) — `CODING_STANDARDS.md`
 

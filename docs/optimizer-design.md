@@ -2,7 +2,8 @@
 
 ## Direction
 
-Build a focused, premium-feeling DraftKings slate workspace: a compact top bar for slate context, a searchable player pool with clear decision states, and a persistent lineup rail that makes the eight slots, cap usage, and projection legible at a glance. Use a dark ink canvas, warm graphite panels, a restrained volt-lime accent, and typography that favors scan speed over decoration. On narrow screens the lineup rail moves above the player pool; controls remain keyboard reachable and state is never conveyed by color alone.
+Controls remain keyboard reachable and state is never conveyed by color alone. For the dashboard's visual and layout
+rules, see [DESIGN.md](../DESIGN.md).
 
 ## First-slice scope
 
