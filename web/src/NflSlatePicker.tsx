@@ -11,9 +11,9 @@ export function NflSlatePicker({ value, showdown, onChange }: { value: string; s
   return <select className="sheet-select nfl-slate-pick" aria-label="Slate" value={value} onChange={(event) => onChange(event.target.value)}>
     <option value={MAIN_KEY}>Main slate</option>
     <optgroup label="Showdown">
-      {games.map((game) => <option key={game} value={showdownKey(game)}>{gameLabel(game)}</option>)}
+      {games.map((game) => <option key={game} value={showdownKey(game)}>{gameLabel(game, file?.players)}</option>)}
       {/* The chosen game while its file is missing, so the menu still shows what was chosen. */}
-      {games.length === 0 && chosen !== null && <option value={value}>{gameLabel(chosen)}</option>}
+      {games.length === 0 && chosen !== null && <option value={value}>{gameLabel(chosen, file?.players)}</option>}
       {showdown?.status === "failed" && chosen === null && <option value="showdown">Couldn't load games</option>}
       {!showdown && chosen === null && <option disabled>Loading games…</option>}
       {(showdown?.status === "unpublished" || (file && games.length === 0)) && <option disabled>No games uploaded</option>}

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CONTESTS } from "./contests";
 import type { LineupPick } from "./model";
-import { nflPool, type NflSlate } from "./nfl-lineup";
+import { gameLabel, MAIN_KEY, nflPool, showdownKey, type NflSlate } from "./nfl-lineup";
 import { LineupLayout, Loading, type Viewing } from "./LineupLayout";
 import { ChangeRow } from "./Dock";
 import { copyLineup, downloadLineup } from "./lineup-export";
@@ -113,7 +113,7 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, picker
 
   const inMine = viewing === "mine" && mine !== null;
   const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : inMine ? `Your lineup is ready. ${comparison}` : "";
-  const exportName = (picksMine: boolean) => `${picksMine ? "my" : "recommended"}-nfl-${held.slate.label.replace(/[^A-Za-z0-9]+/g, "-")}-lineup.csv`;
+  const exportName = (picksMine: boolean) => `${picksMine ? "my" : "recommended"}-nfl-${(held.slate.key === MAIN_KEY ? held.slate.label : gameLabel(held.slate.key.slice(showdownKey("").length))).replace(/[^A-Za-z0-9]+/g, "-")}-lineup.csv`;
   const alone = phone && <div className="nfl-bar alone">{picker}</div>;
   const noBuiltIn = builtIn.building ? <Loading text="Building the best lineup…" /> : <div className="nba-mine-empty">
     <strong role="status">{builtIn.failure}</strong>

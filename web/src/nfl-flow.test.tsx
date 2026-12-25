@@ -90,6 +90,23 @@ describe("the built-in lineup", () => {
   });
 });
 
+describe("exporting a lineup", () => {
+  it("names the file after ETR's slate value, not the matchup label", async () => {
+    const names: string[] = [];
+    URL.createObjectURL = vi.fn(() => "blob:x");
+    URL.revokeObjectURL = vi.fn();
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { names.push(this.download); });
+    await show();
+    await slate(GAME);
+    await settle();
+    solveAll();
+
+    await click("Export CSV");
+
+    expect(names).toEqual(["recommended-nfl-BRZ-APX-lineup.csv"]);
+  });
+});
+
 describe("each slate's own lineup", () => {
   const editCaptain = async () => {
     await slate(GAME);

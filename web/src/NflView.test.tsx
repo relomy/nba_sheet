@@ -118,7 +118,7 @@ describe("the NFL view with uploaded data", () => {
     game("BUF@MIA");
     const slate = screen.getByRole<HTMLSelectElement>("combobox", { name: "Slate" });
 
-    expect(Array.from(slate.options).map((option) => option.textContent)).toEqual(["Main slate", "BUF@MIA", "KC@DEN"]);
+    expect(Array.from(slate.options).map((option) => option.textContent)).toEqual(["Main slate", "BUF / MIA", "DEN / KC"]);
     expect(names()).toEqual(expect.arrayContaining(["Made Up Runner", "Other Slate Kicker"]));
     expect(names()).not.toContain("Zed Receiver");
     game("KC@DEN");
@@ -134,7 +134,7 @@ describe("the NFL view with uploaded data", () => {
     await show();
     const slate = screen.getByRole<HTMLSelectElement>("combobox", { name: "Slate" });
 
-    expect(Array.from(slate.options).map((option) => option.textContent)).toEqual(["Main slate", "BUF@MIA", "KC@DEN", "No slate"]);
+    expect(Array.from(slate.options).map((option) => option.textContent)).toEqual(["Main slate", "BUF / MIA", "KC@DEN", "No slate"]);
     game("");
     expect(names()).toEqual([unslated.players[0].player]);
   });

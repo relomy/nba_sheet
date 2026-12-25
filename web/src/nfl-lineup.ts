@@ -25,7 +25,12 @@ export type NflSlate = {
 export const MAIN_KEY = "main";
 export const showdownKey = (game: string) => `showdown:${game}`;
 export const sourceOf = (key: string): NflSource => (key === MAIN_KEY ? "main" : "showdown");
-export const gameLabel = (game: string) => game || "No slate";
+
+/** A slate's name: its two teams, alphabetically, when its players come from exactly two; else ETR's own name. */
+export function gameLabel(game: string, players: NflPlayer[] = []): string {
+  const teams = [...new Set(players.filter((row) => slateOf(row) === game).map((row) => text(row.team).trim()).filter(Boolean))].sort();
+  return teams.length === 2 ? teams.join(" / ") : game || "No slate";
+}
 
 const number = (value: NflValue | undefined) => (typeof value === "number" ? value : Number.NaN);
 const text = (value: NflValue | undefined) => (typeof value === "string" ? value : "");
@@ -71,7 +76,7 @@ export function nflSlate(file: NflFile, key: string): NflSlate {
     : showdown && !players.some((player) => player.captainValue) ? "ETR sent no captain numbers for this game, so no lineup can be built."
     : null;
   return {
-    key, label: showdown ? gameLabel(game) : "Main slate", source: file.source, contest: showdown ? "nfl-showdown" : "nfl-main",
+    key, label: showdown ? gameLabel(game, file.players) : "Main slate", source: file.source, contest: showdown ? "nfl-showdown" : "nfl-main",
     file, rows, players, problem, version: hash(rows),
   };
 }

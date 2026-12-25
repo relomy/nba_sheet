@@ -34,6 +34,29 @@ function setup(slate = game()) {
 }
 
 describe("NFL slates", () => {
+  describe("a Showdown slate's label", () => {
+    const row = (team: string) => ({ ...showdown.players[0], slate: "Other", team });
+    const label = (...teams: string[]) => nflSlate(file(teams.map(row)), showdownKey("Other")).label;
+
+    it("names the two teams in alphabetical order, whatever ETR calls the slate", () => {
+      expect(label("SEA", "LAR", "SEA")).toBe("LAR / SEA");
+      expect(game().label).toBe("DEN / KC");
+    });
+
+    it("keeps ETR's name for one team or more than two", () => {
+      expect(label("SEA", "SEA")).toBe("Other");
+      expect(label("SEA", "LAR", "HOU")).toBe("Other");
+    });
+
+    it("counts a team once whatever space surrounds it", () => {
+      expect(label("SEA", "SEA ", "LAR")).toBe("LAR / SEA");
+    });
+
+    it("leaves ETR's slate value as the key", () => {
+      expect(game().key).toBe("showdown:KC@DEN");
+    });
+  });
+
   it("gives each row a stable ID that the solver can name", () => {
     const ids = game().players.map((player) => player.id);
 
