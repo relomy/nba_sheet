@@ -27,7 +27,7 @@ export const totalSalary = (picks: LineupPick[]) => picks.reduce((sum, { player 
 export const withCurrent = (picks: LineupPick[], byId: ReadonlyMap<string, Player>): LineupPick[] =>
   picks.map(({ slot, player }) => ({ slot, player: byId.get(player.id) ?? player }));
 
-export const inSlotOrder = (picks: LineupPick[]) => [...picks].sort((a, b) => SLOTS.indexOf(a.slot) - SLOTS.indexOf(b.slot));
+export const inSlotOrder = (picks: LineupPick[]) => [...picks].sort((a, b) => (SLOTS as readonly Slot[]).indexOf(a.slot) - (SLOTS as readonly Slot[]).indexOf(b.slot));
 
 /**
  * The same players, legally re-seated so as many as possible keep the slot they have in `preferred`.
