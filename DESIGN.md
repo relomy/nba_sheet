@@ -6,9 +6,10 @@ every change against the widths and screenshots in
 
 ## Colour
 
-- Colour marks position and state; numbers stay in the text colours.
-- Position labels share the accent and status tokens, so changing one
-  recolours positions in both sports. Check both pages.
+- Colour marks position, state and the accent: brand, focus, the primary action
+  and the sorted column. Numbers stay in the text colours.
+- Position labels share the accent and status tokens, so changing one can
+  recolour positions in either sport. Check both pages.
 - Pair every state with text, a shape or an icon, as in "Stale · 2d old".
 - Keep selected tabs and chips neutral, so the player rows hold the eye. A
   violet palette with solid tabs was tried and dropped for this.
