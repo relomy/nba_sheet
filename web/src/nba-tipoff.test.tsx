@@ -76,3 +76,19 @@ describe("tip-off times on the NBA rows", () => {
     expect(secondLine("Austin Reaves", "Players")).toContain("· 7:30p");
   });
 });
+
+const withTipOnly = (name: string, tipoff: string) => {
+  const copy = structuredClone(example) as typeof example & { players: { name: string; tipoff?: string }[] };
+  copy.players.find((entry) => entry.name === name)!.tipoff = tipoff;
+  return copy;
+};
+
+describe("a second line that does not fit", () => {
+  it("keeps the tip-off in one piece and lets the line wrap before the badge", async () => {
+    await startApp(withTipOnly("Austin Reaves", TIP));
+    await tab("Players");
+    const small = within(screen.getByRole("table", { name: "Players" })).getByRole("button", { name: "Edit Austin Reaves" }).closest("tr")!.querySelector("small")!;
+    expect(small.classList.contains("nba-sub")).toBe(true);
+    expect(small.querySelector(".nba-tip")!.textContent).toBe(" · 7:30 PM");
+  });
+});

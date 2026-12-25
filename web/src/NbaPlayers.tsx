@@ -98,7 +98,7 @@ export function NbaPlayers({ session: { players, source }, top, lineupIds, lineu
             <tr className={`nba-row ${player.excluded ? "nba-excluded" : ""} ${isOpen ? "nba-open" : ""}`} onClick={() => onOpen(isOpen ? null : player.id)}>
               <td className="sheet-who">
                 <span className="nba-name"><StateMark player={player} /><PlayerName name={player.name} />{inLineup && <><InMark /><span className="sr-only">{lineupLabel}</span></>}</span>
-                {(phone || player.tipoff) && <small><Positions player={player} /> {player.team}<TipoffTime player={player} days={days} short={phone} />{phone && <> <TopChip id={player.id} top={top} /></>}</small>}
+                {(phone || player.tipoff) && <small className="nba-sub"><Positions player={player} /> {player.team}<TipoffTime player={player} days={days} short={phone} />{phone && <> <TopChip id={player.id} top={top} /></>}</small>}
               </td>
               {phone ? <>
                 <td>{salary}<small className={sorted("value")}><ValueText player={player} /></small></td>
