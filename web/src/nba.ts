@@ -2,7 +2,8 @@ import { eligible, money, SLOTS, type LineupPick, type Player, type Slot } from 
 import type { SlateSnapshot } from "./snapshot";
 
 /** Whether the user's projection differs from the source's. */
-export const isEdited = (player: Player, source: Player) => player.projection !== source.projection;
+// Object.is, so an NFL player with no projection is not forever edited.
+export const isEdited = (player: Player, source: Player) => !Object.is(player.projection, source.projection);
 
 /** Which columns a table shows beyond the fixed ones. Judged on a whole pool, so filtering never changes them. */
 export const optionalColumns = (players: Player[]) => ({
@@ -59,12 +60,17 @@ export function arrangeSlots(picks: LineupPick[], preferred: LineupPick[]): Line
 
 export function compareText(mine: LineupPick[], builtIn: LineupPick[], edited: boolean): string {
   const builtInIds = new Set(builtIn.map(({ player }) => player.id));
-  if (mine.every(({ player }) => builtInIds.has(player.id))) return "Mine is the same eight players as Built-in.";
+  const captainOf = (picks: LineupPick[]) => picks.find(({ slot }) => slot === "CPT")?.player.id;
+  const same = mine.every(({ player }) => builtInIds.has(player.id));
+  const moved = captainOf(mine) !== captainOf(builtIn);
+  // NFL Showdown has a captain and six players, NFL Main nine, NBA eight.
+  const count = captainOf(mine) ? "six" : mine.length === 9 ? "nine" : "eight";
+  if (same && !moved) return `Mine is the same ${count} players as Built-in.`;
   // Compared as displayed, so the difference always agrees with the two totals.
   const tenths = Math.round(totalPoints(mine) * 10) - Math.round(totalPoints(builtIn) * 10);
   const using = edited ? ", using your projections" : "";
-  if (!tenths) return `Mine and Built-in score the same${using}.`;
-  return `Mine is ${(Math.abs(tenths) / 10).toFixed(1)} points ${tenths > 0 ? "higher" : "lower"}${using}.`;
+  const score = tenths ? `Mine is ${(Math.abs(tenths) / 10).toFixed(1)} points ${tenths > 0 ? "higher" : "lower"}${using}.` : `Mine and Built-in score the same${using}.`;
+  return same ? `Same ${count}, new captain. ${score}` : score;
 }
 
 /** The next half point up or down: 32.7 goes to 33.0 or 32.5, never to 33.2. */

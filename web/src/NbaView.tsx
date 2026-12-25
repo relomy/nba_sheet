@@ -91,6 +91,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
 
   // A message was about the pool as it was.
   const actions: PlayerActions = {
+    ...session.actions,
     project: (id, projection) => { setMessage(""); session.actions.project(id, projection); },
     lock: (id) => { setMessage(""); session.actions.lock(id); },
     exclude: (id) => { setMessage(""); session.actions.exclude(id); },
