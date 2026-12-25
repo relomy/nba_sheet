@@ -71,7 +71,7 @@ export function parseSnapshot(value: unknown): SlateSnapshot {
   const used = new Set<string>();
   const slots = new Set<Slot>();
   const picks = raw.picks.map((entry): LineupPick => {
-    if (!record(entry) || !nonempty(entry.playerId) || !SLOTS.includes(entry.slot as Slot)) throw new Error("Recommendation has an invalid player or roster slot.");
+    if (!record(entry) || !nonempty(entry.playerId) || !(SLOTS as readonly Slot[]).includes(entry.slot as Slot)) throw new Error("Recommendation has an invalid player or roster slot.");
     const player = byId.get(entry.playerId);
     if (!player || used.has(player.id) || slots.has(entry.slot as Slot) || !eligible(player, entry.slot as Slot) || player.projection <= 0) {
       throw new Error(`Recommendation assignment is invalid for player ${entry.playerId}.`);

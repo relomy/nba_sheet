@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import type { ContestId } from "./contests";
 import type { LineupPick, Player } from "./model";
 
 type SolveMessage = { requestId: string; kind: "success"; result: { picks: LineupPick[]; objective: number; salary: number } }
@@ -8,7 +9,9 @@ type SolveState = { status: "idle" | "solving" | "error" | "infeasible"; message
 const defaultWorker = () => new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
 
 /** Owns the browser solve lifecycle: one worker per request, stale replies dropped, cleanup on unmount. */
-export function useSolver(players: Player[], { onSolved, createWorker = defaultWorker }: { onSolved: (picks: LineupPick[]) => void; createWorker?: () => Worker }) {
+export function useSolver(players: Player[], { onSolved, contest, createWorker = defaultWorker }: {
+  onSolved: (picks: LineupPick[]) => void; contest?: ContestId; createWorker?: () => Worker;
+}) {
   const [state, setState] = useState<SolveState>({ status: "idle" });
   const workerRef = useRef<Worker | null>(null);
   const requestRef = useRef(0);
@@ -43,7 +46,7 @@ export function useSolver(players: Player[], { onSolved, createWorker = defaultW
       workerRef.current = null;
       setState({ status: "error", message: event.message || "The solver worker stopped unexpectedly." });
     };
-    worker.postMessage({ players, requestId });
+    worker.postMessage({ players, requestId, contest });
   };
   useEffect(() => () => workerRef.current?.terminate(), []);
 

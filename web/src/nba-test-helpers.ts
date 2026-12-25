@@ -1,6 +1,7 @@
 import { act, fireEvent, screen, within } from "@testing-library/react";
 import loadHighs from "highs";
 import { vi } from "vitest";
+import { CONTESTS, type ContestId } from "./contests";
 import type { Player } from "./model";
 import { solveLineup } from "./solver";
 
@@ -9,16 +10,19 @@ const highs = await loadHighs();
 /** Stands in for the solver worker, running the repo's solver when the test says so. */
 export class SolvingWorker {
   static last: SolvingWorker | null = null;
+  /** Every worker since the page was reset, oldest first. */
+  static all: SolvingWorker[] = [];
   onmessage: ((event: MessageEvent) => void) | null = null;
   onerror: ((event: ErrorEvent) => void) | null = null;
   terminated = false;
-  private input: { players: Player[]; requestId: string } | null = null;
-  constructor() { SolvingWorker.last = this; }
-  postMessage(input: { players: Player[]; requestId: string }) { this.input = input; }
+  input: { players: Player[]; requestId: string; contest?: ContestId } | null = null;
+  constructor() { SolvingWorker.last = this; SolvingWorker.all.push(this); }
+  postMessage(input: { players: Player[]; requestId: string; contest?: ContestId }) { this.input = input; }
   terminate() { this.terminated = true; }
   finish() {
-    const { players, requestId } = this.input!;
-    const outcome = solveLineup(players, (lp) => highs.solve(lp, { output_flag: false, presolve: "on" }));
+    const { players, requestId, contest: id = "nba" } = this.input!;
+    const contest = CONTESTS[id];
+    const outcome = solveLineup(players, (lp) => highs.solve(lp, { output_flag: false, presolve: "on", ...contest.highs }), console.warn, contest);
     act(() => this.onmessage?.({ data: { requestId, ...outcome } } as MessageEvent));
   }
 }
@@ -31,6 +35,7 @@ export function resetPage() {
   vi.resetModules();
   localStorage.clear();
   SolvingWorker.last = null;
+  SolvingWorker.all = [];
   vi.stubGlobal("Worker", SolvingWorker as unknown as typeof Worker);
   document.body.innerHTML = '<div id="root"></div>';
 }

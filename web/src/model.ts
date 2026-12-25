@@ -1,5 +1,6 @@
 export const SLOTS = ["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"] as const;
-export type Slot = (typeof SLOTS)[number];
+/** A roster slot of any contest (contests.ts). `SLOTS` is NBA's. */
+export type Slot = (typeof SLOTS)[number] | "QB" | "RB" | "WR" | "TE" | "FLEX" | "DST" | "CPT";
 export type Player = {
   id: string;
   name: string;
@@ -11,6 +12,12 @@ export type Player = {
   ownership?: number;
   locked: boolean;
   excluded: boolean;
+  /** NFL Showdown: must be my captain, which also means in my lineup. */
+  captain?: boolean;
+  /** NFL Showdown: the salary and projection in the captain slot, when ETR gives both. */
+  captainValue?: { salary: number; projection: number };
+  /** NFL: the game, the same for both of its teams. */
+  game?: string;
 };
 export type LineupPick = { player: Player; slot: Slot };
 

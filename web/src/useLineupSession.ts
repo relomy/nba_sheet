@@ -1,7 +1,8 @@
-import { useEffect, useLayoutEffect, useMemo, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import type { ContestId } from "./contests";
 import { updatePlayer, type LineupPick, type Player } from "./model";
 import { arrangeSlots, compareText, inSlotOrder, isEdited, withCurrent } from "./nba";
-import { restorePersonalState, savePersonalState } from "./personal-state";
+import { restorePersonalState, savePersonalState, storage } from "./personal-state";
 import type { SlateSnapshot } from "./snapshot";
 import { useSolver } from "./useSolver";
 
@@ -10,19 +11,40 @@ export type PlayerActions = {
   project: (id: string, projection: number) => void;
   lock: (id: string) => void;
   exclude: (id: string) => void;
-  /** Back to the source projection, neither locked nor excluded. */
+  /** NFL Showdown: makes the player my captain, moving it from any other, or takes the captaincy back. */
+  captain: (id: string) => void;
+  /** Back to the source projection, neither locked, captain nor excluded. */
   undo: (id: string) => void;
 };
 
 /** What the change bar says, and whether there is anything left to optimize. */
 export type ChangeBar = { text: string; canOptimize: boolean };
 
+/**
+ * One slate's players and how its contest treats them. A new object is a new pool: the session starts over from
+ * the edits saved for it.
+ */
+export type LineupPool = {
+  contest?: ContestId;
+  /** The players as published. */
+  source: Player[];
+  /** The players with the edits saved for them in this browser. */
+  restore: () => Player[];
+  save: (players: Player[]) => void;
+  /** Which of a solved lineup's players sits in which slot, staying close to `preferred`. */
+  arrange: (picks: LineupPick[], preferred: LineupPick[]) => LineupPick[];
+  /** Whatever follows from a player's edited values. */
+  derive?: (player: Player, source: Player) => Player;
+  /** The pick with the salary and projection its player brings to that slot. */
+  seat?: (pick: LineupPick) => LineupPick;
+};
+
 export type LineupSession = {
   /** The pool with the user's edits, locks and exclusions. */
   players: Player[];
   /** The same players as the snapshot has them, by ID. */
   source: ReadonlyMap<string, Player>;
-  /** The published lineup in slot order, its players as currently edited. */
+  /** The built-in lineup in slot order, its players as currently edited; empty until there is one. */
   builtIn: LineupPick[];
   /** The user's solved lineup, if there is one, its players as currently edited. */
   mine: LineupPick[] | null;
@@ -49,7 +71,8 @@ type Changes = ReadonlyMap<string, number>;
 function changesOf(players: Player[], source: ReadonlyMap<string, Player>): Changes {
   return new Map(players.flatMap((player): [string, number][] => [
     ...(isEdited(player, source.get(player.id)!) ? [[`e:${player.id}`, player.projection] as [string, number]] : []),
-    ...(player.locked ? [[`l:${player.id}`, 1] as [string, number]] : []),
+    // A captain is locked too, and counts as one change.
+    ...(player.locked || player.captain ? [[`l:${player.id}`, player.captain ? 2 : 1] as [string, number]] : []),
     ...(player.excluded ? [[`x:${player.id}`, 1] as [string, number]] : []),
   ]));
 }
@@ -64,61 +87,62 @@ function barState(now: Changes, solved: Changes | null): ChangeBar | null {
   return now.size ? { text: plural(unsolved, "new "), canOptimize: true } : { text: "All changes undone", canOptimize: false };
 }
 
-/** Looked up on each call, so a browser that blocks storage fails inside the callers that expect it to. */
-const storage: Pick<Storage, "getItem" | "setItem"> = {
-  getItem: (key) => localStorage.getItem(key),
-  setItem: (key, value) => localStorage.setItem(key, value),
-};
+/** Everything that belongs to one pool, held together so no part can outlive it. */
+type Held = { pool: LineupPool | null; players: Player[]; mine: { picks: LineupPick[]; solved: Changes } | null };
 
-/** Everything that belongs to one snapshot, held together so no part can outlive it. */
-type Pool = { snapshot: SlateSnapshot | null; players: Player[]; mine: { picks: LineupPick[]; solved: Changes } | null };
-
-const openPool = (snapshot: SlateSnapshot | null): Pool =>
-  ({ snapshot, players: snapshot ? restorePersonalState(snapshot, storage) : [], mine: null });
+const openPool = (pool: LineupPool | null): Held => ({ pool, players: pool?.restore() ?? [], mine: null });
 
 /**
- * A user's custom lineup for the snapshot on screen: their edits, saved in this browser, and the lineup solved from them.
- * A different snapshot object starts over from that snapshot's saved edits, even if it reuses the last one's version.
+ * A user's custom lineup for the pool on screen: their edits, saved in this browser, and the lineup solved from them.
+ * A different pool object starts over from that pool's saved edits, even if it holds the same players.
  */
-export function useLineupSession(snapshot: SlateSnapshot | null, { onSolved, createWorker }: {
+export function useLineup(pool: LineupPool | null, builtInPicks: LineupPick[], { onSolved, createWorker }: {
   /** A solve succeeded and Mine now holds its lineup. */
   onSolved: () => void;
   createWorker?: () => Worker;
 }): LineupSession {
-  const [held, setHeld] = useState(() => openPool(snapshot));
-  let pool = held;
-  // Replaced while rendering, so the last snapshot's players are never rendered or saved against this one.
-  if (held.snapshot !== snapshot) {
-    pool = openPool(snapshot);
-    setHeld(pool);
+  const [stored, setStored] = useState(() => openPool(pool));
+  let held = stored;
+  // Replaced while rendering, so the last pool's players are never rendered or saved against this one.
+  if (stored.pool !== pool) {
+    held = openPool(pool);
+    setStored(held);
   }
-  const { players, mine } = pool;
-  /** Ignored once the pool belongs to another snapshot. */
-  const update = (next: (pool: Pool) => Partial<Pool>) =>
-    setHeld((latest) => (latest.snapshot === snapshot ? { ...latest, ...next(latest) } : latest));
+  const { mine } = held;
+  /** Ignored once the session belongs to another pool. */
+  const update = (next: (held: Held) => Partial<Held>) =>
+    setStored((latest) => (latest.pool === pool ? { ...latest, ...next(latest) } : latest));
 
   useEffect(() => {
-    if (!pool.snapshot) return;
-    try { savePersonalState(pool.snapshot, pool.players, storage); } catch { /* Browser privacy settings may disable local storage. */ }
-  }, [pool.snapshot, pool.players]);
+    if (!held.pool) return;
+    try { held.pool.save(held.players); } catch { /* Browser privacy settings may disable local storage. */ }
+  }, [held.pool, held.players]);
 
-  const source = useMemo(() => new Map((snapshot?.players ?? []).map((player) => [player.id, player])), [snapshot]);
+  const source = useMemo(() => new Map((pool?.source ?? []).map((player) => [player.id, player])), [pool]);
+  const players = useMemo(() => (pool?.derive ? held.players.map((player) => pool.derive!(player, source.get(player.id)!)) : held.players), [pool, source, held.players]);
   const byId = useMemo(() => new Map(players.map((player) => [player.id, player])), [players]);
-  const recommended = useMemo(() => inSlotOrder(snapshot?.recommendation.picks ?? []), [snapshot]);
   const changes = changesOf(players, source);
-  const builtIn = withCurrent(recommended, byId);
-  const minePicks = mine && withCurrent(mine.picks, byId);
+  const shown = (picks: LineupPick[]) => {
+    const current = withCurrent(picks, byId);
+    return pool?.seat ? current.map(pool.seat) : current;
+  };
+  const builtIn = shown(builtInPicks);
+  const minePicks = mine && shown(mine.picks);
+  /** Read when a reply arrives: the built-in lineup may have arrived since the solve began. */
+  const preferred = useRef(builtInPicks);
+  preferred.current = builtInPicks;
 
   const solver = useSolver(players, {
+    contest: pool?.contest,
     createWorker,
     onSolved: (picks) => {
-      update(() => ({ mine: { picks: arrangeSlots(picks, recommended), solved: changes } }));
+      update(() => ({ mine: { picks: pool!.arrange(picks, preferred.current), solved: changes } }));
       onSolved();
     },
   });
   const { cancel } = solver;
-  // A layout effect, so no reply can arrive between a new snapshot's render and the cancel.
-  useLayoutEffect(() => cancel, [snapshot, cancel]);
+  // A layout effect, so no reply can arrive between a new pool's render and the cancel.
+  useLayoutEffect(() => cancel, [pool, cancel]);
 
   const change = (next: (players: Player[]) => Player[]) => {
     // A solve in flight, or a failure, was about the pool as it was.
@@ -127,22 +151,31 @@ export function useLineupSession(snapshot: SlateSnapshot | null, { onSolved, cre
   };
   const patch = (id: string, fields: (player: Player) => Partial<Player>) =>
     change((current) => updatePlayer(current, id, fields(current.find((player) => player.id === id)!)));
-  const restored = (player: Player) => ({ projection: source.get(player.id)!.projection, locked: false, excluded: false });
+  /** Only a player who can be captain carries the field. */
+  const uncaptained = (player: Player) => (player.captainValue ? { captain: false } : {});
+  const restored = (player: Player) => ({ projection: source.get(player.id)!.projection, locked: false, excluded: false, ...uncaptained(player) });
 
   return {
     players,
     source,
     builtIn,
     mine: minePicks,
-    comparison: minePicks ? compareText(minePicks, builtIn, hasEdits(changes)) : "",
+    comparison: minePicks && builtIn.length ? compareText(minePicks, builtIn, hasEdits(changes)) : "",
     changeBar: barState(changes, mine?.solved ?? null),
     hasChanges: changes.size > 0,
     solving: solver.status === "solving",
     failure: solver.status === "infeasible" || solver.status === "error" ? solver.message! : "",
     actions: {
       project: (id, projection) => patch(id, () => ({ projection })),
-      lock: (id) => patch(id, (player) => ({ locked: !player.locked, excluded: false })),
-      exclude: (id) => patch(id, (player) => ({ excluded: !player.excluded, locked: false })),
+      lock: (id) => patch(id, (player) => ({ locked: !(player.locked || player.captain), excluded: false, ...uncaptained(player) })),
+      exclude: (id) => patch(id, (player) => ({ excluded: !player.excluded, locked: false, ...uncaptained(player) })),
+      captain: (id) => change((current) => {
+        const chosen = current.find((player) => player.id === id)!;
+        if (!chosen.captainValue) return current;
+        const on = !chosen.captain;
+        return current.map((player) => (player.id === id ? { ...player, captain: on, excluded: false }
+          : on && player.captain ? { ...player, captain: false } : player));
+      }),
       undo: (id) => patch(id, restored),
     },
     optimize: solver.solve,
@@ -152,4 +185,18 @@ export function useLineupSession(snapshot: SlateSnapshot | null, { onSolved, cre
       update(() => ({ mine: null }));
     },
   };
+}
+
+const nbaPool = (snapshot: SlateSnapshot): LineupPool => ({
+  source: snapshot.players,
+  restore: () => restorePersonalState(snapshot, storage),
+  save: (players) => savePersonalState(snapshot, players, storage),
+  arrange: arrangeSlots,
+});
+
+/** The NBA custom lineup for a snapshot, whose recommendation is its built-in lineup. */
+export function useLineupSession(snapshot: SlateSnapshot | null, options: Parameters<typeof useLineup>[2]): LineupSession {
+  const pool = useMemo(() => snapshot && nbaPool(snapshot), [snapshot]);
+  const recommended = useMemo(() => inSlotOrder(snapshot?.recommendation.picks ?? []), [snapshot]);
+  return useLineup(pool, recommended, options);
 }

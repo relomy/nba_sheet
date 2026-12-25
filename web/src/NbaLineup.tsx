@@ -1,66 +1,21 @@
 import { Fragment } from "react";
 import { ChevronDown } from "lucide-react";
-import { money, type LineupPick } from "./model";
-import { isEdited, optionalColumns, totalPoints, totalSalary } from "./nba";
+import type { LineupPick } from "./model";
+import { isEdited, optionalColumns } from "./nba";
 import { Ownership, PlayerPanel, Positions, Salary, StateMark, TopChip, TopKey, ValueText, type RowEditor } from "./NbaPlayer";
 import type { TopLineups } from "./snapshot";
-import { Segmented } from "./AppHeader";
+import { LineupLayout, OutList, type LineupLayoutProps } from "./LineupLayout";
 import { PlayerName, shortName } from "./table-parts";
 import type { LineupSession } from "./useLineupSession";
 
-export type Viewing = "builtin" | "mine";
-const VIEWS = [{ value: "builtin", label: "Built-in" }, { value: "mine", label: "Mine" }] as const;
-
-type Props = {
-  session: Pick<LineupSession, "builtIn" | "mine" | "comparison" | "source" | "solving" | "hasChanges">;
-  viewing: Viewing;
-  onViewing: (viewing: Viewing) => void;
-  /** Offered beside the comparison when the change bar is not there to offer it. */
-  onReset: (() => void) | null;
-  salaryCap: number;
+type Props = Omit<LineupLayoutProps, "session" | "roster"> & {
+  session: LineupLayoutProps["session"] & Pick<LineupSession, "source">;
   top?: TopLineups;
-  phone: boolean;
   editor: RowEditor;
-  onCopy: (picks: LineupPick[]) => void;
-  onExport: (picks: LineupPick[]) => void;
-  status: React.ReactNode;
-  onChoosePlayers: () => void;
-  details: React.ReactNode;
 };
 
 export function NbaLineup(props: Props) {
-  const { session, viewing, phone, salaryCap, details, onReset } = props;
-  const { builtIn, mine, comparison, solving, hasChanges } = session;
-  const picks = viewing === "mine" ? mine : builtIn;
-
-  const which = <div className="nba-which"><Segmented label="Lineup shown" options={VIEWS} value={viewing} onChange={props.onViewing} /></div>;
-  const compare = mine && <p className="nba-compare"><span>{comparison}</span>{onReset && <button type="button" className="nba-link" onClick={onReset}>Reset</button>}</p>;
-  const empty = !picks && <div className="nba-mine-empty">
-    <strong>You haven't built a lineup yet</strong>
-    <p>{solving ? "Optimizing your lineup…" : hasChanges ? "Your changes are ready. Tap Optimize to build it." : "Exclude, lock or edit a player, then tap Optimize. Built-in stays as it is."}</p>
-    {!hasChanges && !solving && <button type="button" className="nba-wide" onClick={props.onChoosePlayers}>Choose players</button>}
-  </div>;
-  const summary = picks && <>
-    <div className="nba-summary">
-      <dl className="nba-totals">
-        <div><dt>Projected points</dt><dd>{totalPoints(picks).toFixed(1)}</dd></div>
-        <div><dt>Salary used</dt><dd>{money(totalSalary(picks))}{" "}<small><span className="nba-cap">of {money(salaryCap)} </span>· {money(salaryCap - totalSalary(picks))} left</small></dd></div>
-      </dl>
-      <div className="nba-actions">
-        <button type="button" className="nba-wide" onClick={() => props.onCopy(picks)}>Copy</button>
-        <button type="button" className="nba-wide" aria-label="Export CSV" onClick={() => props.onExport(picks)}><span className="nba-long">Export </span>CSV</button>
-      </div>
-    </div>
-    {props.status}
-  </>;
-  const roster = picks && <Roster {...props} picks={picks} />;
-
-  // Phones read straight down; wider screens put the eight short rows beside everything about them.
-  if (phone) return <>{which}{compare && <div className="nba-pad">{compare}</div>}{empty}{summary}{roster}{details}</>;
-  return <div className="nba-columns">
-    <div>{which}{empty}{roster}</div>
-    <aside aria-label="Lineup summary">{compare}{summary}{details}</aside>
-  </div>;
+  return <LineupLayout {...props} roster={(picks) => <Roster {...props} picks={picks} />} />;
 }
 
 function Roster({ picks, session: { builtIn, source }, viewing, top, phone, editor: { open, onOpen, actions } }: Props & { picks: LineupPick[] }) {
@@ -103,9 +58,9 @@ function Roster({ picks, session: { builtIn, source }, viewing, top, phone, edit
       })}</tbody>
     </table>
     {phone && top && <div className="nba-legend nba-keybelow"><TopKey top={top} /></div>}
-    {out.length > 0 && <p className="nba-out"><b>Out:</b> {out.map(({ player }, index) => {
+    <OutList names={out.map(({ player }) => {
       const short = shortName(player.name);
-      return <span key={player.id}>{index > 0 && ", "}{short ? <><span aria-hidden="true">{short.initial}. {short.rest}</span><span className="sr-only">{player.name}</span></> : player.name}</span>;
-    })}</p>}
+      return short ? <><span aria-hidden="true">{short.initial}. {short.rest}</span><span className="sr-only">{player.name}</span></> : player.name;
+    })} />
   </>;
 }

@@ -1,36 +1,21 @@
 import { useEffect, useRef, useState } from "react";
 import type { LineupPick } from "./model";
-import { clipboardText, csvText, freshness } from "./nba";
-import { NbaLineup, type Viewing } from "./NbaLineup";
+import { freshness } from "./nba";
+import { NbaLineup } from "./NbaLineup";
 import { NbaPlayers, NO_FILTERS, type Filters } from "./NbaPlayers";
-import { NbaSlateDetails, openingTab, TABS, type NbaTab } from "./NbaSlateDetails";
+import { NbaSlateDetails } from "./NbaSlateDetails";
+import { openingTab, TABS, type Tab } from "./OpenOn";
+import { Loading, type Viewing } from "./LineupLayout";
+import { copyLineup, downloadLineup } from "./lineup-export";
+import { useLineupShortcuts } from "./useLineupShortcuts";
 import type { RowEditor } from "./NbaPlayer";
 import type { SlateSnapshot } from "./snapshot";
 import type { PublishedSnapshot } from "./snapshot-loader";
 import { Segmented } from "./AppHeader";
 import { useLineupSession, type PlayerActions } from "./useLineupSession";
 import { usePhone } from "./table-parts";
-import { Dock, NewerNotice } from "./Dock";
+import { ChangeRow, Dock, NewerNotice } from "./Dock";
 import "./nba.css";
-
-const CLIPBOARD_BLOCKED = "Clipboard access was blocked. Use Export CSV to save the lineup.";
-
-function download(picks: LineupPick[], filename: string) {
-  const url = URL.createObjectURL(new Blob([csvText(picks)], { type: "text/csv;charset=utf-8" }));
-  const link = document.createElement("a");
-  link.href = url; link.download = filename; link.click();
-  URL.revokeObjectURL(url);
-}
-
-/** Held back briefly, so a quick load doesn't flash it. */
-function Loading() {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), 300);
-    return () => clearTimeout(timer);
-  }, []);
-  return <p className="nba-loading" role="status">{slow ? "Loading the latest lineup…" : ""}</p>;
-}
 
 type Props = {
   snapshot: SlateSnapshot | null;
@@ -50,7 +35,7 @@ type Props = {
 
 export function NbaView({ snapshot, published, onRetry, onImport, onClear, onShowExample, error, onDismissError, active, newer }: Props) {
   const phone = usePhone();
-  const [tab, setTab] = useState<NbaTab>(openingTab);
+  const [tab, setTab] = useState<Tab>(() => openingTab("NBA"));
   const [viewing, setViewing] = useState<Viewing>("builtin");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const [open, setOpen] = useState<string | null>(null);
@@ -87,10 +72,11 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
       focusNext.current = '[aria-label="Lineup shown"] button:last-child';
     },
   });
-  const { builtIn, mine, comparison, changeBar, solving, failure, cancel } = session;
+  const { builtIn, mine, comparison, changeBar, solving, cancel } = session;
 
   // A message was about the pool as it was.
   const actions: PlayerActions = {
+    ...session.actions,
     project: (id, projection) => { setMessage(""); session.actions.project(id, projection); },
     lock: (id) => { setMessage(""); session.actions.lock(id); },
     exclude: (id) => { setMessage(""); session.actions.exclude(id); },
@@ -107,27 +93,17 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     focusNext.current = '[aria-label="NBA view"] [aria-pressed="true"]';
   };
   const solve = () => { setMessage(""); session.optimize(); };
-  const showTab = (next: NbaTab) => {
+  const showTab = (next: Tab) => {
     setTab(next); setOpen(null); setMessage("");
   };
 
-  useEffect(() => {
-    if (!active || !snapshot) return;
-    const onKeyDown = (event: KeyboardEvent) => {
-      const typing = ["INPUT", "TEXTAREA", "SELECT"].includes((event.target as HTMLElement).tagName);
-      if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !typing) {
-        event.preventDefault();
-        if (tab === "players") searchRef.current?.focus();
-        else { focusNext.current = "search"; showTab("players"); }
-      }
-      if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
-        event.preventDefault();
-        if (solving) cancel();
-        else solve();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown);
-    return () => window.removeEventListener("keydown", onKeyDown);
+  useLineupShortcuts({
+    enabled: active && snapshot !== null,
+    onSearch: () => {
+      if (tab === "players") searchRef.current?.focus();
+      else { focusNext.current = "search"; showTab("players"); }
+    },
+    onSolve: () => { if (solving) cancel(); else solve(); },
   });
 
   const errorRef = useRef<HTMLDivElement>(null);
@@ -138,14 +114,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   const age = snapshot && !synthetic ? freshness(snapshot.source.updatedAt, Date.now()) : null;
   const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : mine && viewing === "mine" ? `Your lineup is ready. ${comparison}` : "";
 
-  const copy = async (picks: LineupPick[]) => {
-    try {
-      await navigator.clipboard.writeText(clipboardText(picks));
-      setMessage(viewing === "mine" ? "Copied your lineup (Mine)." : "Copied the built-in lineup.");
-    } catch {
-      setMessage(CLIPBOARD_BLOCKED);
-    }
-  };
+  const copy = async (picks: LineupPick[]) => setMessage(await copyLineup(picks, viewing === "mine"));
 
   const errorBox = error && <div className="nba-error" ref={errorRef}><span role="alert">{error}</span><button type="button" className="nba-link" onClick={onDismissError}>Dismiss</button></div>;
 
@@ -160,7 +129,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
       <div><h1>NBA projections</h1><p className="sheet-fresh" aria-hidden="true"><span>&nbsp;</span><span>&nbsp;</span></p></div>
       {tabs}
     </div>
-    <Loading />
+    <Loading text="Loading the latest lineup…" />
   </section>;
 
   if (!snapshot) return <section className="nba-view sheet-view" aria-label="NBA lineups">
@@ -203,7 +172,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
           onReset={changeBar || solving ? null : reset}
           salaryCap={snapshot.slate.salaryCap} top={snapshot.topLineups} editor={editor}
           onCopy={(picks) => void copy(picks)}
-          onExport={(picks) => download(picks, viewing === "mine" ? "my-lineup.csv" : "recommended-lineup.csv")}
+          onExport={(picks: LineupPick[]) => downloadLineup(picks, viewing === "mine" ? "my-lineup.csv" : "recommended-lineup.csv")}
           status={<p className="nba-status" role="status">{message}</p>}
           onChoosePlayers={() => showTab("players")}
           details={<NbaSlateDetails snapshot={snapshot} synthetic={synthetic} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />}
@@ -213,16 +182,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
         loadedText="Loaded the newer lineup." dismissLabel="Dismiss newer lineup notice"
         onLoad={() => { leaveNotice(); newer.onLoad(); }}
         onDismiss={() => { leaveNotice(); newer.onDismiss(); }} />
-      {(changeBar || solving || failure) && <div className="dock-bar">
-        <div className="dock-row" role="group" aria-label="Changes">
-          <span className="nba-count">{solving ? "Optimizing…" : changeBar?.text ?? "Not optimized"}</span>
-          {(changeBar || mine) && <button type="button" className="nba-link" onClick={reset}>Reset</button>}
-          {solving
-            ? <button type="button" className="nba-primary" onClick={cancel}>Cancel</button>
-            : (changeBar?.canOptimize ?? true) && <button type="button" className="nba-primary" onClick={solve} aria-keyshortcuts="Meta+Enter Control+Enter">Optimize</button>}
-        </div>
-        {failure && <p className="nba-fail" role="alert">{failure}</p>}
-      </div>}
+      <ChangeRow session={session} onReset={reset} onOptimize={solve} />
     </Dock>}
   </section>;
 }

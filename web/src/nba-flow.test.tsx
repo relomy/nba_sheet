@@ -175,9 +175,11 @@ describe("a solve that finishes late", () => {
   it("does not scroll the NFL page", async () => {
     await startApp();
     await press("Enter", { metaKey: true });
+    // Held before the switch: NFL starts a solve of its own, which would become `last`.
+    const nba = SolvingWorker.last!;
     await click("NFL");
     const scrolled = vi.spyOn(document.documentElement, "scrollTop", "set");
-    SolvingWorker.last!.finish();
+    nba.finish();
 
     expect(scrolled).not.toHaveBeenCalled();
     await click("NBA");

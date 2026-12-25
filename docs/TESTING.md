@@ -64,7 +64,8 @@ uv run pytest -m optimizer_drift tests/optimizer_drift
 two path-filtered jobs on pull requests:
 
 - `optimizer-drift` runs the drift test when `web/src/solver.ts`,
-  `web/src/model.ts`, `src/nba_sheet/services/implementations/optimizer.py`,
+  `web/src/model.ts`, `web/src/contests.ts`,
+  `src/nba_sheet/services/implementations/optimizer.py`,
   `tests/optimizer_drift/**`, `tests/conftest.py` or the workflow file changes.
   It skips `dfs-common`, so `tests/conftest.py` must not import it at load time.
 - `web-tests` runs `npm test` and `npm run build` when anything under `web/` changes.
@@ -91,7 +92,8 @@ A change to what a user sees is one under `web/src/`, `web/public/`,
 same list; keep the two in step.
 
 The NFL view (NBA / NFL switch) shows `web/fixtures/synthetic-nfl-main.json` and `synthetic-nfl-showdown.json` on the
-dev server, labelled as example data; the deployed build never includes them.
+dev server, labelled as example data; the deployed build never includes them. They have legal lineups for both
+contests; the `synthetic-nfl-small-*.json` files are the few-row cases the tests read.
 
 A UI PR shows each changed view in screenshots:
 
