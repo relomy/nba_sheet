@@ -144,7 +144,10 @@ export const spansDays = (players: Player[]) =>
 export function tipoffText(tipoff: string | undefined, { days, short }: { days: boolean; short: boolean }): string {
   if (!tipoff) return "";
   const at = new Date(tipoff);
-  const [time, period] = etClock.format(at).replace(/\u202f/g, " ").split(" ");
+  const parts = etClock.formatToParts(at);
+  const part = (type: string) => parts.find((entry) => entry.type === type)!.value;
+  const time = `${part("hour")}:${part("minute")}`;
+  const period = part("dayPeriod");
   const clock = short ? `${time}${period.slice(0, 1).toLowerCase()}` : `${time} ${period}`;
   return days ? `${etWeekday.format(at)} ${clock}` : clock;
 }
