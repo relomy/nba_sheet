@@ -132,7 +132,7 @@ makes the command exit nonzero, after the upload.
 
 The NBA snapshot above needs an eight-slot lineup, so ETR's DraftKings NFL projections travel in two separate files,
 one per source, each in its own version-1 format. Main and Showdown are fetched at different times, so neither
-overwrites or waits for the other. There is no NFL recommendation or optimizer.
+overwrites or waits for the other. There is no NFL recommendation: the dashboard solves each NFL lineup in the browser from these files (`web/src/contests.ts`).
 
 **Saved rows.** After a worksheet write (or, when the write is skipped, only if the file doesn't exist yet), the NFL
 publisher saves that source's DraftKings rows to a local git-ignored file, replaced atomically:

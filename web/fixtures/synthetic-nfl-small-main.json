@@ -1,0 +1,99 @@
+{
+ "version": 1,
+ "source": "Main",
+ "time": "2026-12-18T00:36:57+00:00",
+ "time_kind": "etr_updated_at",
+ "players": [
+  {
+   "player": "Sample Quarterback",
+   "position": "QB",
+   "team": "KC",
+   "opponent": "DEN",
+   "salary": 8800,
+   "projection": 22.5,
+   "floor": 12,
+   "ceiling": 30,
+   "small_own": 14.4,
+   "large_own": 15.2,
+   "points_per_1k": 2.56
+  },
+  {
+   "player": "Bartholomew Montgomery-Featherstonehaugh III",
+   "position": "WR",
+   "team": "DEN",
+   "opponent": "KC",
+   "salary": 7400,
+   "projection": 17.25,
+   "floor": 6,
+   "ceiling": 28,
+   "small_own": 9.1,
+   "large_own": 11.8,
+   "points_per_1k": 2.33
+  },
+  {
+   "player": "Zed Receiver",
+   "position": "WR",
+   "team": "DEN",
+   "opponent": "KC",
+   "salary": 5000,
+   "projection": 10,
+   "floor": 0,
+   "ceiling": 20,
+   "small_own": 0,
+   "large_own": 3.5,
+   "points_per_1k": 2.0
+  },
+  {
+   "player": "Made Up Runner",
+   "position": "RB",
+   "team": "BUF",
+   "opponent": "MIA",
+   "salary": 6600,
+   "projection": 14.75,
+   "floor": null,
+   "ceiling": 25.5,
+   "small_own": null,
+   "large_own": null,
+   "points_per_1k": 2.23
+  },
+  {
+   "player": "Test Tightend",
+   "position": "TE",
+   "team": "MIA",
+   "opponent": "BUF",
+   "salary": 4200,
+   "projection": 8.5,
+   "floor": 2.5,
+   "ceiling": 16,
+   "small_own": 2.2,
+   "large_own": 3.1,
+   "points_per_1k": 2.02
+  },
+  {
+   "player": "Example Kicker",
+   "position": "K",
+   "team": "BUF",
+   "opponent": "MIA",
+   "salary": 0,
+   "projection": 0,
+   "floor": 0,
+   "ceiling": 0,
+   "small_own": 0,
+   "large_own": 0,
+   "points_per_1k": null
+  },
+  {
+   "player": "Sample Defense",
+   "position": "DST",
+   "team": "MIA",
+   "opponent": "BUF",
+   "salary": 3000,
+   "projection": 7,
+   "floor": 1,
+   "ceiling": 15,
+   "small_own": 5.5,
+   "large_own": 6.25,
+   "points_per_1k": 2.33
+  }
+ ]
+}

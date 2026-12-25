@@ -1,8 +1,8 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import example from "../fixtures/synthetic-example-snapshot.json";
-import main from "../fixtures/synthetic-nfl-main.json";
-import showdown from "../fixtures/synthetic-nfl-showdown.json";
+import main from "../fixtures/synthetic-nfl-small-main.json";
+import showdown from "../fixtures/synthetic-nfl-small-showdown.json";
 import { changeBar, click, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
 
 const published = { ...example, snapshotId: "published-slate" };
@@ -41,7 +41,9 @@ async function returnToTab() {
   await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
   await settle();
 }
-const openNfl = async () => { await click("NFL"); await settle(); fetchMock.mockClear(); };
+const nflTab = (name: string) => act(async () => { fireEvent.click(within(screen.getByRole("group", { name: "NFL view" })).getByRole("button", { name })); });
+const openNfl = async () => { await click("NFL"); await settle(); await nflTab("Players"); fetchMock.mockClear(); };
+const slate = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Slate" }).value;
 const notice = () => screen.queryByRole("group", { name: "Newer data" })?.textContent ?? "";
 const announced = (text: string) => screen.getAllByRole("status").some((status) => status.textContent === text);
 const importFile = async (value: unknown) => {
@@ -200,7 +202,7 @@ describe("newer NBA data", () => {
 });
 
 describe("newer NFL data", () => {
-  it("is offered and shown on Load, keeping the slate type and the filters that still apply", async () => {
+  it("is offered and shown on Load, keeping the slate and the filters that still apply", async () => {
     await start();
     await openNfl();
     await click("QB");
@@ -220,11 +222,11 @@ describe("newer NFL data", () => {
     // QB is gone from the file, so every position shows; the search stays.
     expect(screen.getByRole("button", { name: "All" }).getAttribute("aria-pressed")).toBe("true");
     expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Search NFL players" }).value).toBe("e");
-    expect(pressed("NFL slate type")).toBe("Main");
-    expect(document.activeElement).toBe(within(screen.getByRole("group", { name: "NFL slate type" })).getByRole("button", { name: "Main" }));
+    expect(slate()).toBe("main");
+    expect(document.activeElement).toBe(within(screen.getByRole("group", { name: "NFL view" })).getByRole("button", { name: "Players" }));
   });
 
-  it("says when only the other slate type is newer, and keeps the chosen one on Load", async () => {
+  it("says when only the other source is newer, and keeps the chosen one on Load", async () => {
     await start();
     await openNfl();
     routes["/api/nfl/showdown"] = newerShowdown;
@@ -233,7 +235,7 @@ describe("newer NFL data", () => {
     expect(notice()).toBe("Newer projections availableShowdown onlyLoad");
     await click("Load");
 
-    expect(pressed("NFL slate type")).toBe("Main");
+    expect(slate()).toBe("main");
     expect(notice()).toBe("");
   });
 

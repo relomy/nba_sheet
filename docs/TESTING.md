@@ -91,7 +91,8 @@ A change to what a user sees is one under `web/src/`, `web/public/`,
 same list; keep the two in step.
 
 The NFL view (NBA / NFL switch) shows `web/fixtures/synthetic-nfl-main.json` and `synthetic-nfl-showdown.json` on the
-dev server, labelled as example data; the deployed build never includes them.
+dev server, labelled as example data; the deployed build never includes them. They have legal lineups for both
+contests; the `synthetic-nfl-small-*.json` files are the few-row cases the tests read.
 
 A UI PR shows each changed view in screenshots:
 

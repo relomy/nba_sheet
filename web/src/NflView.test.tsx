@@ -1,11 +1,18 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import main from "../fixtures/synthetic-nfl-main.json";
-import showdown from "../fixtures/synthetic-nfl-showdown.json";
+import main from "../fixtures/synthetic-nfl-small-main.json";
+import showdown from "../fixtures/synthetic-nfl-small-showdown.json";
 import { NflView } from "./NflView";
+import { SolvingWorker } from "./nba-test-helpers";
 
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.unstubAllEnvs(); });
-beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
+// These read the players table, so NFL opens on it. No solve is finished here (nfl-flow.test.tsx does that).
+beforeEach(() => {
+  localStorage.clear();
+  localStorage.setItem("nfl-open-tab", "players");
+  vi.stubGlobal("Worker", SolvingWorker as unknown as typeof Worker);
+  vi.spyOn(console, "error").mockImplementation(() => {});
+});
 
 const routes = (answers: Record<string, () => Response>) => vi.stubGlobal("fetch", vi.fn(async (url: string) => answers[url]()));
 const show = async () => { render(<NflView />); await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); }); };
@@ -17,6 +24,8 @@ const cellOf = (player: string, heading: string) => within(rowOf(player)).getAll
 const header = (name: string) => screen.getByRole("button", { name }).closest("th")!;
 const click = (name: string) => fireEvent.click(screen.getByRole("button", { name }));
 const choose = (label: string, value: string) => fireEvent.change(screen.getByRole("combobox", { name: label }), { target: { value } });
+/** Picks a Showdown game from the slate menu. */
+const game = (name: string) => choose("Slate", `showdown:${name}`);
 const onPhone = () => vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 700px)", addEventListener: () => {}, removeEventListener: () => {} }));
 const serve = (mainFile: unknown = main, showdownFile: unknown = showdown) => routes({ "/api/nfl/main": () => Response.json(mainFile), "/api/nfl/showdown": () => Response.json(showdownFile) });
 /** The Showdown example with every row of one slate given the same ownership fields. */
@@ -66,7 +75,7 @@ describe("the NFL view with uploaded data", () => {
     const fresh = () => document.querySelector(".sheet-fresh")!.textContent;
     expect(fresh()).toBe("ETR updated 2h ago Dec 17, 2026, 7:36 PM ET");
 
-    click("Showdown");
+    game("BUF@MIA");
 
     expect(fresh()).toBe("Fetched 2h ago Dec 17, 2026, 7:02 PM ET");
   });
@@ -106,13 +115,13 @@ describe("the NFL view with uploaded data", () => {
 
   it("shows one Showdown slate at a time, chosen by the user", async () => {
     await show();
-    fireEvent.click(screen.getByRole("button", { name: "Showdown" }));
-    const slate = screen.getByRole<HTMLSelectElement>("combobox");
+    game("BUF@MIA");
+    const slate = screen.getByRole<HTMLSelectElement>("combobox", { name: "Slate" });
 
-    expect(Array.from(slate.options).map((option) => option.value)).toEqual(["BUF@MIA", "KC@DEN"]);
+    expect(Array.from(slate.options).map((option) => option.textContent)).toEqual(["Main slate", "BUF@MIA", "KC@DEN"]);
     expect(names()).toEqual(expect.arrayContaining(["Made Up Runner", "Other Slate Kicker"]));
     expect(names()).not.toContain("Zed Receiver");
-    fireEvent.change(slate, { target: { value: "KC@DEN" } });
+    game("KC@DEN");
     expect(names()).toContain("Zed Receiver");
     expect(headings()).toEqual(
       ["Player", "Pos", "Team", "Salary", "Proj", "Value", "Total own", "Captain own", "Ceiling", "Captain salary", "Captain proj"]);
@@ -123,17 +132,16 @@ describe("the NFL view with uploaded data", () => {
     const unslated = { ...showdown, players: showdown.players.map((player, index) => (index === 0 ? { ...player, slate: null } : player)) };
     routes({ "/api/nfl/main": () => Response.json(main), "/api/nfl/showdown": () => Response.json(unslated) });
     await show();
-    fireEvent.click(screen.getByRole("button", { name: "Showdown" }));
-    const slate = screen.getByRole<HTMLSelectElement>("combobox");
+    const slate = screen.getByRole<HTMLSelectElement>("combobox", { name: "Slate" });
 
-    expect(Array.from(slate.options).map((option) => [option.value, option.textContent])).toEqual([["BUF@MIA", "BUF@MIA"], ["KC@DEN", "KC@DEN"], ["", "No slate"]]);
-    fireEvent.change(slate, { target: { value: "" } });
+    expect(Array.from(slate.options).map((option) => option.textContent)).toEqual(["Main slate", "BUF@MIA", "KC@DEN", "No slate"]);
+    game("");
     expect(names()).toEqual([unslated.players[0].player]);
   });
 });
 
 describe("Showdown ownership", () => {
-  const openShowdown = async (file: unknown) => { serve(main, file); await show(); click("Showdown"); };
+  const openShowdown = async (file: unknown) => { serve(main, file); await show(); game("BUF@MIA"); };
   const note = () => screen.queryByText("Ownership hidden: all players are at 0%.");
 
   it("is hidden, with its sort options, when every player in the slate is at exactly zero", async () => {
@@ -147,7 +155,7 @@ describe("Showdown ownership", () => {
     expect(options()).not.toContain("cpt_own");
 
     // Decided by the whole slate: the other slate has ownership, whatever the filter shows.
-    choose("Slate", "KC@DEN");
+    game("KC@DEN");
     expect(note()).toBeNull();
     expect(headings()).toContain("Own");
     expect(options()).toContain("cpt_own");
@@ -157,7 +165,7 @@ describe("Showdown ownership", () => {
     await openShowdown(owned("KC@DEN", { total_own: 0, cpt_own: 0 }));
     click("Total own");
 
-    choose("Slate", "KC@DEN");
+    game("KC@DEN");
 
     expect(headings()).not.toContain("Total own");
     expect(header("Proj").getAttribute("aria-sort")).toBe("descending");
@@ -194,8 +202,7 @@ describe("the NFL view on a phone", () => {
     expect(cellOf("Sample Quarterback", "Own").textContent).toBe("Small own 14.4%Large own 15.2%");
     expect(cellOf("Made Up Runner", "Proj").textContent).toBe("14.8ceil Ceiling 25.5");
 
-    click("Showdown");
-    choose("Slate", "KC@DEN");
+    game("KC@DEN");
     expect(cellOf("Zed Receiver", "Salary").textContent).toBe("$5.0KCaptain salary $7.5K");
     expect(cellOf("Zed Receiver", "Proj").textContent).toBe("10.0Captain proj 15.0");
     expect(cellOf("Zed Receiver", "Own").textContent).toBe("0.0%Captain own 3.5%");
@@ -246,7 +253,8 @@ describe("the NFL view without data", () => {
     await show();
 
     expect(screen.getByText(/^Example data\./)).toBeDefined();
-    expect(screen.getByText("Sample Quarterback")).toBeDefined();
+    // The dev server's example is larger than the uploaded files these tests serve: it has legal lineups.
+    expect(screen.getByText("APX Anvils")).toBeDefined();
   });
 
   it("reports one source's failure without losing the other", async () => {
@@ -254,7 +262,7 @@ describe("the NFL view without data", () => {
 
     await show();
     expect(screen.getByRole("alert").textContent).toBe("Couldn't load the NFL projections.");
-    fireEvent.click(screen.getByRole("button", { name: "Showdown" }));
+    game("BUF@MIA");
 
     expect(screen.getByText("Made Up Runner")).toBeDefined();
   });

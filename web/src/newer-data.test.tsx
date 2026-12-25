@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import example from "../fixtures/synthetic-example-snapshot.json";
-import main from "../fixtures/synthetic-nfl-main.json";
+import main from "../fixtures/synthetic-nfl-small-main.json";
 import { CHECK_INTERVAL_MS, isNewerNfl, newerNfl, newerSnapshot, useNewerData } from "./newer-data";
 import { parseNflFile, type NflFile } from "./nfl";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";

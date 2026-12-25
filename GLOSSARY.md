@@ -9,11 +9,15 @@ The projection basis a lineup is optimized for: ETR, FL, or Averaged (the mean o
 _Avoid_: lineup type, source
 
 **Opto**:
-The optimized lineup for a Metric.
+The highest-projected legal lineup for a set of projections: on NBA one per Metric, on NFL one per slate (the Main slate, or one Showdown game).
 _Avoid_: optimal lineup, canonical lineup
 
+**Locked player**:
+A player the user requires in their lineup. An NFL Showdown captain is also a Locked player. Not the same as **Lock**, which is a game starting.
+_Avoid_: lock (unqualified)
+
 **Lineup tie-break**:
-How the Python optimizer and the browser optimizer pick one lineup when several tie on projected score. In order: (1) highest projected score; (2) among lineups within the score tolerance of 1e-6 of the best score (projections carry about two decimals, so distinct lineup totals differ by thousands of times that, while float summation noise and the solver's feasibility tolerance sit below it), highest total salary; (3) among those tied on salary too, the lineup that holds the lowest player IDs (compared as strings, lowest ID first; a lineup containing the lowest ID wins, then the next lowest, and so on; IDs are assumed ASCII/BMP, where Python's code-point order and JavaScript's UTF-16 order agree). It is a lexicographic multi-solve, not a weighted objective: each stage pins the earlier stages' result as a constraint, so lineups that are not tied are never affected. Only players with a positive projection (and, in Python, a salary) can be picked, in both solvers. It decides the set of players; which slot a player fills is not specified. Implemented in `Optimizer._solve_tie_broken` (Python) and `solveLineup` (`web/src/solver.ts`); the `optimizer_drift` tests check they agree.
+How the Python optimizer and the browser optimizer pick one lineup when several tie on projected score. In order: (1) highest projected score; (2) among lineups within the score tolerance of 1e-6 of the best score (projections carry about two decimals, so distinct lineup totals differ by thousands of times that, while float summation noise and the solver's feasibility tolerance sit below it), highest total salary; (3) among those tied on salary too, the lineup that holds the lowest player IDs (compared as strings, lowest ID first; a lineup containing the lowest ID wins, then the next lowest, and so on; IDs are assumed ASCII/BMP, where Python's code-point order and JavaScript's UTF-16 order agree). It is a lexicographic multi-solve, not a weighted objective: each stage pins the earlier stages' result as a constraint, so lineups that are not tied are never affected. Only players with a positive projection (and, in Python, a salary) can be picked, in both solvers. It decides the set of players; which slot a player fills is not specified. The browser applies the same order to NFL lineups, which the Python optimizer does not build. Implemented in `Optimizer._solve_tie_broken` (Python) and `solveLineup` (`web/src/solver.ts`); the `optimizer_drift` tests check they agree.
 _Avoid_: tiebreaker, epsilon weighting
 
 **Projection field**:

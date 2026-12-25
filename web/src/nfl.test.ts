@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { firstDirection } from "./table-parts";
-import main from "../fixtures/synthetic-nfl-main.json";
-import showdown from "../fixtures/synthetic-nfl-showdown.json";
+import main from "../fixtures/synthetic-nfl-small-main.json";
+import showdown from "../fixtures/synthetic-nfl-small-showdown.json";
 import { formatNfl, nflPositions, nflSlates, opponentText, ownershipAllZero, parseNflFile, sortNfl } from "./nfl";
 
 describe("parseNflFile", () => {

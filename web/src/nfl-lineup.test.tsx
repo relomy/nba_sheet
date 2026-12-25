@@ -1,7 +1,7 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { StrictMode, useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import showdown from "../fixtures/synthetic-nfl-showdown.json";
+import showdown from "../fixtures/synthetic-nfl-small-showdown.json";
 import { FakeWorker } from "./fake-worker";
 import type { LineupPick } from "./model";
 import { parseNflFile } from "./nfl";

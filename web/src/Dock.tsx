@@ -1,5 +1,6 @@
 import { useCallback, useRef, useState } from "react";
 import { X } from "lucide-react";
+import type { LineupSession } from "./useLineupSession";
 import "./dock.css";
 
 /** Publishes the dock's height, so the page can leave room for it. */
@@ -50,4 +51,23 @@ export function NewerNotice({ offered, title, detail, loadedText, dismissLabel, 
       </div>
     </div>}
   </>;
+}
+
+/** What has changed since the last solve, and the way to solve again. Absent while there is nothing to say. */
+export function ChangeRow({ session: { changeBar, solving, failure, mine, cancel }, onReset, onOptimize }: {
+  session: Pick<LineupSession, "changeBar" | "solving" | "failure" | "mine" | "cancel">;
+  onReset: () => void;
+  onOptimize: () => void;
+}) {
+  if (!changeBar && !solving && !failure) return null;
+  return <div className="dock-bar">
+    <div className="dock-row" role="group" aria-label="Changes">
+      <span className="nba-count">{solving ? "Optimizing…" : changeBar?.text ?? "Not optimized"}</span>
+      {(changeBar || mine) && <button type="button" className="nba-link" onClick={onReset}>Reset</button>}
+      {solving
+        ? <button type="button" className="nba-primary" onClick={cancel}>Cancel</button>
+        : (changeBar?.canOptimize ?? true) && <button type="button" className="nba-primary" onClick={onOptimize} aria-keyshortcuts="Meta+Enter Control+Enter">Optimize</button>}
+    </div>
+    {failure && <p className="nba-fail" role="alert">{failure}</p>}
+  </div>;
 }

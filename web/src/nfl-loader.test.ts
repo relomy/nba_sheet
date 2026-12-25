@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import main from "../fixtures/synthetic-nfl-main.json";
+import main from "../fixtures/synthetic-nfl-small-main.json";
 import { fetchNfl } from "./nfl-loader";
 
 afterEach(() => { vi.unstubAllGlobals(); vi.unstubAllEnvs(); vi.restoreAllMocks(); });

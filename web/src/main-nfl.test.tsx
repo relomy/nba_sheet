@@ -1,10 +1,13 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import main from "../fixtures/synthetic-nfl-main.json";
+import main from "../fixtures/synthetic-nfl-small-main.json";
+import { FakeWorker } from "./fake-worker";
 
 beforeEach(() => {
   vi.resetModules();
   localStorage.clear();
+  localStorage.setItem("nfl-open-tab", "players");
+  vi.stubGlobal("Worker", FakeWorker);
   document.body.innerHTML = '<div id="root"></div>';
 });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });

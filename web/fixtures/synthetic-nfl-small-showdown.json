@@ -1,0 +1,92 @@
+{
+ "version": 1,
+ "source": "Showdown",
+ "time": "2026-12-18T00:02:00+00:00",
+ "time_kind": "fetched_at",
+ "players": [
+  {
+   "player": "Sample Quarterback",
+   "position": "QB",
+   "team": "KC",
+   "slate": "KC@DEN",
+   "salary": 10000,
+   "projection": 22.5,
+   "ceiling": 30,
+   "total_own": 40.25,
+   "cpt_own": 20,
+   "cpt_salary": 15000,
+   "cpt_projection": 33.75,
+   "points_per_1k": 2.25
+  },
+  {
+   "player": "Zed Receiver",
+   "position": "WR",
+   "team": "DEN",
+   "slate": "KC@DEN",
+   "salary": 5000,
+   "projection": 10,
+   "ceiling": 20,
+   "total_own": 0,
+   "cpt_own": 3.5,
+   "cpt_salary": 7500,
+   "cpt_projection": 15,
+   "points_per_1k": 2.0
+  },
+  {
+   "player": "Bartholomew Montgomery-Featherstonehaugh III",
+   "position": "WR",
+   "team": "DEN",
+   "slate": "KC@DEN",
+   "salary": 8200,
+   "projection": 17.25,
+   "ceiling": 28,
+   "total_own": 12.5,
+   "cpt_own": 9,
+   "cpt_salary": 12300,
+   "cpt_projection": 25.9,
+   "points_per_1k": 2.1
+  },
+  {
+   "player": "Made Up Runner",
+   "position": "RB",
+   "team": "BUF",
+   "slate": "BUF@MIA",
+   "salary": 7000,
+   "projection": 14.75,
+   "ceiling": 25.5,
+   "total_own": 18,
+   "cpt_own": null,
+   "cpt_salary": 10500,
+   "cpt_projection": 22.1,
+   "points_per_1k": 2.11
+  },
+  {
+   "player": "Other Slate Kicker",
+   "position": "K",
+   "team": "BUF",
+   "slate": "BUF@MIA",
+   "salary": null,
+   "projection": null,
+   "ceiling": null,
+   "total_own": null,
+   "cpt_own": null,
+   "cpt_salary": null,
+   "cpt_projection": null,
+   "points_per_1k": null
+  },
+  {
+   "player": "Test Tightend",
+   "position": "TE",
+   "team": "MIA",
+   "slate": "BUF@MIA",
+   "salary": 3800,
+   "projection": 8.5,
+   "ceiling": 16,
+   "total_own": 0,
+   "cpt_own": 2,
+   "cpt_salary": 5700,
+   "cpt_projection": 12.75,
+   "points_per_1k": 2.24
+  }
+ ]
+}
