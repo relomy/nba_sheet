@@ -49,7 +49,7 @@
 @media(max-width:700px){
 .app-shell .page-wrap{padding-left:0;padding-right:0;padding-top:0}
 .sheet-view{padding-bottom:4px}
-.sheet-heading{padding:12px 14px}
+.sheet-heading{padding:8px 14px}
 .sheet-banner,.sheet-note{padding-left:14px;padding-right:14px}
 .sheet-controls{padding:0 14px}
 .sheet-search{flex-basis:0;max-width:none}

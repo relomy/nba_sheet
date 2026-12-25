@@ -41,13 +41,15 @@ export function NbaLineup(props: Props) {
     {!hasChanges && !solving && <button type="button" className="nba-wide" onClick={props.onChoosePlayers}>Choose players</button>}
   </div>;
   const summary = picks && <>
-    <dl className="nba-totals">
-      <div><dt>Projected points</dt><dd>{totalPoints(picks).toFixed(1)}</dd></div>
-      <div><dt>Salary used</dt><dd>{money(totalSalary(picks))}<small>of {money(salaryCap)} · {money(salaryCap - totalSalary(picks))} left</small></dd></div>
-    </dl>
-    <div className="nba-actions">
-      <button type="button" className="nba-wide" onClick={() => props.onCopy(picks)}>Copy</button>
-      <button type="button" className="nba-wide" onClick={() => props.onExport(picks)}>Export CSV</button>
+    <div className="nba-summary">
+      <dl className="nba-totals">
+        <div><dt>Projected points</dt><dd>{totalPoints(picks).toFixed(1)}</dd></div>
+        <div><dt>Salary used</dt><dd>{money(totalSalary(picks))}{" "}<small><span className="nba-cap">of {money(salaryCap)} </span>· {money(salaryCap - totalSalary(picks))} left</small></dd></div>
+      </dl>
+      <div className="nba-actions">
+        <button type="button" className="nba-wide" onClick={() => props.onCopy(picks)}>Copy</button>
+        <button type="button" className="nba-wide" aria-label="Export CSV" onClick={() => props.onExport(picks)}><span className="nba-long">Export </span>CSV</button>
+      </div>
     </div>
     {props.status}
   </>;
@@ -67,7 +69,7 @@ function Roster({ picks, session: { builtIn, source }, viewing, top, phone, edit
   const ids = new Set(picks.map(({ player }) => player.id));
   const out = viewing === "mine" ? builtIn.filter(({ player }) => !ids.has(player.id)) : [];
   return <>
-    <div className="nba-legend nba-keyrow">{top && <TopKey top={top} />}<span>{phone ? "Tap" : "Select"} a player to edit</span></div>
+    {!phone && <div className="nba-legend nba-keyrow">{top && <TopKey top={top} />}<span>Select a player to edit</span></div>}
     <table className="sheet-table nba-table nba-roster" aria-label={`${viewing === "mine" ? "Mine" : "Built-in"} lineup`}>
       <thead><tr>
         <th scope="col" className="sheet-text nba-col-slot">Slot</th>
@@ -100,6 +102,7 @@ function Roster({ picks, session: { builtIn, source }, viewing, top, phone, edit
         </Fragment>;
       })}</tbody>
     </table>
+    {phone && top && <div className="nba-legend nba-keybelow"><TopKey top={top} /></div>}
     {out.length > 0 && <p className="nba-out"><b>Out:</b> {out.map(({ player }, index) => {
       const short = shortName(player.name);
       return <span key={player.id}>{index > 0 && ", "}{short ? <><span aria-hidden="true">{short.initial}. {short.rest}</span><span className="sr-only">{player.name}</span></> : player.name}</span>;

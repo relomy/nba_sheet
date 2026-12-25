@@ -115,11 +115,11 @@ const eastern = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat
 export const formatDate = (value: string) => eastern({ dateStyle: "medium" }).format(new Date(value));
 export const formatDateTime = (value: string) => `${eastern({ dateStyle: "medium", timeStyle: "short" }).format(new Date(value))} ET`;
 
-/** How old the source is, how loudly to say so, and what to do about it. */
-export function freshness(updatedAt: string, now: number): { text: string; level: "ok" | "warning" | "danger"; advice: string } {
+/** How old the source is, how loudly to say so, and what to do about it. `banner` puts the advice under the title. */
+export function freshness(updatedAt: string, now: number): { text: string; level: "ok" | "warning" | "danger"; advice: string; banner?: true } {
   const hours = (now - Date.parse(updatedAt)) / HOUR;
-  if (hours < -0.1) return { text: "Source time is ahead", level: "warning", advice: "The source timestamp is ahead of this device clock; freshness could not be established." };
-  if (hours > 24) return { text: `Stale · ${Math.floor(hours / 24)}d old`, level: "danger", advice: "This snapshot's source timestamp is over 24 hours old. Verify the slate before using it." };
+  if (hours < -0.1) return { text: "Source time is ahead", level: "warning", advice: "The source timestamp is ahead of this device clock; freshness could not be established.", banner: true };
+  if (hours > 24) return { text: `Stale · ${Math.floor(hours / 24)}d old`, level: "danger", advice: "This snapshot's source timestamp is over 24 hours old. Verify the slate before using it.", banner: true };
   if (hours > 6) return { text: `Aging · ${Math.round(hours)}h old`, level: "warning", advice: "The source timestamp is several hours old. Check for late news before relying on it." };
   const text = hours >= 1 ? `Updated ${Math.floor(hours)}h ago` : `Updated ${Math.max(1, Math.floor(hours * 60))}m ago`;
   return { text, level: "ok", advice: "The source timestamp is recent. Confirm player availability before making decisions." };
