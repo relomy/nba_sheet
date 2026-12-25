@@ -28,7 +28,7 @@ export const sourceOf = (key: string): NflSource => (key === MAIN_KEY ? "main" :
 
 /** A slate's name: its two teams, alphabetically, when its players come from exactly two; else ETR's own name. */
 export function gameLabel(game: string, players: NflPlayer[] = []): string {
-  const teams = [...new Set(players.filter((row) => slateOf(row) === game).map((row) => text(row.team)).filter(Boolean))].sort();
+  const teams = [...new Set(players.filter((row) => slateOf(row) === game).map((row) => text(row.team).trim()).filter(Boolean))].sort();
   return teams.length === 2 ? teams.join(" / ") : game || "No slate";
 }
 

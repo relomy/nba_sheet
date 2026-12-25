@@ -48,6 +48,10 @@ describe("NFL slates", () => {
       expect(label("SEA", "LAR", "HOU")).toBe("Other");
     });
 
+    it("counts a team once whatever space surrounds it", () => {
+      expect(label("SEA", "SEA ", "LAR")).toBe("LAR / SEA");
+    });
+
     it("leaves ETR's slate value as the key", () => {
       expect(game().key).toBe("showdown:KC@DEN");
     });
