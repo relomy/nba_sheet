@@ -1,8 +1,8 @@
 import { Fragment } from "react";
 import { ChevronDown } from "lucide-react";
 import type { LineupPick } from "./model";
-import { isEdited, optionalColumns } from "./nba";
-import { Ownership, PlayerPanel, Positions, Salary, StateMark, TopChip, TopKey, ValueText, type RowEditor } from "./NbaPlayer";
+import { isEdited, optionalColumns, spansDays } from "./nba";
+import { Ownership, PlayerPanel, Positions, Salary, StateMark, TipoffTime, TopChip, TopKey, ValueText, type RowEditor } from "./NbaPlayer";
 import type { TopLineups } from "./snapshot";
 import { LineupLayout, OutList, type LineupLayoutProps } from "./LineupLayout";
 import { PlayerName, shortName } from "./table-parts";
@@ -20,6 +20,7 @@ export function NbaLineup(props: Props) {
 
 function Roster({ picks, session: { builtIn, source }, viewing, top, phone, editor: { open, onOpen, actions } }: Props & { picks: LineupPick[] }) {
   const { minutes: showMinutes, ownership: showOwnership } = optionalColumns([...source.values()]);
+  const days = spansDays([...source.values()]);
   const builtInIds = new Set(builtIn.map(({ player }) => player.id));
   const ids = new Set(picks.map(({ player }) => player.id));
   const out = viewing === "mine" ? builtIn.filter(({ player }) => !ids.has(player.id)) : [];
@@ -44,7 +45,7 @@ function Roster({ picks, session: { builtIn, source }, viewing, top, phone, edit
               <button type="button" className="nba-name-button" aria-expanded={isOpen} aria-label={`Edit ${player.name}`} aria-describedby={`nba-slot-${slot}`}>
                 <span className="nba-name"><StateMark player={player} /><PlayerName name={player.name} /><ChevronDown size={14} className="nba-chevron" aria-hidden="true" />
                   {viewing === "mine" && !builtInIds.has(player.id) && <em className="nba-new">New</em>}</span>
-                <small id={`nba-slot-${slot}`}><Positions player={player} /> {player.team} {player.excluded ? <em className="nba-tag">Excluded</em> : <TopChip id={player.id} top={top} />}
+                <small id={`nba-slot-${slot}`} className="nba-sub"><Positions player={player} /> {player.team}<TipoffTime player={player} days={days} short={phone} /> {player.excluded ? <em className="nba-tag">Excluded</em> : <TopChip id={player.id} top={top} />}
                   {player.locked && <span className="sr-only"> Locked</span>}
                   {viewing === "mine" && !builtInIds.has(player.id) && <span className="sr-only"> New</span>}</small>
               </button>

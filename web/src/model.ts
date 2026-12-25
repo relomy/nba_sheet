@@ -16,6 +16,8 @@ export type Player = {
   captain?: boolean;
   /** NFL Showdown: the salary and projection in the captain slot, when ETR gives both. */
   captainValue?: { salary: number; projection: number };
+  /** NBA: when its game starts, as a UTC ISO time; absent when unknown. */
+  tipoff?: string;
   /** NFL: the game, the same for both of its teams. */
   game?: string;
 };

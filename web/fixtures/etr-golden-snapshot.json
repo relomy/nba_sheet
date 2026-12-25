@@ -25,7 +25,8 @@
       ],
       "salary": 9800,
       "projection": 48.7,
-      "minutes": 36.0
+      "minutes": 36.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000002",
@@ -37,7 +38,8 @@
       ],
       "salary": 9300,
       "projection": 46.3,
-      "minutes": 37.0
+      "minutes": 37.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000003",
@@ -48,7 +50,8 @@
       ],
       "salary": 8800,
       "projection": 43.1,
-      "minutes": 35.0
+      "minutes": 35.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000004",
@@ -60,7 +63,8 @@
       ],
       "salary": 6900,
       "projection": 34.6,
-      "minutes": 34.0
+      "minutes": 34.0,
+      "tipoff": "2026-12-04T23:00:00Z"
     },
     {
       "id": "10000005",
@@ -72,7 +76,8 @@
       ],
       "salary": 6100,
       "projection": 29.4,
-      "minutes": 31.0
+      "minutes": 31.0,
+      "tipoff": "2026-12-04T23:00:00Z"
     },
     {
       "id": "10000006",
@@ -84,7 +89,8 @@
       ],
       "salary": 9400,
       "projection": 45.8,
-      "minutes": 36.0
+      "minutes": 36.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000007",
@@ -95,7 +101,8 @@
       ],
       "salary": 7900,
       "projection": 38.7,
-      "minutes": 34.0
+      "minutes": 34.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000008",
@@ -106,7 +113,8 @@
       ],
       "salary": 6800,
       "projection": 33.9,
-      "minutes": 33.0
+      "minutes": 33.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000009",
@@ -118,7 +126,8 @@
       ],
       "salary": 7500,
       "projection": 37.4,
-      "minutes": 37.0
+      "minutes": 37.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000010",
@@ -130,7 +139,8 @@
       ],
       "salary": 8300,
       "projection": 41.2,
-      "minutes": 35.0
+      "minutes": 35.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000011",
@@ -142,7 +152,8 @@
       ],
       "salary": 6500,
       "projection": 32.6,
-      "minutes": 34.0
+      "minutes": 34.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000012",
@@ -154,7 +165,8 @@
       ],
       "salary": 5600,
       "projection": 28.1,
-      "minutes": 32.0
+      "minutes": 32.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000013",
@@ -166,7 +178,8 @@
       ],
       "salary": 10200,
       "projection": 51.6,
-      "minutes": 37.0
+      "minutes": 37.0,
+      "tipoff": "2026-12-04T23:00:00Z"
     },
     {
       "id": "10000014",
@@ -177,7 +190,8 @@
       ],
       "salary": 9100,
       "projection": 44.4,
-      "minutes": 36.0
+      "minutes": 36.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000015",
@@ -189,7 +203,8 @@
       ],
       "salary": 6200,
       "projection": 30.7,
-      "minutes": 32.0
+      "minutes": 32.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000016",
@@ -201,7 +216,8 @@
       ],
       "salary": 5700,
       "projection": 29.2,
-      "minutes": 27.0
+      "minutes": 27.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000017",
@@ -212,7 +228,8 @@
       ],
       "salary": 11800,
       "projection": 58.1,
-      "minutes": 36.0
+      "minutes": 36.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000018",
@@ -223,7 +240,8 @@
       ],
       "salary": 10400,
       "projection": 52.6,
-      "minutes": 36.0
+      "minutes": 36.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000019",
@@ -234,7 +252,8 @@
       ],
       "salary": 8200,
       "projection": 41.4,
-      "minutes": 34.0
+      "minutes": 34.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000020",
@@ -245,7 +264,8 @@
       ],
       "salary": 5400,
       "projection": 27.8,
-      "minutes": 25.0
+      "minutes": 25.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000021",
@@ -256,7 +276,8 @@
       ],
       "salary": 7200,
       "projection": 35.1,
-      "minutes": 34.0
+      "minutes": 34.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000022",
@@ -268,7 +289,8 @@
       ],
       "salary": 7000,
       "projection": 36.2,
-      "minutes": 35.0
+      "minutes": 35.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000023",
@@ -279,7 +301,8 @@
       ],
       "salary": 7000,
       "projection": 34.4,
-      "minutes": 32.0
+      "minutes": 32.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000024",
@@ -291,7 +314,8 @@
       ],
       "salary": 6800,
       "projection": 34.1,
-      "minutes": 33.0
+      "minutes": 33.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000025",
@@ -302,7 +326,8 @@
       ],
       "salary": 5300,
       "projection": 27.3,
-      "minutes": 26.0
+      "minutes": 26.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000026",
@@ -314,7 +339,8 @@
       ],
       "salary": 7600,
       "projection": 38.1,
-      "minutes": 35.0
+      "minutes": 35.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000027",
@@ -325,7 +351,8 @@
       ],
       "salary": 5100,
       "projection": 25.8,
-      "minutes": 28.0
+      "minutes": 28.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     },
     {
       "id": "10000028",
@@ -336,7 +363,8 @@
       ],
       "salary": 6300,
       "projection": 32.4,
-      "minutes": 30.0
+      "minutes": 30.0,
+      "tipoff": "2026-12-05T00:00:00Z"
     }
   ],
   "recommendation": {

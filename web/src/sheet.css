@@ -29,6 +29,9 @@
 .sheet-table th small{display:block;color:var(--subtle-text);font-size:11px;font-weight:500}
 .sheet-table td{padding:8px 6px;border-bottom:1px solid var(--hairline);font-size:14px;white-space:nowrap}
 .sheet-table td small{display:block;margin-top:1px;color:var(--subtle-text);font-size:12px}
+/* A player's second line wraps its badge to a third line rather than run under the next column; the tip-off stays whole. */
+.sheet-table td small.nba-sub{white-space:normal}
+.nba-tip{white-space:nowrap}
 .sheet-table .sheet-who,.sheet-table .sheet-text{text-align:left}
 .sheet-table .sheet-who button,.sheet-table .sheet-text button{text-align:left}
 .sheet-table th:first-child button,.sheet-table td:first-child{padding-left:14px}

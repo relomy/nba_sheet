@@ -3,7 +3,7 @@ import { Ban, Check, Copyright as CircleC, Lock } from "lucide-react";
 import type { Player } from "./model";
 import { money, shortMoney } from "./model";
 import { shortName } from "./table-parts";
-import { editText, isEdited, nextHalfPoint, parseProjection, valueOf } from "./nba";
+import { editText, isEdited, nextHalfPoint, parseProjection, tipoffText, valueOf } from "./nba";
 import type { TopLineups } from "./snapshot";
 import type { PlayerActions } from "./useLineupSession";
 
@@ -38,6 +38,12 @@ export function StateMark({ player }: { player: Player }) {
 export const Positions = ({ player }: { player: Player }) => <span className="nba-positions">
   {player.positions.map((position, index) => <span key={position}>{index > 0 && "/"}<span className="sheet-pos" data-pos={position}>{position}</span></span>)}
 </span>;
+
+/** ` · 7:30 PM` after the team, or nothing when the tip-off is unknown. */
+export const TipoffTime = ({ player, days, short }: { player: Player; days: boolean; short: boolean }) => {
+  const text = tipoffText(player.tipoff, { days, short });
+  return text ? <span className="nba-tip"> · {text}</span> : null;
+};
 
 const Missing = ({ what }: { what: string }) => <><span aria-hidden="true">–</span><span className="sr-only">{what}</span></>;
 
