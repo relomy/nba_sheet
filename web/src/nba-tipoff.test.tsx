@@ -91,4 +91,11 @@ describe("a second line that does not fit", () => {
     expect(small.classList.contains("nba-sub")).toBe(true);
     expect(small.querySelector(".nba-tip")!.textContent).toBe(" · 7:30 PM");
   });
+
+  it("does the same on the lineup, where an Excluded tag can take the badge's place", async () => {
+    await startApp(withTipOnly("Austin Reaves", TIP));
+    const small = within(screen.getByRole("table", { name: "Built-in lineup" })).getByRole("button", { name: "Edit Austin Reaves" }).closest("tr")!.querySelector("small")!;
+    expect(small.classList.contains("nba-sub")).toBe(true);
+    expect(small.querySelector(".nba-tip")!.textContent).toBe(" · 7:30 PM");
+  });
 });

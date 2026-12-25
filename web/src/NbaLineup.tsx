@@ -45,7 +45,7 @@ function Roster({ picks, session: { builtIn, source }, viewing, top, phone, edit
               <button type="button" className="nba-name-button" aria-expanded={isOpen} aria-label={`Edit ${player.name}`} aria-describedby={`nba-slot-${slot}`}>
                 <span className="nba-name"><StateMark player={player} /><PlayerName name={player.name} /><ChevronDown size={14} className="nba-chevron" aria-hidden="true" />
                   {viewing === "mine" && !builtInIds.has(player.id) && <em className="nba-new">New</em>}</span>
-                <small id={`nba-slot-${slot}`}><Positions player={player} /> {player.team}<TipoffTime player={player} days={days} short={phone} /> {player.excluded ? <em className="nba-tag">Excluded</em> : <TopChip id={player.id} top={top} />}
+                <small id={`nba-slot-${slot}`} className="nba-sub"><Positions player={player} /> {player.team}<TipoffTime player={player} days={days} short={phone} /> {player.excluded ? <em className="nba-tag">Excluded</em> : <TopChip id={player.id} top={top} />}
                   {player.locked && <span className="sr-only"> Locked</span>}
                   {viewing === "mine" && !builtInIds.has(player.id) && <span className="sr-only"> New</span>}</small>
               </button>
