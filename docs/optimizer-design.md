@@ -2,8 +2,7 @@
 
 ## Direction
 
-Controls remain keyboard reachable and state is never conveyed by color alone. For the dashboard's visual and layout
-rules, see [DESIGN.md](../DESIGN.md).
+Controls remain keyboard reachable. For the dashboard's visual and layout rules, see [DESIGN.md](../DESIGN.md).
 
 ## First-slice scope
 
