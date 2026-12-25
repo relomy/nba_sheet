@@ -252,7 +252,8 @@ describe("the NFL view without data", () => {
 
     await show();
 
-    expect(screen.getByText(/^Example data\./)).toBeDefined();
+    // The example is imported on demand, which can take longer than show() waits.
+    expect(await screen.findByText(/^Example data\./, {}, { timeout: 4000 })).toBeDefined();
     // The dev server's example is larger than the uploaded files these tests serve: it has legal lineups.
     expect(screen.getByText("APX Anvils")).toBeDefined();
   });
