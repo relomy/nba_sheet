@@ -82,7 +82,7 @@ def nfl_state(tmp_path: Path):
 
 
 @pytest.fixture
-def hermetic_entry_point(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+def hermetic_entry_point(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
     """Keep a developer's .env and the real log handlers out of the snapshot uploader entry point."""
     from nba_sheet.cli import snapshot_upload
     from tests.snapshot_upload_helpers import SETTINGS
@@ -92,3 +92,5 @@ def hermetic_entry_point(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Non
     monkeypatch.setenv("NBA_SHEET_RUN_RESULTS_FILE", str(tmp_path / "no_run_results.json"))
     for name, value in SETTINGS.items():
         monkeypatch.setenv(name, value)
+    with clock_lock.fixed_clock(clock_lock.FIXED_NOW):
+        yield

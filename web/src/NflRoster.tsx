@@ -4,7 +4,8 @@ import type { LineupPick } from "./model";
 import { PlayerPanel, StateMark, type RowEditor } from "./NbaPlayer";
 import { formatNfl, ownershipAllZero } from "./nfl";
 import type { NflSlate } from "./nfl-lineup";
-import { matchup, oneDecimal, salaryText } from "./nfl-view-model";
+import { oneDecimal, salaryText } from "./nfl-view-model";
+import { kickoffStyle, Matchup } from "./NflCell";
 import { isEdited } from "./nba";
 import { OutList } from "./LineupLayout";
 import { PlayerName, shortName } from "./table-parts";
@@ -32,9 +33,10 @@ export function NflRoster({ slate, picks, session: { players, source, builtIn },
   const ids = new Set(picks.map(({ player }) => player.id));
   const out = mine ? builtIn.filter(({ player }) => !ids.has(player.id)) : [];
   const columns = showOwnership ? 5 : 4;
+  const kickoff = kickoffStyle(slate.rows, phone, showdown);
   return <>
     {!phone && <div className="nba-legend nba-keyrow"><span>Select a player to edit</span></div>}
-    <table className="sheet-table nba-table nba-roster nfl-roster" aria-label={`${mine ? "Mine" : "Built-in"} lineup`}>
+    <table className={`sheet-table nba-table nba-roster nfl-roster${showdown ? "" : " nfl-roster-main"}`} aria-label={`${mine ? "Mine" : "Built-in"} lineup`}>
       <thead><tr>
         <th scope="col" className="sheet-text nba-col-slot">Slot</th>
         <th scope="col" className="sheet-who">Player</th>
@@ -58,7 +60,7 @@ export function NflRoster({ slate, picks, session: { players, source, builtIn },
               <button type="button" className="nba-name-button" aria-expanded={isOpen} aria-label={`Edit ${player.name}`} aria-describedby={key}>
                 <span className="nba-name"><StateMark player={held} /><PlayerName name={player.name} shorten={row.position !== "DST"} /><ChevronDown size={14} className="nba-chevron" aria-hidden="true" />
                   {isNew && <em className="nba-new">New</em>}</span>
-                <small id={key}><span className="sheet-pos" data-pos={row.position}>{row.position}</span><span className="nfl-nw">{matchup(row)}</span>
+                <small id={key}><span className="sheet-pos" data-pos={row.position}>{row.position}</span><Matchup row={row} kickoff={kickoff} />
                   {held.excluded && <em className="nba-tag">Excluded</em>}
                   {held.locked && !held.captain && <span className="sr-only"> Locked</span>}
                   {isNew && <span className="sr-only"> New</span>}</small>

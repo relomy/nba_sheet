@@ -137,7 +137,7 @@ const etWeekday = new Intl.DateTimeFormat("en-US", { ...ET, weekday: "short" });
 const etClock = new Intl.DateTimeFormat("en-US", { ...ET, hour: "numeric", minute: "2-digit", hour12: true });
 
 /** Whether the players' tip-offs fall on more than one ET date, so each row has to name its day. */
-export const spansDays = (players: Player[]) =>
+export const spansDays = (players: ReadonlyArray<{ tipoff?: string }>) =>
   new Set(players.flatMap(({ tipoff }) => tipoff ? [etDay.format(new Date(tipoff))] : [])).size > 1;
 
 /** "7:30 PM" in ET (`7:30p` when short), with the weekday first when the slate spans days; empty when the tip-off is unknown. */

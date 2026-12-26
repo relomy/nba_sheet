@@ -110,3 +110,8 @@ Before opening a PR, run the completion checks in `docs/TESTING.md`.
 ## License
 
 No license file is currently present in this repository.
+
+## Data attribution
+
+NFL kickoff times come from the [nflverse](https://github.com/nflverse/nflverse-data) schedule data, licensed under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

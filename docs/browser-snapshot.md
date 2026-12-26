@@ -143,9 +143,9 @@ or with a missing, empty or invalid dataset, leaves an existing file as is. A fa
 next fetch saves again even when nothing is newer; nothing is read back from the Sheet.
 (`services/nfl_saved.py`, `services/etr_nfl.py:_save_nfl`)
 
-**Dashboard files.** Each uploader run builds `nfl_main.json` and `nfl_showdown.json` from the saved rows alone (no
-ETR, no Sheet, no clock), so building twice gives identical bytes and never makes data look newer, and a builder
-change shows up on the next run:
+**Dashboard files.** Each uploader run builds `nfl_main.json` and `nfl_showdown.json` from the saved rows and the
+kickoff schedule (no ETR, no Sheet, no clock), so building twice from the same rows and schedule gives identical bytes and
+never makes data look newer, and a builder change shows up on the next run:
 
 ```json
 {"version": 1, "source": "Main", "time": "2026-12-18T00:36:57+00:00", "time_kind": "etr_updated_at", "players": [
@@ -156,6 +156,18 @@ change shows up on the next run:
 Showdown has `time_kind` `fetched_at` and players with `slate`, `salary`, `projection`, `points_per_1k`, `ceiling`,
 `total_own`, `cpt_own`, `cpt_salary` and `cpt_projection`. A blank value is `null`; zero stays `0`.
 `points_per_1k` is the projection per $1,000 of salary, rounded to two places. (`services/nfl_dashboard.py`)
+
+**Kickoff.** A player has an optional `kickoff`, the game's start as a UTC ISO time; the web app formats it in US
+Eastern, and a file without it still loads. ETR's NFL data has no date or time, so the uploader looks the game up in the
+[nflverse schedule](https://github.com/nflverse/nflverse-data/releases/download/schedules/games.csv) (`gameday` and
+`gametime` are Eastern). A Main row's game is its team and opponent; a Showdown row has one only when its slate has
+exactly two teams. The game is the pair's first on or after the ET date of the file's `time`, at most 8 days later; no
+match, or a team code the schedule lacks (logged as `NFL_SCHEDULE_UNKNOWN_TEAM`), leaves `kickoff` out. nflverse `LA`
+is read as `LAR` and ETR `JAC` as `JAX`. While every week 18 game of a season has one kickoff, nflverse is listing
+undecided times as 13:00, so they are treated as unknown. The CSV is cached for one hour in `nfl_schedule.csv`
+(git-ignored; override with `NBA_SHEET_NFL_SCHEDULE_FILE`); a failed fetch (`NFL_SCHEDULE_FETCH_FAILED`) uses the last good
+copy, and with none the files are built without kickoffs. A schedule failure never stops a build or an upload.
+(`services/nfl_schedule.py`)
 
 ## Upload
 

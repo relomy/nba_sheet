@@ -44,6 +44,8 @@ export function parseNflFile(value: unknown, source: NflSource): NflFile {
       else if (format === "text" ? typeof cell === "string" : typeof cell === "number" && Number.isFinite(cell)) row[key] = cell as NflValue;
       else throw new Error(`An NFL player row has an unreadable ${key}.`);
     }
+    // Optional, and absent from files saved before kickoff times: a game the schedule lacks has none.
+    if (typeof player.kickoff === "string" && !Number.isNaN(Date.parse(player.kickoff))) row.kickoff = player.kickoff;
     if (source === "showdown") row.slate = typeof player.slate === "string" ? player.slate : null;
     return row;
   });

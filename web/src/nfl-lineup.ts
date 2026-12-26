@@ -1,6 +1,6 @@
 import { CONTESTS, type ContestId } from "./contests";
 import type { LineupPick, Player, Slot } from "./model";
-import { isEdited } from "./nba";
+import { isEdited, tipoffText } from "./nba";
 import { slateOf, type NflFile, type NflPlayer, type NflSource, type NflValue } from "./nfl";
 import { restoreEdits, saveEdits, storage } from "./personal-state";
 import type { LineupPool } from "./useLineupSession";
@@ -26,10 +26,16 @@ export const MAIN_KEY = "main";
 export const showdownKey = (game: string) => `showdown:${game}`;
 export const sourceOf = (key: string): NflSource => (key === MAIN_KEY ? "main" : "showdown");
 
-/** A slate's name: its two teams, alphabetically, when its players come from exactly two; else ETR's own name. */
+/**
+ * A slate's name: its two teams, alphabetically, when its players come from exactly two, then the kickoff in ET
+ * when the file has it ("LAR / SEA · Fri 8:15 PM ET"); else ETR's own name.
+ */
 export function gameLabel(game: string, players: NflPlayer[] = []): string {
-  const teams = [...new Set(players.filter((row) => slateOf(row) === game).map((row) => text(row.team).trim()).filter(Boolean))].sort();
-  return teams.length === 2 ? teams.join(" / ") : game || "No slate";
+  const rows = players.filter((row) => slateOf(row) === game);
+  const teams = [...new Set(rows.map((row) => text(row.team).trim()).filter(Boolean))].sort();
+  if (teams.length !== 2) return game || "No slate";
+  const kickoff = tipoffText(rows.map((row) => text(row.kickoff)).find(Boolean), { days: true, short: false });
+  return kickoff ? `${teams.join(" / ")} · ${kickoff} ET` : teams.join(" / ");
 }
 
 const number = (value: NflValue | undefined) => (typeof value === "number" ? value : Number.NaN);
@@ -50,10 +56,10 @@ function playerOf(row: NflPlayer, id: string, showdown: boolean): Player {
   };
 }
 
-/** FNV-1a over the rows, whatever order they came in. */
+/** FNV-1a over the rows, whatever order they came in. A kickoff is not part of it: a late schedule must not discard the user's edits. */
 function hash(rows: NflPlayer[]): string {
   let value = 0x811c9dc5;
-  for (const char of rows.map((row) => JSON.stringify(row)).sort().join("\n")) value = Math.imul(value ^ char.charCodeAt(0), 0x01000193);
+  for (const char of rows.map(({ kickoff: _kickoff, ...row }) => JSON.stringify(row)).sort().join("\n")) value = Math.imul(value ^ char.charCodeAt(0), 0x01000193);
   return (value >>> 0).toString(36);
 }
 

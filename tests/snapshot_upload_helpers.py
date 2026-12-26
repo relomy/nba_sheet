@@ -16,3 +16,7 @@ class FakeClient:
 
     def put_object(self, **kwargs):
         self.puts.append(kwargs)
+
+
+def no_schedule(*_) -> None:
+    """A ``load_schedule`` fake for ``run_cli``: no kickoff times, and no network."""

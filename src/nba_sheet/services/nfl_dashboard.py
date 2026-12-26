@@ -6,10 +6,13 @@ import json
 import logging
 import math
 from collections.abc import Callable
+from datetime import UTC, datetime
 from pathlib import Path
+from zoneinfo import ZoneInfo
 
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.nfl_saved import NflSaved, NflSavedMissing, load_nfl_rows
+from nba_sheet.services.nfl_schedule import Schedule, etr_to_schedule_code
 
 NFL_FILE_VERSION = 1
 
@@ -74,14 +77,58 @@ def _row(source: str, player: dict) -> dict:
     return row
 
 
-def build_nfl_file(saved: NflSaved) -> str:
-    """The file's text; the same saved rows always give the same bytes."""
+def _teams(row: dict) -> tuple[str, str]:
+    """The row's team and opponent as schedule codes, blank when the row has none."""
+    team, opponent = (row.get(key) for key in ("team", "opponent"))
+    return (
+        etr_to_schedule_code(team) if isinstance(team, str) else "",
+        etr_to_schedule_code(opponent.removeprefix("@")) if isinstance(opponent, str) else "",
+    )
+
+
+def _pairs(source: str, rows: list[dict]) -> list[tuple[str, str]]:
+    """Each row's game as two team codes, or a blank pair: Main names its opponent, Showdown only has a two-team slate."""
+    if source == "Main":
+        return [_teams(row) for row in rows]
+    slate_teams: dict[object, set[str]] = {}
+    for row in rows:
+        slate_teams.setdefault(row.get("slate"), set()).add(_teams(row)[0])
+    pairs: dict[object, tuple[str, str]] = {}
+    for slate, teams in slate_teams.items():
+        first, *rest = sorted(teams)
+        if len(rest) == 1 and first:
+            pairs[slate] = (first, rest[0])
+    return [pairs.get(row.get("slate"), ("", "")) for row in rows]
+
+
+def _kickoffs(saved: NflSaved, rows: list[dict], schedule: Schedule) -> list[str | None]:
+    """Each row's kickoff as UTC text; unknown, or a game the schedule lacks, is ``None``."""
+    since = saved.time.astimezone(ZoneInfo("America/New_York")).date()
+    pairs = _pairs(saved.source, rows)
+    for code in sorted({code for pair in pairs for code in pair if code and code not in schedule.teams}):
+        logger.warning("NFL_SCHEDULE_UNKNOWN_TEAM team=%s", code)
+    kickoffs = [schedule.kickoff(*pair, since) if all(pair) else None for pair in pairs]
+    return [kickoff.astimezone(UTC).isoformat() if isinstance(kickoff, datetime) else None for kickoff in kickoffs]
+
+
+def _add_kickoffs(rows: list[dict], kickoffs: list[str | None]) -> None:
+    for row, kickoff in zip(rows, kickoffs, strict=True):
+        if kickoff is not None:
+            row["kickoff"] = kickoff
+
+
+def build_nfl_file(saved: NflSaved, schedule: Schedule | None = None) -> str:
+    """The file's text; the same saved rows and schedule always give the same bytes."""
+    players = [player for player in saved.players if isinstance(player.get("player"), str)]
+    rows = [_row(saved.source, player) for player in players]
+    if schedule is not None:
+        _add_kickoffs(rows, _kickoffs(saved, players, schedule))
     document = {
         "version": NFL_FILE_VERSION,
         "source": saved.source,
         "time": saved.time.isoformat(),
         "time_kind": _TIME_KIND[saved.source],
-        "players": [_row(saved.source, player) for player in saved.players if isinstance(player.get("player"), str)],
+        "players": rows,
     }
     return json.dumps(document, ensure_ascii=False, separators=(",", ":")) + "\n"
 
