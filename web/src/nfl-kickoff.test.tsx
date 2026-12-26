@@ -48,7 +48,7 @@ describe("the file", () => {
 describe("a Showdown slate's label", () => {
   const players = parseNflFile(showdown, "showdown").players;
   it("names its time in ET after a two-team matchup", () => {
-    expect(gameLabel("BRZ@APX", players)).toBe("APX / BRZ · Fri 8:15 PM ET");
+    expect(gameLabel("BRZ@APX", players)).toBe("APX / BRZ · Sun 1:00 PM ET");
   });
   it("has no separator when the kickoff is unknown", () => {
     const bare = parseNflFile(withRows(showdown, ({ kickoff: _kickoff, ...row }) => row), "showdown").players;
@@ -63,10 +63,10 @@ describe("a Showdown slate's label", () => {
     await show();
     fireEvent.change(screen.getByRole("combobox", { name: "Slate" }), { target: { value: showdownKey("BRZ@APX") } });
     await solved();
-    expect(screen.getByRole("option", { name: "APX / BRZ · Fri 8:15 PM ET" })).toBeTruthy();
+    expect(screen.getByRole("option", { name: "APX / BRZ · Sun 1:00 PM ET" })).toBeTruthy();
     const roster = screen.getByRole("table", { name: "Built-in lineup" });
     expect(roster.textContent).not.toMatch(/PM|AM/);
-    expect(screen.getByRole("combobox", { name: "Slate" }).closest("div")!.textContent).toContain("APX / BRZ · Fri 8:15 PM ET");
+    expect(screen.getByRole("combobox", { name: "Slate" }).closest("div")!.textContent).toContain("APX / BRZ · Sun 1:00 PM ET");
   });
 });
 
