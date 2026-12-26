@@ -101,8 +101,8 @@ export function NflView({ active = true }: { active?: boolean }) {
 
   const picker = <NflSlatePicker value={current} showdown={results.showdown} now={now} onChange={choose} />;
   const tabs = <Segmented label="NFL view" options={TABS} value={tab} onChange={setTab} />;
-  const allStarted = source === "showdown" && showdownFile && nflSlates(showdownFile.players).length > 0
-    && nflSlates(showdownFile.players).every((game) => gameStarted(game, showdownFile.players, now));
+  const games = source === "showdown" && showdownFile ? nflSlates(showdownFile.players) : [];
+  const allStarted = games.length > 0 && games.every((game) => gameStarted(game, showdownFile!.players, now));
   const hasSlate = slates.some((slate) => slate.key === current);
 
   return <section ref={rootRef} className="nfl-view sheet-view" aria-label="NFL projections">
