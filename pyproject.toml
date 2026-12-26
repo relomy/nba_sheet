@@ -13,7 +13,7 @@ dependencies = [
   "pyasn1>=0.6.4",
   "protobuf>=7.37.0",
   "google-auth",
-  "pulp[highs]>=4.3.1",
+  "pulp[highs]>=4.4.0",
   "apscheduler==3.*",
   "nba_api",
   "jellyfish",
