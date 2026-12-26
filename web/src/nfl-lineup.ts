@@ -26,16 +26,31 @@ export const MAIN_KEY = "main";
 export const showdownKey = (game: string) => `showdown:${game}`;
 export const sourceOf = (key: string): NflSource => (key === MAIN_KEY ? "main" : "showdown");
 
+/** A game's kickoff, from its first row that has one. */
+const kickoffIn = (game: string, players: NflPlayer[]): string | undefined => players.filter((row) => slateOf(row) === game).map((row) => text(row.kickoff)).find(Boolean);
+
+/** Whether the game has kicked off at `now`, the kickoff itself included; a game with no known kickoff has not. */
+export const gameStarted = (game: string, players: NflPlayer[], now: number): boolean => {
+  const kickoff = kickoffIn(game, players);
+  return kickoff !== undefined && Date.parse(kickoff) <= now;
+};
+
 /**
  * A slate's name: its two teams, alphabetically, when its players come from exactly two, then the kickoff in ET
- * when the file has it ("LAR / SEA · Fri 8:15 PM ET"); else ETR's own name.
+ * when the file has it ("LAR / SEA · Fri 8:15 PM ET"); else ETR's own name. Given display options, a started game is
+ * "LAR / SEA · Started", with no time, and on a phone an upcoming one is short: "LAR / SEA · 8:15p".
  */
-export function gameLabel(game: string, players: NflPlayer[] = []): string {
+export function gameLabel(game: string, players: NflPlayer[] = [], display?: { now: number; phone: boolean }): string {
   const rows = players.filter((row) => slateOf(row) === game);
   const teams = [...new Set(rows.map((row) => text(row.team).trim()).filter(Boolean))].sort();
-  if (teams.length !== 2) return game || "No slate";
-  const kickoff = tipoffText(rows.map((row) => text(row.kickoff)).find(Boolean), { days: true, short: false });
-  return kickoff ? `${teams.join(" / ")} · ${kickoff} ET` : teams.join(" / ");
+  const phone = display?.phone ?? false;
+  const started = display !== undefined && gameStarted(game, players, display.now);
+  if (teams.length !== 2) return [game || "No slate", started ? "Started" : ""].filter(Boolean).join(" · ");
+  const matchup = teams.join(" / ");
+  if (started) return `${matchup} · Started`;
+  const kickoff = tipoffText(kickoffIn(game, players), { days: !phone, short: phone });
+  const time = kickoff && (phone ? kickoff : `${kickoff} ET`);
+  return [matchup, time].filter(Boolean).join(" · ");
 }
 
 const number = (value: NflValue | undefined) => (typeof value === "number" ? value : Number.NaN);
