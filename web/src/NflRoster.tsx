@@ -35,6 +35,8 @@ export function NflRoster({ slate, picks, session: { players, source, builtIn },
   const columns = showOwnership ? 5 : 4;
   const kickoff = kickoffStyle(slate.rows, phone, showdown);
   const mini = slate.source === "mini";
+  // The ownership columns: Main's two fields, Showdown's total and captain, or the other classic slates' single one.
+  const [ownKey, secondOwnKey]: [string, string | null] = showdown ? ["total_own", "cpt_own"] : mini ? ["own", null] : ["small_own", "large_own"];
   return <>
     {!phone && <div className="nba-legend nba-keyrow"><span>Select a player to edit</span></div>}
     <table className={`sheet-table nba-table nba-roster nfl-roster${showdown ? "" : " nfl-roster-main"}`} aria-label={`${mine ? "Mine" : "Built-in"} lineup`}>
@@ -70,7 +72,7 @@ export function NflRoster({ slate, picks, session: { players, source, builtIn },
             <td>{salaryText(player.salary)}<small><span className="sr-only">Points per $1K </span>{(player.projection / (player.salary / 1000)).toFixed(2)}</small></td>
             <td><span className={edited ? "nba-edited" : undefined}>{oneDecimal(player.projection)}{edited && <span className="sr-only"> edited</span>}</span>
               <small>{captain ? "1.5×" : formatNfl(row.ceiling, "number")}</small></td>
-            {showOwnership && <td>{formatNfl(row[showdown ? "total_own" : mini ? "own" : "small_own"], "percent")}{!mini && <small>{formatNfl(row[showdown ? "cpt_own" : "large_own"], "percent")}</small>}</td>}
+            {showOwnership && <td>{formatNfl(row[ownKey], "percent")}{secondOwnKey && <small>{formatNfl(row[secondOwnKey], "percent")}</small>}</td>}
           </tr>
           {isOpen && <tr className="nba-panel-row"><td colSpan={columns}><PlayerPanel player={held} source={source.get(player.id)!} actions={actions} showdown={showdownPanel(slate, players, player.id)} /></td></tr>}
         </Fragment>;
