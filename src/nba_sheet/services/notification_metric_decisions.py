@@ -3,16 +3,27 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
+from typing import Literal
 
 from nba_sheet.services.lineup_notification_run import LineupNotificationRun
 from nba_sheet.services.opto_comparison import OptoComparison, same_player_names
 from nba_sheet.services.types import LineupResult, MetricNotificationState
 
+type MetricDecisionReason = Literal[
+    "bootstrap",
+    "same_players",
+    "bootstrap_pending_disabled",
+    "notifications_disabled",
+    "threshold_exceeded",
+    "under_threshold",
+    "undelivered",
+]
+
 
 @dataclass(frozen=True)
 class MetricDecision:
     notify: bool
-    reason: str
+    reason: MetricDecisionReason
     set_pending_bootstrap: bool = False
 
 

@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
-from typing import Literal
 
 from nba_sheet.services.notification_settings import DEFAULT_NOTIFICATION_SETTINGS, TopNNotificationSettings
 from nba_sheet.services.topn_structure_diff import (
@@ -27,21 +26,9 @@ from nba_sheet.services.types import (
     TopNStructureDiff,
     TopNStructureNotificationDecision,
     TopNStructureNotificationState,
+    TopNStructureReason,
     TopNStructureSnapshot,
 )
-
-TopNStructureReason = Literal[
-    "baseline_seeded",
-    "core_changed",
-    "feasibility_toggled",
-    "notifications_disabled",
-    "no_change",
-    "no_significant_change",
-    "must_have_changed",
-    "strong_pool_changed",
-    "exposure_threshold",
-    "reverted_to_baseline",
-]
 
 
 def _is_unseeded_state(state: TopNStructureNotificationState | None) -> bool:
@@ -101,8 +88,8 @@ def _seed_state(current_snapshot: TopNStructureSnapshot) -> TopNStructureNotific
     return seeded
 
 
-def _derive_reasons(diff: TopNStructureDiff) -> list[str]:
-    reasons: list[str] = []
+def _derive_reasons(diff: TopNStructureDiff) -> list[TopNStructureReason]:
+    reasons: list[TopNStructureReason] = []
     if diff["core_added"] or diff["core_removed"]:
         reasons.append("core_changed")
     if diff["feasibility_toggled"]:
@@ -116,11 +103,11 @@ def _derive_reasons(diff: TopNStructureDiff) -> list[str]:
     return reasons
 
 
-def _has_stabilized_change(reasons: list[str]) -> bool:
+def _has_stabilized_change(reasons: list[TopNStructureReason]) -> bool:
     return any(reason in {"must_have_changed", "strong_pool_changed", "exposure_threshold"} for reason in reasons)
 
 
-def _is_immediate_change(reasons: list[str]) -> bool:
+def _is_immediate_change(reasons: list[TopNStructureReason]) -> bool:
     return any(reason in {"core_changed", "feasibility_toggled"} for reason in reasons)
 
 
@@ -241,7 +228,7 @@ def _cleared_suppress(
     current_state: TopNStructureNotificationState,
     current_snapshot,
     diff,
-    reasons: list[str],
+    reasons: list[TopNStructureReason],
 ) -> TopNStructureNotificationDecision:
     next_state = _clone_state(current_state)
     _clear_ephemeral_state(next_state)
@@ -256,7 +243,7 @@ def _cleared_suppress(
     }
 
 
-def _empty_diff_reasons(current_state: TopNStructureNotificationState, current_snapshot) -> list[str]:
+def _empty_diff_reasons(current_state: TopNStructureNotificationState, current_snapshot) -> list[TopNStructureReason]:
     candidate_snapshot = _candidate_snapshot_from_state(current_state)
     if candidate_snapshot is not None and candidate_snapshot != current_snapshot:
         return ["reverted_to_baseline"]
@@ -268,7 +255,7 @@ def _send_decision(
     current_snapshot,
     baseline_snapshot,
     diff,
-    reasons,
+    reasons: list[TopNStructureReason],
     now: datetime,
     settings: TopNNotificationSettings,
 ) -> TopNStructureNotificationDecision:
@@ -302,7 +289,7 @@ def _stabilized_decision(
     current_snapshot,
     baseline_snapshot,
     diff,
-    reasons,
+    reasons: list[TopNStructureReason],
     now: datetime,
     next_stabilization_state,
     next_run_count: int,

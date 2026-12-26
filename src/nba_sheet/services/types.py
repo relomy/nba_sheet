@@ -146,11 +146,23 @@ class TopNStructureDiff(TypedDict):
 
 
 type TopNStructureNotificationAction = Literal["send", "defer", "suppress"]
+type TopNStructureReason = Literal[
+    "baseline_seeded",
+    "core_changed",
+    "feasibility_toggled",
+    "notifications_disabled",
+    "no_change",
+    "no_significant_change",
+    "must_have_changed",
+    "strong_pool_changed",
+    "exposure_threshold",
+    "reverted_to_baseline",
+]
 
 
 class TopNStructureNotificationDecision(TypedDict):
     action: TopNStructureNotificationAction
-    reasons: list[str]
+    reasons: list[TopNStructureReason]
     message: str | None
     container: dict | None
     next_state: TopNStructureNotificationState
