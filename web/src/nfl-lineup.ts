@@ -37,18 +37,18 @@ export const gameStarted = (game: string, players: NflPlayer[], now: number): bo
 
 /**
  * A slate's name: its two teams, alphabetically, when its players come from exactly two, then the kickoff in ET
- * when the file has it ("LAR / SEA · Fri 8:15 PM ET"); else ETR's own name. Given a clock, a started game ends
+ * when the file has it ("LAR / SEA · Fri 8:15 PM ET"); else ETR's own name. Given display options, a started game ends
  * "· Started"; on a phone the label is short: "LAR / SEA · 8:15p" before kickoff, "LAR / SEA · Started" after.
  */
-export function gameLabel(game: string, players: NflPlayer[] = [], clock?: { now: number; phone: boolean }): string {
+export function gameLabel(game: string, players: NflPlayer[] = [], display?: { now: number; phone: boolean }): string {
   const rows = players.filter((row) => slateOf(row) === game);
   const teams = [...new Set(rows.map((row) => text(row.team).trim()).filter(Boolean))].sort();
-  const started = clock !== undefined && gameStarted(game, players, clock.now);
+  const started = display !== undefined && gameStarted(game, players, display.now);
   if (teams.length !== 2) return [game || "No slate", started ? "Started" : ""].filter(Boolean).join(" · ");
   const matchup = teams.join(" / ");
-  if (started && clock.phone) return `${matchup} · Started`;
-  const kickoff = tipoffText(kickoffIn(game, players), { days: !clock?.phone, short: Boolean(clock?.phone) });
-  const time = kickoff && (clock?.phone ? kickoff : `${kickoff} ET`);
+  if (started && display.phone) return `${matchup} · Started`;
+  const kickoff = tipoffText(kickoffIn(game, players), { days: !display?.phone, short: Boolean(display?.phone) });
+  const time = kickoff && (display?.phone ? kickoff : `${kickoff} ET`);
   return [matchup, time, started ? "Started" : ""].filter(Boolean).join(" · ");
 }
 
