@@ -36,7 +36,7 @@ export function NflRoster({ slate, picks, session: { players, source, builtIn },
   const kickoff = kickoffStyle(slate.rows, phone, showdown);
   return <>
     {!phone && <div className="nba-legend nba-keyrow"><span>Select a player to edit</span></div>}
-    <table className="sheet-table nba-table nba-roster nfl-roster" aria-label={`${mine ? "Mine" : "Built-in"} lineup`}>
+    <table className={`sheet-table nba-table nba-roster nfl-roster${showdown ? "" : " nfl-roster-main"}`} aria-label={`${mine ? "Mine" : "Built-in"} lineup`}>
       <thead><tr>
         <th scope="col" className="sheet-text nba-col-slot">Slot</th>
         <th scope="col" className="sheet-who">Player</th>

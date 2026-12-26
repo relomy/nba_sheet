@@ -109,6 +109,15 @@ describe("kickoff times on Main rows", () => {
     expect(secondLine("Players", QB.player)).not.toContain("·");
   });
 
+  it("marks Main's lineup table, so its second line and slot column can give the kickoff room", async () => {
+    await show();
+    await solved();
+    expect(screen.getByRole("table", { name: "Built-in lineup" }).classList.contains("nfl-roster-main")).toBe(true);
+    fireEvent.change(screen.getByRole("combobox", { name: "Slate" }), { target: { value: showdownKey("BRZ@APX") } });
+    await solved();
+    expect(screen.getByRole("table", { name: "Built-in lineup" }).classList.contains("nfl-roster-main")).toBe(false);
+  });
+
   it("puts the time after the opponent on a wide screen", async () => {
     files["/api/nfl/main"] = withRows(main, sunday);
     await show();

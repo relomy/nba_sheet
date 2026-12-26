@@ -60,6 +60,9 @@
 /* Main's second line ends in a kickoff: give the name column the room, and clip rather than run into Salary. */
 .nfl-main .sheet-who{padding-right:0}
 .nfl-main .sheet-who small{font-size:11px}
+/* The same on Main's lineup rows: a smaller second line and slot column leave the kickoff its room. */
+.nfl-roster-main td.sheet-who small{font-size:11px}
+.sheet-table.nba-roster.nfl-roster.nfl-roster-main th.nba-col-slot{width:46px}
 .nfl-showdown .nfl-col-salary{width:56px}.nfl-showdown .nfl-col-proj{width:49px}.nfl-showdown .nfl-col-value{width:47px}.nfl-showdown .nfl-col-ceiling{width:44px}.nfl-showdown .nfl-col-own{width:66px}
 .nfl-showdown.nfl-no-own .nfl-col-salary{width:58px}.nfl-showdown.nfl-no-own .nfl-col-proj{width:56px}.nfl-showdown.nfl-no-own .nfl-col-value{width:50px}.nfl-showdown.nfl-no-own .nfl-col-ceiling{width:66px}
 /* Showdown with ownership has six columns: names are always shortened. */
