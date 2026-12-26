@@ -16,6 +16,14 @@ export function phoneGroups(source: NflSource, sortKey: string, showOwnership: b
       { id: "own", label: "Own", keys: ["small_own", "large_own"], sub: "large" },
     ];
   }
+  if (source === "mini") {
+    return [
+      { id: "salary", label: "Salary", keys: ["salary"] },
+      { id: "proj", label: "Proj", keys: ["projection", "ceiling"], sub: "ceil" },
+      value,
+      { id: "own", label: "Own", keys: ["own"] },
+    ];
+  }
   const own: NflGroup = { id: "own", label: "Own", keys: ["total_own", "cpt_own"], sub: "CPT" };
   return [
     { id: "salary", label: "Salary", keys: ["salary", "cpt_salary"], sub: "CPT" },
@@ -31,6 +39,10 @@ export const SORT_OPTIONS: Record<NflSource, [key: string, label: string][]> = {
     ["projection", "Projection"], ["salary", "Salary"], ["points_per_1k", "Points per $1K"],
     ["small_own", "Ownership, small field"], ["large_own", "Ownership, large field"],
     ["floor", "Floor"], ["ceiling", "Ceiling"], ["player", "Player"],
+  ],
+  mini: [
+    ["projection", "Projection"], ["salary", "Salary"], ["points_per_1k", "Points per $1K"],
+    ["own", "Ownership"], ["ceiling", "Ceiling"], ["player", "Player"],
   ],
   showdown: [
     ["projection", "Projection"], ["salary", "Salary"], ["points_per_1k", "Points per $1K"], ["ceiling", "Ceiling"],

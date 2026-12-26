@@ -219,12 +219,12 @@ def run_results_path() -> Path:
 
 
 def nfl_saved_path(source: str) -> Path:
-    """Where the NFL publisher saves one source's parsed rows (``Main`` or ``Showdown``)."""
+    """Where the NFL publisher saves one source's parsed rows (``Main``, ``Mini`` or ``Showdown``)."""
     return _path_from_env(f"NBA_SHEET_NFL_{source.upper()}_SAVED_FILE", repo_file(f"nfl_{source.lower()}_saved.json"))
 
 
 def nfl_dashboard_path(source: str) -> Path:
-    """Where the uploader builds one source's dashboard file (``Main`` or ``Showdown``)."""
+    """Where the uploader builds one source's dashboard file (``Main``, ``Mini`` or ``Showdown``)."""
     return _path_from_env(f"NBA_SHEET_NFL_{source.upper()}_FILE", repo_file(f"nfl_{source.lower()}.json"))
 
 

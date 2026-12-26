@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NFL_LABELS, nflSlates } from "./nfl";
 import { gameStarted, nflSlate, sourceOf } from "./nfl-lineup";
-import { currentSlate, losesChanges, rememberedSlate, rememberSlate, slateKeys } from "./nfl-slates";
+import { currentSlate, losesChanges, rememberedSlate, rememberSlate, slateKeys, slateStamp } from "./nfl-slates";
 import { Segmented } from "./AppHeader";
 import { NflSlatePicker } from "./NflSlatePicker";
 import { NflSlateView } from "./NflSlateView";
@@ -46,17 +46,18 @@ export function NflView({ active = true }: { active?: boolean }) {
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
 
-  const current = currentSlate(chosen, results);
+  const current = currentSlate(chosen, results, now, visited);
   const source = sourceOf(current);
   const result = results[source];
   const file = fileOf(result);
   if (file && !visited.includes(current) && slateKeys(file).includes(current)) setVisited([...visited, current]);
   const mainFile = fileOf(results.main);
+  const miniFile = fileOf(results.mini);
   const showdownFile = fileOf(results.showdown);
   const slates = useMemo(() => visited.flatMap((key) => {
-    const held = sourceOf(key) === "main" ? mainFile : showdownFile;
+    const held = { main: mainFile, mini: miniFile, showdown: showdownFile }[sourceOf(key)];
     return held && slateKeys(held).includes(key) ? [nflSlate(held, key)] : [];
-  }), [visited, mainFile, showdownFile]);
+  }), [visited, mainFile, miniFile, showdownFile]);
 
   const shown: NflShown = {};
   for (const name of SOURCES) {
@@ -101,7 +102,7 @@ export function NflView({ active = true }: { active?: boolean }) {
     return next;
   }), []);
 
-  const picker = <NflSlatePicker value={current} showdown={results.showdown} now={now} onChange={choose} />;
+  const picker = <NflSlatePicker value={current} mini={results.mini} showdown={results.showdown} now={now} onChange={choose} />;
   const tabs = <Segmented label="NFL view" options={TABS} value={tab} onChange={setTab} />;
   const games = source === "showdown" && showdownFile ? nflSlates(showdownFile.players) : [];
   const allStarted = games.length > 0 && games.every((game) => gameStarted(game, showdownFile!.players, now));
@@ -109,7 +110,7 @@ export function NflView({ active = true }: { active?: boolean }) {
 
   return <section ref={rootRef} className="nfl-view sheet-view" aria-label="NFL projections">
     <div className="sheet-heading">
-      <div><h1>ETR projections</h1>{file && <Freshness time={file.time} timeKind={file.timeKind} />}</div>
+      <div><h1>ETR projections</h1>{file && <Freshness {...slateStamp(file, current)} />}</div>
       {phone ? tabs : <div className="nfl-tools">{picker}{tabs}</div>}
     </div>
     {result?.status === "example" && <div className="sheet-banner" role="status">Example data. Made-up players for the local dev server, not ETR's projections.</div>}
@@ -122,7 +123,7 @@ export function NflView({ active = true }: { active?: boolean }) {
     {slates.map((slate) => {
       const held = fileOf(results[slate.source])!;
       return <NflSlateView key={slate.key} slate={slate} visible={slate.key === current} active={active} phone={phone} tab={tab} onTab={setTab}
-        picker={picker} stamp={held} example={results[slate.source]?.status === "example"} dock={dock}
+        picker={picker} stamp={slateStamp(held, slate.key)} example={results[slate.source]?.status === "example"} dock={dock}
         onChanged={(value) => report(slate.key, value)} />;
     })}
     {active && <Dock>

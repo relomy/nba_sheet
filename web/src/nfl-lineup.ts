@@ -1,13 +1,13 @@
 import { CONTESTS, type ContestId } from "./contests";
 import type { LineupPick, Player, Slot } from "./model";
 import { isEdited, tipoffText } from "./nba";
-import { slateOf, type NflFile, type NflPlayer, type NflSource, type NflValue } from "./nfl";
+import { nflSlates, slateOf, type NflFile, type NflPlayer, type NflSource, type NflValue } from "./nfl";
 import { restoreEdits, saveEdits, storage } from "./personal-state";
 import type { LineupPool } from "./useLineupSession";
 
-/** One thing to build a lineup for: the Main slate, or one Showdown game. */
+/** One thing to build a lineup for: the Main slate, one of the other classic slates, or one Showdown game. */
 export type NflSlate = {
-  /** "main", or "showdown:" and the game. */
+  /** "main", "mini:" and the slate's name, or "showdown:" and the game. */
   key: string;
   label: string;
   source: NflSource;
@@ -24,7 +24,28 @@ export type NflSlate = {
 
 export const MAIN_KEY = "main";
 export const showdownKey = (game: string) => `showdown:${game}`;
-export const sourceOf = (key: string): NflSource => (key === MAIN_KEY ? "main" : "showdown");
+export const miniKey = (name: string) => `mini:${name}`;
+export const sourceOf = (key: string): NflSource => (key === MAIN_KEY ? "main" : key.startsWith(miniKey("")) ? "mini" : "showdown");
+
+/** The kickoffs of the slate's rows that have one. */
+const kickoffTimes = (name: string, players: NflPlayer[]): number[] =>
+  players.filter((row) => slateOf(row) === name).map((row) => Date.parse(text(row.kickoff))).filter((time) => !Number.isNaN(time));
+
+/** The kickoff of the slate's first game; none when no row has a kickoff. */
+export const firstKickoff = (name: string, players: NflPlayer[]): number | undefined => {
+  const times = kickoffTimes(name, players);
+  return times.length ? Math.min(...times) : undefined;
+};
+
+/** The kickoff of the slate's last game; none when no row has a kickoff. */
+export const lastKickoff = (name: string, players: NflPlayer[]): number | undefined => {
+  const times = kickoffTimes(name, players);
+  return times.length ? Math.max(...times) : undefined;
+};
+
+/** The other slates to offer at `now`, by name: each until its last kickoff, and none whose kickoffs are all unknown. */
+export const listedMinis = (players: NflPlayer[], now: number): string[] =>
+  nflSlates(players).filter((name) => name !== "" && (lastKickoff(name, players) ?? -Infinity) > now);
 
 /** A game's kickoff, from its first row that has one. */
 const kickoffIn = (game: string, players: NflPlayer[]): string | undefined => players.filter((row) => slateOf(row) === game).map((row) => text(row.kickoff)).find(Boolean);
@@ -71,17 +92,18 @@ function playerOf(row: NflPlayer, id: string, showdown: boolean): Player {
   };
 }
 
-/** FNV-1a over the rows, whatever order they came in. A kickoff is not part of it: a late schedule must not discard the user's edits. */
+/** FNV-1a over the rows, whatever order they came in. A kickoff or list time is not part of it: a late schedule must not discard the user's edits. */
 function hash(rows: NflPlayer[]): string {
   let value = 0x811c9dc5;
-  for (const char of rows.map(({ kickoff: _kickoff, ...row }) => JSON.stringify(row)).sort().join("\n")) value = Math.imul(value ^ char.charCodeAt(0), 0x01000193);
+  for (const char of rows.map(({ kickoff: _kickoff, updated_at: _updated, ...row }) => JSON.stringify(row)).sort().join("\n")) value = Math.imul(value ^ char.charCodeAt(0), 0x01000193);
   return (value >>> 0).toString(36);
 }
 
 export function nflSlate(file: NflFile, key: string): NflSlate {
-  const showdown = key !== MAIN_KEY;
-  const game = showdown ? key.slice(showdownKey("").length) : "";
-  const rows = showdown ? file.players.filter((row) => slateOf(row) === game) : file.players;
+  const kind = sourceOf(key);
+  const showdown = kind === "showdown";
+  const game = kind === "main" ? "" : key.slice((showdown ? showdownKey("") : miniKey("")).length);
+  const rows = kind === "main" ? file.players : file.players.filter((row) => slateOf(row) === game);
   const seen = new Map<string, number>();
   let duplicate = "";
   const players = rows.map((row) => {
@@ -97,7 +119,7 @@ export function nflSlate(file: NflFile, key: string): NflSlate {
     : showdown && !players.some((player) => player.captainValue) ? "ETR sent no captain numbers for this game, so no lineup can be built."
     : null;
   return {
-    key, label: showdown ? gameLabel(game, file.players) : "Main slate", source: file.source, contest: showdown ? "nfl-showdown" : "nfl-main",
+    key, label: showdown ? gameLabel(game, file.players) : kind === "mini" ? game : "Main slate", source: file.source, contest: showdown ? "nfl-showdown" : "nfl-main",
     file, rows, players, problem, version: hash(rows),
   };
 }

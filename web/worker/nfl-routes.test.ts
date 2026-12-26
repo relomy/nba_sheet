@@ -7,6 +7,7 @@ const TEAM_DOMAIN = "https://example-team.cloudflareaccess.com";
 const AUD = "test-aud-tag";
 const ROUTES = [
   ["/api/nfl/main", "nfl_main.json"],
+  ["/api/nfl/mini", "nfl_mini.json"],
   ["/api/nfl/showdown", "nfl_showdown.json"],
 ] as const;
 

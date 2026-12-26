@@ -10,7 +10,7 @@ from typing import Protocol
 # The dashboard Worker reads this key; renaming it breaks the Worker silently.
 SNAPSHOT_KEY = "browser_snapshot.json"
 # The Worker's /api/nfl/* routes read these keys too.
-NFL_KEYS = {"Main": "nfl_main.json", "Showdown": "nfl_showdown.json"}
+NFL_KEYS = {"Main": "nfl_main.json", "Mini": "nfl_mini.json", "Showdown": "nfl_showdown.json"}
 
 logger = logging.getLogger(__name__)
 

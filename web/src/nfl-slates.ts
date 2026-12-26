@@ -1,5 +1,6 @@
 import { nflSlates, type NflFile } from "./nfl";
-import { MAIN_KEY, nflPool, nflSlate, showdownKey, type NflSlate } from "./nfl-lineup";
+import type { NflStamp } from "./NflSlateDetails";
+import { listedMinis, MAIN_KEY, miniKey, nflPool, nflSlate, showdownKey, sourceOf, type NflSlate } from "./nfl-lineup";
 import type { NflFiles } from "./newer-data";
 import { isEdited } from "./nba";
 import { fileOf, type NflResults } from "./useNflFiles";
@@ -17,10 +18,27 @@ export function rememberSlate(key: string) {
   try { localStorage.setItem(STORE, key); } catch { /* The choice still holds for this visit. */ }
 }
 
-export const slateKeys = (file: NflFile): string[] => (file.source === "main" ? [MAIN_KEY] : nflSlates(file.players).map(showdownKey));
+export const slateKeys = (file: NflFile): string[] =>
+  (file.source === "main" ? [MAIN_KEY] : file.source === "mini" ? nflSlates(file.players).filter(Boolean).map(miniKey) : nflSlates(file.players).map(showdownKey));
 
-/** The slate on screen: the chosen one, unless its file arrived without it. */
-export function currentSlate(chosen: string, results: NflResults): string {
+/** A slate's own time: the file's, or that of the list its rows came from. */
+export function slateStamp(file: NflFile, key: string): NflStamp {
+  const name = key.slice(miniKey("").length);
+  const time = sourceOf(key) === "mini" ? file.players.find((row) => row.slate === name && typeof row.updated_at === "string")?.updated_at : undefined;
+  return { time: typeof time === "string" ? time : file.time, timeKind: file.timeKind };
+}
+
+/**
+ * The slate on screen: the chosen one, unless its file arrived without it. An other slate also has to be listed at
+ * `now`, except one already on screen (`visited`), which stays until the user moves on.
+ */
+export function currentSlate(chosen: string, results: NflResults, now: number, visited: readonly string[] = []): string {
+  if (sourceOf(chosen) === "mini") {
+    const mini = results.mini;
+    if (!mini) return chosen;
+    const file = fileOf(mini);
+    return file && slateKeys(file).includes(chosen) && (visited.includes(chosen) || listedMinis(file.players, now).map(miniKey).includes(chosen)) ? chosen : MAIN_KEY;
+  }
   const showdown = results.showdown;
   if (chosen === MAIN_KEY || !showdown || showdown.status === "failed") return chosen;
   const keys = fileOf(showdown) ? slateKeys(fileOf(showdown)!) : [];

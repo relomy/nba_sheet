@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import logging
 import re
-from collections.abc import Callable
 from contextlib import contextmanager
-from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
-from pathlib import Path
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
@@ -19,8 +15,10 @@ from bs4 import BeautifulSoup
 
 from nba_sheet import config
 from nba_sheet.services.etr_cooldown import LOGIN_FAILED
+from nba_sheet.services.etr_nfl_mini import MINI_URL, MissingMiniDataset, mini_dataset, mini_window
 from nba_sheet.services.etr_nfl_page import EtrPage, handle_unparsed_page
-from nba_sheet.services.file_handler import atomic_write_text
+from nba_sheet.services.etr_nfl_stamp import stored_stamp
+from nba_sheet.services.etr_nfl_state import NflState
 from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.classifier import EtrPageCategory
 from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS
@@ -109,45 +107,11 @@ def _scheduled_source(eastern: datetime) -> tuple[str, str] | None:
     return latest[0], latest[1].isoformat()
 
 
-@dataclass(frozen=True)
-class NflState:
-    """NFL attempt storage and locks for browser exclusion and sheet publication."""
-
-    cooldown_path: Path
-    browser_lock_path: str
-    write_saved: Callable[[str | Path, str], None] = atomic_write_text
-
-    def _claim_path(self) -> Path:
-        return self.cooldown_path.with_suffix(".nfl-window.txt")
-
-    def window_claimed(self, window: str) -> bool:
-        try:
-            return self._claim_path().read_text(encoding="utf-8") >= window
-        except FileNotFoundError:
-            return False
-
-    def claim_window(self, window: str) -> bool:
-        """Save the attempt before contacting ETR while holding the NFL attempt lock."""
-        if self.window_claimed(window):
-            return False
-        path = self._claim_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(path, window)
-        return True
-
-    def browser_lock(self):
-        return browser_login.acquire_lock(self.browser_lock_path)
-
-    def attempt_lock(self):
-        self.cooldown_path.parent.mkdir(parents=True, exist_ok=True)
-        return browser_login.acquire_lock(str(self.cooldown_path.with_suffix(".nfl-attempt.lock")))
-
-    @contextmanager
-    def publication_lock(self):
-        path = self.cooldown_path.with_suffix(".nfl-publish.lock")
-        with path.open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            yield
+def _open_windows(eastern: datetime) -> list[tuple[str, str]]:
+    """Every open window, the one that started first first: Mini's overlaps Main's or Showdown's without closing it."""
+    day = eastern.weekday()
+    mini = mini_window(eastern, (*_SHOWDOWN_WINDOWS[day], *_MAIN_WINDOWS[day]), _LAST_WINDOW_DURATION)
+    return sorted((window for window in (_scheduled_source(eastern), mini) if window), key=lambda window: window[1])
 
 
 def _cell(value: object) -> str:
@@ -255,7 +219,24 @@ def _dataset_rows(source: str, players: list[dict]) -> tuple[list[dict], list[li
     return _showdown_dataset(players)
 
 
+def _publish_mini(page: EtrPage, state: NflState) -> None:
+    """Save the lists' rows for the dashboard; the Google Sheet has no Mini worksheet."""
+    with _nfl_step("parse"):
+        try:
+            stamp, players = mini_dataset(page.text)
+        except Exception as exc:
+            if not handle_unparsed_page(page, "Mini", missing_dataset=isinstance(exc, MissingMiniDataset)):
+                raise
+            return
+    logger.info("ETR NFL Mini fetched players=%d slates=%d", len(players), len({p["slate"] for p in players}))
+    with _nfl_step("save"), state.publication_lock():
+        # The file is Mini's only output, so a failed save raises, unlike Main's and Showdown's, whose worksheet holds it.
+        save_nfl_rows(config.nfl_saved_path("Mini"), "Mini", stamp, players, state.write_saved)
+
+
 def _publish_nfl(page: EtrPage, source: str, sheet: DfsSheetService, state: NflState, now: datetime) -> None:
+    if source == "Mini":
+        return _publish_mini(page, state)
     with _nfl_step("parse"):
         try:
             stamp, players = _main_dataset(page.text) if source == "Main" else (now, _showdown_players(page.text))
@@ -279,7 +260,7 @@ def _publish_rows(
 
 
 def _save_nfl(state: NflState, source: str, time: datetime, players: list[dict], written: bool) -> None:
-    """Save the parsed rows after a worksheet write, or when none is saved yet; a skipped write keeps the file.
+    """Save Main's or Showdown's parsed rows after a worksheet write, or when none is saved yet; a skipped write keeps the file.
 
     A failed save is logged and stops nothing. The worksheet now holds this fetch, so the file left behind is
     stale and the next fetch would see nothing newer; it is removed so that fetch saves again.
@@ -318,30 +299,11 @@ def _write_if_changed(sheet: DfsSheetService, rows: list[list[str]], now: dateti
     return True
 
 
-def _stored_stamp(value: object) -> datetime | None:
-    if not isinstance(value, str) or not value.strip():
-        return None
-    try:
-        stamp = datetime.fromisoformat(value.strip())
-    except ValueError:
-        # The former CSV publisher stored a local Eastern label with minute precision.
-        local, _, zone = value.strip().rpartition(" ")
-        offset = {"EST": "-0500", "EDT": "-0400"}.get(zone)
-        if offset is None:
-            return None
-        local = local.replace(" AM", "AM").replace(" PM", "PM")
-        try:
-            return datetime.strptime(f"{local} {offset}", "%a, %b %d, %Y %I:%M%p %z")
-        except ValueError:
-            return None
-    return stamp if stamp.utcoffset() is not None else None
-
-
 def _write_if_newer(sheet: DfsSheetService, stamp: datetime, rows: list[list[str]]) -> bool:
     tab = SheetNames.ETR_NFL_PROJECTIONS
     with _nfl_step("sheet read"):
         current = sheet.get_values_from_range("A1:B1", sheet_name=tab)
-        prior = _stored_stamp(current[0][1]) if current and len(current[0]) > 1 else None
+        prior = stored_stamp(current[0][1]) if current and len(current[0]) > 1 else None
         if prior is not None and stamp <= prior:
             logger.info("ETR NFL Main update skipped: no newer provider timestamp")
             return False
@@ -362,24 +324,30 @@ def _nfl_step(stage: str):
         raise
 
 
+def _unclaimed_window(eastern: datetime, state: NflState) -> tuple[str, str] | None:
+    """The first open window not yet attempted; a claimed one is silent, as every later run of it lands here."""
+    return next(
+        ((source, window) for source, window in _open_windows(eastern) if not state.window_claimed(window, source)),
+        None,
+    )
+
+
 def publish_nfl_projections(services: Services, now: datetime, *, state: NflState | None = None) -> None:
     eastern = now.astimezone(_EASTERN)
     if not is_nfl_season(eastern):
         logger.info("ETR NFL fetch skipped: off-season")
         return
-    scheduled = _scheduled_source(eastern)
+    state = state or NflState(config.etr_cooldown_path(), browser_login.LOCK_PATH)
+    scheduled = _unclaimed_window(eastern, state)
     if scheduled is None:
         return
     source, window = scheduled
-    state = state or NflState(config.etr_cooldown_path(), browser_login.LOCK_PATH)
     page = _attempt_window(services, window, state, source, now)
     if page is not None:
         _publish_nfl(page, source, services.sheet, state, now)
 
 
 def _attempt_window(services: Services, window: str, state: NflState, source: str, now: datetime) -> EtrPage | None:
-    if state.window_claimed(window):  # silent: every later run of an open window lands here
-        return None
     lock = state.attempt_lock()
     if lock is None:
         logger.info("ETR NFL fetch skipped: another NFL attempt is in flight")
@@ -447,7 +415,7 @@ def _fetch_window(services: Services, window: str, state: NflState, source: str,
         return None
     if not _admit_nfl_contact(services, state):
         return None
-    if not state.claim_window(window):
+    if not state.claim_window(window, source):
         logger.info("ETR NFL fetch skipped: window already attempted")
         return None
     _log_if_late(source, window, now)
@@ -479,7 +447,7 @@ def _authenticate(services: Services, state: NflState) -> bool:
 def _request_page(services: Services, etr: EtrService, source: str) -> EtrPage | None:
     with _nfl_step("transport"):
         logger.info("ETR NFL %s fetch started", source)
-        response = etr.get(_MAIN_URL if source == "Main" else _SHOWDOWN_URL)
+        response = etr.get({"Main": _MAIN_URL, "Mini": MINI_URL, "Showdown": _SHOWDOWN_URL}[source])
         if _record_terminal(services, etr):
             return None
         response.raise_for_status()

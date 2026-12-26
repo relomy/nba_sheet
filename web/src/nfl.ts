@@ -1,12 +1,12 @@
 /** The dashboard's NFL files (docs/browser-snapshot.md#nfl-files): one per source, built by the uploader. */
-export type NflSource = "main" | "showdown";
+export type NflSource = "main" | "mini" | "showdown";
 export type NflValue = string | number | null;
 export type NflPlayer = Record<string, NflValue>;
 export type NflFile = { source: NflSource; time: string; timeKind: "etr_updated_at" | "fetched_at"; players: NflPlayer[] };
 export type NflColumn = { key: string; label: string; format: "text" | "money" | "number" | "percent" | "value" };
 
-export const NFL_ROUTES: Record<NflSource, string> = { main: "/api/nfl/main", showdown: "/api/nfl/showdown" };
-export const NFL_LABELS: Record<NflSource, string> = { main: "Main", showdown: "Showdown" };
+export const NFL_ROUTES: Record<NflSource, string> = { main: "/api/nfl/main", mini: "/api/nfl/mini", showdown: "/api/nfl/showdown" };
+export const NFL_LABELS: Record<NflSource, string> = { main: "Main", mini: "Other slates", showdown: "Showdown" };
 
 const text = (key: string, label: string): NflColumn => ({ key, label, format: "text" });
 const num = (key: string, label: string, format: NflColumn["format"] = "number"): NflColumn => ({ key, label, format });
@@ -18,6 +18,12 @@ export const NFL_COLUMNS: Record<NflSource, NflColumn[]> = {
     num("salary", "Salary", "money"), num("projection", "Proj"), num("points_per_1k", "Value", "value"),
     num("small_own", "Small own", "percent"), num("large_own", "Large own", "percent"),
     num("floor", "Floor"), num("ceiling", "Ceiling"),
+  ],
+  // The early, afternoon and Saturday slates: Main's roster with one ownership number and no floor.
+  mini: [
+    text("player", "Player"), text("position", "Pos"), text("team", "Team"), text("opponent", "Opp"),
+    num("salary", "Salary", "money"), num("projection", "Proj"), num("points_per_1k", "Value", "value"),
+    num("own", "Own", "percent"), num("ceiling", "Ceiling"),
   ],
   showdown: [
     text("player", "Player"), text("position", "Pos"), text("team", "Team"),
@@ -46,7 +52,9 @@ export function parseNflFile(value: unknown, source: NflSource): NflFile {
     }
     // Optional, and absent from files saved before kickoff times: a game the schedule lacks has none.
     if (typeof player.kickoff === "string" && !Number.isNaN(Date.parse(player.kickoff))) row.kickoff = player.kickoff;
-    if (source === "showdown") row.slate = typeof player.slate === "string" ? player.slate : null;
+    if (source !== "main") row.slate = typeof player.slate === "string" ? player.slate : null;
+    // The time of the list the row came from, for the slate's own freshness.
+    if (source === "mini" && typeof player.updated_at === "string" && !Number.isNaN(Date.parse(player.updated_at))) row.updated_at = player.updated_at;
     return row;
   });
   return { source, time: value.time, timeKind: value.time_kind, players };

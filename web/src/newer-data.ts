@@ -17,7 +17,8 @@ const snapshotContent = ({ slate, players, recommendation, topLineups }: SlateSn
   // A Map, which JSON would write as {}.
   topLineups && [topLineups.count, rows([...topLineups.appearances])],
 ]);
-const nflContent = (file: NflFile) => JSON.stringify(rows(file.players));
+// A Mini row's list time is not content: ETR can save a list again with the same numbers.
+const nflContent = (file: NflFile) => JSON.stringify(rows(file.players.map(({ updated_at: _updated, ...row }) => row)));
 
 /**
  * Newer means later and different: a pipeline run or a fetch can publish the same data under a later time, and

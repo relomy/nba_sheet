@@ -61,6 +61,14 @@ describe("a newer NFL file", () => {
     expect(isNewerNfl(file(earlier, fewer), held)).toBe(false);
   });
 
+  it("is not a list saved again with the same numbers", () => {
+    const [row] = held.players;
+    const mini = (time: string, projection = 10): NflFile =>
+      ({ ...held, source: "mini", time, players: [{ ...row, slate: "Early Slate", projection, updated_at: time }] });
+    expect(isNewerNfl(mini(later), mini(held.time))).toBe(false);
+    expect(isNewerNfl(mini(later, 11), mini(held.time))).toBe(true);
+  });
+
   it("is judged per source, counting a source that had nothing uploaded", () => {
     const newer = newerNfl({ main: file(later), showdown: file(later) }, { main: held, showdown: null });
     expect(Object.keys(newer!.data)).toEqual(["showdown"]);

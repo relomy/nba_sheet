@@ -62,7 +62,7 @@ def _isolate_etr_cooldown(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> No
 @pytest.fixture(autouse=True)
 def _isolate_nfl_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep the NFL saved and dashboard files out of the repo root."""
-    for source in ("MAIN", "SHOWDOWN"):
+    for source in ("MAIN", "MINI", "SHOWDOWN"):
         monkeypatch.setenv(f"NBA_SHEET_NFL_{source}_SAVED_FILE", str(tmp_path / f"nfl_{source}_saved.json"))
         monkeypatch.setenv(f"NBA_SHEET_NFL_{source}_FILE", str(tmp_path / f"nfl_{source}.json"))
 
