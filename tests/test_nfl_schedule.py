@@ -8,10 +8,16 @@ from pathlib import Path
 import pytest
 
 from nba_sheet.services import nfl_schedule
-from nba_sheet.services.nfl_schedule import load_schedule, parse_schedule
+from nba_sheet.services.nfl_schedule import Schedule, load_schedule, parse_schedule
 from tests.nfl_schedule_helpers import DECIDED_WEEK_18, schedule_csv
 
 NOW = datetime(2026, 12, 26, 15, 0, tzinfo=UTC)
+LAR_SEA = datetime(2026, 12, 27, 21, 25, tzinfo=UTC)  # 4:25 PM EST
+
+
+def lar_sea(schedule: Schedule | None) -> datetime | None:
+    assert schedule is not None
+    return schedule.kickoff("LAR", "SEA", date(2026, 12, 26))
 
 
 def test_normal_match_is_utc_and_either_order() -> None:
@@ -33,7 +39,7 @@ def test_no_match_gives_no_kickoff() -> None:
     assert schedule.kickoff("LAR", "KC", date(2026, 12, 26)) is None
     assert schedule.kickoff("LAR", "SEA", date(2026, 12, 28)) is None  # already played
     assert schedule.kickoff("DEN", "KC", date(2026, 12, 19)) is None  # more than 8 days away
-    assert schedule.kickoff("DEN", "KC", date(2026, 12, 20)) is not None
+    assert schedule.kickoff("DEN", "KC", date(2026, 12, 20)) == datetime(2026, 12, 29, 1, 15, tzinfo=UTC)
 
 
 def test_unset_week_18_times_are_unknown_until_they_differ() -> None:
@@ -71,9 +77,7 @@ def test_a_truncated_fetch_keeps_the_good_copy_or_gives_none(tmp_path: Path) -> 
     assert load_schedule(tmp_path / "none.csv", NOW, lambda url: truncated) is None
     cache = tmp_path / "schedule.csv"
     load_schedule(cache, NOW, _fetch_text([]))
-    kept = load_schedule(cache, NOW + timedelta(hours=2), lambda url: truncated)
-    assert kept is not None
-    assert kept.kickoff("LAR", "SEA", date(2026, 12, 26)) == datetime(2026, 12, 27, 21, 25, tzinfo=UTC)
+    assert lar_sea(load_schedule(cache, NOW + timedelta(hours=2), lambda url: truncated)) == LAR_SEA
 
 
 def test_a_truncated_copy_is_refetched(tmp_path: Path) -> None:
@@ -81,17 +85,17 @@ def test_a_truncated_copy_is_refetched(tmp_path: Path) -> None:
     cache.write_text(schedule_csv() + "g,2026,REG,17,2026-12-27")
     os.utime(cache, (NOW.timestamp(), NOW.timestamp()))
     calls: list[str] = []
-    assert load_schedule(cache, NOW, _fetch_text(calls)) is not None
+    assert lar_sea(load_schedule(cache, NOW, _fetch_text(calls))) == LAR_SEA
     assert len(calls) == 1
 
 
 def test_fetch_saves_a_copy_and_the_copy_is_used_for_an_hour(tmp_path: Path) -> None:
     cache, calls = tmp_path / "schedule.csv", []
-    assert load_schedule(cache, NOW, _fetch_text(calls)) is not None
+    assert lar_sea(load_schedule(cache, NOW, _fetch_text(calls))) == LAR_SEA
     assert calls == [nfl_schedule.SCHEDULE_URL]
-    assert load_schedule(cache, NOW + timedelta(minutes=59), _fetch_text(calls)) is not None
+    assert lar_sea(load_schedule(cache, NOW + timedelta(minutes=59), _fetch_text(calls))) == LAR_SEA
     assert len(calls) == 1
-    assert load_schedule(cache, NOW + timedelta(hours=1), _fetch_text(calls)) is not None
+    assert lar_sea(load_schedule(cache, NOW + timedelta(hours=1), _fetch_text(calls))) == LAR_SEA
     assert len(calls) == 2
 
 
@@ -100,8 +104,7 @@ def test_failed_fetch_uses_the_last_good_copy(tmp_path: Path, caplog: pytest.Log
     load_schedule(cache, NOW, _fetch_text([]))
     with caplog.at_level(logging.WARNING):
         schedule = load_schedule(cache, NOW + timedelta(hours=3), _fail)
-    assert schedule is not None
-    assert schedule.kickoff("LAR", "SEA", date(2026, 12, 26)) is not None
+    assert lar_sea(schedule) == LAR_SEA
     assert "NFL_SCHEDULE_FETCH_FAILED" in caplog.text
 
 
@@ -113,7 +116,7 @@ def test_a_fetch_that_is_not_a_schedule_keeps_the_good_copy(tmp_path: Path) -> N
     cache = tmp_path / "schedule.csv"
     load_schedule(cache, NOW, _fetch_text([]))
     good = cache.read_text()
-    assert load_schedule(cache, NOW + timedelta(hours=2), lambda url: "<html>") is not None
+    assert lar_sea(load_schedule(cache, NOW + timedelta(hours=2), lambda url: "<html>")) == LAR_SEA
     assert cache.read_text() == good
 
 
@@ -122,5 +125,5 @@ def test_an_unreadable_copy_is_refetched(tmp_path: Path) -> None:
     cache.write_text("garbage\n")
     os.utime(cache, (NOW.timestamp(), NOW.timestamp()))
     calls: list[str] = []
-    assert load_schedule(cache, NOW, _fetch_text(calls)) is not None
+    assert lar_sea(load_schedule(cache, NOW, _fetch_text(calls))) == LAR_SEA
     assert len(calls) == 1
