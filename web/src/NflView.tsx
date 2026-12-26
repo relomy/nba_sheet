@@ -21,20 +21,22 @@ function Freshness({ time, timeKind }: NflStamp) {
   return <p className="sheet-fresh"><span>{timeKind === "etr_updated_at" ? "ETR updated" : "Fetched"} {age}</span> <time dateTime={time}>{stampText(time)}</time></p>;
 }
 
-/** The time, read again every 20 seconds so a kickoff shows within about a minute. */
-function useNow(): number {
+/** The time, read again every 20 seconds while the view is on screen so a kickoff shows within about a minute. */
+function useNow(active: boolean): number {
   const [now, setNow] = useState(Date.now);
   useEffect(() => {
+    if (!active) return;
+    setNow(Date.now());
     const timer = setInterval(() => setNow(Date.now()), 20_000);
     return () => clearInterval(timer);
-  }, []);
+  }, [active]);
   return now;
 }
 
 /** Loads and shows both NFL sources, independent of the NBA page around it. */
 export function NflView({ active = true }: { active?: boolean }) {
   const phone = usePhone();
-  const now = useNow();
+  const now = useNow(active);
   const { results, load, replace } = useNflFiles();
   const [chosen, setChosen] = useState(rememberedSlate);
   const [tab, setTab] = useState<Tab>(() => openingTab("NFL"));

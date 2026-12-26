@@ -127,4 +127,14 @@ describe("started Showdown games", () => {
     expect(labels().slice(1)).toEqual(["CLD / DUN · Sun 1:00 PM ET", "APX / BRZ · Sat 4:30 PM ET · Started"]);
     expect(menu().value).toBe(showdownKey("BRZ@APX"));
   });
+
+  it("keeps the clock still while the view is hidden, and reads it again when shown", async () => {
+    at("2026-12-26T21:29:30+00:00");
+    const { rerender } = render(<NflView active={false} />);
+    await settle();
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    expect(labels().slice(1)).toEqual(["APX / BRZ · Sat 4:30 PM ET", "CLD / DUN · Sun 1:00 PM ET"]);
+    rerender(<NflView active />);
+    expect(labels().slice(1)).toEqual(["CLD / DUN · Sun 1:00 PM ET", "APX / BRZ · Sat 4:30 PM ET · Started"]);
+  });
 });
