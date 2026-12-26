@@ -39,11 +39,11 @@ const menu = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Slat
 const labels = () => within(menu()).getAllByRole("option").map((option) => option.textContent);
 
 describe("started Showdown games", () => {
-  it("lists upcoming games first and marks the started one, with its time", async () => {
+  it("lists upcoming games first and marks the started one in place of its time", async () => {
     at("2026-12-26T22:00:00+00:00");
     files["/api/nfl/showdown"] = games({ "BRZ@APX": FIRST, "DUN@CLD": SECOND });
     await show();
-    expect(labels()).toEqual(["Main slate", "CLD / DUN · Sun 1:00 PM ET", "APX / BRZ · Sat 4:30 PM ET · Started"]);
+    expect(labels()).toEqual(["Main slate", "CLD / DUN · Sun 1:00 PM ET", "APX / BRZ · Started"]);
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 
@@ -54,7 +54,7 @@ describe("started Showdown games", () => {
     cleanup();
     at(FIRST);
     await show();
-    expect(labels()[2]).toBe("APX / BRZ · Sat 4:30 PM ET · Started");
+    expect(labels()[2]).toBe("APX / BRZ · Started");
   });
 
   it("uses the short label on a phone, before and after kickoff", async () => {
@@ -69,6 +69,14 @@ describe("started Showdown games", () => {
     expect(Math.max(...labels().map((label) => label!.length))).toBeLessThanOrEqual(20);
   });
 
+  it("still names a started game's kickoff under Slate details", async () => {
+    at("2026-12-26T22:00:00+00:00");
+    await show();
+    fireEvent.change(menu(), { target: { value: showdownKey("BRZ@APX") } });
+    await settle();
+    expect(screen.getByText("Showdown · APX / BRZ · Sat 4:30 PM ET")).toBeTruthy();
+  });
+
   it("keeps a started game selectable, and says when none is upcoming", async () => {
     at("2026-12-28T00:00:00+00:00");
     await show();
@@ -77,7 +85,7 @@ describe("started Showdown games", () => {
     await settle();
     expect(menu().value).toBe(showdownKey("BRZ@APX"));
     expect(screen.getByText(NOTE)).toBeTruthy();
-    expect(labels().slice(1)).toEqual(["APX / BRZ · Sat 4:30 PM ET · Started", "CLD / DUN · Sun 1:00 PM ET · Started"]);
+    expect(labels().slice(1)).toEqual(["APX / BRZ · Started", "CLD / DUN · Started"]);
     fireEvent.change(menu(), { target: { value: "main" } });
     await settle();
     expect(screen.queryByText(NOTE)).toBeNull();
@@ -89,7 +97,7 @@ describe("started Showdown games", () => {
     await show();
     fireEvent.change(menu(), { target: { value: showdownKey("BRZ@APX") } });
     await settle();
-    expect(labels().slice(1)).toEqual(["CLD / DUN", "APX / BRZ · Sat 4:30 PM ET · Started"]);
+    expect(labels().slice(1)).toEqual(["CLD / DUN", "APX / BRZ · Started"]);
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 
@@ -100,7 +108,7 @@ describe("started Showdown games", () => {
     };
     at("2026-12-26T22:00:00+00:00");
     await show();
-    expect(labels().slice(1)).toEqual(["APX / BRZ · Sat 4:30 PM ET · Started", "DUN@CLD · Started"]);
+    expect(labels().slice(1)).toEqual(["APX / BRZ · Started", "DUN@CLD · Started"]);
     cleanup();
     onPhone();
     await show();
@@ -124,7 +132,7 @@ describe("started Showdown games", () => {
     await settle();
     expect(labels()[1]).toBe("APX / BRZ · Sat 4:30 PM ET");
     await act(async () => { vi.advanceTimersByTime(60_000); });
-    expect(labels().slice(1)).toEqual(["CLD / DUN · Sun 1:00 PM ET", "APX / BRZ · Sat 4:30 PM ET · Started"]);
+    expect(labels().slice(1)).toEqual(["CLD / DUN · Sun 1:00 PM ET", "APX / BRZ · Started"]);
     expect(menu().value).toBe(showdownKey("BRZ@APX"));
   });
 
@@ -135,6 +143,6 @@ describe("started Showdown games", () => {
     await act(async () => { vi.advanceTimersByTime(60_000); });
     expect(labels().slice(1)).toEqual(["APX / BRZ · Sat 4:30 PM ET", "CLD / DUN · Sun 1:00 PM ET"]);
     rerender(<NflView active />);
-    expect(labels().slice(1)).toEqual(["CLD / DUN · Sun 1:00 PM ET", "APX / BRZ · Sat 4:30 PM ET · Started"]);
+    expect(labels().slice(1)).toEqual(["CLD / DUN · Sun 1:00 PM ET", "APX / BRZ · Started"]);
   });
 });

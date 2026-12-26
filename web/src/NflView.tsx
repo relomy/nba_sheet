@@ -114,7 +114,7 @@ export function NflView({ active = true }: { active?: boolean }) {
     </div>
     {result?.status === "example" && <div className="sheet-banner" role="status">Example data. Made-up players for the local dev server, not ETR's projections.</div>}
     {!hasSlate && phone && <div className="nfl-bar alone">{picker}</div>}
-    {allStarted && <p className="nfl-state" role="status">No upcoming Showdown games in the latest data</p>}
+    {allStarted && <p className="nfl-state nfl-all-started" role="status">No upcoming Showdown games in the latest data</p>}
     {!result && <p className="nfl-state" role="status">Loading {NFL_LABELS[source]} projections…</p>}
     {result?.status === "unpublished" && <p className="nfl-state" role="status">No NFL {NFL_LABELS[source]} projections have been uploaded yet.</p>}
     {result?.status === "failed" && <div className="nfl-state"><span role="alert">{result.notice}</span> <button type="button" onClick={() => load(source)}>Retry</button></div>}
