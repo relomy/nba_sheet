@@ -18,7 +18,7 @@ beforeEach(() => {
   vi.stubGlobal("fetch", vi.fn(async (url: string) => Response.json(files[url])));
   vi.spyOn(console, "error").mockImplementation(() => {});
 });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
 const show = async () => { render(<NflView />); await settle(); };
@@ -60,6 +60,8 @@ describe("a Showdown slate's label", () => {
     expect(gameLabel("BRZ@APX", players.filter((row) => row.team === "APX"))).toBe("BRZ@APX");
   });
   it("is in the picker and the details, with no time on the rows", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(Date.parse("2026-12-19T00:00:00Z"));
     await show();
     fireEvent.change(screen.getByRole("combobox", { name: "Slate" }), { target: { value: showdownKey("BRZ@APX") } });
     await solved();

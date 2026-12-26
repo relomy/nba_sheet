@@ -37,6 +37,8 @@
 .sheet-table.nba-roster.nfl-roster :is(.nba-col-salary,.nba-col-proj,.nba-col-own){width:66px}
 }
 .nfl-state{margin:0;padding:24px 0;color:var(--muted-text)}
+/* This note sits above a lineup, so it must not push it far down. */
+.nfl-state.nfl-all-started{padding-top:8px;padding-bottom:8px}
 .nfl-state button{min-height:44px;min-width:44px;border:0;background:none;color:var(--text);font-weight:600;text-decoration:underline}
 .sheet-pos[data-pos="QB"]{color:var(--danger)}
 .sheet-pos[data-pos="RB"]{color:var(--success)}
@@ -47,7 +49,7 @@
 .nfl-view .sheet-fresh span,.nfl-view .sheet-fresh time{display:block;white-space:nowrap}
 .nfl-view .sheet-fresh time:before{content:none}
 .nfl-state{padding-left:14px;padding-right:14px}
-.nfl-bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px;margin:0 14px}
+.nfl-bar{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px;margin:0 14px}
 .nfl-bar.alone{grid-template-columns:1fr;margin-bottom:8px}
 .nfl-bar .nba-which{margin:0}
 .nfl-slate-pick{width:100%;font-size:16px}
