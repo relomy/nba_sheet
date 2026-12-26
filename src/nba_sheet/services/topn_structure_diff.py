@@ -5,7 +5,13 @@ from __future__ import annotations
 import json
 
 from nba_sheet.services.topn_structure_notification_state import default_topn_snapshot, normalize_topn_snapshot
-from nba_sheet.services.types import EtrTopNAnalysis, TopNExposureMove, TopNStructureDiff, TopNStructureSnapshot
+from nba_sheet.services.types import (
+    EtrTopNAnalysis,
+    TopNExposureMove,
+    TopNStructureDiff,
+    TopNStructureReason,
+    TopNStructureSnapshot,
+)
 
 
 def build_topn_structure_snapshot(etr_topn_analysis: EtrTopNAnalysis) -> TopNStructureSnapshot:
@@ -99,7 +105,7 @@ def diff_topn_structure_snapshots(
     }
 
 
-def _fingerprint_payload_for_reason(reason: str, diff: TopNStructureDiff) -> dict[str, object]:
+def _fingerprint_payload_for_reason(reason: TopNStructureReason, diff: TopNStructureDiff) -> dict[str, object]:
     if reason == "core_changed":
         return {
             "added": diff["core_added"],
@@ -128,7 +134,7 @@ def _fingerprint_payload_for_reason(reason: str, diff: TopNStructureDiff) -> dic
 
 
 def build_topn_structure_stabilization_fingerprint(
-    reasons: list[str],
+    reasons: list[TopNStructureReason],
     diff: TopNStructureDiff,
 ) -> str:
     normalized_reasons = []

@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
-from typing import cast
 
 from dfs_common.discord import WebhookSender
 
@@ -36,12 +35,16 @@ from nba_sheet.services.types import (
     OptimalLineups,
     ProjectionSnapshot,
     ProjectionTable,
+    TopNStructureNotificationAction,
     TopNStructureNotificationDecision,
     TopNStructureNotificationState,
+    TopNStructureReason,
 )
 
 
-def _log_topn_structure_decision(logger: logging.Logger, *, action: str, reasons: list[str]) -> None:
+def _log_topn_structure_decision(
+    logger: logging.Logger, *, action: TopNStructureNotificationAction, reasons: list[TopNStructureReason]
+) -> None:
     reason_text = ",".join(reasons) if reasons else "none"
     logger.info("Top-N structure notification decision: action=%s reasons=%s", action, reason_text)
 
@@ -120,7 +123,7 @@ def _decide_topn_structure_notification(
     )
     _log_topn_structure_decision(
         logger,
-        action=cast(str, topn_decision["action"]),
+        action=topn_decision["action"],
         reasons=topn_decision["reasons"],
     )
     if topn_decision["action"] == "send" and topn_decision["message"] is not None:
