@@ -11,6 +11,7 @@ export type Env = {
 const OBJECT_KEYS: Record<string, string> = {
   "/api/snapshot": "browser_snapshot.json",
   "/api/nfl/main": "nfl_main.json",
+  "/api/nfl/mini": "nfl_mini.json",
   "/api/nfl/showdown": "nfl_showdown.json",
 };
 

@@ -1,0 +1,80 @@
+"""Parse ETR's Early Only, Afternoon Only and Saturday DraftKings lists (docs/browser-snapshot.md#nfl-files)."""
+
+from __future__ import annotations
+
+import json
+import logging
+import re
+from datetime import UTC, datetime, time
+
+from bs4 import BeautifulSoup
+
+logger = logging.getLogger(__name__)
+
+# The Early Only, Afternoon Only and Saturday slates: Saturday 3:30 PM, Sunday 12:20 PM and 3:25 PM.
+MINI_WINDOWS = ((), (), (), (), (), (time(15, 30),), (time(12, 20), time(15, 25)))
+MINI_URL = "https://establishtherun.com/early-only-and-afternoon-only-dfs-projections/"
+_MINI_TITLE_PREFIX = "DraftKings NFL DFS Projections - "
+
+
+class MissingMiniDataset(ValueError):
+    """The page has no list of this kind at all."""
+
+
+def _mini_lists(html: str) -> list[tuple[str, datetime, str, int]]:
+    """Each DraftKings list on the page: its slate name, update time, data ID and which of that ID's datasets it is."""
+    soup = BeautifulSoup(html, "html.parser")
+    found, seen = [], {}
+    for section in soup.select(".dk-early-late-weekly-projections[data-id]"):
+        title = str(section.get("data-title") or "").strip()
+        if not title.startswith("DraftKings"):
+            continue
+        dataset_id = str(section["data-id"])
+        index = seen[dataset_id] = seen.get(dataset_id, -1) + 1
+        name = title.removeprefix(_MINI_TITLE_PREFIX).strip() if title.startswith(_MINI_TITLE_PREFIX) else ""
+        try:
+            stamp = datetime.fromisoformat(str(section["data-updated-at"]))
+        except (KeyError, ValueError):
+            stamp = None
+        if not name or stamp is None or stamp.utcoffset() is None:
+            logger.warning("ETR NFL Mini list skipped: unreadable title or time title=%r", title)
+            continue
+        found.append((name, stamp.astimezone(UTC), dataset_id, index))
+    return found
+
+
+def _mini_rows(html: str, dataset_id: str, index: int) -> list[dict]:
+    pattern = rf'\bPROJECTION_DATASET_{re.escape(dataset_id)}\s*=\s*JSON\.parse\(\s*("(?:\\.|[^"\\])*")\s*\)'
+    matches = re.findall(pattern, html)
+    if index >= len(matches):
+        raise ValueError("Missing NFL Mini projection rows")
+    rows = json.loads(json.loads(matches[index])).get("rows")
+    players = [row for row in rows if isinstance(row, dict) and isinstance(row.get("player"), str)] if rows else []
+    if not players:
+        raise ValueError("NFL Mini dataset contains no players")
+    # A row whose opponent is not in the list is left out: ETR can leave a stray row from another slate in it.
+    teams = {_team(row.get("team")) for row in players}
+    return [row for row in players if _team(row.get("opponent")) in teams]
+
+
+def _team(value: object) -> str:
+    return str(value or "").strip().removeprefix("@").strip().upper()
+
+
+def mini_dataset(html: str) -> tuple[datetime, list[dict]]:
+    """Every readable list's rows, each with its slate name and its list's update time; the latest time stands for all."""
+    lists = _mini_lists(html)
+    if not lists and "dk-early-late-weekly-projections" not in html:
+        raise MissingMiniDataset("Missing DraftKings NFL Mini datasets")
+    players, stamps = [], []
+    for name, stamp, dataset_id, index in lists:
+        try:
+            rows = _mini_rows(html, dataset_id, index)
+        except ValueError as error:
+            logger.warning("ETR NFL Mini list skipped: slate=%r error=%s", name, error)
+            continue
+        players += [{**row, "slate": name, "updatedAt": stamp.isoformat()} for row in rows]
+        stamps.append(stamp)
+    if not players:
+        raise ValueError("NFL Mini page has no readable DraftKings list")
+    return max(stamps), players

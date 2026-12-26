@@ -8,6 +8,7 @@ import pytest
 
 from nba_sheet.services import etr_nfl
 from nba_sheet.services.etr_cooldown import EtrCooldown
+from nba_sheet.services.etr_nfl_mini import MINI_WINDOWS
 from nba_sheet.services.implementations.etr_service import EtrService
 from tests.etr_nfl_helpers import HTML, SHOWDOWN_HTML, showdown_html
 
@@ -136,7 +137,7 @@ def test_a_missed_window_does_not_carry_over_to_the_next_day(nfl_state, start):
 
 def test_a_simulated_sunday_makes_one_attempt_per_window(nfl_state):
     services = _services(nfl_state, _at(0))
-    windows = len(etr_nfl._MAIN_WINDOWS[6]) + len(etr_nfl._SHOWDOWN_WINDOWS[6])
+    windows = len(etr_nfl._MAIN_WINDOWS[6]) + len(etr_nfl._SHOWDOWN_WINDOWS[6]) + len(MINI_WINDOWS[6])
 
     for run in range(24 * 12):
         when = _at(0) + timedelta(minutes=5 * run)
@@ -146,4 +147,4 @@ def test_a_simulated_sunday_makes_one_attempt_per_window(nfl_state):
         except ValueError:
             pass  # a placeholder page that fails to parse still spends its window
 
-    assert services.etr_service.get.call_count == windows == 8
+    assert services.etr_service.get.call_count == windows == 10

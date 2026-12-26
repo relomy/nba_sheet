@@ -5,7 +5,7 @@ import { kickoffDays, kickoffText, matchup } from "./nfl-view-model";
 /** A kickoff to show after a row's matchup: `{ days, short }` when the slate is Main, else none. */
 export type KickoffStyle = { days: boolean; short: boolean } | null;
 
-/** Only Main rows show a kickoff; a two-team Showdown has it in its label. */
+/** Only Main and the other classic slates show a kickoff on a row; a two-team Showdown has it in its label. */
 export const kickoffStyle = (rows: NflPlayer[], phone: boolean, showdown: boolean): KickoffStyle =>
   showdown ? null : { days: kickoffDays(rows), short: phone };
 

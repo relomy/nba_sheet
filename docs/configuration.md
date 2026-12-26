@@ -77,10 +77,10 @@ leaves untracked. (`config.py:run_results_path`)
 results (absolute, or relative to the repo root). It defaults to `browser_snapshot.json` in the repo root, which
 `.gitignore` leaves untracked, and the uploader uploads the same file. (`config.py:browser_snapshot_path`)
 
-`NBA_SHEET_NFL_MAIN_SAVED_FILE` and `NBA_SHEET_NFL_SHOWDOWN_SAVED_FILE` override where the NFL publisher saves each
-source's parsed rows (defaults `nfl_main_saved.json` and `nfl_showdown_saved.json` in the repo root, git-ignored).
-`NBA_SHEET_NFL_MAIN_FILE` and `NBA_SHEET_NFL_SHOWDOWN_FILE` override where the uploader builds the dashboard's NFL
-files from them (defaults `nfl_main.json` and `nfl_showdown.json`). `NBA_SHEET_NFL_SCHEDULE_FILE` overrides where the
+`NBA_SHEET_NFL_MAIN_SAVED_FILE`, `NBA_SHEET_NFL_MINI_SAVED_FILE` and `NBA_SHEET_NFL_SHOWDOWN_SAVED_FILE` override where the NFL publisher saves each
+source's parsed rows (defaults `nfl_main_saved.json`, `nfl_mini_saved.json` and `nfl_showdown_saved.json` in the repo root, git-ignored).
+`NBA_SHEET_NFL_MAIN_FILE`, `NBA_SHEET_NFL_MINI_FILE` and `NBA_SHEET_NFL_SHOWDOWN_FILE` override where the uploader builds the dashboard's NFL
+files from them (defaults `nfl_main.json`, `nfl_mini.json` and `nfl_showdown.json`). `NBA_SHEET_NFL_SCHEDULE_FILE` overrides where the
 uploader caches the nflverse schedule it reads kickoff times from (default `nfl_schedule.csv`). Paths are absolute or relative to the repo root.
 (`docs/browser-snapshot.md#nfl-files`; `config.py:nfl_saved_path`, `config.py:nfl_dashboard_path`)
 

@@ -130,9 +130,10 @@ makes the command exit nonzero, after the upload.
 
 ## NFL files
 
-The NBA snapshot above needs an eight-slot lineup, so ETR's DraftKings NFL projections travel in two separate files,
-one per source, each in its own version-1 format. Main and Showdown are fetched at different times, so neither
-overwrites or waits for the other. There is no NFL recommendation: the dashboard solves each NFL lineup in the browser from these files (`web/src/contests.ts`).
+The NBA snapshot above needs an eight-slot lineup, so ETR's DraftKings NFL projections travel in three separate files,
+one per source, each in its own version-1 format. Main, Mini (the Early Only, Afternoon Only and Saturday slates) and
+Showdown are fetched at different times, so none overwrites or waits for the other, and a missing or broken one never
+changes the others. There is no NFL recommendation: the dashboard solves each NFL lineup in the browser from these files (`web/src/contests.ts`).
 
 **Saved rows.** After a worksheet write (or, when the write is skipped, only if the file doesn't exist yet), the NFL
 publisher saves that source's DraftKings rows to a local git-ignored file, replaced atomically:
@@ -143,7 +144,7 @@ or with a missing, empty or invalid dataset, leaves an existing file as is. A fa
 next fetch saves again even when nothing is newer; nothing is read back from the Sheet.
 (`services/nfl_saved.py`, `services/etr_nfl.py:_save_nfl`)
 
-**Dashboard files.** Each uploader run builds `nfl_main.json` and `nfl_showdown.json` from the saved rows and the
+**Dashboard files.** Each uploader run builds `nfl_main.json`, `nfl_mini.json` and `nfl_showdown.json` from the saved rows and the
 kickoff schedule (no ETR, no Sheet, no clock), so building twice from the same rows and schedule gives identical bytes and
 never makes data look newer, and a builder change shows up on the next run:
 
@@ -152,6 +153,19 @@ never makes data look newer, and a builder change shows up on the next run:
   {"player": "…", "position": "QB", "team": "KC", "opponent": "DEN", "salary": 8800, "projection": 22.5,
    "points_per_1k": 2.56, "floor": 12, "ceiling": 30, "small_own": 14.4, "large_own": 15.2}]}
 ```
+
+**Mini.** One page (`early-only-and-afternoon-only-dfs-projections`) is read at Saturday 3:30 PM and Sunday 12:20 PM and
+3:25 PM ET, once per window with Main's session, locks and cooldown, and never on other days. Every DraftKings list on it
+(`div.dk-early-late-weekly-projections`, titled `DraftKings NFL DFS Projections - <name>`) is a slate called `<name>`;
+neither `data-id` nor a fixed set of names is relied on. Each row keeps ETR's fields plus `slate` and `updatedAt`, the
+list's own `data-updated-at`; a row whose opponent has no rows in its list is left out. A list that can't be read is
+logged and skipped; when none can, the saved file stays. There is no worksheet. The file is `source` `Mini`, `time` the
+latest list time, with rows `player`, `position`, `team`, `opponent`, `slate`, `salary`, `projection`, `points_per_1k`,
+`ceiling`, `own` (the one ownership number; no floor), `updated_at` and `kickoff`. A row's kickoff search starts at
+its own `updated_at`'s ET date, so an old list left on the page gets its old kickoffs. The page lists a slate under
+"Other slates" until its last known kickoff (never one with none known), keeps the slate on screen until another is
+chosen, and opens Main for a remembered slate that is no longer listed. It shows the slate's own `updated_at`.
+(`services/etr_nfl_mini.py`)
 
 Showdown has `time_kind` `fetched_at` and players with `slate`, `salary`, `projection`, `points_per_1k`, `ceiling`,
 `total_own`, `cpt_own`, `cpt_salary` and `cpt_projection`. A blank value is `null`; zero stays `0`.
@@ -174,12 +188,12 @@ copy, and with none the files are built without kickoffs. A schedule failure nev
 `snapshot_upload.py` is a standalone command with its own cron line; neither the
 pipeline nor `the_scheduler.py` runs it. Each run first rebuilds the snapshot from
 `run_results.json` (no ETR, FantasyLabs, Sheet, Discord or optimizer), so a deploy that changes the builder shows up on
-the next run with no new ETR data. It also builds the two [NFL files](#nfl-files). It then puts each local file's exact
-bytes to its R2 object (`browser_snapshot.json`, `nfl_main.json`, `nfl_showdown.json`) as `application/json`,
+the next run with no new ETR data. It also builds the three [NFL files](#nfl-files). It then puts each local file's exact
+bytes to its R2 object (`browser_snapshot.json`, `nfl_main.json`, `nfl_mini.json`, `nfl_showdown.json`) as `application/json`,
 overwriting it, whether or not the file changed.
 (`services/snapshot_upload.py:upload_snapshot`)
 
-It uploads whichever of the three files exist. A missing file is logged (`SNAPSHOT_UPLOAD_SKIPPED
+It uploads whichever of the four files exist. A missing file is logged (`SNAPSHOT_UPLOAD_SKIPPED
 reason=snapshot_missing` for the snapshot, `NFL_UPLOAD_SKIPPED reason=file_missing` for an NFL file) and stops
 nothing else; with an `R2_*` setting unset or blank (`docs/configuration.md`) it logs
 `reason=r2_settings_unset`, uploads nothing and exits 0. A file that can't be built is logged

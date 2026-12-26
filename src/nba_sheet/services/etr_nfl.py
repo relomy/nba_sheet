@@ -19,7 +19,9 @@ from bs4 import BeautifulSoup
 
 from nba_sheet import config
 from nba_sheet.services.etr_cooldown import LOGIN_FAILED
+from nba_sheet.services.etr_nfl_mini import MINI_URL, MINI_WINDOWS, MissingMiniDataset, mini_dataset
 from nba_sheet.services.etr_nfl_page import EtrPage, handle_unparsed_page
+from nba_sheet.services.etr_nfl_stamp import stored_stamp
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.classifier import EtrPageCategory
@@ -91,7 +93,11 @@ def is_nfl_season(eastern: datetime) -> bool:
 def _latest_window(eastern: datetime) -> tuple[str, datetime, datetime] | None:
     """Source, start and close of today's latest window to have started. Main wins a shared start time."""
     day = eastern.weekday()
-    sources = dict.fromkeys(_SHOWDOWN_WINDOWS[day], "Showdown") | dict.fromkeys(_MAIN_WINDOWS[day], "Main")
+    sources = (
+        dict.fromkeys(_SHOWDOWN_WINDOWS[day], "Showdown")
+        | dict.fromkeys(MINI_WINDOWS[day], "Mini")
+        | dict.fromkeys(_MAIN_WINDOWS[day], "Main")
+    )
     scheduled = max((start for start in sources if start <= eastern.time()), default=None)
     if scheduled is None:
         return None
@@ -255,7 +261,23 @@ def _dataset_rows(source: str, players: list[dict]) -> tuple[list[dict], list[li
     return _showdown_dataset(players)
 
 
+def _publish_mini(page: EtrPage, state: NflState) -> None:
+    """Save the lists' rows for the dashboard; the Google Sheet has no Mini worksheet."""
+    with _nfl_step("parse"):
+        try:
+            stamp, players = mini_dataset(page.text)
+        except Exception as exc:
+            if not handle_unparsed_page(page, "Mini", missing_dataset=isinstance(exc, MissingMiniDataset)):
+                raise
+            return
+    logger.info("ETR NFL Mini fetched players=%d slates=%d", len(players), len({p["slate"] for p in players}))
+    with _nfl_step("save"), state.publication_lock():
+        _save_nfl(state, "Mini", stamp, players, True)
+
+
 def _publish_nfl(page: EtrPage, source: str, sheet: DfsSheetService, state: NflState, now: datetime) -> None:
+    if source == "Mini":
+        return _publish_mini(page, state)
     with _nfl_step("parse"):
         try:
             stamp, players = _main_dataset(page.text) if source == "Main" else (now, _showdown_players(page.text))
@@ -318,30 +340,11 @@ def _write_if_changed(sheet: DfsSheetService, rows: list[list[str]], now: dateti
     return True
 
 
-def _stored_stamp(value: object) -> datetime | None:
-    if not isinstance(value, str) or not value.strip():
-        return None
-    try:
-        stamp = datetime.fromisoformat(value.strip())
-    except ValueError:
-        # The former CSV publisher stored a local Eastern label with minute precision.
-        local, _, zone = value.strip().rpartition(" ")
-        offset = {"EST": "-0500", "EDT": "-0400"}.get(zone)
-        if offset is None:
-            return None
-        local = local.replace(" AM", "AM").replace(" PM", "PM")
-        try:
-            return datetime.strptime(f"{local} {offset}", "%a, %b %d, %Y %I:%M%p %z")
-        except ValueError:
-            return None
-    return stamp if stamp.utcoffset() is not None else None
-
-
 def _write_if_newer(sheet: DfsSheetService, stamp: datetime, rows: list[list[str]]) -> bool:
     tab = SheetNames.ETR_NFL_PROJECTIONS
     with _nfl_step("sheet read"):
         current = sheet.get_values_from_range("A1:B1", sheet_name=tab)
-        prior = _stored_stamp(current[0][1]) if current and len(current[0]) > 1 else None
+        prior = stored_stamp(current[0][1]) if current and len(current[0]) > 1 else None
         if prior is not None and stamp <= prior:
             logger.info("ETR NFL Main update skipped: no newer provider timestamp")
             return False
@@ -479,7 +482,7 @@ def _authenticate(services: Services, state: NflState) -> bool:
 def _request_page(services: Services, etr: EtrService, source: str) -> EtrPage | None:
     with _nfl_step("transport"):
         logger.info("ETR NFL %s fetch started", source)
-        response = etr.get(_MAIN_URL if source == "Main" else _SHOWDOWN_URL)
+        response = etr.get({"Main": _MAIN_URL, "Mini": MINI_URL}.get(source, _SHOWDOWN_URL))
         if _record_terminal(services, etr):
             return None
         response.raise_for_status()

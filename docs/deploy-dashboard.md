@@ -130,6 +130,7 @@ three private R2 objects in one bucket. The uploader owns the writes; the Worker
   | --- | --- |
   | `browser_snapshot.json` | `/api/snapshot` (NBA) |
   | `nfl_main.json` | `/api/nfl/main` |
+  | `nfl_mini.json` | `/api/nfl/mini` |
   | `nfl_showdown.json` | `/api/nfl/showdown` |
 
   The NFL files are described in `docs/browser-snapshot.md#nfl-files`. On the deployed site an NFL 404 shows "no NFL

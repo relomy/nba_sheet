@@ -215,7 +215,7 @@ describe("newer NFL data", () => {
 
     await click("Load");
 
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/nfl/main", "/api/nfl/showdown"]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/nfl/main", "/api/nfl/mini", "/api/nfl/showdown"]);
     expect(notice()).toBe("");
     expect(announced("Loaded the newer projections.")).toBe(true);
     expect(screen.queryByText("Sample Quarterback")).toBeNull();
@@ -245,7 +245,7 @@ describe("newer NFL data", () => {
     routes["/api/nfl/main"] = routes["/api/nfl/showdown"] = new Response("Forbidden", { status: 403 });
     await returnToTab();
 
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/nfl/main", "/api/nfl/showdown"]);
+    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/nfl/main", "/api/nfl/mini", "/api/nfl/showdown"]);
     expect(notice()).toBe("");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText("Sample Quarterback")).toBeDefined();
@@ -257,7 +257,7 @@ describe("switching sports", () => {
   const switchTo = async (sport: "NBA" | "NFL") => { await click(sport); await settle(); };
 
   // StrictMode, on in tests as on the dev server, runs NFL's first load twice.
-  const FIRST_LOOK = ["/api/nfl/main", "/api/nfl/showdown", "/api/nfl/main", "/api/nfl/showdown"];
+  const FIRST_LOOK = ["/api/nfl/main", "/api/nfl/mini", "/api/nfl/showdown", "/api/nfl/main", "/api/nfl/mini", "/api/nfl/showdown"];
 
   it("asks for nothing more on a first look at NFL, even after the tab was away, or on a switch with it never away", async () => {
     await start();
@@ -284,7 +284,7 @@ describe("switching sports", () => {
 
     await switchTo("NFL");
 
-    expect(asked()).toEqual(["/api/snapshot", "/api/nfl/main", "/api/nfl/showdown"]);
+    expect(asked()).toEqual(["/api/snapshot", "/api/nfl/main", "/api/nfl/mini", "/api/nfl/showdown"]);
     expect(notice()).toContain("Newer projections available");
   });
 
@@ -293,11 +293,11 @@ describe("switching sports", () => {
     await openNfl();
     routes["/api/snapshot"] = newer;
     await returnToTab();
-    expect(asked()).toEqual(["/api/nfl/main", "/api/nfl/showdown"]);
+    expect(asked()).toEqual(["/api/nfl/main", "/api/nfl/mini", "/api/nfl/showdown"]);
 
     await switchTo("NBA");
 
-    expect(asked()).toEqual(["/api/nfl/main", "/api/nfl/showdown", "/api/snapshot"]);
+    expect(asked()).toEqual(["/api/nfl/main", "/api/nfl/mini", "/api/nfl/showdown", "/api/snapshot"]);
     expect(notice()).toContain("Newer lineup available");
   });
 });

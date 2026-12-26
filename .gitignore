@@ -58,4 +58,5 @@ etr_browser_profile/
 /etr_*.lock
 .claude/
 !web/fixtures/synthetic-nfl-main.json
+!web/fixtures/synthetic-nfl-mini.json
 !web/fixtures/synthetic-nfl-showdown.json

@@ -6,7 +6,7 @@ import json
 import logging
 import math
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from pathlib import Path
 from zoneinfo import ZoneInfo
 
@@ -19,7 +19,7 @@ NFL_FILE_VERSION = 1
 logger = logging.getLogger(__name__)
 
 # Main shows ETR's own update time; Showdown has none, so its time is when we fetched it.
-_TIME_KIND = {"Main": "etr_updated_at", "Showdown": "fetched_at"}
+_TIME_KIND = {"Main": "etr_updated_at", "Mini": "etr_updated_at", "Showdown": "fetched_at"}
 _MAIN_FIELDS = {
     "player": "player",
     "position": "position",
@@ -45,7 +45,19 @@ _SHOWDOWN_FIELDS = {
     "cpt_salary": "cptSalary",
     "cpt_projection": "cptProjection",
 }
-_FIELDS = {"Main": _MAIN_FIELDS, "Showdown": _SHOWDOWN_FIELDS}
+# The early, afternoon and Saturday slates have one ownership number and no floor; each list has its own update time.
+_MINI_FIELDS = {
+    "player": "player",
+    "position": "position",
+    "team": "team",
+    "opponent": "opponent",
+    "slate": "slate",
+    "salary": "salary",
+    "projection": "projection",
+    "ceiling": "ceiling",
+    "own": "ownership",
+}
+_FIELDS = {"Main": _MAIN_FIELDS, "Mini": _MINI_FIELDS, "Showdown": _SHOWDOWN_FIELDS}
 
 
 def _points_per_1k(salary: object, projection: object) -> float | None:
@@ -74,7 +86,18 @@ def _readable(name: str, value: object) -> object:
 def _row(source: str, player: dict) -> dict:
     row = {name: _readable(name, player.get(key)) for name, key in _FIELDS[source].items()}
     row["points_per_1k"] = _points_per_1k(row["salary"], row["projection"])
+    if source == "Mini" and (updated := _updated_at(player)) is not None:
+        row["updated_at"] = updated.isoformat()
     return row
+
+
+def _updated_at(player: dict) -> datetime | None:
+    """The time of the list a Mini row came from, when the row has a readable one."""
+    try:
+        stamp = datetime.fromisoformat(player["updatedAt"])
+    except (KeyError, TypeError, ValueError):
+        return None
+    return stamp if stamp.utcoffset() is not None else None
 
 
 def _teams(row: dict) -> tuple[str, str]:
@@ -88,7 +111,7 @@ def _teams(row: dict) -> tuple[str, str]:
 
 def _pairs(source: str, rows: list[dict]) -> list[tuple[str, str]]:
     """Each row's game as two team codes, or a blank pair: Main names its opponent, Showdown only has a two-team slate."""
-    if source == "Main":
+    if source in ("Main", "Mini"):
         return [_teams(row) for row in rows]
     slate_teams: dict[object, set[str]] = {}
     for row in rows:
@@ -101,13 +124,22 @@ def _pairs(source: str, rows: list[dict]) -> list[tuple[str, str]]:
     return [pairs.get(row.get("slate"), ("", "")) for row in rows]
 
 
+def _search_dates(saved: NflSaved, rows: list[dict]) -> list[date]:
+    """The ET date each row's kickoff search starts on: the file's time, or for Mini the row's own list's time.
+
+    A Mini list's own time keeps an old list left on the page on its old kickoffs.
+    """
+    own = [_updated_at(row) if saved.source == "Mini" else None for row in rows]
+    return [(stamp or saved.time).astimezone(ZoneInfo("America/New_York")).date() for stamp in own]
+
+
 def _kickoffs(saved: NflSaved, rows: list[dict], schedule: Schedule) -> list[str | None]:
     """Each row's kickoff as UTC text; unknown, or a game the schedule lacks, is ``None``."""
-    since = saved.time.astimezone(ZoneInfo("America/New_York")).date()
+    dates = _search_dates(saved, rows)
     pairs = _pairs(saved.source, rows)
     for code in sorted({code for pair in pairs for code in pair if code and code not in schedule.teams}):
         logger.warning("NFL_SCHEDULE_UNKNOWN_TEAM team=%s", code)
-    kickoffs = [schedule.kickoff(*pair, since) if all(pair) else None for pair in pairs]
+    kickoffs = [schedule.kickoff(*pair, since) if all(pair) else None for pair, since in zip(pairs, dates, strict=True)]
     return [kickoff.astimezone(UTC).isoformat() if isinstance(kickoff, datetime) else None for kickoff in kickoffs]
 
 

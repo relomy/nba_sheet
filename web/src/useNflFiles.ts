@@ -3,7 +3,7 @@ import type { NflFile, NflSource } from "./nfl";
 import { fetchNfl, type PublishedNfl } from "./nfl-loader";
 import type { NflFiles } from "./newer-data";
 
-export const SOURCES: NflSource[] = ["main", "showdown"];
+export const SOURCES: NflSource[] = ["main", "mini", "showdown"];
 
 export type NflResults = Partial<Record<NflSource, PublishedNfl>>;
 
@@ -20,7 +20,7 @@ export async function latestNfl(previous: NflFiles | null): Promise<NflFiles | n
   return files.length ? { ...previous, ...Object.fromEntries(files) } : null;
 }
 
-/** Loads both NFL sources, each independently of the other. */
+/** Loads the three NFL sources, each independently of the other. */
 export function useNflFiles() {
   const [results, setResults] = useState<NflResults>({});
   const mounted = useRef(true);

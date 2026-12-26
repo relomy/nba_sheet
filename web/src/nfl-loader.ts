@@ -15,7 +15,8 @@ function failed(cause: unknown, notice: string): PublishedNfl {
 /** The example data exists only on the dev server: the deployed build drops this branch and the fixtures with it. */
 async function devExample(source: NflSource): Promise<PublishedNfl> {
   if (!import.meta.env.DEV) return { status: "unpublished" };
-  const example = source === "main" ? await import("../fixtures/synthetic-nfl-main.json") : await import("../fixtures/synthetic-nfl-showdown.json");
+  const example = source === "main" ? await import("../fixtures/synthetic-nfl-main.json")
+    : source === "mini" ? await import("../fixtures/synthetic-nfl-mini.json") : await import("../fixtures/synthetic-nfl-showdown.json");
   return { status: "example", file: parseNflFile(example.default, source) };
 }
 

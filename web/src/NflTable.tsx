@@ -11,7 +11,7 @@ import { kickoffStyle, Matchup, opponentCell, StackedCell } from "./NflCell";
 import { firstDirection, PlayerName, SortHeader, type Sort } from "./table-parts";
 import type { LineupSession } from "./useLineupSession";
 
-const SORT_LABELS = Object.fromEntries([...SORT_OPTIONS.main, ...SORT_OPTIONS.showdown]);
+const SORT_LABELS = Object.fromEntries([...SORT_OPTIONS.main, ...SORT_OPTIONS.mini, ...SORT_OPTIONS.showdown]);
 
 export type NflFilters = { query: string; position: string; sort: Sort };
 export const NO_FILTERS: NflFilters = { query: "", position: "All", sort: { key: "projection", direction: "desc" } };
@@ -38,7 +38,7 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filter
   const position = positions.includes(filters.position) ? filters.position : "All";
 
   // Ownership is judged on the whole slate, never on the filtered rows.
-  const showOwnership = source === "main" || !ownershipAllZero(published);
+  const showOwnership = source !== "showdown" || !ownershipAllZero(published);
   const offered = (key: string) => showOwnership || !OWNERSHIP_KEYS.has(key);
   const sort: Sort = offered(chosen.key) ? chosen : NO_FILTERS.sort;
 
@@ -63,9 +63,9 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filter
 
   const columns = NFL_COLUMNS[source].filter((column) => offered(column.key));
   const groups = phoneGroups(source, sort.key, showOwnership);
-  const kickoff = kickoffStyle(published, phone, source !== "main");
+  const kickoff = kickoffStyle(published, phone, source === "showdown");
 
-  return <div className={`nfl-body nfl-${source}${showOwnership ? "" : " nfl-no-own"}`}>
+  return <div className={`nfl-body nfl-${source === "mini" ? "main" : source}${showOwnership ? "" : " nfl-no-own"}`}>
     <div className="sheet-controls">
       <label className="sheet-search"><Search size={16} aria-hidden="true" /><input ref={searchRef} type="search" aria-label="Search NFL players" placeholder="Search" autoComplete="off" aria-keyshortcuts="/" value={query} onChange={(event) => onFilters({ ...filters, query: event.target.value })} /></label>
       {phone && <label className="sheet-sort"><span>Sort</span><select className="sheet-select" value={sort.key} onChange={(event) => onFilters({ ...filters, sort: { key: event.target.value, direction: firstDirection(event.target.value) } })}>{SORT_OPTIONS[source].filter(([key]) => offered(key)).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>}

@@ -34,6 +34,7 @@ export function NflRoster({ slate, picks, session: { players, source, builtIn },
   const out = mine ? builtIn.filter(({ player }) => !ids.has(player.id)) : [];
   const columns = showOwnership ? 5 : 4;
   const kickoff = kickoffStyle(slate.rows, phone, showdown);
+  const mini = slate.source === "mini";
   return <>
     {!phone && <div className="nba-legend nba-keyrow"><span>Select a player to edit</span></div>}
     <table className={`sheet-table nba-table nba-roster nfl-roster${showdown ? "" : " nfl-roster-main"}`} aria-label={`${mine ? "Mine" : "Built-in"} lineup`}>
@@ -42,7 +43,7 @@ export function NflRoster({ slate, picks, session: { players, source, builtIn },
         <th scope="col" className="sheet-who">Player</th>
         <th scope="col" className="nba-col-salary">Salary<small>/$1K</small></th>
         <th scope="col" className="nba-col-proj">Proj<small>ceil</small></th>
-        {showOwnership && <th scope="col" className="nba-col-own">Own<small>{showdown ? "CPT" : "large"}</small></th>}
+        {showOwnership && <th scope="col" className="nba-col-own">Own{!mini && <small>{showdown ? "CPT" : "large"}</small>}</th>}
       </tr></thead>
       <tbody>{picks.map(({ slot, player }) => {
         // `player` holds the slot's numbers; `held` holds the user's own choices about them.
@@ -69,7 +70,7 @@ export function NflRoster({ slate, picks, session: { players, source, builtIn },
             <td>{salaryText(player.salary)}<small><span className="sr-only">Points per $1K </span>{(player.projection / (player.salary / 1000)).toFixed(2)}</small></td>
             <td><span className={edited ? "nba-edited" : undefined}>{oneDecimal(player.projection)}{edited && <span className="sr-only"> edited</span>}</span>
               <small>{captain ? "1.5×" : formatNfl(row.ceiling, "number")}</small></td>
-            {showOwnership && <td>{formatNfl(row[showdown ? "total_own" : "small_own"], "percent")}<small>{formatNfl(row[showdown ? "cpt_own" : "large_own"], "percent")}</small></td>}
+            {showOwnership && <td>{formatNfl(row[showdown ? "total_own" : mini ? "own" : "small_own"], "percent")}{!mini && <small>{formatNfl(row[showdown ? "cpt_own" : "large_own"], "percent")}</small>}</td>}
           </tr>
           {isOpen && <tr className="nba-panel-row"><td colSpan={columns}><PlayerPanel player={held} source={source.get(player.id)!} actions={actions} showdown={showdownPanel(slate, players, player.id)} /></td></tr>}
         </Fragment>;
