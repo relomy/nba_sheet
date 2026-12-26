@@ -4,7 +4,7 @@
 - Make the smallest safe change that solves the request; prefer editing
   existing code over adding abstractions, and keep unrelated refactors out.
 - Ask before changing downstream outputs or integrations, or anything outside
-  this repo (including `dfs-common`, a private git dependency — see
+  this repo (including `dfs-common`, a git dependency — see
   `docs/TESTING.md`).
 
 ## Before reporting completion
