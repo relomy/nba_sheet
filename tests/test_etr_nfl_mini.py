@@ -95,6 +95,19 @@ def test_one_unreadable_list_does_not_stop_the_others(nfl_state, caplog):
     assert "ETR NFL Mini list skipped: slate='Afternoon Slate'" in caplog.text
 
 
+def test_a_list_that_shares_a_data_id_with_a_skipped_list_keeps_its_own_rows(nfl_state):
+    other = mini_list("FanDuel NFL DFS Projections - Early Slate", [mini_row("Fan", "AAA", "BBB")], dataset_id=5)
+    unnamed = mini_list("DraftKings Other", [mini_row("Odd", "AAA", "BBB")], dataset_id=5)
+    mine = mini_list(f"{PREFIX}Early Slate", EARLY, dataset_id=5)
+
+    fetch(nfl_state, other + unnamed + mine)
+
+    assert [(p["slate"], p["player"]) for p in saved()["players"]] == [
+        ("Early Slate", "Ann Early"),
+        ("Early Slate", "Bob Early"),
+    ]
+
+
 @pytest.mark.parametrize("html", [mini_list(f"{PREFIX}Saturday", [{"message": "x"}], dataset_id=1), "<html>x</html>"])
 def test_no_readable_list_keeps_the_last_saved_data(nfl_state, html):
     fetch(nfl_state, PAGE)

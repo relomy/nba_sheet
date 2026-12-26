@@ -54,11 +54,12 @@ def _mini_lists(html: str) -> list[_MiniList]:
     soup = BeautifulSoup(html, "html.parser")
     found, seen = [], {}
     for section in soup.select(".dk-early-late-weekly-projections[data-id]"):
+        # Every list with this ID counts, taken or not: the index is its place among that ID's datasets on the page.
+        dataset_id = str(section["data-id"])
+        index = seen[dataset_id] = seen.get(dataset_id, -1) + 1
         title = str(section.get("data-title") or "").strip()
         if not title.startswith("DraftKings"):
             continue
-        dataset_id = str(section["data-id"])
-        index = seen[dataset_id] = seen.get(dataset_id, -1) + 1
         name = title.removeprefix(_MINI_TITLE_PREFIX).strip() if title.startswith(_MINI_TITLE_PREFIX) else ""
         try:
             stamp = datetime.fromisoformat(str(section["data-updated-at"]))
