@@ -117,7 +117,7 @@ a valid Access token.
 ## Snapshot object
 
 The uploader (`docs/browser-snapshot.md#upload`) and the dashboard Worker share
-three private R2 objects in one bucket. The uploader owns the writes; the Worker only reads.
+four private R2 objects in one bucket. The uploader owns the writes; the Worker only reads.
 
 - **Bucket:** `nba-sheet-snapshot`, named in `wrangler.jsonc`; the uploader's
   `R2_BUCKET` must be the same. Create it (no jurisdiction) before the first

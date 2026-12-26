@@ -3,7 +3,9 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import main from "../fixtures/synthetic-nfl-main.json";
 import mini from "../fixtures/synthetic-nfl-mini.json";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
+import { parseNflFile } from "./nfl";
 import { fetchNfl } from "./nfl-loader";
+import { NflSlatePicker } from "./NflSlatePicker";
 import { SolvingWorker } from "./nba-test-helpers";
 import { NflView } from "./NflView";
 
@@ -51,7 +53,7 @@ describe("other slates in the menu", () => {
     await show();
 
     expect(within(menu()).getAllByRole("group").map((item) => item.getAttribute("label"))).toEqual(["Other slates", "Showdown"]);
-    expect(names("Other slates")).toEqual(["Afternoon Slate", "Early Slate", "Saturday"]);
+    expect(names("Other slates")).toEqual(["Saturday", "Early Slate", "Afternoon Slate"]);
     expect(within(menu()).getAllByRole("option")[0].textContent).toBe("Main slate");
   });
 
@@ -59,12 +61,12 @@ describe("other slates in the menu", () => {
     files["/api/nfl/mini"] = slates({ "Early Slate": EARLY_LAST, "Afternoon Slate": AFTERNOON_LAST, Saturday: SATURDAY_LAST });
     vi.setSystemTime(Date.parse(SATURDAY_LAST) - 1);
     await show();
-    expect(names("Other slates")).toEqual(["Afternoon Slate", "Early Slate", "Saturday"]);
+    expect(names("Other slates")).toEqual(["Saturday", "Early Slate", "Afternoon Slate"]);
     cleanup();
 
     vi.setSystemTime(Date.parse(SATURDAY_LAST));
     await show();
-    expect(names("Other slates")).toEqual(["Afternoon Slate", "Early Slate"]);
+    expect(names("Other slates")).toEqual(["Early Slate", "Afternoon Slate"]);
   });
 
   it("use the latest known kickoff when only some are known, and leave out a slate with none", async () => {
@@ -76,11 +78,18 @@ describe("other slates in the menu", () => {
     vi.setSystemTime(Date.parse(EARLY_LAST) - 1000);
     await show();
 
-    expect(names("Other slates")).toEqual(["Afternoon Slate", "Early Slate"]);
+    expect(names("Other slates")).toEqual(["Early Slate", "Afternoon Slate"]);
     cleanup();
     vi.setSystemTime(Date.parse(EARLY_LAST) + 1000);
     await show();
     expect(names("Other slates")).toEqual(["Afternoon Slate"]);
+  });
+
+  it("go by first kickoff, then name, with the one on screen last when its kickoffs are no longer known", async () => {
+    const file = parseNflFile(slates({ "Early Slate": EARLY_LAST, "Afternoon Slate": EARLY_LAST }), "mini");
+    render(<NflSlatePicker value="mini:Saturday" mini={{ status: "loaded", file }} showdown={undefined} now={Date.now()} onChange={() => {}} />);
+
+    expect(names("Other slates")).toEqual(["Afternoon Slate", "Early Slate", "Saturday"]);
   });
 
   it.each([
@@ -133,9 +142,9 @@ describe("an other slate on screen", () => {
     await tick(60_000);
 
     expect(menu().value).toBe("mini:Saturday");
-    expect(names("Other slates")).toEqual(["Afternoon Slate", "Early Slate", "Saturday"]);
+    expect(names("Other slates")).toEqual(["Saturday", "Early Slate", "Afternoon Slate"]);
     await choose("main");
-    expect(names("Other slates")).toEqual(["Afternoon Slate", "Early Slate"]);
+    expect(names("Other slates")).toEqual(["Early Slate", "Afternoon Slate"]);
   });
 
   it("shows its own list's update time, not the latest one", async () => {

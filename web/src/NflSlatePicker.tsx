@@ -1,5 +1,5 @@
 import { nflSlates, type NflPlayer } from "./nfl";
-import { gameLabel, gameStarted, listedMinis, MAIN_KEY, miniKey, showdownKey } from "./nfl-lineup";
+import { firstKickoff, gameLabel, gameStarted, listedMinis, MAIN_KEY, miniKey, showdownKey } from "./nfl-lineup";
 import type { PublishedNfl } from "./nfl-loader";
 import { fileOf } from "./useNflFiles";
 import { usePhone } from "./table-parts";
@@ -10,13 +10,15 @@ const gamesByStart = (games: string[], players: NflPlayer[], now: number): strin
 
 /**
  * The other slates to list: those whose last game has not kicked off, and the one on screen, which stays until another
- * is chosen. The group is left out when there are none.
+ * is chosen. In order of first known kickoff, then name; a slate with no known kickoff is last. The group is left out
+ * when there are none.
  */
 function otherSlates(value: string, mini: PublishedNfl | undefined, now: number): string[] {
   const file = fileOf(mini);
   const names = new Set(file ? listedMinis(file.players, now) : []);
   if (value.startsWith(miniKey(""))) names.add(value.slice(miniKey("").length));
-  return [...names].sort();
+  const start = (name: string) => firstKickoff(name, file?.players ?? []) ?? Number.MAX_SAFE_INTEGER;
+  return [...names].sort((a, b) => start(a) - start(b) || a.localeCompare(b));
 }
 
 /** One menu for the Main slate, the other classic slates and every Showdown game. */

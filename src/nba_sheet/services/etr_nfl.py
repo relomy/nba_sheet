@@ -111,7 +111,7 @@ def _open_windows(eastern: datetime) -> list[tuple[str, str]]:
     """Every open window, the one that started first first: Mini's overlaps Main's or Showdown's without closing it."""
     day = eastern.weekday()
     mini = mini_window(eastern, (*_SHOWDOWN_WINDOWS[day], *_MAIN_WINDOWS[day]), _LAST_WINDOW_DURATION)
-    return sorted(window for window in (_scheduled_source(eastern), mini) if window)
+    return sorted((window for window in (_scheduled_source(eastern), mini) if window), key=lambda window: window[1])
 
 
 def _cell(value: object) -> str:
@@ -447,7 +447,7 @@ def _authenticate(services: Services, state: NflState) -> bool:
 def _request_page(services: Services, etr: EtrService, source: str) -> EtrPage | None:
     with _nfl_step("transport"):
         logger.info("ETR NFL %s fetch started", source)
-        response = etr.get({"Main": _MAIN_URL, "Mini": MINI_URL}.get(source, _SHOWDOWN_URL))
+        response = etr.get({"Main": _MAIN_URL, "Mini": MINI_URL, "Showdown": _SHOWDOWN_URL}[source])
         if _record_terminal(services, etr):
             return None
         response.raise_for_status()

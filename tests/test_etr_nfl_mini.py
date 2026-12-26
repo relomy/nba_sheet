@@ -95,6 +95,19 @@ def test_one_unreadable_list_does_not_stop_the_others(nfl_state, caplog):
     assert "ETR NFL Mini list skipped: slate='Afternoon Slate'" in caplog.text
 
 
+@pytest.mark.parametrize("decoded", ["[]", "null", '{"rows": 3}'], ids=["a list", "null", "rows is a number"])
+def test_a_malformed_dataset_skips_only_its_own_list(nfl_state, caplog, decoded):
+    broken = mini_list(f"{PREFIX}Afternoon Slate", [], dataset_id=14).replace(
+        json.dumps(json.dumps({"rows": []})), json.dumps(decoded)
+    )
+    caplog.set_level("WARNING", logger="nba_sheet.services.etr_nfl_mini")
+
+    fetch(nfl_state, broken + PAGE)
+
+    assert {p["slate"] for p in saved()["players"]} == {"Early Slate", "Saturday"}
+    assert "ETR NFL Mini list skipped: slate='Afternoon Slate'" in caplog.text
+
+
 def test_a_list_that_shares_a_data_id_with_a_skipped_list_keeps_its_own_rows(nfl_state):
     other = mini_list("FanDuel NFL DFS Projections - Early Slate", [mini_row("Fan", "AAA", "BBB")], dataset_id=5)
     unnamed = mini_list("DraftKings Other", [mini_row("Odd", "AAA", "BBB")], dataset_id=5)
@@ -108,16 +121,25 @@ def test_a_list_that_shares_a_data_id_with_a_skipped_list_keeps_its_own_rows(nfl
     ]
 
 
-@pytest.mark.parametrize("html", [mini_list(f"{PREFIX}Saturday", [{"message": "x"}], dataset_id=1), "<html>x</html>"])
-def test_no_readable_list_keeps_the_last_saved_data(nfl_state, html):
+def test_a_page_of_message_rows_ends_quietly_as_not_published_and_keeps_the_last_saved_data(nfl_state, caplog):
+    fetch(nfl_state, PAGE)
+    before = MINI_PATH().read_bytes()
+    caplog.set_level("INFO", logger="nba_sheet.services.etr_nfl_page")
+
+    fetch(nfl_state, mini_list(f"{PREFIX}Saturday", [{"message": "x"}], dataset_id=1), at=SATURDAY + timedelta(days=1))
+
+    assert "ETR NFL Mini projections are not published yet" in caplog.text
+    assert MINI_PATH().read_bytes() == before
+
+
+def test_a_page_with_no_list_at_all_raises_and_keeps_the_last_saved_data(nfl_state):
     fetch(nfl_state, PAGE)
     before = MINI_PATH().read_bytes()
 
-    try:
-        fetch(nfl_state, html, at=SATURDAY + timedelta(days=1))
-    except ValueError as error:
-        assert "Mini" in str(error)
+    with pytest.raises(ValueError, match="Missing DraftKings NFL Mini datasets") as raised:
+        fetch(nfl_state, "<html>x</html>", at=SATURDAY + timedelta(days=1))
 
+    assert raised.value.__notes__ == ["ETR NFL step failed: parse"]
     assert MINI_PATH().read_bytes() == before
 
 
@@ -191,6 +213,21 @@ def test_a_mini_start_does_not_close_the_main_window_that_was_open(day, hour, mi
 
     assert etr_nfl._scheduled_source(at) == ("Main", main_window)
     assert [source for source, _ in etr_nfl._open_windows(at)] == ["Main", "Mini"]
+
+
+def test_open_windows_are_ordered_by_start_not_by_source_name(monkeypatch):
+    monkeypatch.setattr(etr_nfl, "_MAIN_WINDOWS", ((),) * 7)
+
+    assert [source for source, _ in etr_nfl._open_windows(SATURDAY)] == ["Showdown", "Mini"]
+
+
+def test_an_unknown_source_raises_before_the_page_is_requested():
+    services, etr = Mock(), Mock()
+
+    with pytest.raises(KeyError):
+        etr_nfl._request_page(services, etr, "Other")
+
+    etr.get.assert_not_called()
 
 
 def test_a_mini_window_closes_when_the_next_window_of_any_source_starts():

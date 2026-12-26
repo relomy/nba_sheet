@@ -72,13 +72,19 @@ def _mini_lists(html: str) -> list[_MiniList]:
     return found
 
 
+def _row_list(dataset: object) -> list:
+    """The dataset's rows; none when it, or its ``rows``, has another shape."""
+    rows = dataset.get("rows") if isinstance(dataset, dict) else None
+    return rows if isinstance(rows, list) else []
+
+
 def _mini_rows(html: str, dataset_id: str, index: int) -> list[dict]:
     pattern = rf'\bPROJECTION_DATASET_{re.escape(dataset_id)}\s*=\s*JSON\.parse\(\s*("(?:\\.|[^"\\])*")\s*\)'
     matches = re.findall(pattern, html)
     if index >= len(matches):
         raise ValueError("Missing NFL Mini projection rows")
-    rows = json.loads(json.loads(matches[index])).get("rows")
-    players = [row for row in rows if isinstance(row, dict) and isinstance(row.get("player"), str)] if rows else []
+    rows = _row_list(json.loads(json.loads(matches[index])))
+    players = [row for row in rows if isinstance(row, dict) and isinstance(row.get("player"), str)]
     if not players:
         raise ValueError("NFL Mini dataset contains no players")
     # A row whose opponent is not in the list is left out: ETR can leave a stray row from another slate in it.
