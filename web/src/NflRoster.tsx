@@ -4,8 +4,8 @@ import type { LineupPick } from "./model";
 import { PlayerPanel, StateMark, type RowEditor } from "./NbaPlayer";
 import { formatNfl, ownershipAllZero } from "./nfl";
 import type { NflSlate } from "./nfl-lineup";
-import { kickoffDays, oneDecimal, salaryText } from "./nfl-view-model";
-import { Matchup } from "./NflCell";
+import { oneDecimal, salaryText } from "./nfl-view-model";
+import { kickoffStyle, Matchup } from "./NflCell";
 import { isEdited } from "./nba";
 import { OutList } from "./LineupLayout";
 import { PlayerName, shortName } from "./table-parts";
@@ -33,8 +33,7 @@ export function NflRoster({ slate, picks, session: { players, source, builtIn },
   const ids = new Set(picks.map(({ player }) => player.id));
   const out = mine ? builtIn.filter(({ player }) => !ids.has(player.id)) : [];
   const columns = showOwnership ? 5 : 4;
-  // Only Main rows show a kickoff; a two-team Showdown has it in its label.
-  const kickoff = showdown ? null : { days: kickoffDays(slate.rows), short: phone };
+  const kickoff = kickoffStyle(slate.rows, phone, showdown);
   return <>
     {!phone && <div className="nba-legend nba-keyrow"><span>Select a player to edit</span></div>}
     <table className="sheet-table nba-table nba-roster nfl-roster" aria-label={`${mine ? "Mine" : "Built-in"} lineup`}>
