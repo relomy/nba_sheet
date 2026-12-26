@@ -2,16 +2,12 @@
 
 from __future__ import annotations
 
-import fcntl
 import hashlib
 import json
 import logging
 import re
-from collections.abc import Callable
 from contextlib import contextmanager
-from dataclasses import dataclass
 from datetime import UTC, datetime, time, timedelta
-from pathlib import Path
 from typing import TYPE_CHECKING
 from zoneinfo import ZoneInfo
 
@@ -19,10 +15,10 @@ from bs4 import BeautifulSoup
 
 from nba_sheet import config
 from nba_sheet.services.etr_cooldown import LOGIN_FAILED
-from nba_sheet.services.etr_nfl_mini import MINI_URL, MINI_WINDOWS, MissingMiniDataset, mini_dataset
+from nba_sheet.services.etr_nfl_mini import MINI_URL, MissingMiniDataset, mini_dataset, mini_window
 from nba_sheet.services.etr_nfl_page import EtrPage, handle_unparsed_page
 from nba_sheet.services.etr_nfl_stamp import stored_stamp
-from nba_sheet.services.file_handler import atomic_write_text
+from nba_sheet.services.etr_nfl_state import NflState
 from nba_sheet.services.implementations.etr import browser_login
 from nba_sheet.services.implementations.etr.classifier import EtrPageCategory
 from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS
@@ -93,11 +89,7 @@ def is_nfl_season(eastern: datetime) -> bool:
 def _latest_window(eastern: datetime) -> tuple[str, datetime, datetime] | None:
     """Source, start and close of today's latest window to have started. Main wins a shared start time."""
     day = eastern.weekday()
-    sources = (
-        dict.fromkeys(_SHOWDOWN_WINDOWS[day], "Showdown")
-        | dict.fromkeys(MINI_WINDOWS[day], "Mini")
-        | dict.fromkeys(_MAIN_WINDOWS[day], "Main")
-    )
+    sources = dict.fromkeys(_SHOWDOWN_WINDOWS[day], "Showdown") | dict.fromkeys(_MAIN_WINDOWS[day], "Main")
     scheduled = max((start for start in sources if start <= eastern.time()), default=None)
     if scheduled is None:
         return None
@@ -115,45 +107,11 @@ def _scheduled_source(eastern: datetime) -> tuple[str, str] | None:
     return latest[0], latest[1].isoformat()
 
 
-@dataclass(frozen=True)
-class NflState:
-    """NFL attempt storage and locks for browser exclusion and sheet publication."""
-
-    cooldown_path: Path
-    browser_lock_path: str
-    write_saved: Callable[[str | Path, str], None] = atomic_write_text
-
-    def _claim_path(self) -> Path:
-        return self.cooldown_path.with_suffix(".nfl-window.txt")
-
-    def window_claimed(self, window: str) -> bool:
-        try:
-            return self._claim_path().read_text(encoding="utf-8") >= window
-        except FileNotFoundError:
-            return False
-
-    def claim_window(self, window: str) -> bool:
-        """Save the attempt before contacting ETR while holding the NFL attempt lock."""
-        if self.window_claimed(window):
-            return False
-        path = self._claim_path()
-        path.parent.mkdir(parents=True, exist_ok=True)
-        atomic_write_text(path, window)
-        return True
-
-    def browser_lock(self):
-        return browser_login.acquire_lock(self.browser_lock_path)
-
-    def attempt_lock(self):
-        self.cooldown_path.parent.mkdir(parents=True, exist_ok=True)
-        return browser_login.acquire_lock(str(self.cooldown_path.with_suffix(".nfl-attempt.lock")))
-
-    @contextmanager
-    def publication_lock(self):
-        path = self.cooldown_path.with_suffix(".nfl-publish.lock")
-        with path.open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)
-            yield
+def _open_windows(eastern: datetime) -> list[tuple[str, str]]:
+    """Every open window, the one that started first first: Mini's overlaps Main's or Showdown's without closing it."""
+    day = eastern.weekday()
+    mini = mini_window(eastern, (*_SHOWDOWN_WINDOWS[day], *_MAIN_WINDOWS[day]), _LAST_WINDOW_DURATION)
+    return sorted(window for window in (_scheduled_source(eastern), mini) if window)
 
 
 def _cell(value: object) -> str:
@@ -365,24 +323,30 @@ def _nfl_step(stage: str):
         raise
 
 
+def _unclaimed_window(eastern: datetime, state: NflState) -> tuple[str, str] | None:
+    """The first open window not yet attempted; a claimed one is silent, as every later run of it lands here."""
+    return next(
+        ((source, window) for source, window in _open_windows(eastern) if not state.window_claimed(window, source)),
+        None,
+    )
+
+
 def publish_nfl_projections(services: Services, now: datetime, *, state: NflState | None = None) -> None:
     eastern = now.astimezone(_EASTERN)
     if not is_nfl_season(eastern):
         logger.info("ETR NFL fetch skipped: off-season")
         return
-    scheduled = _scheduled_source(eastern)
+    state = state or NflState(config.etr_cooldown_path(), browser_login.LOCK_PATH)
+    scheduled = _unclaimed_window(eastern, state)
     if scheduled is None:
         return
     source, window = scheduled
-    state = state or NflState(config.etr_cooldown_path(), browser_login.LOCK_PATH)
     page = _attempt_window(services, window, state, source, now)
     if page is not None:
         _publish_nfl(page, source, services.sheet, state, now)
 
 
 def _attempt_window(services: Services, window: str, state: NflState, source: str, now: datetime) -> EtrPage | None:
-    if state.window_claimed(window):  # silent: every later run of an open window lands here
-        return None
     lock = state.attempt_lock()
     if lock is None:
         logger.info("ETR NFL fetch skipped: another NFL attempt is in flight")
@@ -450,7 +414,7 @@ def _fetch_window(services: Services, window: str, state: NflState, source: str,
         return None
     if not _admit_nfl_contact(services, state):
         return None
-    if not state.claim_window(window):
+    if not state.claim_window(window, source):
         logger.info("ETR NFL fetch skipped: window already attempted")
         return None
     _log_if_late(source, window, now)

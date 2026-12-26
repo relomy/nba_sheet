@@ -5,7 +5,8 @@ from __future__ import annotations
 import json
 import logging
 import re
-from datetime import UTC, datetime, time
+from datetime import UTC, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
 from bs4 import BeautifulSoup
 
@@ -14,7 +15,24 @@ logger = logging.getLogger(__name__)
 # The Early Only, Afternoon Only and Saturday slates: Saturday 3:30 PM, Sunday 12:20 PM and 3:25 PM.
 MINI_WINDOWS = ((), (), (), (), (), (time(15, 30),), (time(12, 20), time(15, 25)))
 MINI_URL = "https://establishtherun.com/early-only-and-afternoon-only-dfs-projections/"
+_EASTERN = ZoneInfo("America/New_York")
 _MINI_TITLE_PREFIX = "DraftKings NFL DFS Projections - "
+
+
+def mini_window(eastern: datetime, others: tuple[time, ...], last: timedelta) -> tuple[str, str] | None:
+    """Source and start of the open Mini window: it closes when the next window of any source starts.
+
+    ``others`` are that day's Main and Showdown starts. A Mini window sits inside theirs without ending them, so
+    Main and Showdown keep the time they had before Mini was added.
+    """
+    starts = MINI_WINDOWS[eastern.weekday()]
+    started = max((start for start in starts if start <= eastern.time()), default=None)
+    if started is None:
+        return None
+    opened = datetime.combine(eastern.date(), started, _EASTERN)
+    later = min((start for start in (*starts, *others) if start > started), default=None)
+    closed = datetime.combine(eastern.date(), later, _EASTERN) if later else opened + last
+    return ("Mini", opened.isoformat()) if eastern < closed else None
 
 
 class MissingMiniDataset(ValueError):
