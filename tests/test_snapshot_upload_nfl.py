@@ -220,7 +220,8 @@ def test_the_web_example_data_has_the_builders_shape(source):
     assert {k: v for k, v in example.items() if k != "players"} | {"time": built["time"]} == {
         k: v for k, v in built.items() if k != "players"
     }
-    assert all(set(player) == set(built["players"][0]) for player in example["players"])
+    # A kickoff is the one field the builder adds only when the schedule has the game.
+    assert all(set(player) - {"kickoff"} == set(built["players"][0]) for player in example["players"])
 
 
 def test_values_the_page_cannot_read_become_blank_and_nameless_rows_are_dropped(nba_snapshot):
@@ -237,3 +238,19 @@ def test_values_the_page_cannot_read_become_blank_and_nameless_rows_are_dropped(
     assert player["player"] == "Texty Player"
     assert (player["salary"], player["projection"], player["floor"], player["ceiling"]) == (7000, 12.5, None, None)
     assert player["points_per_1k"] == 1.79
+
+
+def test_run_adds_kickoffs_from_the_schedule_and_publishes_without_one(nba_snapshot, monkeypatch):
+    from nba_sheet.services.nfl_schedule import parse_schedule
+    from tests.nfl_schedule_helpers import schedule_csv
+
+    save_nfl_rows(config.nfl_saved_path("Main"), "Main", datetime(2026, 12, 26, 12, tzinfo=UTC), MAIN)
+    schedule = parse_schedule(schedule_csv("g,2026,REG,17,2026-12-27,Sunday,13:00,DEN,KC"))
+
+    monkeypatch.setattr(snapshot_upload, "load_schedule", lambda *_: schedule)
+    with_times = json.loads(bodies(run())["nfl_main.json"])["players"][0]
+    monkeypatch.setattr(snapshot_upload, "load_schedule", lambda *_: None)
+    without = json.loads(bodies(run())["nfl_main.json"])["players"][0]
+
+    assert with_times["kickoff"] == "2026-12-27T18:00:00+00:00"
+    assert "kickoff" not in without

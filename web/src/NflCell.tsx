@@ -1,5 +1,15 @@
 import { formatNfl, NFL_COLUMNS, type NflPlayer, type NflSource } from "./nfl";
 import type { NflGroup } from "./nfl-columns";
+import { kickoffText, matchup } from "./nfl-view-model";
+
+/** A kickoff to show after a row's matchup: `{ days, short }` when the slate is Main, else none. */
+export type KickoffStyle = { days: boolean; short: boolean } | null;
+
+/** "KC vs DEN · 4:25 PM", kept on one line; the time follows only when `kickoff` is set and the row's is known. */
+export function Matchup({ row, kickoff }: { row: NflPlayer; kickoff: KickoffStyle }) {
+  const time = kickoff ? kickoffText(row, kickoff.days, kickoff.short) : "";
+  return <span className="nfl-nw">{matchup(row)}{time && ` · ${time}`}</span>;
+}
 
 /** One phone column: its first value on top, the rest stacked beneath. */
 export function StackedCell({ source, group, player, sortKey, edited }: {

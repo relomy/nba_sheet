@@ -228,6 +228,11 @@ def nfl_dashboard_path(source: str) -> Path:
     return _path_from_env(f"NBA_SHEET_NFL_{source.upper()}_FILE", repo_file(f"nfl_{source.lower()}.json"))
 
 
+def nfl_schedule_cache_path() -> Path:
+    """Where the uploader keeps its last good copy of the nflverse schedule."""
+    return _path_from_env("NBA_SHEET_NFL_SCHEDULE_FILE", repo_file("nfl_schedule.csv"))
+
+
 def logs_dir_path() -> Path:
     return _path_from_env("NBA_SHEET_LOG_DIR", repo_file("logs"))
 

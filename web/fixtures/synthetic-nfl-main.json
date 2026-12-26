@@ -15,7 +15,8 @@
    "ceiling": 38.9,
    "small_own": 8.5,
    "large_own": 16.0,
-   "points_per_1k": 2.76
+   "points_per_1k": 2.76,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Jasper Testerson",
@@ -28,7 +29,8 @@
    "ceiling": 22.4,
    "small_own": 16.3,
    "large_own": 23.4,
-   "points_per_1k": 2.28
+   "points_per_1k": 2.28,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Juniper Fauxwell",
@@ -41,7 +43,8 @@
    "ceiling": 34.0,
    "small_own": 24.9,
    "large_own": 20.6,
-   "points_per_1k": 2.22
+   "points_per_1k": 2.22,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Bartholomew Montgomery-Featherstonehaugh III",
@@ -54,7 +57,8 @@
    "ceiling": 14.7,
    "small_own": 9.5,
    "large_own": 4.1,
-   "points_per_1k": 1.94
+   "points_per_1k": 1.94,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Quartz Specimen",
@@ -67,7 +71,8 @@
    "ceiling": 32.6,
    "small_own": 29.9,
    "large_own": 26.6,
-   "points_per_1k": 2.72
+   "points_per_1k": 2.72,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Thistle Demo",
@@ -80,7 +85,8 @@
    "ceiling": 37.4,
    "small_own": 27.1,
    "large_own": 15.3,
-   "points_per_1k": 2.54
+   "points_per_1k": 2.54,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Ember Testerson",
@@ -93,7 +99,8 @@
    "ceiling": 17.7,
    "small_own": 10.4,
    "large_own": 17.7,
-   "points_per_1k": 1.88
+   "points_per_1k": 1.88,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "APX Anvils",
@@ -106,7 +113,8 @@
    "ceiling": 16.3,
    "small_own": 21.5,
    "large_own": 1.1,
-   "points_per_1k": 3.21
+   "points_per_1k": 3.21,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Cedar Demo",
@@ -119,7 +127,8 @@
    "ceiling": 23.6,
    "small_own": 25.8,
    "large_own": 19.3,
-   "points_per_1k": 2.74
+   "points_per_1k": 2.74,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Sorrel Placeholder",
@@ -132,7 +141,8 @@
    "ceiling": 22.4,
    "small_own": null,
    "large_own": null,
-   "points_per_1k": 3.0
+   "points_per_1k": 3.0,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Teasel Demo",
@@ -145,7 +155,8 @@
    "ceiling": 23.1,
    "small_own": 12.9,
    "large_own": 7.1,
-   "points_per_1k": 2.04
+   "points_per_1k": 2.04,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Opal Dryrun",
@@ -158,7 +169,8 @@
    "ceiling": 24.9,
    "small_own": 20.1,
    "large_own": 13.2,
-   "points_per_1k": 2.23
+   "points_per_1k": 2.23,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Alder Lorem",
@@ -171,7 +183,8 @@
    "ceiling": 19.6,
    "small_own": 5.6,
    "large_own": 10.2,
-   "points_per_1k": 1.89
+   "points_per_1k": 1.89,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Teasel Sample",
@@ -184,7 +197,8 @@
    "ceiling": 22.9,
    "small_own": 24.7,
    "large_own": 25.4,
-   "points_per_1k": 2.52
+   "points_per_1k": 2.52,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Fennel Pretender",
@@ -197,7 +211,8 @@
    "ceiling": 16.8,
    "small_own": 24.6,
    "large_own": 8.4,
-   "points_per_1k": 2.27
+   "points_per_1k": 2.27,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "BRZ Breezes",
@@ -210,7 +225,8 @@
    "ceiling": 16.1,
    "small_own": 20.5,
    "large_own": 8.4,
-   "points_per_1k": 3.22
+   "points_per_1k": 3.22,
+   "kickoff": "2026-12-20T18:00:00+00:00"
   },
   {
    "player": "Cobalt Demo",
@@ -223,7 +239,8 @@
    "ceiling": 30.2,
    "small_own": 20.0,
    "large_own": 18.4,
-   "points_per_1k": 3.17
+   "points_per_1k": 3.17,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Laurel Lorem",
@@ -236,7 +253,8 @@
    "ceiling": 26.0,
    "small_own": 27.2,
    "large_own": 25.9,
-   "points_per_1k": 2.74
+   "points_per_1k": 2.74,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Tundra Lorem",
@@ -249,7 +267,8 @@
    "ceiling": 18.8,
    "small_own": 19.9,
    "large_own": 15.6,
-   "points_per_1k": 1.91
+   "points_per_1k": 1.91,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Hazel Testerson",
@@ -262,7 +281,8 @@
    "ceiling": 34.5,
    "small_own": 6.4,
    "large_own": 17.6,
-   "points_per_1k": 2.67
+   "points_per_1k": 2.67,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Nutmeg Sample",
@@ -275,7 +295,8 @@
    "ceiling": 9.9,
    "small_own": 10.5,
    "large_own": 11.9,
-   "points_per_1k": 1.51
+   "points_per_1k": 1.51,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Meadow Tryout",
@@ -288,7 +309,8 @@
    "ceiling": 37.9,
    "small_own": 4.9,
    "large_own": 22.7,
-   "points_per_1k": 2.53
+   "points_per_1k": 2.53,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Rowan Tryout",
@@ -301,7 +323,8 @@
    "ceiling": 27.5,
    "small_own": 21.0,
    "large_own": 23.8,
-   "points_per_1k": 2.69
+   "points_per_1k": 2.69,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "CLD Cloudburst",
@@ -314,7 +337,8 @@
    "ceiling": 6.7,
    "small_own": 3.9,
    "large_own": 6.2,
-   "points_per_1k": 1.28
+   "points_per_1k": 1.28,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Ember Tryout",
@@ -327,7 +351,8 @@
    "ceiling": 29.0,
    "small_own": 3.2,
    "large_own": 8.8,
-   "points_per_1k": 3.06
+   "points_per_1k": 3.06,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Harbor Sample",
@@ -340,7 +365,8 @@
    "ceiling": 26.0,
    "small_own": 15.9,
    "large_own": 8.6,
-   "points_per_1k": 2.54
+   "points_per_1k": 2.54,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Opal Scrimmage",
@@ -353,7 +379,8 @@
    "ceiling": 21.7,
    "small_own": 26.8,
    "large_own": 4.6,
-   "points_per_1k": 2.44
+   "points_per_1k": 2.44,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Pebble Fauxwell",
@@ -366,7 +393,8 @@
    "ceiling": 37.7,
    "small_own": 7.2,
    "large_own": 3.8,
-   "points_per_1k": 2.37
+   "points_per_1k": 2.37,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Thistle Specimen",
@@ -379,7 +407,8 @@
    "ceiling": 29.2,
    "small_own": 13.2,
    "large_own": 24.5,
-   "points_per_1k": 2.4
+   "points_per_1k": 2.4,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Cinder Dryrun",
@@ -392,7 +421,8 @@
    "ceiling": 25.8,
    "small_own": 13.8,
    "large_own": 11.5,
-   "points_per_1k": 2.19
+   "points_per_1k": 2.19,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Ginger Fiction",
@@ -405,7 +435,8 @@
    "ceiling": 18.6,
    "small_own": 7.3,
    "large_own": 15.9,
-   "points_per_1k": 2.59
+   "points_per_1k": 2.59,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "DUN Dunes",
@@ -418,7 +449,8 @@
    "ceiling": 15.9,
    "small_own": 17.7,
    "large_own": 2.1,
-   "points_per_1k": 2.61
+   "points_per_1k": 2.61,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Ginger Specimen",
@@ -431,7 +463,8 @@
    "ceiling": 38.3,
    "small_own": 20.0,
    "large_own": 13.2,
-   "points_per_1k": 3.09
+   "points_per_1k": 3.09,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Sage Demo",
@@ -444,7 +477,8 @@
    "ceiling": 25.6,
    "small_own": 14.9,
    "large_own": 4.1,
-   "points_per_1k": 2.41
+   "points_per_1k": 2.41,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Nutmeg Demo",
@@ -457,7 +491,8 @@
    "ceiling": 31.4,
    "small_own": 6.3,
    "large_own": 20.8,
-   "points_per_1k": 2.16
+   "points_per_1k": 2.16,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Pepper Pretender",
@@ -470,7 +505,8 @@
    "ceiling": 17.1,
    "small_own": 18.6,
    "large_own": 15.8,
-   "points_per_1k": 1.98
+   "points_per_1k": 1.98,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Marble Stand-In",
@@ -483,7 +519,8 @@
    "ceiling": 30.3,
    "small_own": 20.1,
    "large_own": 7.3,
-   "points_per_1k": 2.05
+   "points_per_1k": 2.05,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Cedar Lorem",
@@ -496,7 +533,8 @@
    "ceiling": 15.5,
    "small_own": 9.0,
    "large_own": 24.4,
-   "points_per_1k": 2.24
+   "points_per_1k": 2.24,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Maple Proxy",
@@ -509,7 +547,8 @@
    "ceiling": 9.9,
    "small_own": 17.8,
    "large_own": 25.2,
-   "points_per_1k": 1.93
+   "points_per_1k": 1.93,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "ELM Elms",
@@ -522,7 +561,8 @@
    "ceiling": 11.8,
    "small_own": 3.3,
    "large_own": 1.9,
-   "points_per_1k": 3.36
+   "points_per_1k": 3.36,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Nutmeg Tryout",
@@ -535,7 +575,8 @@
    "ceiling": 44.5,
    "small_own": 18.3,
    "large_own": 7.1,
-   "points_per_1k": 3.31
+   "points_per_1k": 3.31,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Quartz Madeup",
@@ -548,7 +589,8 @@
    "ceiling": 24.2,
    "small_own": 16.5,
    "large_own": 20.5,
-   "points_per_1k": 2.71
+   "points_per_1k": 2.71,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Meadow Madeup",
@@ -561,7 +603,8 @@
    "ceiling": 26.8,
    "small_own": 14.6,
    "large_own": 5.8,
-   "points_per_1k": 2.7
+   "points_per_1k": 2.7,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Pepper Stand-In",
@@ -574,7 +617,8 @@
    "ceiling": 22.1,
    "small_own": 1.1,
    "large_own": 14.5,
-   "points_per_1k": 2.18
+   "points_per_1k": 2.18,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Willow Sample",
@@ -587,7 +631,8 @@
    "ceiling": 25.8,
    "small_own": 24.1,
    "large_own": 22.2,
-   "points_per_1k": 2.16
+   "points_per_1k": 2.16,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Laurel Scrimmage",
@@ -600,7 +645,8 @@
    "ceiling": 15.4,
    "small_own": 1.0,
    "large_own": 11.3,
-   "points_per_1k": 1.91
+   "points_per_1k": 1.91,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Ginger Testerson",
@@ -613,7 +659,8 @@
    "ceiling": 16.0,
    "small_own": 24.4,
    "large_own": 8.7,
-   "points_per_1k": 2.84
+   "points_per_1k": 2.84,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "FJD Fjords",
@@ -626,7 +673,8 @@
    "ceiling": 8.5,
    "small_own": 24.3,
    "large_own": 21.6,
-   "points_per_1k": 1.53
+   "points_per_1k": 1.53,
+   "kickoff": "2026-12-22T01:15:00+00:00"
   },
   {
    "player": "Pebble Placeholder",
@@ -639,7 +687,8 @@
    "ceiling": 31.6,
    "small_own": 29.0,
    "large_own": 21.9,
-   "points_per_1k": 2.6
+   "points_per_1k": 2.6,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Harbor Stand-In",
@@ -652,7 +701,8 @@
    "ceiling": 31.6,
    "small_own": 17.3,
    "large_own": 21.2,
-   "points_per_1k": 2.65
+   "points_per_1k": 2.65,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Basil Dryrun",
@@ -665,7 +715,8 @@
    "ceiling": 13.3,
    "small_own": 6.4,
    "large_own": 28.2,
-   "points_per_1k": 1.79
+   "points_per_1k": 1.79,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Bramble Scrimmage",
@@ -678,7 +729,8 @@
    "ceiling": 16.2,
    "small_own": 16.9,
    "large_own": 9.8,
-   "points_per_1k": 2.57
+   "points_per_1k": 2.57,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Ginger Demo",
@@ -691,7 +743,8 @@
    "ceiling": 19.7,
    "small_own": 4.2,
    "large_own": 24.7,
-   "points_per_1k": 2.1
+   "points_per_1k": 2.1,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Willow Placeholder",
@@ -704,7 +757,8 @@
    "ceiling": 18.0,
    "small_own": 28.3,
    "large_own": 20.7,
-   "points_per_1k": 1.98
+   "points_per_1k": 1.98,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Rowan Sample",
@@ -717,7 +771,8 @@
    "ceiling": 22.6,
    "small_own": 26.9,
    "large_own": 6.1,
-   "points_per_1k": 2.89
+   "points_per_1k": 2.89,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "GRV Groves",
@@ -730,7 +785,8 @@
    "ceiling": 16.3,
    "small_own": 16.4,
    "large_own": 19.2,
-   "points_per_1k": 3.12
+   "points_per_1k": 3.12,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Meadow Proxy",
@@ -743,7 +799,8 @@
    "ceiling": 36.2,
    "small_own": 1.8,
    "large_own": 20.0,
-   "points_per_1k": 3.22
+   "points_per_1k": 3.22,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Thistle Lorem",
@@ -756,7 +813,8 @@
    "ceiling": 16.7,
    "small_own": 17.3,
    "large_own": 29.8,
-   "points_per_1k": 2.19
+   "points_per_1k": 2.19,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Quartz Tryout",
@@ -769,7 +827,8 @@
    "ceiling": 16.2,
    "small_own": 16.0,
    "large_own": 17.9,
-   "points_per_1k": 1.98
+   "points_per_1k": 1.98,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Sage Testerson",
@@ -782,7 +841,8 @@
    "ceiling": 26.0,
    "small_own": 6.8,
    "large_own": 5.3,
-   "points_per_1k": 2.05
+   "points_per_1k": 2.05,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Cinder Scrimmage",
@@ -795,7 +855,8 @@
    "ceiling": 20.3,
    "small_own": 28.8,
    "large_own": 15.9,
-   "points_per_1k": 2.7
+   "points_per_1k": 2.7,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Cedar Testerson",
@@ -808,7 +869,8 @@
    "ceiling": 20.8,
    "small_own": 15.4,
    "large_own": 9.4,
-   "points_per_1k": 2.11
+   "points_per_1k": 2.11,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "Saffron Madeup",
@@ -821,7 +883,8 @@
    "ceiling": 15.1,
    "small_own": 10.5,
    "large_own": 23.5,
-   "points_per_1k": 3.04
+   "points_per_1k": 3.04,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   },
   {
    "player": "HBR Harbors",
@@ -834,7 +897,8 @@
    "ceiling": 14.7,
    "small_own": 15.1,
    "large_own": 13.0,
-   "points_per_1k": 3.14
+   "points_per_1k": 3.14,
+   "kickoff": "2026-12-21T01:20:00+00:00"
   }
  ]
 }

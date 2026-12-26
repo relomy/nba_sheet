@@ -3,11 +3,11 @@ import { Search } from "lucide-react";
 import { formatNfl, NFL_COLUMNS, nflPositions, opponentText, ownershipAllZero, sortNfl, type NflPlayer } from "./nfl";
 import { OWNERSHIP_KEYS, phoneGroups, SORT_OPTIONS, type NflGroup } from "./nfl-columns";
 import type { NflSlate } from "./nfl-lineup";
-import { editedRow, matchup } from "./nfl-view-model";
+import { editedRow, kickoffDays, kickoffText } from "./nfl-view-model";
 import { isEdited } from "./nba";
 import { InMark, PlayerPanel, StateMark, type RowEditor } from "./NbaPlayer";
 import { showdownPanel } from "./NflRoster";
-import { StackedCell } from "./NflCell";
+import { Matchup, StackedCell } from "./NflCell";
 import { firstDirection, PlayerName, SortHeader, type Sort } from "./table-parts";
 import type { LineupSession } from "./useLineupSession";
 
@@ -63,6 +63,9 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filter
 
   const columns = NFL_COLUMNS[source].filter((column) => offered(column.key));
   const groups = phoneGroups(source, sort.key, showOwnership);
+  // Only Main rows show a kickoff; a two-team Showdown has it in its label.
+  const days = source === "main" && kickoffDays(published);
+  const kickoff = source === "main" ? { days: days as boolean, short: phone } : null;
 
   return <div className={`nfl-body nfl-${source}${showOwnership ? "" : " nfl-no-own"}`}>
     <div className="sheet-controls">
@@ -89,7 +92,7 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filter
           const edited = isEdited(player, original) ? "nba-edited" : undefined;
           const mark = <StateMark player={player} />;
           const name = <span className="nba-name">{!phone && mark}<PlayerName name={String(row.player)} shorten={row.position !== "DST"} />{inLineup && <><InMark /><span className="sr-only">{lineupLabel}</span></>}</span>;
-          const details = phone && <small><Position player={row} />{matchup(row)}{player.locked || player.captain || player.excluded ? <> {mark}</> : null}</small>;
+          const details = phone && <small><Position player={row} /><Matchup row={row} kickoff={kickoff} />{player.locked || player.captain || player.excluded ? <> {mark}</> : null}</small>;
           return <Fragment key={id}>
             <tr className={`${session ? "nba-row" : ""} ${player.excluded ? "nba-excluded" : ""} ${isOpen ? "nba-open" : ""}`} onClick={session ? () => onOpen(isOpen ? null : id) : undefined}>
               <td className="sheet-who">{session
@@ -100,7 +103,7 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filter
                 ? groups.map((group) => <StackedCell key={group.id} source={source} group={group} player={row} sortKey={sort.key} edited={edited} />)
                 : columns.slice(1).map((column) => {
                   if (column.key === "position") return <td key={column.key} className="sheet-text"><Position player={row} /></td>;
-                  const text = column.key === "opponent" ? opponentText(row.opponent) : formatNfl(row[column.key], column.format);
+                  const text = column.key === "opponent" ? [opponentText(row.opponent), source === "main" && kickoffText(row, days as boolean, false)].filter(Boolean).join(" · ") : formatNfl(row[column.key], column.format);
                   const classes = [sort.key === column.key && "sheet-sorted", column.key === "projection" && edited].filter(Boolean).join(" ");
                   return <td key={column.key} className={column.format === "text" ? "sheet-text" : undefined}><span className={classes || undefined}>{text}</span></td>;
                 })}

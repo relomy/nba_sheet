@@ -80,7 +80,8 @@ results (absolute, or relative to the repo root). It defaults to `browser_snapsh
 `NBA_SHEET_NFL_MAIN_SAVED_FILE` and `NBA_SHEET_NFL_SHOWDOWN_SAVED_FILE` override where the NFL publisher saves each
 source's parsed rows (defaults `nfl_main_saved.json` and `nfl_showdown_saved.json` in the repo root, git-ignored).
 `NBA_SHEET_NFL_MAIN_FILE` and `NBA_SHEET_NFL_SHOWDOWN_FILE` override where the uploader builds the dashboard's NFL
-files from them (defaults `nfl_main.json` and `nfl_showdown.json`). Paths are absolute or relative to the repo root.
+files from them (defaults `nfl_main.json` and `nfl_showdown.json`). `NBA_SHEET_NFL_SCHEDULE_FILE` overrides where the
+uploader caches the nflverse schedule it reads kickoff times from (default `nfl_schedule.csv`). Paths are absolute or relative to the repo root.
 (`docs/browser-snapshot.md#nfl-files`; `config.py:nfl_saved_path`, `config.py:nfl_dashboard_path`)
 
 **Snapshot upload (R2)**

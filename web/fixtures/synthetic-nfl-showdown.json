@@ -16,7 +16,8 @@
    "cpt_own": 0.4,
    "cpt_salary": 15600,
    "cpt_projection": 32.25,
-   "points_per_1k": 2.07
+   "points_per_1k": 2.07,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Sorrel Placeholder",
@@ -30,7 +31,8 @@
    "cpt_own": 11.1,
    "cpt_salary": 11400,
    "cpt_projection": 24.15,
-   "points_per_1k": 2.12
+   "points_per_1k": 2.12,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Teasel Demo",
@@ -44,7 +46,8 @@
    "cpt_own": 15.6,
    "cpt_salary": 13800,
    "cpt_projection": 31.35,
-   "points_per_1k": 2.27
+   "points_per_1k": 2.27,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Opal Dryrun",
@@ -58,7 +61,8 @@
    "cpt_own": 17.5,
    "cpt_salary": 7800,
    "cpt_projection": 21.6,
-   "points_per_1k": 2.77
+   "points_per_1k": 2.77,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Alder Lorem",
@@ -72,7 +76,8 @@
    "cpt_own": 12.1,
    "cpt_salary": 9300,
    "cpt_projection": 20.25,
-   "points_per_1k": 2.18
+   "points_per_1k": 2.18,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Teasel Sample",
@@ -86,7 +91,8 @@
    "cpt_own": 2.5,
    "cpt_salary": 15000,
    "cpt_projection": 32.7,
-   "points_per_1k": 2.18
+   "points_per_1k": 2.18,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Fennel Pretender",
@@ -100,7 +106,8 @@
    "cpt_own": 3.2,
    "cpt_salary": 3300,
    "cpt_projection": 10.8,
-   "points_per_1k": 3.27
+   "points_per_1k": 3.27,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Clover Pretender",
@@ -114,7 +121,8 @@
    "cpt_own": null,
    "cpt_salary": null,
    "cpt_projection": null,
-   "points_per_1k": 1.93
+   "points_per_1k": 1.93,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "BRZ Breezes",
@@ -128,7 +136,8 @@
    "cpt_own": 13.4,
    "cpt_salary": 5100,
    "cpt_projection": 8.25,
-   "points_per_1k": 1.62
+   "points_per_1k": 1.62,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Juniper Pretender",
@@ -142,7 +151,8 @@
    "cpt_own": 4.1,
    "cpt_salary": 16500,
    "cpt_projection": 32.55,
-   "points_per_1k": 1.97
+   "points_per_1k": 1.97,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Jasper Testerson",
@@ -156,7 +166,8 @@
    "cpt_own": 17.7,
    "cpt_salary": 8400,
    "cpt_projection": 16.8,
-   "points_per_1k": 2.0
+   "points_per_1k": 2.0,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Juniper Fauxwell",
@@ -170,7 +181,8 @@
    "cpt_own": 14.7,
    "cpt_salary": 12600,
    "cpt_projection": 26.1,
-   "points_per_1k": 2.07
+   "points_per_1k": 2.07,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Bartholomew Montgomery-Featherstonehaugh III",
@@ -184,7 +196,8 @@
    "cpt_own": 16.0,
    "cpt_salary": 16500,
    "cpt_projection": 35.85,
-   "points_per_1k": 2.17
+   "points_per_1k": 2.17,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Quartz Specimen",
@@ -198,7 +211,8 @@
    "cpt_own": 0.6,
    "cpt_salary": 12300,
    "cpt_projection": 28.65,
-   "points_per_1k": 2.33
+   "points_per_1k": 2.33,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Thistle Demo",
@@ -212,7 +226,8 @@
    "cpt_own": 6.1,
    "cpt_salary": 12300,
    "cpt_projection": 27.0,
-   "points_per_1k": 2.2
+   "points_per_1k": 2.2,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Ember Testerson",
@@ -226,7 +241,8 @@
    "cpt_own": 10.5,
    "cpt_salary": 3300,
    "cpt_projection": 7.95,
-   "points_per_1k": 2.41
+   "points_per_1k": 2.41,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Jasper Sample",
@@ -240,7 +256,8 @@
    "cpt_own": 14.1,
    "cpt_salary": 7200,
    "cpt_projection": 14.55,
-   "points_per_1k": 2.02
+   "points_per_1k": 2.02,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "APX Anvils",
@@ -254,7 +271,8 @@
    "cpt_own": 16.5,
    "cpt_salary": 6600,
    "cpt_projection": 15.15,
-   "points_per_1k": 2.3
+   "points_per_1k": 2.3,
+   "kickoff": "2026-12-19T01:15:00+00:00"
   },
   {
    "player": "Ember Tryout",
@@ -268,7 +286,8 @@
    "cpt_own": 13.7,
    "cpt_salary": 15000,
    "cpt_projection": 31.5,
-   "points_per_1k": 2.1
+   "points_per_1k": 2.1,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Harbor Sample",
@@ -282,7 +301,8 @@
    "cpt_own": 15.4,
    "cpt_salary": 11400,
    "cpt_projection": 29.7,
-   "points_per_1k": 2.61
+   "points_per_1k": 2.61,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Opal Scrimmage",
@@ -296,7 +316,8 @@
    "cpt_own": 3.8,
    "cpt_salary": 14100,
    "cpt_projection": 33.75,
-   "points_per_1k": 2.39
+   "points_per_1k": 2.39,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Pebble Fauxwell",
@@ -310,7 +331,8 @@
    "cpt_own": 13.9,
    "cpt_salary": 5700,
    "cpt_projection": 13.05,
-   "points_per_1k": 2.29
+   "points_per_1k": 2.29,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Thistle Specimen",
@@ -324,7 +346,8 @@
    "cpt_own": 13.8,
    "cpt_salary": 4500,
    "cpt_projection": 11.4,
-   "points_per_1k": 2.53
+   "points_per_1k": 2.53,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Cinder Dryrun",
@@ -338,7 +361,8 @@
    "cpt_own": 15.2,
    "cpt_salary": 5400,
    "cpt_projection": 8.85,
-   "points_per_1k": 1.64
+   "points_per_1k": 1.64,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Ginger Fiction",
@@ -352,7 +376,8 @@
    "cpt_own": 0.6,
    "cpt_salary": 10200,
    "cpt_projection": 19.2,
-   "points_per_1k": 1.88
+   "points_per_1k": 1.88,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Saffron Scrimmage",
@@ -366,7 +391,8 @@
    "cpt_own": 5.4,
    "cpt_salary": 6300,
    "cpt_projection": 13.65,
-   "points_per_1k": 2.17
+   "points_per_1k": 2.17,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "DUN Dunes",
@@ -380,7 +406,8 @@
    "cpt_own": 12.5,
    "cpt_salary": 4800,
    "cpt_projection": 8.7,
-   "points_per_1k": 1.81
+   "points_per_1k": 1.81,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Cobalt Demo",
@@ -394,7 +421,8 @@
    "cpt_own": 6.6,
    "cpt_salary": 14100,
    "cpt_projection": 27.45,
-   "points_per_1k": 1.95
+   "points_per_1k": 1.95,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Laurel Lorem",
@@ -408,7 +436,8 @@
    "cpt_own": 7.8,
    "cpt_salary": 10800,
    "cpt_projection": 24.45,
-   "points_per_1k": 2.26
+   "points_per_1k": 2.26,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Tundra Lorem",
@@ -422,7 +451,8 @@
    "cpt_own": 11.8,
    "cpt_salary": 11100,
    "cpt_projection": 26.55,
-   "points_per_1k": 2.39
+   "points_per_1k": 2.39,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Hazel Testerson",
@@ -436,7 +466,8 @@
    "cpt_own": 11.8,
    "cpt_salary": 5400,
    "cpt_projection": 16.8,
-   "points_per_1k": 3.11
+   "points_per_1k": 3.11,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Nutmeg Sample",
@@ -450,7 +481,8 @@
    "cpt_own": 6.3,
    "cpt_salary": 11400,
    "cpt_projection": 29.4,
-   "points_per_1k": 2.58
+   "points_per_1k": 2.58,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Meadow Tryout",
@@ -464,7 +496,8 @@
    "cpt_own": 17.7,
    "cpt_salary": 16800,
    "cpt_projection": 40.35,
-   "points_per_1k": 2.4
+   "points_per_1k": 2.4,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Rowan Tryout",
@@ -478,7 +511,8 @@
    "cpt_own": 14.3,
    "cpt_salary": 7800,
    "cpt_projection": 21.0,
-   "points_per_1k": 2.69
+   "points_per_1k": 2.69,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "Ginger Dryrun",
@@ -492,7 +526,8 @@
    "cpt_own": 5.0,
    "cpt_salary": 6000,
    "cpt_projection": 13.35,
-   "points_per_1k": 2.23
+   "points_per_1k": 2.23,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   },
   {
    "player": "CLD Cloudburst",
@@ -506,7 +541,8 @@
    "cpt_own": 4.2,
    "cpt_salary": 4500,
    "cpt_projection": 8.7,
-   "points_per_1k": 1.93
+   "points_per_1k": 1.93,
+   "kickoff": "2026-12-20T21:25:00+00:00"
   }
  ]
 }
