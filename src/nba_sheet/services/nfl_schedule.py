@@ -69,12 +69,20 @@ def _game(row: dict[str, str]) -> Game:
     return Game(teams, day, kickoff)
 
 
+def _rows_and_games(text: str) -> tuple[list[dict[str, str]], list[Game]]:
+    try:
+        rows = list(csv.DictReader(io.StringIO(text)))
+        if not rows:
+            raise ValueError("schedule has no games")
+        return rows, [_game(row) for row in rows]
+    except (csv.Error, TypeError, AttributeError) as error:
+        # A truncated or damaged file leaves fields as None; it is not a schedule.
+        raise ValueError(f"schedule is damaged: {error}") from error
+
+
 def parse_schedule(text: str) -> Schedule:
     """Read the CSV; raises ``ValueError`` or ``KeyError`` when it is not a schedule."""
-    rows = list(csv.DictReader(io.StringIO(text)))
-    if not rows:
-        raise ValueError("schedule has no games")
-    games = [_game(row) for row in rows]
+    rows, games = _rows_and_games(text)
     final: dict[str, list[int]] = {}
     for index, row in enumerate(rows):
         if row["game_type"] == "REG" and row["week"] == str(_FINAL_REGULAR_WEEK):

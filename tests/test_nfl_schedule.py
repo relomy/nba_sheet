@@ -61,6 +61,30 @@ def _fail(url: str) -> str:
     raise OSError("no network")
 
 
+def test_a_truncated_schedule_is_not_one() -> None:
+    with pytest.raises(ValueError):
+        parse_schedule(schedule_csv() + "2026,REG")
+
+
+def test_a_truncated_fetch_keeps_the_good_copy_or_gives_none(tmp_path: Path) -> None:
+    truncated = schedule_csv() + "g,2026,REG,17,2026-12-27"
+    assert load_schedule(tmp_path / "none.csv", NOW, lambda url: truncated) is None
+    cache = tmp_path / "schedule.csv"
+    load_schedule(cache, NOW, _fetch_text([]))
+    kept = load_schedule(cache, NOW + timedelta(hours=2), lambda url: truncated)
+    assert kept is not None
+    assert kept.kickoff("LAR", "SEA", date(2026, 12, 26)) == datetime(2026, 12, 27, 21, 25, tzinfo=UTC)
+
+
+def test_a_truncated_copy_is_refetched(tmp_path: Path) -> None:
+    cache = tmp_path / "schedule.csv"
+    cache.write_text(schedule_csv() + "g,2026,REG,17,2026-12-27")
+    os.utime(cache, (NOW.timestamp(), NOW.timestamp()))
+    calls: list[str] = []
+    assert load_schedule(cache, NOW, _fetch_text(calls)) is not None
+    assert len(calls) == 1
+
+
 def test_fetch_saves_a_copy_and_the_copy_is_used_for_an_hour(tmp_path: Path) -> None:
     cache, calls = tmp_path / "schedule.csv", []
     assert load_schedule(cache, NOW, _fetch_text(calls)) is not None
