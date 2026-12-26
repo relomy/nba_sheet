@@ -56,7 +56,7 @@
 .sheet-table.nba-roster.nfl-roster th.nba-col-own{width:64px}
 .nfl-body .sheet-controls .sheet-sort .sheet-select{font-size:16px}
 .nfl-body .nba-legend{margin:0 14px}
-.nfl-col-salary{width:55px}.nfl-col-proj{width:62px}.nfl-col-value{width:46px}.nfl-col-own{width:54px}
+.nfl-col-salary{width:55px}.nfl-col-proj{width:60px}.nfl-col-value{width:46px}.nfl-col-own{width:56px}
 /* Main's second line ends in a kickoff: give the name column the room, and clip rather than run into Salary. */
 .nfl-main .sheet-who{padding-right:0}
 .nfl-main .sheet-who small{font-size:11px}
