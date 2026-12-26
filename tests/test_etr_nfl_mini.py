@@ -1,7 +1,6 @@
 """The Early Only, Afternoon Only and Saturday slates: fetch windows, parsing and the saved file (invented players)."""
 
 import json
-import logging
 from contextlib import suppress
 from datetime import datetime, timedelta
 from unittest.mock import Mock
@@ -150,19 +149,20 @@ def test_main_and_showdown_fetches_do_not_touch_the_mini_file(nfl_state):
     assert MINI_PATH().read_bytes() == before
 
 
-def test_a_failed_mini_save_is_logged_and_removes_the_stale_file(nfl_state, caplog):
+def test_a_failed_mini_save_raises_and_keeps_the_last_saved_file(nfl_state):
     fetch(nfl_state, PAGE)
+    before = MINI_PATH().read_bytes()
     failing = etr_nfl.NflState(
         nfl_state.cooldown_path, nfl_state.browser_lock_path, write_saved=Mock(side_effect=OSError)
     )
-    caplog.set_level(logging.ERROR)
 
     at = SATURDAY + timedelta(days=1)
     claim_main_and_showdown(nfl_state, at)
-    etr_nfl.publish_nfl_projections(services_for(nfl_state, PAGE, at), at, state=failing)
+    with pytest.raises(OSError) as raised:
+        etr_nfl.publish_nfl_projections(services_for(nfl_state, PAGE, at), at, state=failing)
 
-    assert "NFL_SAVE_FAILED source=Mini" in caplog.text
-    assert not MINI_PATH().exists()
+    assert "ETR NFL step failed: save" in raised.value.__notes__
+    assert MINI_PATH().read_bytes() == before
 
 
 @pytest.mark.parametrize(

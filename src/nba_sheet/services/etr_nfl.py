@@ -230,7 +230,8 @@ def _publish_mini(page: EtrPage, state: NflState) -> None:
             return
     logger.info("ETR NFL Mini fetched players=%d slates=%d", len(players), len({p["slate"] for p in players}))
     with _nfl_step("save"), state.publication_lock():
-        _save_nfl(state, "Mini", stamp, players, True)
+        # The file is Mini's only output, so a failed save raises, unlike Main's and Showdown's, whose worksheet holds it.
+        save_nfl_rows(config.nfl_saved_path("Mini"), "Mini", stamp, players, state.write_saved)
 
 
 def _publish_nfl(page: EtrPage, source: str, sheet: DfsSheetService, state: NflState, now: datetime) -> None:
@@ -259,7 +260,7 @@ def _publish_rows(
 
 
 def _save_nfl(state: NflState, source: str, time: datetime, players: list[dict], written: bool) -> None:
-    """Save the parsed rows after a worksheet write, or when none is saved yet; a skipped write keeps the file.
+    """Save Main's or Showdown's parsed rows after a worksheet write, or when none is saved yet; a skipped write keeps the file.
 
     A failed save is logged and stops nothing. The worksheet now holds this fetch, so the file left behind is
     stale and the next fetch would see nothing newer; it is removed so that fetch saves again.
