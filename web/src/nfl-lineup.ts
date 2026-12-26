@@ -43,12 +43,13 @@ export const gameStarted = (game: string, players: NflPlayer[], now: number): bo
 export function gameLabel(game: string, players: NflPlayer[] = [], display?: { now: number; phone: boolean }): string {
   const rows = players.filter((row) => slateOf(row) === game);
   const teams = [...new Set(rows.map((row) => text(row.team).trim()).filter(Boolean))].sort();
+  const phone = display?.phone ?? false;
   const started = display !== undefined && gameStarted(game, players, display.now);
   if (teams.length !== 2) return [game || "No slate", started ? "Started" : ""].filter(Boolean).join(" · ");
   const matchup = teams.join(" / ");
-  if (started && display.phone) return `${matchup} · Started`;
-  const kickoff = tipoffText(kickoffIn(game, players), { days: !display?.phone, short: Boolean(display?.phone) });
-  const time = kickoff && (display?.phone ? kickoff : `${kickoff} ET`);
+  if (started && phone) return `${matchup} · Started`;
+  const kickoff = tipoffText(kickoffIn(game, players), { days: !phone, short: phone });
+  const time = kickoff && (phone ? kickoff : `${kickoff} ET`);
   return [matchup, time, started ? "Started" : ""].filter(Boolean).join(" · ");
 }
 
