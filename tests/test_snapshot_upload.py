@@ -5,7 +5,7 @@ from types import SimpleNamespace
 import pytest
 
 from nba_sheet.cli import snapshot_upload
-from tests.snapshot_upload_helpers import SETTINGS, FakeClient
+from tests.snapshot_upload_helpers import SETTINGS, FakeClient, no_schedule
 
 pytestmark = pytest.mark.usefixtures("hermetic_entry_point")
 
@@ -24,8 +24,8 @@ def snapshot_file(monkeypatch, tmp_path):
 def test_every_run_puts_the_snapshot_bytes_to_the_fixed_key(snapshot_file):
     client = FakeClient()
 
-    snapshot_upload.run_cli([], make_client=lambda settings: client)
-    snapshot_upload.run_cli([], make_client=lambda settings: client)
+    snapshot_upload.run_cli([], make_client=lambda settings: client, load_schedule=no_schedule)
+    snapshot_upload.run_cli([], make_client=lambda settings: client, load_schedule=no_schedule)
 
     expected = {
         "Bucket": "test-bucket",
@@ -49,7 +49,7 @@ def test_missing_snapshot_does_nothing_and_says_why(monkeypatch, tmp_path, caplo
     monkeypatch.setenv("NBA_SHEET_BROWSER_SNAPSHOT_FILE", str(missing))
     caplog.set_level(logging.INFO)
 
-    snapshot_upload.run_cli([], make_client=unexpected_client)
+    snapshot_upload.run_cli([], make_client=unexpected_client, load_schedule=no_schedule)
 
     assert upload_messages(caplog) == [f"SNAPSHOT_UPLOAD_SKIPPED reason=snapshot_missing path={missing}"]
 
@@ -63,7 +63,7 @@ def test_unset_or_blank_setting_does_nothing_and_names_it(monkeypatch, snapshot_
         monkeypatch.setenv(name, value)
     caplog.set_level(logging.INFO)
 
-    snapshot_upload.run_cli([], make_client=unexpected_client)
+    snapshot_upload.run_cli([], make_client=unexpected_client, load_schedule=no_schedule)
 
     assert upload_messages(caplog) == [f"SNAPSHOT_UPLOAD_SKIPPED reason=r2_settings_unset missing={name}"]
 
@@ -78,7 +78,7 @@ def test_client_error_escapes_the_entry_point(snapshot_file, caplog):
     caplog.set_level(logging.INFO)
 
     with pytest.raises(RuntimeError) as raised:
-        snapshot_upload.run_cli([], make_client=lambda settings: FailingClient())
+        snapshot_upload.run_cli([], make_client=lambda settings: FailingClient(), load_schedule=no_schedule)
 
     assert raised.value is error
     assert upload_messages(caplog) == []
@@ -95,7 +95,7 @@ def test_default_client_is_boto3_against_the_account_r2_endpoint(monkeypatch, sn
     monkeypatch.setitem(sys.modules, "boto3", SimpleNamespace(client=boto3_client))
     monkeypatch.setenv("R2_ACCOUNT_ID", "  test-account\n")
 
-    snapshot_upload.run_cli([])
+    snapshot_upload.run_cli([], load_schedule=no_schedule)
 
     assert calls == [
         (

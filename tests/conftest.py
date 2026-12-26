@@ -89,7 +89,6 @@ def hermetic_entry_point(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Ite
 
     monkeypatch.setattr(snapshot_upload, "load_dotenv", lambda: None)
     monkeypatch.setattr(snapshot_upload, "configure_logging", lambda: None)
-    monkeypatch.setattr(snapshot_upload, "load_schedule", lambda *_: None)
     monkeypatch.setenv("NBA_SHEET_RUN_RESULTS_FILE", str(tmp_path / "no_run_results.json"))
     for name, value in SETTINGS.items():
         monkeypatch.setenv(name, value)

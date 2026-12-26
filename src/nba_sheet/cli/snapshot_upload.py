@@ -10,7 +10,7 @@ import functools
 import logging
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import UTC
+from datetime import UTC, datetime
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -21,7 +21,7 @@ from nba_sheet.logging import configure_logging
 from nba_sheet.services.browser_snapshot_writer import rebuild_browser_snapshot
 from nba_sheet.services.nfl_dashboard import build_nfl_file, rebuild_nfl_file
 from nba_sheet.services.nfl_saved import NflSaved
-from nba_sheet.services.nfl_schedule import load_schedule
+from nba_sheet.services.nfl_schedule import Schedule, load_schedule
 from nba_sheet.services.snapshot_upload import (
     NFL_KEYS,
     SNAPSHOT_KEY,
@@ -48,6 +48,7 @@ def run_cli(
     *,
     make_client: Callable[[R2Settings], ObjectStoreClient] = r2_client,
     build_nfl: Callable[[NflSaved], str] | None = None,
+    load_schedule: Callable[[Path, datetime], Schedule | None] = load_schedule,
 ) -> None:
     """Every file is built and uploaded even when another fails; the first error is then re-raised.
 
@@ -57,7 +58,7 @@ def run_cli(
     configure_logging()
     argparse.ArgumentParser(description=__doc__).parse_args(argv)
     errors: list[Exception] = []
-    builder = _nfl_builder(build_nfl)
+    builder = _nfl_builder(build_nfl, load_schedule)
     snapshot = _Target(SNAPSHOT_KEY, app_config.browser_snapshot_path())
     targets = [snapshot]
     try:
@@ -78,7 +79,9 @@ def run_cli(
         raise errors[0]
 
 
-def _nfl_builder(build_nfl: Callable[[NflSaved], str] | None) -> Callable[[NflSaved], str]:
+def _nfl_builder(
+    build_nfl: Callable[[NflSaved], str] | None, load_schedule: Callable[[Path, datetime], Schedule | None]
+) -> Callable[[NflSaved], str]:
     """``build_nfl``, or the NFL file builder with kickoffs from the schedule, which is loaded once and may be absent."""
     if build_nfl is not None:
         return build_nfl

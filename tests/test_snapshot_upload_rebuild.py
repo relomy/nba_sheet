@@ -19,7 +19,7 @@ from tests.browser_snapshot_helpers import (
     golden_rows,
     golden_tipoffs,
 )
-from tests.snapshot_upload_helpers import FakeClient
+from tests.snapshot_upload_helpers import FakeClient, no_schedule
 
 
 def results(**changes) -> RunResults:
@@ -46,7 +46,7 @@ def files(hermetic_entry_point, monkeypatch, tmp_path):
 
 def run(client=None):
     client = client or FakeClient()
-    snapshot_upload.run_cli([], make_client=lambda settings: client)
+    snapshot_upload.run_cli([], make_client=lambda settings: client, load_schedule=no_schedule)
     return client
 
 

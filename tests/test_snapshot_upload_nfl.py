@@ -10,7 +10,7 @@ from nba_sheet import config
 from nba_sheet.cli import snapshot_upload
 from nba_sheet.services import nfl_dashboard
 from nba_sheet.services.nfl_saved import NflSavedError, save_nfl_rows
-from tests.snapshot_upload_helpers import FakeClient
+from tests.snapshot_upload_helpers import FakeClient, no_schedule
 
 pytestmark = pytest.mark.usefixtures("hermetic_entry_point")
 
@@ -59,6 +59,7 @@ def nba_snapshot(monkeypatch, tmp_path):
 
 def run(client=None, **seams):
     client = client or FakeClient()
+    seams.setdefault("load_schedule", no_schedule)
     snapshot_upload.run_cli([], make_client=lambda settings: client, **seams)
     return client
 
@@ -240,17 +241,15 @@ def test_values_the_page_cannot_read_become_blank_and_nameless_rows_are_dropped(
     assert player["points_per_1k"] == 1.79
 
 
-def test_run_adds_kickoffs_from_the_schedule_and_publishes_without_one(nba_snapshot, monkeypatch):
+def test_run_adds_kickoffs_from_the_schedule_and_publishes_without_one(nba_snapshot):
     from nba_sheet.services.nfl_schedule import parse_schedule
     from tests.nfl_schedule_helpers import schedule_csv
 
     save_nfl_rows(config.nfl_saved_path("Main"), "Main", datetime(2026, 12, 26, 12, tzinfo=UTC), MAIN)
     schedule = parse_schedule(schedule_csv("g,2026,REG,17,2026-12-27,Sunday,13:00,DEN,KC"))
 
-    monkeypatch.setattr(snapshot_upload, "load_schedule", lambda *_: schedule)
-    with_times = json.loads(bodies(run())["nfl_main.json"])["players"][0]
-    monkeypatch.setattr(snapshot_upload, "load_schedule", lambda *_: None)
-    without = json.loads(bodies(run())["nfl_main.json"])["players"][0]
+    with_times = json.loads(bodies(run(load_schedule=lambda *_: schedule))["nfl_main.json"])["players"][0]
+    without = json.loads(bodies(run(load_schedule=lambda *_: None))["nfl_main.json"])["players"][0]
 
     assert with_times["kickoff"] == "2026-12-27T18:00:00+00:00"
     assert "kickoff" not in without
