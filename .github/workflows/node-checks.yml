@@ -72,8 +72,8 @@ jobs:
         with:
           version: "0.13.5"
 
-      # The optimizer never imports dfs-common, so skip the private git dependency
-      # and its checkout token; --no-sync keeps `uv run` from installing it later.
+      # The optimizer never imports dfs-common, so skip that git dependency;
+      # --no-sync keeps `uv run` from installing it later.
       - name: Install Python dependencies
         run: uv sync --locked --no-install-package dfs-common
 

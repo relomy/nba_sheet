@@ -17,7 +17,7 @@ for lineup and exposure changes.
 
 1. Use Python `>=3.13,<3.14`.
 2. `dfs-common` installs automatically as a git dependency (`relomy/dfs-common`,
-   tracking `main`) — GitHub read access is required, no sibling checkout.
+   pinned to a release tag) — no GitHub credentials or sibling checkout needed.
 3. Install dependencies:
 
 ```bash
