@@ -6,12 +6,12 @@ dependencies = [
   "openpyxl",
   "requests>=2.34.2",
   "bs4",
-  "soupsieve>=4.1.5",
+  "soupsieve>=4.1.6",
   "html5lib",
   "urllib3>=2.8.1",
   "idna>=3.22",
   "pyasn1>=0.6.4",
-  "protobuf>=7.37.0",
+  "protobuf>=7.37.1",
   "google-auth",
   "pulp[highs]>=4.4.0",
   "apscheduler==3.*",
@@ -21,7 +21,7 @@ dependencies = [
   "dfs-common",
   "cryptography>=51.0.1",
   "playwright",
-  "boto3>=1.44.23",
+  "boto3>=1.45.7",
   "curl-cffi>=0.17,<0.18",
 ]
 
