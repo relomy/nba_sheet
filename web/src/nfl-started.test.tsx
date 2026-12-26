@@ -93,6 +93,20 @@ describe("started Showdown games", () => {
     expect(screen.queryByText(NOTE)).toBeNull();
   });
 
+  it("marks a started game whose label is ETR's own name", async () => {
+    files["/api/nfl/showdown"] = {
+      ...games({ "BRZ@APX": FIRST, "DUN@CLD": FIRST }),
+      players: games({ "BRZ@APX": FIRST, "DUN@CLD": FIRST }).players.map((row: Row) => (row.slate === "DUN@CLD" ? { ...row, team: "CLD" } : row)),
+    };
+    at("2026-12-26T22:00:00+00:00");
+    await show();
+    expect(labels().slice(1)).toEqual(["APX / BRZ · Sat 4:30 PM ET · Started", "DUN@CLD · Started"]);
+    cleanup();
+    onPhone();
+    await show();
+    expect(labels().slice(1)).toEqual(["APX / BRZ · Started", "DUN@CLD · Started"]);
+  });
+
   it("marks nothing in older data without kickoff times", async () => {
     files["/api/nfl/showdown"] = games({});
     at("2026-12-30T00:00:00+00:00");
