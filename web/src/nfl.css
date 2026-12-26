@@ -47,7 +47,7 @@
 .nfl-view .sheet-fresh span,.nfl-view .sheet-fresh time{display:block;white-space:nowrap}
 .nfl-view .sheet-fresh time:before{content:none}
 .nfl-state{padding-left:14px;padding-right:14px}
-.nfl-bar{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.25fr);gap:8px;margin:0 14px}
+.nfl-bar{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px;margin:0 14px}
 .nfl-bar.alone{grid-template-columns:1fr;margin-bottom:8px}
 .nfl-bar .nba-which{margin:0}
 .nfl-slate-pick{width:100%;font-size:16px}

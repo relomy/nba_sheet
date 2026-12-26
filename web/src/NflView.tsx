@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { NFL_LABELS } from "./nfl";
-import { nflSlate, sourceOf } from "./nfl-lineup";
+import { NFL_LABELS, nflSlates } from "./nfl";
+import { gameStarted, nflSlate, sourceOf } from "./nfl-lineup";
 import { currentSlate, losesChanges, rememberedSlate, rememberSlate, slateKeys } from "./nfl-slates";
 import { Segmented } from "./AppHeader";
 import { NflSlatePicker } from "./NflSlatePicker";
@@ -21,9 +21,20 @@ function Freshness({ time, timeKind }: NflStamp) {
   return <p className="sheet-fresh"><span>{timeKind === "etr_updated_at" ? "ETR updated" : "Fetched"} {age}</span> <time dateTime={time}>{stampText(time)}</time></p>;
 }
 
+/** The time, read again every 20 seconds so a kickoff shows within about a minute. */
+function useNow(): number {
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 20_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
+}
+
 /** Loads and shows both NFL sources, independent of the NBA page around it. */
 export function NflView({ active = true }: { active?: boolean }) {
   const phone = usePhone();
+  const now = useNow();
   const { results, load, replace } = useNflFiles();
   const [chosen, setChosen] = useState(rememberedSlate);
   const [tab, setTab] = useState<Tab>(() => openingTab("NFL"));
@@ -88,8 +99,10 @@ export function NflView({ active = true }: { active?: boolean }) {
     return next;
   }), []);
 
-  const picker = <NflSlatePicker value={current} showdown={results.showdown} onChange={choose} />;
+  const picker = <NflSlatePicker value={current} showdown={results.showdown} now={now} onChange={choose} />;
   const tabs = <Segmented label="NFL view" options={TABS} value={tab} onChange={setTab} />;
+  const allStarted = source === "showdown" && showdownFile && nflSlates(showdownFile.players).length > 0
+    && nflSlates(showdownFile.players).every((game) => gameStarted(game, showdownFile.players, now));
   const hasSlate = slates.some((slate) => slate.key === current);
 
   return <section ref={rootRef} className="nfl-view sheet-view" aria-label="NFL projections">
@@ -99,6 +112,7 @@ export function NflView({ active = true }: { active?: boolean }) {
     </div>
     {result?.status === "example" && <div className="sheet-banner" role="status">Example data. Made-up players for the local dev server, not ETR's projections.</div>}
     {!hasSlate && phone && <div className="nfl-bar alone">{picker}</div>}
+    {allStarted && <p className="nfl-state" role="status">No upcoming Showdown games in the latest data</p>}
     {!result && <p className="nfl-state" role="status">Loading {NFL_LABELS[source]} projections…</p>}
     {result?.status === "unpublished" && <p className="nfl-state" role="status">No NFL {NFL_LABELS[source]} projections have been uploaded yet.</p>}
     {result?.status === "failed" && <div className="nfl-state"><span role="alert">{result.notice}</span> <button type="button" onClick={() => load(source)}>Retry</button></div>}
