@@ -6,6 +6,7 @@ import json
 import logging
 import re
 from datetime import UTC, datetime, time, timedelta
+from typing import NamedTuple
 from zoneinfo import ZoneInfo
 
 from bs4 import BeautifulSoup
@@ -39,8 +40,17 @@ class MissingMiniDataset(ValueError):
     """The page has no list of this kind at all."""
 
 
-def _mini_lists(html: str) -> list[tuple[str, datetime, str, int]]:
-    """Each DraftKings list on the page: its slate name, update time, data ID and which of that ID's datasets it is."""
+class _MiniList(NamedTuple):
+    """A DraftKings list on the page: its slate name, update time, data ID and which of that ID's datasets it is."""
+
+    name: str
+    stamp: datetime
+    dataset_id: str
+    index: int
+
+
+def _mini_lists(html: str) -> list[_MiniList]:
+    """Each DraftKings list on the page."""
     soup = BeautifulSoup(html, "html.parser")
     found, seen = [], {}
     for section in soup.select(".dk-early-late-weekly-projections[data-id]"):
@@ -57,7 +67,7 @@ def _mini_lists(html: str) -> list[tuple[str, datetime, str, int]]:
         if not name or stamp is None or stamp.utcoffset() is None:
             logger.warning("ETR NFL Mini list skipped: unreadable title or time title=%r", title)
             continue
-        found.append((name, stamp.astimezone(UTC), dataset_id, index))
+        found.append(_MiniList(name, stamp.astimezone(UTC), dataset_id, index))
     return found
 
 
@@ -85,14 +95,14 @@ def mini_dataset(html: str) -> tuple[datetime, list[dict]]:
     if not lists and "dk-early-late-weekly-projections" not in html:
         raise MissingMiniDataset("Missing DraftKings NFL Mini datasets")
     players, stamps = [], []
-    for name, stamp, dataset_id, index in lists:
+    for mini in lists:
         try:
-            rows = _mini_rows(html, dataset_id, index)
+            rows = _mini_rows(html, mini.dataset_id, mini.index)
         except ValueError as error:
-            logger.warning("ETR NFL Mini list skipped: slate=%r error=%s", name, error)
+            logger.warning("ETR NFL Mini list skipped: slate=%r error=%s", mini.name, error)
             continue
-        players += [{**row, "slate": name, "updatedAt": stamp.isoformat()} for row in rows]
-        stamps.append(stamp)
+        players += [{**row, "slate": mini.name, "updatedAt": mini.stamp.isoformat()} for row in rows]
+        stamps.append(mini.stamp)
     if not players:
         raise ValueError("NFL Mini page has no readable DraftKings list")
     return max(stamps), players
