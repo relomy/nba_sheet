@@ -5,7 +5,7 @@ import { fileOf } from "./useNflFiles";
 import { usePhone } from "./table-parts";
 
 /** The games not yet started first, then the started ones; each group keeps its order. */
-export const gamesByStart = (games: string[], players: NflPlayer[], now: number): string[] =>
+const gamesByStart = (games: string[], players: NflPlayer[], now: number): string[] =>
   [...games.filter((game) => !gameStarted(game, players, now)), ...games.filter((game) => gameStarted(game, players, now))];
 
 /** One menu for the Main slate and every Showdown game. */
