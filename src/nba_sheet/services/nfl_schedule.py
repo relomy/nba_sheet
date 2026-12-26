@@ -75,8 +75,8 @@ def _rows_and_games(text: str) -> tuple[list[dict[str, str]], list[Game]]:
         if not rows:
             raise ValueError("schedule has no games")
         return rows, [_game(row) for row in rows]
-    except (csv.Error, TypeError, AttributeError) as error:
-        # A truncated or damaged file leaves fields as None; it is not a schedule.
+    except (csv.Error, TypeError, AttributeError, OverflowError) as error:
+        # A truncated or damaged file leaves fields as None, or a date no time zone can hold; it is not a schedule.
         raise ValueError(f"schedule is damaged: {error}") from error
 
 

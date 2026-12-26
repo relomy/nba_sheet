@@ -72,6 +72,13 @@ def test_a_truncated_schedule_is_not_one() -> None:
         parse_schedule(schedule_csv() + "2026,REG")
 
 
+def test_a_date_out_of_range_is_not_a_schedule(tmp_path: Path) -> None:
+    text = schedule_csv("g,2026,REG,17,9999-12-31,Friday,23:30,SEA,LA")
+    with pytest.raises(ValueError):
+        parse_schedule(text)
+    assert load_schedule(tmp_path / "none.csv", NOW, lambda url: text) is None
+
+
 def test_a_truncated_fetch_keeps_the_good_copy_or_gives_none(tmp_path: Path) -> None:
     truncated = schedule_csv() + "g,2026,REG,17,2026-12-27"
     assert load_schedule(tmp_path / "none.csv", NOW, lambda url: truncated) is None
