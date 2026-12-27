@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import example from "../fixtures/synthetic-example-snapshot.json";
-import { changeBar, click, lineupNames, onPhone, playerNames, points, press, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
+import { changeBar, click, lineupNames, lineupTab, onPhone, playerNames, points, press, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
 
 beforeEach(resetPage);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -24,7 +24,7 @@ describe("the NBA lineup flow", () => {
     expect(changeBar()).toBe("");
     expect(screen.getByText("Example data")).toBeDefined();
     await click("Mine");
-    expect(screen.getByText("You haven't built a lineup yet")).toBeDefined();
+    expect(screen.getByText("Make it yours")).toBeDefined();
     await click("Choose players");
     expect(pressed("NBA view")).toBe("Players");
   });
@@ -48,7 +48,8 @@ describe("the NBA lineup flow", () => {
     const mine = lineupNames("Mine");
     expect(mine).toContain("Derrick White");
     expect(mine).not.toContain("Austin Reaves");
-    expect(screen.getByText(/^Mine is [\d.]+ points (higher|lower), using your projections\.$/)).toBeDefined();
+    expect(screen.getByText(/Mine is [\d.]+ points (higher|lower), using your projections\.$/)).toBeDefined();
+    expect(lineupTab("Mine")).toMatch(/^Mine[\d.]+[+−][\d.]+$/);
     expect(screen.getByText("Out:").closest("p")!.textContent).toContain("A. Reaves");
     const fresh = mine.filter((name) => !BUILT_IN.includes(name));
     expect(screen.getAllByText("New", { selector: "em" })).toHaveLength(fresh.length);
@@ -65,7 +66,7 @@ describe("the NBA lineup flow", () => {
     expect(changeBar()).toBe("");
     expect(points()).toBe("254.3");
     await click("Mine");
-    expect(screen.getByText("You haven't built a lineup yet")).toBeDefined();
+    expect(screen.getByText("Make it yours")).toBeDefined();
   });
 
   it("says when every change has been undone, offering only Reset", async () => {
@@ -91,14 +92,13 @@ describe("the NBA lineup flow", () => {
 
     expect(lineupNames("Built-in")).toEqual(BUILT_IN);
     const row = screen.getByRole("button", { name: "Edit Austin Reaves" }).closest("tr")!;
-    expect(within(row).getByText("Excluded", { selector: "em" })).toBeDefined();
     expect(within(row).getByRole("img", { name: "Excluded" })).toBeDefined();
     expect(points()).toBe("254.3");
 
     await optimize();
 
     expect(lineupNames("Mine")).not.toContain("Austin Reaves");
-    expect(screen.getByText(/^Mine is [\d.]+ points lower\.$/)).toBeDefined();
+    expect(screen.getByText(/Mine is [\d.]+ points lower\.$/)).toBeDefined();
   });
 
   it("explains when no legal lineup fits, until something changes", async () => {
@@ -169,7 +169,7 @@ describe("a solve that finishes late", () => {
     stale.finish();
     await click("Mine");
 
-    expect(screen.getByText("You haven't built a lineup yet")).toBeDefined();
+    expect(screen.getByText("Make it yours")).toBeDefined();
   });
 
   it("does not scroll the NFL page", async () => {
@@ -420,7 +420,7 @@ describe("remembering and saving", () => {
     expect(names).toEqual(["recommended-lineup.csv"]);
     expect((await blobs[0].text()).split("\n")[1]).toBe('"PG","Austin Reaves","LAL","SG/PG","7000","36.2"');
     writeText.mockRejectedValueOnce(new Error("denied"));
-    await click("Copy");
+    await click(/^Cop(y|ied)$/);
     expect(screen.getByText("Clipboard access was blocked. Use Export CSV to save the lineup.")).toBeDefined();
   });
 

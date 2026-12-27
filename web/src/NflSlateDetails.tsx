@@ -1,6 +1,6 @@
 import type { NflFile } from "./nfl";
 import type { NflSlate } from "./nfl-lineup";
-import { OpenOn } from "./OpenOn";
+import { SlateDetails } from "./SlateDetails";
 
 export type NflStamp = Pick<NflFile, "time" | "timeKind">;
 
@@ -15,9 +15,6 @@ export function NflSlateDetails({ slate, stamp, example, open, onToggle }: {
     [stamp.timeKind === "etr_updated_at" ? "ETR updated" : "Fetched", stampText(stamp.time)],
     ["Pool size", `${slate.players.length} players`],
   ];
-  return <details className="nba-details" open={open} onToggle={(event) => onToggle(event.currentTarget.open)}>
-    <summary>Slate details</summary>
-    <dl>{facts.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl>
-    <OpenOn sport="NFL" />
-  </details>;
+  const ranges = slate.rows.some((row) => typeof row.floor === "number" && typeof row.ceiling === "number");
+  return <SlateDetails sport="NFL" facts={facts} ranges={ranges} open={open} onToggle={onToggle} />;
 }

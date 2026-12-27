@@ -63,6 +63,12 @@ export const lineupNames = (which: "Built-in" | "Mine") => within(screen.getByRo
   .getAllByRole("button", { name: /^Edit / }).map((button) => button.getAttribute("aria-label")!.slice(5));
 export const playerNames = () => within(screen.getByRole("table", { name: "Players" }))
   .getAllByRole("button", { name: /^Edit / }).map((button) => button.getAttribute("aria-label")!.slice(5));
-export const points = () => screen.getByText("Projected points").nextElementSibling!.textContent;
+/** The total on the tab of the lineup shown. */
+export const points = () => screen.getByRole("group", { name: "Lineup shown" }).querySelector('[aria-pressed="true"] b')!.textContent;
+/** Everything a lineup tab says: its name, its total and Mine's difference. */
+export const lineupTab = (which: "Built-in" | "Mine") => within(screen.getByRole("group", { name: "Lineup shown" })).getByRole("button", { name: which }).textContent;
 export const changeBar = () => screen.queryByRole("group", { name: "Changes" })?.textContent ?? "";
-export const pressed = (group: string) => within(screen.getByRole("group", { name: group })).getAllByRole("button").find((button) => button.getAttribute("aria-pressed") === "true")!.textContent;
+export const pressed = (group: string) => {
+  const button = within(screen.getByRole("group", { name: group })).getAllByRole("button").find((button) => button.getAttribute("aria-pressed") === "true")!;
+  return button.getAttribute("aria-label") ?? button.textContent;
+};

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CONTESTS } from "./contests";
+import { CONTESTS, rosterSize } from "./contests";
 import type { LineupPick } from "./model";
 import { gameLabel, nflPool, showdownKey, type NflSlate } from "./nfl-lineup";
 import { LineupLayout, Loading, type Viewing } from "./LineupLayout";
@@ -130,17 +130,21 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, stamp,
       : held.slate.problem
         ? <div className="nba-mine-empty"><strong role="status">{held.slate.problem}</strong>
           <button type="button" className="nba-wide" onClick={() => onTab("players")}>See players</button></div>
-        : <LineupLayout session={session} viewing={viewing} phone={phone}
+        : <LineupLayout session={session} viewing={viewing} slots={rosterSize(CONTESTS[held.slate.contest])}
           onViewing={(next) => { setViewing(next); setOpen(null); setMessage(""); }}
           onReset={changeBar || solving ? null : reset}
           salaryCap={CONTESTS[held.slate.contest].cap} noBuiltIn={noBuiltIn}
-          roster={(picks: LineupPick[]) => <NflRoster slate={held.slate} picks={picks} session={session} mine={viewing === "mine"} phone={phone} editor={editor} />}
-          onCopy={(picks) => void copyLineup(picks, viewing === "mine").then(setMessage)}
+          roster={(picks: LineupPick[]) => <NflRoster slate={held.slate} picks={picks} session={session} mine={viewing === "mine"} editor={editor} />}
+          onCopy={async (picks) => {
+            const said = await copyLineup(picks, viewing === "mine");
+            setMessage(said);
+            return said.startsWith("Copied");
+          }}
           onExport={(picks) => downloadLineup(picks, exportName(viewing === "mine"))}
-          status={<p className="nba-status" role="status">{message}</p>}
+          message={message}
           onChoosePlayers={() => onTab("players")}
           details={<NflSlateDetails slate={held.slate} stamp={stamp} example={example} open={detailsOpen} onToggle={setDetailsOpen} />} />}
-    <ThemeFoot />
+    {(tab === "players" || held.slate.problem) && <ThemeFoot />}
     {active && dock && createPortal(<ChangeRow session={session} onReset={reset} onOptimize={solve} />, dock)}
   </div>;
 }

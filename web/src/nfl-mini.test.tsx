@@ -119,7 +119,7 @@ describe("an other slate on screen", () => {
     const roster = within(screen.getByRole("table", { name: "Built-in lineup" })).getAllByRole("button", { name: /^Edit / });
     expect(roster).toHaveLength(9);
     const headers = within(screen.getByRole("table", { name: "Built-in lineup" })).getAllByRole("columnheader").map((header) => header.textContent);
-    expect(headers).toEqual(["Slot", "Player", "Salary/$1K", "Projceil", "Own"]);
+    expect(headers).toEqual(["Slot", "Player", "Salary/$1K", "Own", "Projceiling"]);
   });
 
   it("lists the players with Own and no floor or field-size ownership", async () => {

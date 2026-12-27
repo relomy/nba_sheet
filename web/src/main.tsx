@@ -32,6 +32,8 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
   const [error, setError] = useState("");
   const fileRef = React.useRef<HTMLInputElement>(null);
   const [imported, setImported] = useState("");
+  /** The snapshot last read from a file the user picked. */
+  const [fromFile, setFromFile] = useState<SlateSnapshot | null>(null);
   /** Puts a snapshot on screen, whether the user imported it or the request delivered it. */
   const showSnapshot = useCallback((next: SlateSnapshot) => {
     setSnapshot(next);
@@ -93,6 +95,7 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
     try {
       const next = loadSnapshot(JSON.parse(await file.text()));
       if (!next) return;
+      setFromFile(next);
       // Import is at the bottom of the page; the new slate starts at the top.
       document.documentElement.scrollTop = 0;
       setImported(`Imported ${next.slate.name}.`);
@@ -111,7 +114,7 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
       <div className="page-wrap">
         {nflOpened && <div hidden={view !== "nfl"}><NflView active={view === "nfl"} /></div>}
         <div hidden={view !== "nba"}>
-          <NbaView snapshot={snapshot} published={published} onRetry={retry} active={view === "nba"} error={error} onDismissError={() => setError("")}
+          <NbaView snapshot={snapshot} published={published} onRetry={retry} active={view === "nba"} imported={snapshot !== null && snapshot === fromFile} error={error} onDismissError={() => setError("")}
             newer={{ offered: newer.offer !== null, onLoad: loadNewer, onDismiss: newer.dismiss }}
             onImport={() => fileRef.current?.click()}
             onClear={clearSnapshot} onShowExample={() => loadSnapshot(syntheticExample)} />

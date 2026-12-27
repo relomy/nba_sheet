@@ -83,7 +83,7 @@ describe("kickoff times on Main rows", () => {
     await tab("Players");
     expect(secondLine("Players", QB.player)).toMatch(/ · (Sun|Mon) \d+:\d\d[ap]$/);
     await tab("Lineup");
-    expect(lineupLines().every((line) => / · (Sun|Mon) \d+:\d\d[ap]$/.test(line))).toBe(true);
+    expect(lineupLines().every((line) => / (Sun|Mon) \d+:\d\d[ap]$/.test(line) && !line.includes("·"))).toBe(true);
   });
 
   it("leaves the day out when every game is on one ET date, and never says ET", async () => {
@@ -93,7 +93,7 @@ describe("kickoff times on Main rows", () => {
     await tab("Lineup");
     const lines = lineupLines();
     expect(lines.length).toBeGreaterThan(0);
-    expect(lines.every((line) => / · 4:25 PM$/.test(line) && !line.includes("ET"))).toBe(true);
+    expect(lines.every((line) => / 4:25p$/.test(line) && !line.includes("ET"))).toBe(true);
   });
 
   it("uses the short form on a phone", async () => {

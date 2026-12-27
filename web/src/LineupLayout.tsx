@@ -1,11 +1,12 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { money, type LineupPick } from "./model";
 import { totalPoints, totalSalary } from "./nba";
-import { Segmented } from "./AppHeader";
+import { ThemeFoot } from "./AppHeader";
+import { shortName } from "./table-parts";
 import type { LineupSession } from "./useLineupSession";
+import "./lineup.css";
 
 export type Viewing = "builtin" | "mine";
-const VIEWS = [{ value: "builtin", label: "Built-in" }, { value: "mine", label: "Mine" }] as const;
 
 /** Held back briefly, so quick work doesn't flash it. */
 export function Loading({ text }: { text: string }) {
@@ -18,16 +19,19 @@ export function Loading({ text }: { text: string }) {
 }
 
 export type LineupLayoutProps = {
-  session: Pick<LineupSession, "builtIn" | "mine" | "comparison" | "solving" | "hasChanges">;
+  session: Pick<LineupSession, "builtIn" | "mine" | "solving" | "hasChanges">;
   viewing: Viewing;
   onViewing: (viewing: Viewing) => void;
-  /** Offered beside the comparison when the change bar is not there to offer it. */
+  /** Offered on the Out line when the change bar is not there to offer it. */
   onReset: (() => void) | null;
   salaryCap: number;
-  phone: boolean;
-  onCopy: (picks: LineupPick[]) => void;
+  /** How many players a lineup of this contest has. */
+  slots: number;
+  /** Resolves to whether the lineup reached the clipboard. */
+  onCopy: (picks: LineupPick[]) => Promise<boolean>;
   onExport: (picks: LineupPick[]) => void;
-  status: React.ReactNode;
+  /** What the last copy said. */
+  message: string;
   onChoosePlayers: () => void;
   details: React.ReactNode;
   roster: (picks: LineupPick[]) => React.ReactNode;
@@ -35,44 +39,84 @@ export type LineupLayoutProps = {
   noBuiltIn?: React.ReactNode;
 };
 
-/** Built-in | Mine, the totals of the one shown, its players and what goes with them. */
-export function LineupLayout(props: LineupLayoutProps) {
-  const { session, viewing, phone, salaryCap, details, onReset } = props;
-  const { builtIn, mine, comparison, solving, hasChanges } = session;
-  const picks = viewing === "mine" ? mine : builtIn.length ? builtIn : null;
+const COUNTS: Record<number, string> = { 6: "Six", 8: "Eight", 9: "Nine" };
 
-  const which = <div className="nba-which"><Segmented label="Lineup shown" options={VIEWS} value={viewing} onChange={props.onViewing} /></div>;
-  const compare = mine && <p className="nba-compare"><span>{comparison}</span>{onReset && <button type="button" className="nba-link" onClick={onReset}>Reset</button>}</p>;
-  const empty = !picks && (viewing === "builtin" ? props.noBuiltIn : <div className="nba-mine-empty">
-    <strong>You haven't built a lineup yet</strong>
-    <p>{solving ? "Optimizing your lineup…" : hasChanges ? "Your changes are ready. Tap Optimize to build it." : "Exclude, lock or edit a player, then tap Optimize. Built-in stays as it is."}</p>
-    {!hasChanges && !solving && <button type="button" className="nba-wide" onClick={props.onChoosePlayers}>Choose players</button>}
-  </div>);
-  const summary = picks && <>
-    <div className="nba-summary">
-      <dl className="nba-totals">
-        <div><dt>Projected points</dt><dd>{totalPoints(picks).toFixed(1)}</dd></div>
-        <div><dt>Salary used</dt><dd>{money(totalSalary(picks))}{" "}<small><span className="nba-cap">of {money(salaryCap)} </span>· {money(salaryCap - totalSalary(picks))} left</small></dd></div>
-      </dl>
-      <div className="nba-actions">
-        <button type="button" className="nba-wide" onClick={() => props.onCopy(picks)}>Copy</button>
-        <button type="button" className="nba-wide" aria-label="Export CSV" onClick={() => props.onExport(picks)}><span className="nba-long">Export </span>CSV</button>
-      </div>
-    </div>
-    {props.status}
-  </>;
-  const roster = picks && props.roster(picks);
+/** Compared as displayed, so the difference always agrees with the two totals. */
+function difference(mine: LineupPick[], builtIn: LineupPick[]): string {
+  const tenths = Math.round(totalPoints(mine) * 10) - Math.round(totalPoints(builtIn) * 10);
+  return tenths ? `${tenths > 0 ? "+" : "−"}${(Math.abs(tenths) / 10).toFixed(1)}` : "level";
+}
 
-  // Phones read straight down; wider screens put the short rows beside everything about them.
-  if (phone) return <>{which}{compare && <div className="nba-pad">{compare}</div>}{empty}{summary}{roster}{details}</>;
-  return <div className="nba-columns">
-    <div>{which}{empty}{roster}</div>
-    <aside aria-label="Lineup summary">{compare}{summary}{details}</aside>
+/** Built-in and Mine, joined to the panel below, each carrying its total. */
+function Tabs({ builtIn, mine, viewing, onViewing }: { builtIn: LineupPick[]; mine: LineupPick[] | null; viewing: Viewing; onViewing: (viewing: Viewing) => void }) {
+  const tab = (value: Viewing, label: string, total: React.ReactNode) =>
+    <button type="button" aria-label={label} aria-describedby={`lineup-total-${value}`} aria-pressed={viewing === value} onClick={() => onViewing(value)}>
+      {label}<span id={`lineup-total-${value}`} className="duo-total">{total}</span>
+    </button>;
+  return <div className="duo" role="group" aria-label="Lineup shown">
+    {tab("builtin", "Built-in", builtIn.length > 0 && <b>{totalPoints(builtIn).toFixed(1)}</b>)}
+    {tab("mine", "Mine", mine
+      ? <><b>{totalPoints(mine).toFixed(1)}</b>{builtIn.length > 0 && <span className="duo-delta">{difference(mine, builtIn)}</span>}</>
+      : <span className="duo-none">not built yet</span>)}
   </div>;
 }
 
-/** Who Built-in has that Mine doesn't. */
-export function OutList({ names }: { names: React.ReactNode[] }) {
-  if (!names.length) return null;
-  return <p className="nba-out"><b>Out:</b> {names.map((name, index) => <span key={index}>{index > 0 && ", "}{name}</span>)}</p>;
+function Panel({ picks, salaryCap, onCopy, onExport }: { picks: LineupPick[] } & Pick<LineupLayoutProps, "salaryCap" | "onCopy" | "onExport">) {
+  const [copied, setCopied] = useState(false);
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const copy = async () => {
+    if (!await onCopy(picks)) return;
+    setCopied(true);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setCopied(false), 1300);
+  };
+  return <>
+    <span className="meta-salary"><b>{money(totalSalary(picks))}</b><span className="sr-only"> salary used</span> · {money(salaryCap - totalSalary(picks))} left</span>
+    {/* Both words are laid out, so the button never changes width. */}
+    <button type="button" className="meta-copy" onClick={() => void copy()}>
+      <span style={{ visibility: copied ? "hidden" : undefined }}>Copy</span><span style={{ visibility: copied ? undefined : "hidden" }}>Copied</span>
+    </button>
+    <button type="button" aria-label="Export CSV" onClick={() => onExport(picks)}>CSV</button>
+  </>;
+}
+
+/** The tabs, the salary panel of the lineup shown, its players and what goes with them. */
+export function LineupLayout(props: LineupLayoutProps) {
+  const { session, viewing, salaryCap, details, onReset, message } = props;
+  const { builtIn, mine, solving, hasChanges } = session;
+  const picks = viewing === "mine" ? mine : builtIn.length ? builtIn : null;
+  const unbuilt = viewing === "mine" && !mine;
+
+  return <div className={`lineup-page viewing-${viewing}`}>
+    <Tabs builtIn={builtIn} mine={mine} viewing={viewing} onViewing={props.onViewing} />
+    {(picks || unbuilt) && <>
+      <div className="meta">{picks
+        ? <Panel picks={picks} salaryCap={salaryCap} onCopy={props.onCopy} onExport={props.onExport} />
+        : <span className="meta-salary">{COUNTS[props.slots]} slots to fill</span>}</div>
+      {/* The price chart's place. */}
+      <div className="chart-space" aria-hidden="true" />
+    </>}
+    {picks && <p className={message.startsWith("Copied") ? "sr-only" : "nba-status"} role="status">{message}</p>}
+    {picks ? props.roster(picks) : unbuilt ? <div className="lineup-empty">
+      <h2>Make it yours</h2>
+      <p>{solving ? "Optimizing your lineup…" : hasChanges ? "Your changes are ready. Tap Optimize to build it." : "Lock, exclude or edit a player, then tap Optimize. Built-in stays as it is."}</p>
+      {!hasChanges && !solving && <button type="button" onClick={props.onChoosePlayers}>Choose players</button>}
+    </div> : props.noBuiltIn}
+    {picks && viewing === "mine" && <OutLine builtIn={builtIn} picks={picks} onReset={onReset} />}
+    <div className="line-foot">{details}<ThemeFoot /></div>
+  </div>;
+}
+
+/** Who Built-in has that Mine doesn't, with the way back. */
+function OutLine({ builtIn, picks, onReset }: { builtIn: LineupPick[]; picks: LineupPick[]; onReset: (() => void) | null }) {
+  const ids = new Set(picks.map(({ player }) => player.id));
+  const out = builtIn.filter(({ player }) => !ids.has(player.id));
+  return <div className="outr">
+    {onReset && <button type="button" onClick={onReset}>Reset</button>}
+    <p>{out.length ? <><b>Out:</b> {out.map(({ player }, index) => {
+      const short = player.positions[0] !== "DST" && shortName(player.name);
+      return <span key={player.id}>{index > 0 && ", "}{short ? <><span aria-hidden="true">{short.initial}. {short.rest}</span><span className="sr-only">{player.name}</span></> : player.name}</span>;
+    })}</> : builtIn.length > 0 && "Same players as Built-in"}</p>
+  </div>;
 }

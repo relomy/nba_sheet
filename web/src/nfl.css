@@ -1,16 +1,12 @@
 @import "./sheet.css";
 .sport-nfl .page-wrap{padding:4px var(--gutter) calc(var(--dock-h,0px) + 26px + env(safe-area-inset-bottom))}
 .dock-slot{display:contents}
-/* Lineup rows and the player panel. */
 .nfl-nw{white-space:nowrap}
 .nfl-view .sheet-table td .nba-name-button small .nfl-nw{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .nfl-view .sheet-table td .nba-name-button small{display:flex;align-items:center;gap:5px;margin-top:1px}
 .nfl-view .sheet-table td .nba-name-button small .sheet-pos{margin-right:0}
 .nfl-view .nba-name-button small .nba-mark{color:var(--text)}
-.sheet-table tr.nfl-cpt td{border-bottom:2px solid var(--control)}
-.sheet-table.nba-roster tr.nfl-cpt td.nba-col-slot{color:var(--text);font-weight:800}
 .sheet-table td .nfl-ctag{flex:none;padding:0 4px;border:1px solid var(--control);border-radius:4px;color:var(--text);font-style:normal;font-size:11px;font-weight:700;line-height:14px}
-.nfl-roster .nfl-cpt .nfl-ctag{display:none}
 .nfl-both{display:grid;grid-template-columns:1fr 1fr;gap:8px 20px;margin:0}
 .nfl-both dt{color:var(--subtle-text);font-size:12px}
 .nfl-both dd{margin:0;font-weight:600;font-size:13px;white-space:nowrap}
@@ -19,13 +15,7 @@
 @media(min-width:701px){
 .nba-panel-toggles.three{width:330px}
 .nfl-view .nba-panel p{order:1;flex-basis:100%}
-.nba-columns .nba-panel-toggles.three{width:310px}
 .nfl-body .nba-legend{padding-top:0}
-}
-/* In between, the side column is narrow: the switch and the number columns give up room to the slate and names. */
-@media(min-width:701px) and (max-width:999px){
-.sheet-table.nba-roster.nfl-roster .nba-col-slot{width:54px}
-.sheet-table.nba-roster.nfl-roster :is(.nba-col-salary,.nba-col-proj,.nba-col-own){width:66px}
 }
 .nfl-state{margin:0;padding:24px 0;color:var(--muted-text)}
 /* This note sits above a lineup, so it must not push it far down. */
@@ -41,17 +31,12 @@
 .sport-nfl .page-wrap{padding:0 0 calc(var(--dock-h,0px) + 24px + env(safe-area-inset-bottom))}
 .nfl-state{padding-left:14px;padding-right:14px}
 .nfl-both{margin-top:4px}
-.sheet-table.nba-roster.nfl-roster th.nba-col-slot{width:54px}
-.sheet-table.nba-roster.nfl-roster th.nba-col-own{width:64px}
 .nfl-body .sheet-controls .sheet-sort .sheet-select{font-size:16px}
 .nfl-body .nba-legend{margin:0 14px}
 .nfl-col-salary{width:55px}.nfl-col-proj{width:60px}.nfl-col-value{width:46px}.nfl-col-own{width:56px}
 /* Main's second line ends in a kickoff: give the name column the room, and clip rather than run into Salary. */
 .nfl-main .sheet-who{padding-right:0}
 .nfl-main .sheet-who small{font-size:11px}
-/* The same on Main's lineup rows: a smaller second line and slot column leave the kickoff its room. */
-.nfl-roster-main td.sheet-who small{font-size:11px}
-.sheet-table.nba-roster.nfl-roster.nfl-roster-main th.nba-col-slot{width:46px}
 .nfl-showdown .nfl-col-salary{width:56px}.nfl-showdown .nfl-col-proj{width:49px}.nfl-showdown .nfl-col-value{width:47px}.nfl-showdown .nfl-col-ceiling{width:44px}.nfl-showdown .nfl-col-own{width:66px}
 .nfl-showdown.nfl-no-own .nfl-col-salary{width:58px}.nfl-showdown.nfl-no-own .nfl-col-proj{width:56px}.nfl-showdown.nfl-no-own .nfl-col-value{width:50px}.nfl-showdown.nfl-no-own .nfl-col-ceiling{width:66px}
 /* Showdown with ownership has six columns: names are always shortened. */

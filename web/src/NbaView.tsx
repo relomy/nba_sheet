@@ -29,11 +29,13 @@ type Props = {
   onDismissError: () => void;
   /** Whether NBA is the sport on screen; its shortcuts are dead otherwise. */
   active: boolean;
+  /** Whether the user picked this snapshot's file, which the heading says. */
+  imported: boolean;
   /** A newer published snapshot than the one on screen. */
   newer: { offered: boolean; onLoad: () => void; onDismiss: () => void };
 };
 
-export function NbaView({ snapshot, published, onRetry, onImport, onClear, onShowExample, error, onDismissError, active, newer }: Props) {
+export function NbaView({ snapshot, published, onRetry, onImport, onClear, onShowExample, error, onDismissError, active, imported, newer }: Props) {
   const phone = usePhone();
   const [tab, setTab] = useState<Tab>(() => openingTab("NBA"));
   const [viewing, setViewing] = useState<Viewing>("builtin");
@@ -115,7 +117,11 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   const age = snapshot && !synthetic ? freshness(snapshot.source.updatedAt, Date.now()) : null;
   const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : mine && viewing === "mine" ? `Your lineup is ready. ${comparison}` : "";
 
-  const copy = async (picks: LineupPick[]) => setMessage(await copyLineup(picks, viewing === "mine"));
+  const copy = async (picks: LineupPick[]) => {
+    const said = await copyLineup(picks, viewing === "mine");
+    setMessage(said);
+    return said.startsWith("Copied");
+  };
 
   const errorBox = error && <div className="nba-error" ref={errorRef}><span role="alert">{error}</span><button type="button" className="nba-link" onClick={onDismissError}>Dismiss</button></div>;
 
@@ -156,6 +162,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   return <section className="nba-view sheet-view" aria-label="NBA lineups" ref={rootRef}>
     {header(<>
       <b>{snapshot.slate.contestType}</b>
+      {imported && <span className="nba-imported">Imported</span>}
       {start && <span>Tips {start}</span>}
       {synthetic && <><span className="nba-example">Example data</span><span>not a live slate</span></>}
       {age && <span data-level={age.level}>{age.level === "ok" ? age.text.replace("Updated", "updated") : age.text}</span>}
@@ -168,16 +175,16 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
           lineupIds={new Set((viewing === "mine" && mine ? mine : builtIn).map(({ player }) => player.id))}
           lineupLabel={viewing === "mine" && mine ? "In your lineup" : "In built-in lineup"}
           filters={filters} onFilters={setFilters} editor={editor} searchRef={searchRef} />
-      : <NbaLineup session={session} viewing={viewing} phone={phone}
+      : <NbaLineup session={session} viewing={viewing}
           onViewing={(next) => { setViewing(next); setOpen(null); setMessage(""); }}
           onReset={changeBar || solving ? null : reset}
           salaryCap={snapshot.slate.salaryCap} top={snapshot.topLineups} editor={editor}
-          onCopy={(picks) => void copy(picks)}
+          onCopy={copy}
           onExport={(picks: LineupPick[]) => downloadLineup(picks, viewing === "mine" ? "my-lineup.csv" : "recommended-lineup.csv")}
-          status={<p className="nba-status" role="status">{message}</p>}
+          message={message}
           onChoosePlayers={() => showTab("players")}
-          details={<NbaSlateDetails snapshot={snapshot} synthetic={synthetic} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />}
-    <ThemeFoot />
+          details={<NbaSlateDetails snapshot={snapshot} synthetic={synthetic} imported={imported} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />}
+    {tab === "players" && <ThemeFoot />}
     {active && <Dock>
       <NewerNotice offered={newer.offered} title="Newer lineup available"
         detail={session.hasChanges || mine ? "Your changes won't carry over" : undefined}

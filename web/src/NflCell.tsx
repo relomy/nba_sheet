@@ -14,9 +14,9 @@ export const opponentCell = (row: NflPlayer, kickoff: KickoffStyle) =>
   [opponentText(row.opponent), kickoff && kickoffText(row, kickoff.days, kickoff.short)].filter(Boolean).join(" · ");
 
 /** "KC vs DEN · 4:25 PM", kept on one line; the time follows only when `kickoff` is set and the row's is known. */
-export function Matchup({ row, kickoff }: { row: NflPlayer; kickoff: KickoffStyle }) {
+export function Matchup({ row, kickoff, separator = " · " }: { row: NflPlayer; kickoff: KickoffStyle; separator?: string }) {
   const time = kickoff ? kickoffText(row, kickoff.days, kickoff.short) : "";
-  return <span className="nfl-nw">{matchup(row)}{time && ` · ${time}`}</span>;
+  return <span className="nfl-nw">{matchup(row)}{time && `${separator}${time}`}</span>;
 }
 
 /** One phone column: its first value on top, the rest stacked beneath. */
