@@ -19,8 +19,8 @@
 .lt-wide .nba-panel{flex-flow:row wrap;align-items:center;gap:0 20px}
 .lt-wide .nba-panel-projection{flex:1}
 .lt-wide .nba-panel-toggles{width:300px;margin:0}
-.lt-wide .nba-panel>p{flex-basis:100%;margin:-12px 0 0}
-@container players (max-width:759px){.lt-wide .nba-panel-toggles{width:100%}}
+.lt-wide .nba-panel>p{flex-basis:100%;margin:8px 0 0}
+@container players (max-width:759px){.lt-wide .nba-panel-toggles{width:100%;margin-top:8px}}
 /* A range takes what is left beside the name, so its table gives up room on the other columns first. */
 @container players (max-width:806px){
 .lt-wide:has(.lt-ends){--w-pos:30px;--w-salary:48px;--w-value:42px;--w-own:40px;--w-own2:60px;--w-proj:46px;--w-pad:8px;--w-bleed:4px;--w-gap:6px;--w-range:clamp(70px,calc(100cqw - 494px),190px)}
