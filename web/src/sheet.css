@@ -1,11 +1,5 @@
-/* The page pieces both sports share: heading, controls and the two-line table. */
+/* The page pieces both sports share: controls and the two-line table. */
 .sheet-view{container-type:inline-size;font-variant-numeric:tabular-nums;line-height:1.35}
-.sheet-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:12px 0}
-.sheet-heading h1{margin:0;color:var(--text);font-size:21px;line-height:1.2;font-weight:680;letter-spacing:-.015em;white-space:nowrap}
-.sheet-fresh{margin:2px 0 0;color:var(--subtle-text);font-size:12px}
-/* The same width on both sports, so the switch does not move between them. */
-.sheet-heading .seg{min-width:160px}
-.sheet-heading .seg button{flex:1 0 auto}
 .sheet-banner{margin:0 0 8px;color:var(--warning);font-size:12px}
 .sheet-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:4px}
 .sheet-search{position:relative;display:flex;flex:1 1 160px;min-width:0;max-width:320px;color:var(--subtle-text)}
@@ -52,7 +46,6 @@
 @media(max-width:700px){
 .app-shell .page-wrap{padding-left:0;padding-right:0;padding-top:0}
 .sheet-view{padding-bottom:4px}
-.sheet-heading{padding:8px 14px}
 .sheet-banner,.sheet-note{padding-left:14px;padding-right:14px}
 .sheet-controls{padding:0 14px}
 .sheet-search{flex-basis:0;max-width:none}
@@ -64,7 +57,6 @@
 .sheet-table td{padding-left:4px;padding-right:4px}
 }
 @container (max-width:385px){
-.sheet-heading h1{font-size:18px}
 .sheet-name{font-size:13px;letter-spacing:-.01em}
 .sheet-name-full{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
 .sheet-name-short{display:inline}

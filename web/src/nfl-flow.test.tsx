@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { chooseSlate, chosenSlate, slateButton } from "./slate-menu-helpers";
 import main from "../fixtures/synthetic-nfl-main.json";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
 import { SolvingWorker } from "./nba-test-helpers";
@@ -27,7 +28,7 @@ const solveAll = () => {
 };
 const click = (name: string) => act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
 const slate = async (key: string) => {
-  await act(async () => { fireEvent.change(screen.getByRole("combobox", { name: "Slate" }), { target: { value: key } }); });
+  await chooseSlate(key);
 };
 const roster = (which: "Built-in" | "Mine" = "Built-in") => within(screen.getByRole("table", { name: `${which} lineup` }))
   .getAllByRole("button", { name: /^Edit / }).map((button) => button.getAttribute("aria-label")!.slice(5));
@@ -131,13 +132,13 @@ describe("each slate's own lineup", () => {
     expect(pressed("Built-in")).toBe(true);
     await slate(GAME);
     expect(roster("Mine")).toEqual(mine);
-    expect(document.activeElement).toBe(screen.getByRole("combobox", { name: "Slate" }));
+    expect(document.activeElement).toBe(slateButton());
 
     cleanup();
     SolvingWorker.all = [];
     await show();
     solveAll();
-    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Slate" }).value).toBe(GAME);
+    expect(chosenSlate()).toBe(GAME);
     expect(changes()).toContain("1 change");
     expect(pressed("Mine")).toBe(false);
     await click("Reset");
@@ -168,7 +169,7 @@ describe("each slate's own lineup", () => {
     localStorage.setItem("nfl-slate", "showdown:GONE@NOW");
     await show();
 
-    expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Slate" }).value).toBe("main");
+    expect(chosenSlate()).toBe("main");
   });
 
   it("opens on the tab this browser was told to", async () => {

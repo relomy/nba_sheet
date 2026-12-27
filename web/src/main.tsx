@@ -2,17 +2,19 @@ import React, { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { NbaView } from "./NbaView";
 import { NflView } from "./NflView";
-import { AppHeader, Segmented } from "./AppHeader";
+import { AppHeader, type Sport } from "./AppHeader";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
 import { newerSnapshot, useNewerData } from "./newer-data";
 import { fetchSnapshot, type PublishedSnapshot } from "./snapshot-loader";
 import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
+import "@fontsource-variable/geist";
 import "./style.css";
 
 /** The published snapshot as it is now, for the newer-data check; a failure or an example is no answer. */
 const latestSnapshot = () => fetchSnapshot().then((result) => (result.status === "loaded" ? result.snapshot : null));
 
-const SPORTS = [{ value: "nba", label: "NBA" }, { value: "nfl", label: "NFL" }] as const;
+/** The page colour of each theme, for the browser's own bar. */
+const BAR_COLOUR = { dark: "#090e18", light: "#ffffff" };
 
 function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
   const [theme, setTheme] = useState<"light" | "dark">(() => {
@@ -25,7 +27,7 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
   /** How the last request ended; null while it is pending. */
   const [published, setPublished] = useState<PublishedSnapshot | null>(null);
   const [snapshot, setSnapshot] = useState<SlateSnapshot | null>(null);
-  const [view, setView] = useState<"nba" | "nfl">("nba");
+  const [view, setView] = useState<Sport>("nba");
   const [nflOpened, setNflOpened] = useState(false);
   const [error, setError] = useState("");
   const fileRef = React.useRef<HTMLInputElement>(null);
@@ -68,7 +70,9 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
     setRequest(fetchSnapshot());
   };
 
-  useEffect(() => { document.documentElement.dataset.theme = theme; try { localStorage.setItem("baseline-theme", theme); } catch { /* Theme still applies for this session. */ } }, [theme]);
+  useEffect(() => { document.documentElement.dataset.theme = theme; document.querySelector('meta[name="theme-color"]')?.setAttribute("content", BAR_COLOUR[theme]); try { localStorage.setItem("baseline-theme", theme); } catch { /* Theme still applies for this session. */ } }, [theme]);
+
+  useEffect(() => { document.title = `${view.toUpperCase()} lineup`; }, [view]);
 
   const loadSnapshot = (value: unknown) => {
     try {
@@ -102,19 +106,19 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
   };
 
   return <main className={`app-shell sport-${view}`}>
-    <AppHeader theme={theme} onThemeChange={() => setTheme((value) => value === "dark" ? "light" : "dark")}>
-      <Segmented label="Sport" options={SPORTS} value={view} onChange={(name) => { setView(name); if (name === "nfl") setNflOpened(true); }} />
-    </AppHeader>
-    <div className="page-wrap" id="top">
-      {nflOpened && <div hidden={view !== "nfl"}><NflView active={view === "nfl"} /></div>}
-      <div hidden={view !== "nba"}>
-        <NbaView snapshot={snapshot} published={published} onRetry={retry} active={view === "nba"} error={error} onDismissError={() => setError("")}
-          newer={{ offered: newer.offer !== null, onLoad: loadNewer, onDismiss: newer.dismiss }}
-          onImport={() => fileRef.current?.click()}
-          onClear={clearSnapshot} onShowExample={() => loadSnapshot(syntheticExample)} />
-        <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importFile} />
+    <AppHeader sport={view} onSportChange={(name) => { setView(name); if (name === "nfl") setNflOpened(true); }}
+      theme={theme} onThemeChange={() => setTheme((value) => value === "dark" ? "light" : "dark")}>
+      <div className="page-wrap">
+        {nflOpened && <div hidden={view !== "nfl"}><NflView active={view === "nfl"} /></div>}
+        <div hidden={view !== "nba"}>
+          <NbaView snapshot={snapshot} published={published} onRetry={retry} active={view === "nba"} error={error} onDismissError={() => setError("")}
+            newer={{ offered: newer.offer !== null, onLoad: loadNewer, onDismiss: newer.dismiss }}
+            onImport={() => fileRef.current?.click()}
+            onClear={clearSnapshot} onShowExample={() => loadSnapshot(syntheticExample)} />
+          <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importFile} />
+        </div>
       </div>
-    </div>
+    </AppHeader>
     <p className="sr-only" role="status">{imported}</p>
   </main>;
 }

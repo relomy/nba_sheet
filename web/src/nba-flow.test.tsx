@@ -432,7 +432,7 @@ describe("remembering and saving", () => {
   });
 
   it.each([
-    [2, "Updated 2h ago", null],
+    [2, "updated 2h ago", null],
     [49, "Stale · 2d old", "This snapshot's source timestamp is over 24 hours old. Verify the slate before using it."],
     [-2, "Source time is ahead", "The source timestamp is ahead of this device clock; freshness could not be established."],
   ])("labels a source updated %i hours ago", async (hours, label, warning) => {

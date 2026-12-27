@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { chooseSlate, slateButton, slateRows } from "./slate-menu-helpers";
 import main from "../fixtures/synthetic-nfl-main.json";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
 import { SolvingWorker } from "./nba-test-helpers";
@@ -63,12 +64,12 @@ describe("a Showdown slate's label", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.parse("2026-12-19T00:00:00Z"));
     await show();
-    fireEvent.change(screen.getByRole("combobox", { name: "Slate" }), { target: { value: showdownKey("BRZ@APX") } });
+    await chooseSlate(showdownKey("BRZ@APX"));
     await solved();
-    expect(screen.getByRole("option", { name: "APX / BRZ · Sun 1:00 PM ET" })).toBeTruthy();
+    expect(slateRows("Showdown")).toContain("APX / BRZ · Sun 1:00 PM");
     const roster = screen.getByRole("table", { name: "Built-in lineup" });
     expect(roster.textContent).not.toMatch(/PM|AM/);
-    expect(screen.getByRole("combobox", { name: "Slate" }).closest("div")!.textContent).toContain("APX / BRZ · Sun 1:00 PM ET");
+    expect(slateButton().closest("div")!.textContent).toContain("APX / BRZSun 1:00 PM");
   });
 });
 
@@ -115,7 +116,7 @@ describe("kickoff times on Main rows", () => {
     await show();
     await solved();
     expect(screen.getByRole("table", { name: "Built-in lineup" }).classList.contains("nfl-roster-main")).toBe(true);
-    fireEvent.change(screen.getByRole("combobox", { name: "Slate" }), { target: { value: showdownKey("BRZ@APX") } });
+    await chooseSlate(showdownKey("BRZ@APX"));
     await solved();
     expect(screen.getByRole("table", { name: "Built-in lineup" }).classList.contains("nfl-roster-main")).toBe(false);
   });

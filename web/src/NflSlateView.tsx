@@ -5,6 +5,7 @@ import type { LineupPick } from "./model";
 import { gameLabel, nflPool, showdownKey, type NflSlate } from "./nfl-lineup";
 import { LineupLayout, Loading, type Viewing } from "./LineupLayout";
 import { ChangeRow } from "./Dock";
+import { ThemeFoot } from "./AppHeader";
 import { copyLineup, downloadLineup } from "./lineup-export";
 import { NflRoster } from "./NflRoster";
 import { NflSlateDetails, type NflStamp } from "./NflSlateDetails";
@@ -24,7 +25,6 @@ type Props = {
   phone: boolean;
   tab: Tab;
   onTab: (tab: Tab) => void;
-  picker: React.ReactNode;
   stamp: NflStamp;
   example: boolean;
   /** Where the change bar goes. */
@@ -36,7 +36,7 @@ type Props = {
 const heldOf = (slate: NflSlate) => ({ slate, pool: slate.problem ? null : nflPool(slate) });
 
 /** One slate's lineup and players. It stays mounted once visited, so each keeps its own. */
-export function NflSlateView({ slate, visible, active, phone, tab, onTab, picker, stamp, example, dock, onChanged }: Props) {
+export function NflSlateView({ slate, visible, active, phone, tab, onTab, stamp, example, dock, onChanged }: Props) {
   // Held, so a republished file with the same rows changes nothing here.
   const [held, setHeld] = useState(() => heldOf(slate));
   const [viewing, setViewing] = useState<Viewing>("builtin");
@@ -114,7 +114,6 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, picker
   const inMine = viewing === "mine" && mine !== null;
   const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : inMine ? `Your lineup is ready. ${comparison}` : "";
   const exportName = (picksMine: boolean) => `${picksMine ? "my" : "recommended"}-nfl-${(held.slate.contest === "nfl-showdown" ? gameLabel(held.slate.key.slice(showdownKey("").length)) : held.slate.label).replace(/[^A-Za-z0-9]+/g, "-")}-lineup.csv`;
-  const alone = phone && <div className="nfl-bar alone">{picker}</div>;
   const noBuiltIn = builtIn.building ? <Loading text="Building the best lineup…" /> : <div className="nba-mine-empty">
     <strong role="status">{builtIn.failure}</strong>
     {builtIn.retry && <button type="button" className="nba-wide" onClick={builtIn.retry}>Try again</button>}
@@ -124,14 +123,14 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, picker
   return <div ref={rootRef}>
     <p className="sr-only" role="status">{announcement}</p>
     {tab === "players"
-      ? <>{alone}<NflTable key={resets} slate={held.slate} session={held.pool && session} phone={phone}
+      ? <NflTable key={resets} slate={held.slate} session={held.pool && session} phone={phone}
         lineupIds={new Set((inMine ? mine : session.builtIn).map(({ player }) => player.id))}
         lineupLabel={inMine ? "In your lineup" : "In built-in lineup"}
-        filters={filters} onFilters={setFilters} editor={editor} searchRef={searchRef} /></>
+        filters={filters} onFilters={setFilters} editor={editor} searchRef={searchRef} />
       : held.slate.problem
-        ? <>{alone}<div className="nba-mine-empty"><strong role="status">{held.slate.problem}</strong>
-          <button type="button" className="nba-wide" onClick={() => onTab("players")}>See players</button></div></>
-        : <LineupLayout session={session} viewing={viewing} phone={phone} picker={picker}
+        ? <div className="nba-mine-empty"><strong role="status">{held.slate.problem}</strong>
+          <button type="button" className="nba-wide" onClick={() => onTab("players")}>See players</button></div>
+        : <LineupLayout session={session} viewing={viewing} phone={phone}
           onViewing={(next) => { setViewing(next); setOpen(null); setMessage(""); }}
           onReset={changeBar || solving ? null : reset}
           salaryCap={CONTESTS[held.slate.contest].cap} noBuiltIn={noBuiltIn}
@@ -141,6 +140,7 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, picker
           status={<p className="nba-status" role="status">{message}</p>}
           onChoosePlayers={() => onTab("players")}
           details={<NflSlateDetails slate={held.slate} stamp={stamp} example={example} open={detailsOpen} onToggle={setDetailsOpen} />} />}
+    <ThemeFoot />
     {active && dock && createPortal(<ChangeRow session={session} onReset={reset} onOptimize={solve} />, dock)}
   </div>;
 }

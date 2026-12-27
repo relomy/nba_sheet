@@ -31,20 +31,17 @@ export type LineupLayoutProps = {
   onChoosePlayers: () => void;
   details: React.ReactNode;
   roster: (picks: LineupPick[]) => React.ReactNode;
-  /** A slate menu, which shares a row with Built-in | Mine on a phone. */
-  picker?: React.ReactNode;
   /** Stands in for a built-in lineup while there is none. */
   noBuiltIn?: React.ReactNode;
 };
 
 /** Built-in | Mine, the totals of the one shown, its players and what goes with them. */
 export function LineupLayout(props: LineupLayoutProps) {
-  const { session, viewing, phone, salaryCap, details, onReset, picker } = props;
+  const { session, viewing, phone, salaryCap, details, onReset } = props;
   const { builtIn, mine, comparison, solving, hasChanges } = session;
   const picks = viewing === "mine" ? mine : builtIn.length ? builtIn : null;
 
-  const toggle = <div className="nba-which"><Segmented label="Lineup shown" options={VIEWS} value={viewing} onChange={props.onViewing} /></div>;
-  const which = picker && phone ? <div className="nfl-bar">{picker}{toggle}</div> : toggle;
+  const which = <div className="nba-which"><Segmented label="Lineup shown" options={VIEWS} value={viewing} onChange={props.onViewing} /></div>;
   const compare = mine && <p className="nba-compare"><span>{comparison}</span>{onReset && <button type="button" className="nba-link" onClick={onReset}>Reset</button>}</p>;
   const empty = !picks && (viewing === "builtin" ? props.noBuiltIn : <div className="nba-mine-empty">
     <strong>You haven't built a lineup yet</strong>

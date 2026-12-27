@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { chosenSlate } from "./slate-menu-helpers";
 import example from "../fixtures/synthetic-example-snapshot.json";
 import main from "../fixtures/synthetic-nfl-small-main.json";
 import showdown from "../fixtures/synthetic-nfl-small-showdown.json";
@@ -43,7 +44,7 @@ async function returnToTab() {
 }
 const nflTab = (name: string) => act(async () => { fireEvent.click(within(screen.getByRole("group", { name: "NFL view" })).getByRole("button", { name })); });
 const openNfl = async () => { await click("NFL"); await settle(); await nflTab("Players"); fetchMock.mockClear(); };
-const slate = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Slate" }).value;
+const slate = () => chosenSlate();
 const notice = () => screen.queryByRole("group", { name: "Newer data" })?.textContent ?? "";
 const announced = (text: string) => screen.getAllByRole("status").some((status) => status.textContent === text);
 const importFile = async (value: unknown) => {

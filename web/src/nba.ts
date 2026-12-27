@@ -134,6 +134,7 @@ export function freshness(updatedAt: string, now: number): { text: string; level
 const ET = { timeZone: "America/New_York" } as const;
 const etDay = new Intl.DateTimeFormat("en-CA", { ...ET, year: "numeric", month: "2-digit", day: "2-digit" });
 const etWeekday = new Intl.DateTimeFormat("en-US", { ...ET, weekday: "short" });
+const etHour = new Intl.DateTimeFormat("en-US", { ...ET, hour: "numeric", hourCycle: "h23" });
 const etClock = new Intl.DateTimeFormat("en-US", { ...ET, hour: "numeric", minute: "2-digit", hour12: true });
 
 /** Whether the players' tip-offs fall on more than one ET date, so each row has to name its day. */
@@ -150,4 +151,16 @@ export function tipoffText(tipoff: string | undefined, { days, short }: { days: 
   const period = part("dayPeriod");
   const clock = short ? `${time}${period.slice(0, 1).toLowerCase()}` : `${time} ${period}`;
   return days ? `${etWeekday.format(at)} ${clock}` : clock;
+}
+
+/**
+ * When a slate starts, as the heading line says it: "Today 4:30 PM" on the current ET date, else "Sun 1:00 PM"; empty
+ * when unknown. With `tonight`, a start today from 5 PM ET is "Tonight 8:00 PM".
+ */
+export function startText(start: string | undefined, now: number, { tonight = false } = {}): string {
+  if (!start) return "";
+  const at = new Date(start);
+  if (etDay.format(at) !== etDay.format(now)) return tipoffText(start, { days: true, short: false });
+  const clock = tipoffText(start, { days: false, short: false });
+  return `${tonight && Number(etHour.format(at)) >= 17 ? "Tonight" : "Today"} ${clock}`;
 }

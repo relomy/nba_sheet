@@ -2,12 +2,6 @@
 /* Room for the change bar is always there, so its arrival never moves the page. */
 .sport-nba .page-wrap{padding-bottom:calc(max(var(--dock-h,0px),76px) + 24px + env(safe-area-inset-bottom))}
 html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
-.nba-heading>div:first-child{min-width:0}
-.nba-heading .sheet-fresh span{white-space:nowrap}
-.nba-heading .sheet-fresh span+span{margin-left:6px}
-.nba-heading .sheet-fresh [data-level]:before{content:"· ";color:var(--subtle-text)}
-.nba-heading [data-level="warning"]{color:var(--warning)}
-.nba-heading [data-level="danger"]{color:var(--danger)}
 .nba-example{padding:0 4px;border:1px solid var(--warning);border-radius:4px;color:var(--warning);font-size:11px;font-weight:700}
 .nba-view button:not(:disabled){-webkit-tap-highlight-color:transparent}
 .nba-link{min-height:44px;min-width:44px;padding:0 8px;border:0;background:none;color:var(--text);font-weight:600;text-decoration:underline}
@@ -36,9 +30,9 @@ html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 .nba-top[data-all="true"]{background:var(--text);border-color:var(--text);color:var(--page)}
 .sheet-who .nba-positions .sheet-pos,.nba-positions .sheet-pos{margin:0}
 .sheet-who .nba-positions{margin-right:3px}
-.sheet-pos[data-pos="PG"],.sheet-pos[data-pos="SG"]{color:var(--accent-color)}
-.sheet-pos[data-pos="SF"],.sheet-pos[data-pos="PF"]{color:var(--success)}
-.sheet-pos[data-pos="C"]{color:var(--danger)}
+.sheet-pos[data-pos="PG"],.sheet-pos[data-pos="SG"]{color:var(--pos-g)}
+.sheet-pos[data-pos="SF"],.sheet-pos[data-pos="PF"]{color:var(--pos-f)}
+.sheet-pos[data-pos="C"]{color:var(--pos-c)}
 .nba-edited{text-decoration:underline dotted;text-underline-offset:3px}
 .nba-name-button{display:block;width:100%;min-height:44px;margin:-8px 0;padding:8px 0;border:0;background:none;text-align:left}
 .sheet-table td .nba-tag,.nba-new{flex:none;padding:0 4px;border:1px solid var(--control);border-radius:4px;color:var(--text);font-style:normal;font-size:11px;font-weight:700;line-height:15px}

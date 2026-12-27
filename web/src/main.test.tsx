@@ -56,7 +56,7 @@ describe("while the published snapshot is loading", () => {
 
     for (const name of ["Lineup", "Players"]) {
       await tab(name);
-      expect(screen.getByRole("heading", { name: "NBA projections" })).toBeDefined();
+      expect(screen.getByRole("heading", { level: 1 }).textContent).toBe("NBANFL");
       expect(screen.queryByText(EXAMPLE)).toBeNull();
       expect(screen.queryByRole("table")).toBeNull();
       expect(screen.queryByRole("searchbox")).toBeNull();
@@ -81,7 +81,8 @@ describe("while the published snapshot is loading", () => {
 
     await click("NFL");
 
-    expect(screen.getByRole("heading", { name: "ETR projections" })).toBeDefined();
+    expect(button("NFL")!.getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("group", { name: "NFL view" })).toBeDefined();
   });
 });
 
@@ -171,7 +172,8 @@ describe("once the request ends", () => {
 
     await importSnapshot({ ...etrGoldenSnapshot, slate: { ...etrGoldenSnapshot.slate, name: "Imported slate" } });
 
-    expect(document.querySelector(".sheet-fresh")!.textContent).toContain("Imported slate");
+    expect(screen.getByText("Imported Imported slate.").getAttribute("role")).toBe("status");
+    expect(screen.getByText(PUBLISHED)).toBeDefined();
     expect(screen.queryByRole("alert")).toBeNull();
   });
 

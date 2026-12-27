@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import type { LineupPick } from "./model";
-import { freshness } from "./nba";
+import { freshness, startText } from "./nba";
 import { NbaLineup } from "./NbaLineup";
 import { NbaPlayers, NO_FILTERS, type Filters } from "./NbaPlayers";
 import { NbaSlateDetails } from "./NbaSlateDetails";
@@ -11,7 +11,7 @@ import { useLineupShortcuts } from "./useLineupShortcuts";
 import type { RowEditor } from "./NbaPlayer";
 import type { SlateSnapshot } from "./snapshot";
 import type { PublishedSnapshot } from "./snapshot-loader";
-import { Segmented } from "./AppHeader";
+import { InHeader, Segmented, ThemeFoot } from "./AppHeader";
 import { useLineupSession, type PlayerActions } from "./useLineupSession";
 import { usePhone } from "./table-parts";
 import { ChangeRow, Dock, NewerNotice } from "./Dock";
@@ -59,7 +59,8 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     if (!target) return;
     focusNext.current = null;
     if (target === "search") searchRef.current?.focus();
-    else rootRef.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+    // The tabs are in the header, outside this view, when there is one.
+    else (rootRef.current?.querySelector<HTMLElement>(target) ?? document.querySelector<HTMLElement>(target))?.focus({ preventScroll: true });
   });
 
   // A solve can finish after the user has moved to NFL, and must not scroll that page.
@@ -121,19 +122,20 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   /** The notice's buttons disappear with it. */
   const leaveNotice = () => { focusNext.current = '[aria-label="NBA view"] [aria-pressed="true"]'; };
 
-  const tabs = <Segmented label="NBA view" options={TABS} value={tab} onChange={showTab} />;
+  /** The sport's tabs and its line under the heading, which names the slate, its start and the data's age. */
+  const header = (line: React.ReactNode) => <>
+    <InHeader slot="tabs" active={active}><Segmented label="NBA view" options={TABS} value={tab} onChange={showTab} /></InHeader>
+    <InHeader slot="line" active={active}><p className="sheet-fresh">{line}</p></InHeader>
+  </>;
 
-  // The blank lines stand in for the slate name and its age, so the title and switch don't move once it loads.
   if (!snapshot && !published) return <section className="nba-view sheet-view" aria-label="NBA lineups">
-    <div className="sheet-heading nba-heading">
-      <div><h1>NBA projections</h1><p className="sheet-fresh" aria-hidden="true"><span>&nbsp;</span><span>&nbsp;</span></p></div>
-      {tabs}
-    </div>
+    {header(<b>Classic</b>)}
     <Loading text="Loading the latest lineup…" />
+    <ThemeFoot />
   </section>;
 
   if (!snapshot) return <section className="nba-view sheet-view" aria-label="NBA lineups">
-    <div className="sheet-heading"><h1>NBA projections</h1></div>
+    {header(<b>Classic</b>)}
     {errorBox}
     <div className="nba-mine-empty">
       {published?.status === "failed"
@@ -144,21 +146,20 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
       <button type="button" className="nba-wide" onClick={onImport}>Import snapshot</button>
       <button type="button" className="nba-link" onClick={onShowExample}>Show example data</button>
     </div>
+    <ThemeFoot />
   </section>;
 
+  const tips = snapshot.players.flatMap(({ tipoff }) => tipoff ? [tipoff] : []).sort((x, y) => Date.parse(x) - Date.parse(y))[0];
+  // The example's times are made up, so its tag stands where the start and age would.
+  const start = synthetic ? "" : startText(tips, Date.now()).replace("Today ", "");
+
   return <section className="nba-view sheet-view" aria-label="NBA lineups" ref={rootRef}>
-    <div className="sheet-heading nba-heading">
-      <div>
-        <h1>NBA projections</h1>
-        {/* Two lines on a phone, as on NFL, so the title and switch sit where they do there. */}
-        <p className="sheet-fresh">
-          {synthetic && <span className="nba-example-line"><span className="nba-example">Example data</span></span>}
-          <span>{snapshot.slate.name}</span>
-          {age && <span data-level={age.level}>{age.text}</span>}
-        </p>
-      </div>
-      {tabs}
-    </div>
+    {header(<>
+      <b>{snapshot.slate.contestType}</b>
+      {start && <span>Tips {start}</span>}
+      {synthetic && <><span className="nba-example">Example data</span><span>not a live slate</span></>}
+      {age && <span data-level={age.level}>{age.level === "ok" ? age.text.replace("Updated", "updated") : age.text}</span>}
+    </>)}
     {age?.banner && <div className="sheet-banner" role="status">{age.advice}</div>}
     {errorBox}
     <p className="sr-only" role="status">{announcement}</p>
@@ -176,6 +177,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
           status={<p className="nba-status" role="status">{message}</p>}
           onChoosePlayers={() => showTab("players")}
           details={<NbaSlateDetails snapshot={snapshot} synthetic={synthetic} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />}
+    <ThemeFoot />
     {active && <Dock>
       <NewerNotice offered={newer.offered} title="Newer lineup available"
         detail={session.hasChanges || mine ? "Your changes won't carry over" : undefined}

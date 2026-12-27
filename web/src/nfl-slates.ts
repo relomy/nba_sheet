@@ -13,8 +13,6 @@ export function rememberedSlate(): string {
 }
 
 export function rememberSlate(key: string) {
-  // "showdown" alone is the way to a failed load's Retry, not a slate.
-  if (key === "showdown") return;
   try { localStorage.setItem(STORE, key); } catch { /* The choice still holds for this visit. */ }
 }
 
@@ -42,8 +40,7 @@ export function currentSlate(chosen: string, results: NflResults, now: number, v
   const showdown = results.showdown;
   if (chosen === MAIN_KEY || !showdown || showdown.status === "failed") return chosen;
   const keys = fileOf(showdown) ? slateKeys(fileOf(showdown)!) : [];
-  if (keys.includes(chosen)) return chosen;
-  return chosen === "showdown" ? keys[0] ?? MAIN_KEY : MAIN_KEY;
+  return keys.includes(chosen) ? chosen : MAIN_KEY;
 }
 
 function savedChanges(slate: NflSlate): boolean {

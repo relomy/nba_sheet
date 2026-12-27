@@ -1,10 +1,5 @@
 @import "./sheet.css";
 .sport-nfl .page-wrap{padding:4px var(--gutter) calc(var(--dock-h,0px) + 26px + env(safe-area-inset-bottom))}
-.nfl-view .sheet-fresh time:before{content:"· "}
-/* The slate menu: beside Lineup | Players, as wide together as the lineup page's side column. */
-.nfl-tools{display:flex;align-items:center;gap:8px;width:360px}
-.nfl-tools .nfl-slate-pick{flex:1}
-.nfl-slate-pick{min-width:0;height:44px;padding:0 10px;font-size:14px}
 .dock-slot{display:contents}
 /* Lineup rows and the player panel. */
 .nfl-nw{white-space:nowrap}
@@ -29,10 +24,6 @@
 }
 /* In between, the side column is narrow: the switch and the number columns give up room to the slate and names. */
 @media(min-width:701px) and (max-width:999px){
-.nfl-tools{width:260px;gap:6px}
-.nfl-tools .seg{min-width:0}
-.nfl-tools .seg span{padding:0 9px}
-.nfl-slate-pick{padding:0 4px}
 .sheet-table.nba-roster.nfl-roster .nba-col-slot{width:54px}
 .sheet-table.nba-roster.nfl-roster :is(.nba-col-salary,.nba-col-proj,.nba-col-own){width:66px}
 }
@@ -40,19 +31,15 @@
 /* This note sits above a lineup, so it must not push it far down. */
 .nfl-state.nfl-all-started{padding-top:8px;padding-bottom:8px}
 .nfl-state button{min-height:44px;min-width:44px;border:0;background:none;color:var(--text);font-weight:600;text-decoration:underline}
-.sheet-pos[data-pos="QB"]{color:var(--danger)}
-.sheet-pos[data-pos="RB"]{color:var(--success)}
-.sheet-pos[data-pos="WR"]{color:var(--accent-color)}
-.sheet-pos[data-pos="TE"]{color:var(--warning)}
+.sheet-pos[data-pos="QB"]{color:var(--pos-qb)}
+.sheet-pos[data-pos="RB"]{color:var(--pos-rb)}
+.sheet-pos[data-pos="WR"]{color:var(--pos-wr)}
+.sheet-pos[data-pos="TE"]{color:var(--pos-te)}
+.sheet-pos[data-pos="DST"]{color:var(--pos-dst)}
+.sheet-pos[data-pos="K"]{color:var(--pos-k)}
 @media(max-width:700px){
 .sport-nfl .page-wrap{padding:0 0 calc(var(--dock-h,0px) + 24px + env(safe-area-inset-bottom))}
-.nfl-view .sheet-fresh span,.nfl-view .sheet-fresh time{display:block;white-space:nowrap}
-.nfl-view .sheet-fresh time:before{content:none}
 .nfl-state{padding-left:14px;padding-right:14px}
-.nfl-bar{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:8px;margin:0 14px}
-.nfl-bar.alone{grid-template-columns:1fr;margin-bottom:8px}
-.nfl-bar .nba-which{margin:0}
-.nfl-slate-pick{width:100%;font-size:16px}
 .nfl-both{margin-top:4px}
 .sheet-table.nba-roster.nfl-roster th.nba-col-slot{width:54px}
 .sheet-table.nba-roster.nfl-roster th.nba-col-own{width:64px}
