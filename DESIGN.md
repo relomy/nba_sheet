@@ -4,17 +4,35 @@ Colour values are the tokens in [`web/src/base.css`](web/src/base.css). Check
 every change against the widths and screenshots in
 [`docs/TESTING.md`](docs/TESTING.md#ui-changes).
 
+## Page
+
+- Head every page with the sports, "NBA NFL": the heading and the sport switch.
+  There is no header bar, wordmark or logo. The line under it names what is on
+  screen: the slate (a menu for NFL), its start time and the data's age.
+- Set everything in Geist, bundled with the app, with tabular figures.
+- The lineup is the answer: each lineup's total sits large on its Built-in or
+  Mine tab, and Mine shows its difference from Built-in.
+- Keep Built-in | Mine visible even before a lineup is built; users could not
+  find Mine when it was hidden.
+- A row is a slot or position badge, the name, the values and a large
+  projection. NFL Main rows add a floor-to-ceiling bar, and the Showdown
+  captain row stands larger than the rest.
+- The price chart shows each projection against what that salary usually buys.
+  It is an extra: every value on it is also in the rows.
+
 ## Colour
 
-- Colour marks position, state and the accent: brand, focus, the primary action
-  and the sorted column. Numbers stay in the text colours.
 - Positions have their own `--pos-*` tokens, apart from the accent and status
   colours. NBA and NFL use them, so check both pages.
-- Pair every state with text, a shape or an icon, as in "Stale · 2d old".
+- The blue accent marks focus, the primary action and the sorted column.
+  Numbers stay in the text colours.
+- Pair every state with text, a shape or an icon, as in "2 days old".
 - Keep selected tabs and chips neutral, so the player rows hold the eye. A
   violet palette with solid tabs was tried and dropped for this.
 - Mark lineup membership boldly: the green check and the "4/5" badge replaced
   grey marks and side bars that went unnoticed.
+- Text has at least 4.5:1 contrast in both themes. The large unselected sport
+  name may go to 3.2:1.
 
 ## Layout
 
@@ -22,14 +40,24 @@ every change against the widths and screenshots in
   everything fits the screen's width.
 - Keep phone rows to two lines, with the second value under the first. One-line
   rows hid ownership, floor and ceiling.
-- Put editing controls in the panel a tap opens, so rows stay compact.
 - Keep the space above the lineup small enough that a whole lineup fits on one
   phone screen.
-- Head every page the same way: the sports, then the line naming what is on
-  screen. Below 1100 px, Lineup | Players sits beside them.
+- Below 1100 px, Lineup | Players sits beside the sports, and from 701 px the
+  page is one centred column.
 - From 1100 px, show the lineup on the left and the chart and player table on
-  the right, with no tabs or phone-only choices. Between phone and that width,
-  keep the phone layout in a centred column.
+  the right, with no tabs or phone-only choices.
+- The player table names players in full, cut with an ellipsis only when a name
+  doesn't fit. Its columns narrow with the space it has, not with the window.
+- Put editing controls in the panel a tap opens, so rows stay compact.
 - Keep legends in Slate details rather than under the tables.
-- Keep Built-in | Mine visible even before a lineup is built; users could not
-  find Mine when it was hidden.
+- Touch targets are at least 44 px, or 40 px where space is tight.
+
+## Messages and motion
+
+- One card at the bottom holds changes, newer data and optimizer errors. The
+  page always scrolls far enough to clear it.
+- Loading, errors and old data share one design. An error says what happened and
+  what to do next.
+- Loading has the shape of the page that is coming, and nothing moves when the
+  data or a solve arrives.
+- With reduced motion, nothing animates or moves.
