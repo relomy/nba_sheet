@@ -10,7 +10,6 @@ import { LineupTable, Range } from "./LineupTable";
 import { ListHead, NoMatch, playerCount } from "./player-list";
 import { Cell, ProjectionCell, WidePlayers, type WideColumn } from "./WidePlayers";
 import { nflRowParts, ownership } from "./NflRoster";
-import { abovePrice, chartPlayers } from "./price-chart";
 import { firstDirection, SortHeader, type Sort } from "./table-parts";
 import type { LineupSession } from "./useLineupSession";
 
@@ -36,6 +35,8 @@ type Props = {
   session: Pick<LineupSession, "players" | "source"> | null;
   lineupIds: ReadonlySet<string>;
   lineupLabel: string;
+  /** By how many points each player beats their price. */
+  above: ReadonlyMap<string, number>;
   /** Beside the lineup, where each value has a column; otherwise the phone's list. */
   wide: boolean;
   filters: NflFilters;
@@ -46,7 +47,7 @@ type Props = {
   chart: (shown: ReadonlySet<string>) => React.ReactNode;
 };
 
-export function NflTable({ slate, session, lineupIds, lineupLabel, wide, filters, onFilters, editor: { open, onOpen, actions }, searchRef, chart }: Props) {
+export function NflTable({ slate, session, lineupIds, lineupLabel, above, wide, filters, onFilters, editor: { open, onOpen, actions }, searchRef, chart }: Props) {
   const { source, rows: published } = slate;
   const { query, sort: chosen } = filters;
   const positions = useMemo(() => nflPositions(published), [published]);
@@ -66,7 +67,6 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, wide, filters
 
   const current = new Map(session?.players.map((player) => [player.id, player]));
   const players = slate.players.map((original) => current.get(original.id) ?? original);
-  const above = abovePrice(chartPlayers(players, session?.source ?? new Map(slate.players.map((player) => [player.id, player]))), lineupIds, slate.contest === "nfl-main");
   const entries = slate.players.map((original, index) => {
     const player = players[index];
     const row: NflPlayer = { ...editedRow(published[index], player, original), above: above.get(original.id) ?? null };
@@ -141,7 +141,7 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, wide, filters
       }))} />;
   };
 
-  return <div className={`nfl-body nfl-${source === "mini" ? "main" : source}${showOwnership ? "" : " nfl-no-own"}`}>
+  return <div>
     {wide && chart(new Set(rows.map(({ id }) => id)))}
     <div className="sheet-controls nba-controls">
       <div className="sheet-filters">

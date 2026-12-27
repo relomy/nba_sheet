@@ -1,3 +1,4 @@
+import { refusal, type FailureReason } from "./load-failure";
 import { NFL_ROUTES, parseNflFile, type NflFile, type NflSource } from "./nfl";
 
 /** What an NFL route yielded: a file, nothing uploaded yet (404), a failure, or (dev server only) example data. */
@@ -5,20 +6,11 @@ export type PublishedNfl =
   | { status: "loaded"; file: NflFile }
   | { status: "example"; file: NflFile }
   | { status: "unpublished" }
-  | { status: "failed"; notice: string };
+  | { status: "failed"; reason: FailureReason };
 
-const UNREACHABLE = "Couldn't load the NFL projections.";
-
-/** What to tell the user about a failed request: the connection, or why the published file can't be read. */
-export function failureText(notice: string): string {
-  if (notice === UNREACHABLE) return "Check your connection, then try again.";
-  // The parser's own words go to the console only.
-  return notice.startsWith("This NFL file is not in a format") ? "The published file is a version this page can't read. Expected version 1." : "The published file can't be read.";
-}
-
-function failed(cause: unknown, notice: string): PublishedNfl {
+function failed(cause: unknown, reason: FailureReason): PublishedNfl {
   console.error("NFL_LOAD_FAILED", cause);
-  return { status: "failed", notice };
+  return { status: "failed", reason };
 }
 
 /** The example data exists only on the dev server: the deployed build drops this branch and the fixtures with it. */
@@ -42,11 +34,11 @@ export async function fetchNfl(source: NflSource, timeoutMs = 10_000): Promise<P
     body = await response.json();
   } catch (caught) {
     // A body that is not JSON arrived, so the connection is not what to check.
-    return failed(caught, (caught as Error).name === "SyntaxError" ? (caught as Error).message : UNREACHABLE);
+    return failed(caught, (caught as Error).name === "SyntaxError" ? "unreadable" : "unreachable");
   }
   try {
     return { status: "loaded", file: parseNflFile(body, source) };
   } catch (caught) {
-    return failed(caught, caught instanceof Error ? caught.message : "Could not read the NFL projections.");
+    return failed(caught, refusal(caught));
   }
 }

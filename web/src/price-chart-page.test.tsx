@@ -5,7 +5,7 @@ import main from "../fixtures/synthetic-nfl-main.json";
 import { click, lineupNames, resetPage, startApp, tab, type } from "./nba-test-helpers";
 import { NflView } from "./NflView";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
-import { chooseSlate } from "./slate-menu-helpers";
+import { chooseSlate } from "./slate-menu-test-helpers";
 
 beforeEach(resetPage);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });

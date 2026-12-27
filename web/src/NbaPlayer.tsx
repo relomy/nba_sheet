@@ -4,7 +4,7 @@ import { tipoffText } from "./nba";
 import type { TopLineups } from "./snapshot";
 
 export const TOP_NOTE = "The pipeline builds them from the Sheet's required and ignored players, so they don't change with edits made here.";
-export const topLabel = (count: number, total: number) => `In ${count} of the pipeline's top ${total} lineups`;
+const topLabel = (count: number, total: number) => `In ${count} of the pipeline's top ${total} lineups`;
 
 export function TopChip({ id, top }: { id: string; top?: TopLineups }) {
   const count = top?.appearances.get(id);

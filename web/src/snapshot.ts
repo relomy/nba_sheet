@@ -1,3 +1,4 @@
+import { UnsupportedVersionError } from "./load-failure";
 import { eligible, SLOTS, type LineupPick, type Player, type Slot } from "./model";
 
 export type SlateSnapshot = {
@@ -38,7 +39,7 @@ function parseTopLineups(raw: unknown, ids: Set<string>): TopLineups | undefined
 }
 
 export function parseSnapshot(value: unknown): SlateSnapshot {
-  if (!record(value) || value.schemaVersion !== 1) throw new Error("Unsupported snapshot schema. Expected version 1.");
+  if (!record(value) || value.schemaVersion !== 1) throw new UnsupportedVersionError("Unsupported snapshot schema. Expected version 1.");
   const slate = value.slate;
   const source = value.source;
   if (!nonempty(value.snapshotId) || !record(slate) || !record(source)) throw new Error("Snapshot identity, slate, and source are required.");

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NFL_LABELS, nflSlates, type NflPlayer } from "./nfl";
 import { CONTESTS, slotNames } from "./contests";
 import { LineupLoading, SkeletonLine, useSlow } from "./LineupSkeleton";
-import { failureText } from "./nfl-loader";
+import { failureText } from "./load-failure";
 import { Notice, Say } from "./Say";
 import { gameStarted, nflSlate, showdownKey, slateStart, sourceOf } from "./nfl-lineup";
 import { startText } from "./nba";
@@ -145,7 +145,7 @@ export function NflView({ active = true }: { active?: boolean }) {
           <button type="button" className="say-main" onClick={() => slateButton.current?.click()}>Choose a slate</button>
         </Say>
         : result?.status === "failed"
-          ? <Say role="alert" title="Couldn't load the projections" body={failureText(result.notice)}>
+          ? <Say role="alert" title="Couldn't load the projections" body={failureText(result.reason)}>
             <button type="button" className="say-main" onClick={() => load(source)}>Try again</button>
           </Say>
           : <Say title={`The ${NFL_LABELS[source]} file has no players.`} />}

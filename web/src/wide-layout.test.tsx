@@ -11,6 +11,17 @@ const inLineup = (name: string) => within(table("Built-in lineup")!).getByRole("
 const inPlayers = (name: string) => within(table("Players")!).getByRole("button", { name: `Edit ${name}` });
 const headings = () => within(table("Players")!).getAllByRole("columnheader").map((header) => header.textContent);
 
+describe("row descriptions", () => {
+  it("are told apart between the lineup and the players beside it", async () => {
+    onWide();
+    await startApp();
+
+    const ids = [...document.querySelectorAll("[id]")].map(({ id }) => id);
+    expect(ids.length).toBeGreaterThan(8);
+    expect(ids.filter((id, index) => ids.indexOf(id) !== index)).toEqual([]);
+  });
+});
+
 describe("side by side", () => {
   it("shows the lineup and the players at once, with none of the phone's choices", async () => {
     onWide();

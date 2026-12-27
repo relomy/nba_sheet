@@ -1,7 +1,8 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useId, useRef, useState } from "react";
 import { money, type LineupPick } from "./model";
 import { totalPoints, totalSalary } from "./nba";
 import { ThemeFoot } from "./AppHeader";
+import type { CopyResult } from "./lineup-export";
 import { shortName } from "./table-parts";
 import type { LineupSession } from "./useLineupSession";
 import { SkeletonLineup, SkeletonTotal, useSlow } from "./LineupSkeleton";
@@ -21,8 +22,8 @@ export type LineupLayoutProps = {
   /** Resolves to whether the lineup reached the clipboard. */
   onCopy: (picks: LineupPick[]) => Promise<boolean>;
   onExport: (picks: LineupPick[]) => void;
-  /** What the last copy said. */
-  message: string;
+  /** How the last copy went. */
+  copied: CopyResult;
   /** Null where the players are already on screen. */
   onChoosePlayers: (() => void) | null;
   details: React.ReactNode;
@@ -49,9 +50,11 @@ function Tabs({ builtIn, mine, building, none, viewing, onViewing }: {
   none: React.ReactNode;
   viewing: Viewing; onViewing: (viewing: Viewing) => void;
 }) {
+  // Each mounted slate has its own tabs.
+  const id = useId();
   const tab = (value: Viewing, label: string, total: React.ReactNode) =>
-    <button type="button" aria-label={label} aria-describedby={`lineup-total-${value}`} aria-pressed={viewing === value} onClick={() => onViewing(value)}>
-      {label}<span id={`lineup-total-${value}`} className="duo-total">{total}</span>
+    <button type="button" aria-label={label} aria-describedby={id + value} aria-pressed={viewing === value} onClick={() => onViewing(value)}>
+      {label}<span id={id + value} className="duo-total">{total}</span>
     </button>;
   return <div className="duo" role="group" aria-label="Lineup shown">
     {tab("builtin", "Built-in", builtIn.length > 0 ? <b>{totalPoints(builtIn).toFixed(1)}</b> : none)}
@@ -83,7 +86,7 @@ function Panel({ picks, salaryCap, onCopy, onExport }: { picks: LineupPick[] } &
 
 /** The tabs, the salary panel of the lineup shown, its players and what goes with them. */
 export function LineupLayout(props: LineupLayoutProps) {
-  const { session, viewing, salaryCap, details, onReset, message } = props;
+  const { session, viewing, salaryCap, details, onReset, copied } = props;
   const { builtIn, mine, solving, hasChanges } = session;
   const picks = viewing === "mine" ? mine : builtIn.length ? builtIn : null;
   const unbuilt = viewing === "mine" && !mine;
@@ -97,12 +100,12 @@ export function LineupLayout(props: LineupLayoutProps) {
     <Tabs builtIn={builtIn} mine={mine} building={buildSlow} viewing={viewing} onViewing={props.onViewing}
       none={props.failed ? <span className="duo-none">not built</span> : slow && <SkeletonTotal />} />
     {(picks || unbuilt || builtInDue) && <div className="meta">{picks
-      ? <Panel picks={picks} salaryCap={salaryCap} onCopy={props.onCopy} onExport={props.onExport} />
+      ? <Panel key={viewing} picks={picks} salaryCap={salaryCap} onCopy={props.onCopy} onExport={props.onExport} />
       : builtInDue
         ? <span className="meta-salary" role="status">{slow ? "Building the best lineup…" : ""}</span>
         : <span className="meta-salary">{buildSlow ? "Building your lineup…" : building ? "" : `${COUNTS[props.slots.length]} slots to fill`}</span>}</div>}
     {props.chart}
-    {picks && <p className={message.startsWith("Copied") ? "sr-only" : "nba-status"} role="status">{message}</p>}
+    {picks && <p className={copied.ok ? "sr-only" : "nba-status"} role="status">{copied.message}</p>}
     {picks ? props.roster(picks) : unbuilt && building ? <SkeletonLineup slots={props.slots} held={!buildSlow} /> : unbuilt ? <div className="lineup-empty">
       <h2>Make it yours</h2>
       <p>{hasChanges ? "Your changes are ready. Tap Optimize to build it." : "Lock, exclude or edit a player, then tap Optimize. Built-in stays as it is."}</p>

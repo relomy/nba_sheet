@@ -45,7 +45,7 @@ export function AppHeader({ sport, onSportChange, theme, onThemeChange, children
       <h1>{SPORTS.map(([value, label]) => <button key={value} type="button" aria-pressed={sport === value} onClick={() => onSportChange(value)}>{label}</button>)}</h1>
       <div className="page-tabs" ref={setTabs} />
       <div className="page-line" ref={setLine} />
-      <button className="page-theme" type="button" onClick={onThemeChange} aria-label="Switch theme">
+      <button className="page-theme" type="button" onClick={onThemeChange} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
         <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" /></svg>
       </button>
     </header>

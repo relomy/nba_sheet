@@ -4,7 +4,7 @@ import main from "../fixtures/synthetic-nfl-main.json";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
 import { SolvingWorker } from "./nba-test-helpers";
 import { showdownKey } from "./nfl-lineup";
-import { chooseSlate, chosenSlate, slateRows } from "./slate-menu-helpers";
+import { chooseSlate, chosenSlate, slateRows } from "./slate-menu-test-helpers";
 import { NflView } from "./NflView";
 
 type Row = Record<string, unknown>;

@@ -1,7 +1,4 @@
-/* The card pinned at the bottom of the screen, shared by both sports. It takes the other theme's colours, so its
-   action and error colours do too. */
-:root{--dock-go:#2865c7;--dock-on-go:#fff;--dock-danger:#a8201a}
-:root[data-theme="light"]{--dock-go:#75a7ff;--dock-on-go:#0c1a33;--dock-danger:#ffb4ab}
+/* The card pinned at the bottom of the screen, shared by both sports. It takes the other theme's colours. */
 /* Empty, it is only the place its announcements live. */
 .dock{position:fixed;z-index:10;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));width:min(520px,calc(100% - 20px));margin:0 auto;line-height:1.3}
 .dock:has(.dock-row){overflow:hidden;border-radius:18px;background:var(--text);color:var(--page);box-shadow:0 12px 34px #0006;animation:dock-in .42s cubic-bezier(.2,.9,.25,1)}

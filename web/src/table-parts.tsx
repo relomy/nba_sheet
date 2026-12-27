@@ -33,13 +33,13 @@ export function PlayerName({ name, shorten = true }: { name: string; shorten?: b
 }
 
 /** A column heading that sorts. A second key names the value stacked beneath the first. */
-export function SortHeader<Key extends string>({ keys, label, labels, short, sub, sort, onSort, className }: {
-  keys: Key[]; label: string; labels: Record<Key, string>; short?: string; sub?: string; sort: Sort<Key>; onSort: (keys: Key[]) => void; className?: string;
+export function SortHeader<Key extends string>({ keys, label, labels, short, sub, sort, onSort }: {
+  keys: Key[]; label: string; labels: Record<Key, string>; short?: string; sub?: string; sort: Sort<Key>; onSort: (keys: Key[]) => void;
 }) {
   const active = keys.includes(sort.key);
   const onTop = sort.key === keys[0];
   const arrow = <span aria-hidden="true">{sort.direction === "asc" ? " ↑" : " ↓"}</span>;
-  return <th role="columnheader" scope="col" className={className} aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}>
+  return <th role="columnheader" scope="col" aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}>
     <button type="button" aria-label={label} aria-description={active && !onTop ? `Sorted by ${labels[sort.key]}` : undefined} onClick={() => onSort(keys)}>
       <span className={onTop ? "sheet-sorted" : undefined}>{short ?? label}{onTop && arrow}</span>
       {sub && <small className={active && !onTop ? "sheet-sorted" : undefined}>{sub}{active && !onTop && arrow}</small>}

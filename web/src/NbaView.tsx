@@ -9,11 +9,12 @@ import { openingTab, TABS, type Tab } from "./OpenOn";
 import type { Viewing } from "./LineupLayout";
 import { LineupLoading, SkeletonLine, useSlow } from "./LineupSkeleton";
 import { Notice, Say } from "./Say";
-import { copyLineup, downloadLineup } from "./lineup-export";
+import { copyLineup, downloadLineup, NO_COPY } from "./lineup-export";
 import { useLineupShortcuts } from "./useLineupShortcuts";
 import { usePriceChart } from "./usePriceChart";
 import type { SlateSnapshot } from "./snapshot";
-import { failureText, type PublishedSnapshot } from "./snapshot-loader";
+import { failureText } from "./load-failure";
+import type { PublishedSnapshot } from "./snapshot-loader";
 import { InHeader, Segmented, ThemeFoot } from "./AppHeader";
 import { useLineupSession, type PlayerActions } from "./useLineupSession";
 import { useWide } from "./table-parts";
@@ -47,7 +48,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   const [viewing, setViewing] = useState<Viewing>("builtin");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
   const { setOpen, editorOf } = useOpenRow(wide, setTab);
-  const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState(NO_COPY);
   const [detailsOpen, setDetailsOpen] = useState(false);
   /** Keys the players table, so a reset rebuilds its row order. */
   const [resets, setResets] = useState(0);
@@ -55,7 +56,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   // A new snapshot drops everything that was about the last one's players, even one that reuses its version.
   if (shown !== snapshot) {
     setShown(snapshot);
-    setViewing("builtin"); setFilters(NO_FILTERS); setOpen(null); setMessage("");
+    setViewing("builtin"); setFilters(NO_FILTERS); setOpen(null); setCopied(NO_COPY);
   }
 
   const rootRef = useRef<HTMLElement>(null);
@@ -76,43 +77,43 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   activeRef.current = active;
   const session = useLineupSession(snapshot, {
     onSolved: () => {
-      setViewing("mine"); setTab("lineup"); setOpen(null); setMessage("");
+      setViewing("mine"); setTab("lineup"); setOpen(null); setCopied(NO_COPY);
       if (activeRef.current) document.documentElement.scrollTop = 0;
       focusNext.current = '[aria-label="Lineup shown"] button:last-child';
     },
   });
   /** Where focus goes when the control in use is about to disappear. A wide screen has no page tabs. */
   const home = wide ? '[aria-label="Lineup shown"] [aria-pressed="true"]' : '[aria-label="NBA view"] [aria-pressed="true"]';
-  const { builtIn, mine, comparison, changeBar, solving } = session;
+  const { builtIn, mine, comparison, changeBar, solving, cancel } = session;
   const solveView = useSolveView(session, tab, (before) => { setViewing(before.viewing); setTab(before.tab); });
-  const { cancel } = solveView;
 
   // A message was about the pool as it was.
   const actions: PlayerActions = {
     ...session.actions,
-    project: (id, projection) => { setMessage(""); session.actions.project(id, projection); },
-    lock: (id) => { setMessage(""); session.actions.lock(id); },
-    exclude: (id) => { setMessage(""); session.actions.exclude(id); },
+    project: (id, projection) => { setCopied(NO_COPY); session.actions.project(id, projection); },
+    lock: (id) => { setCopied(NO_COPY); session.actions.lock(id); },
+    exclude: (id) => { setCopied(NO_COPY); session.actions.exclude(id); },
     undo: (id) => {
       focusNext.current = '[data-focus="lock"]';
-      setMessage("");
+      setCopied(NO_COPY);
       session.actions.undo(id);
     },
   };
   const reset = () => {
+    solveView.forget();
     session.reset();
-    setMessage(""); setViewing("builtin"); setResets((count) => count + 1);
+    setCopied(NO_COPY); setViewing("builtin"); setResets((count) => count + 1);
     focusNext.current = home;
   };
   const solve = () => {
-    setMessage(""); setOpen(null);
+    setCopied(NO_COPY); setOpen(null);
     solveView.remember({ tab, viewing });
     setViewing("mine"); setTab("lineup");
     document.documentElement.scrollTop = 0;
     session.optimize();
   };
   const showTab = (next: Tab) => {
-    setTab(next); setOpen(null); setMessage("");
+    setTab(next); setOpen(null); setCopied(NO_COPY);
   };
 
   useLineupShortcuts({
@@ -126,9 +127,9 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
 
   const inLineup = viewing === "mine" && mine ? mine : viewing === "mine" && (wide || tab === "lineup") ? [] : builtIn;
   const lineupIds = new Set(inLineup.map(({ player }) => player.id));
-  const { chart, leftOut } = usePriceChart({
+  const { chart, leftOut, above } = usePriceChart({
     players: session.players, source: session.source, lineup: lineupIds, byPosition: false, solving,
-    rootRef, wide, tab, onTab: (next) => { setTab(next); setMessage(""); }, onOpen: setOpen,
+    rootRef, wide, tab, onTab: (next) => { setTab(next); setCopied(NO_COPY); }, onOpen: setOpen,
     onClearFilters: () => setFilters({ ...NO_FILTERS, sort: filters.sort }),
   });
 
@@ -144,8 +145,8 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
 
   const copy = async (picks: LineupPick[]) => {
     const said = await copyLineup(picks, viewing === "mine");
-    setMessage(said);
-    return said.startsWith("Copied");
+    setCopied(said);
+    return said.ok;
   };
 
   const errorBox = error && <div ref={errorRef}><Notice tone="bad" role="alert" onDismiss={onDismissError}>{error}</Notice></div>;
@@ -174,7 +175,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
       {errorBox}
       <div className="lineup-page">
         {published?.status === "failed"
-          ? <Say role="alert" title="Couldn't load the lineup" body={failureText(published.notice)}>
+          ? <Say role="alert" title="Couldn't load the lineup" body={failureText(published.reason)}>
             <button type="button" className="say-main" onClick={onRetry}>Try again</button>{importButton()}{example}
           </Say>
           : published?.status === "unpublished"
@@ -190,16 +191,16 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   const start = synthetic ? "" : startText(tips, Date.now()).replace("Today ", "");
 
   const players = () => <NbaPlayers key={resets} session={session} top={snapshot.topLineups} wide={wide}
-    lineupIds={lineupIds} chart={chart}
+    lineupIds={lineupIds} chart={chart} above={above}
     lineupLabel={viewing === "mine" && mine ? "In your lineup" : "In built-in lineup"}
     filters={filters} onFilters={setFilters} editor={editorOf("players", actions)} searchRef={searchRef} />;
   const lineup = () => <NbaLineup session={session} viewing={viewing}
-    onViewing={(next) => { solveView.forget(); setViewing(next); setOpen(null); setMessage(""); }}
+    onViewing={(next) => { solveView.forget(); setViewing(next); setOpen(null); setCopied(NO_COPY); }}
     onReset={changeBar || solving ? null : reset}
     salaryCap={snapshot.slate.salaryCap} top={snapshot.topLineups} editor={editorOf("lineup", actions)}
     onCopy={copy}
     onExport={(picks: LineupPick[]) => downloadLineup(picks, viewing === "mine" ? "my-lineup.csv" : "recommended-lineup.csv")}
-    message={message}
+    copied={copied}
     chart={wide ? null : chart()}
     onChoosePlayers={wide ? null : () => showTab("players")}
     details={<NbaSlateDetails leftOut={leftOut} snapshot={snapshot} synthetic={synthetic} imported={imported} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />;
@@ -223,7 +224,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
         loadedText="Loaded the newer lineup." dismissLabel="Dismiss newer lineup notice"
         onLoad={() => { leaveNotice(); newer.onLoad(); }}
         onDismiss={() => { leaveNotice(); newer.onDismiss(); }} />
-      <ChangeRow session={{ ...session, cancel }} onReset={reset} onOptimize={solve} />
+      <ChangeRow session={session} onReset={reset} onOptimize={solve} />
     </Dock>}
   </section>;
 }

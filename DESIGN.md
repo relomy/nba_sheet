@@ -24,8 +24,9 @@ every change against the widths and screenshots in
 
 - Positions have their own `--pos-*` tokens, apart from the accent and status
   colours. NBA and NFL use them, so check both pages.
-- The blue accent marks focus, the primary action and the sorted column.
-  Numbers stay in the text colours.
+- The blue accent marks focus and the primary action. The sorted column's
+  heading takes the normal text colour and an arrow. Numbers stay in the text
+  colours.
 - Pair every state with text, a shape or an icon, as in "2 days old".
 - Keep selected tabs and chips neutral, so the player rows hold the eye. A
   violet palette with solid tabs was tried and dropped for this.

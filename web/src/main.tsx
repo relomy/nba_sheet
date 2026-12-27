@@ -18,6 +18,7 @@ const otherVersion = (value: unknown) => typeof value === "object" && value !== 
 const latestSnapshot = () => fetchSnapshot().then((result) => (result.status === "loaded" ? result.snapshot : null));
 
 /** The page colour of each theme, for the browser's own bar. */
+// Mirrors `--page` in base.css, which the browser's theme-color can't read.
 const BAR_COLOUR = { dark: "#090e18", light: "#ffffff" };
 
 function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {

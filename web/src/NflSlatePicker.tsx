@@ -60,7 +60,7 @@ export function NflSlatePicker({ value, results, now, onChange, onRetry, trigger
   const showdown = results.showdown;
 
   useEffect(() => {
-    if (open) sheet.current?.querySelector<HTMLElement>('[aria-pressed="true"], button')?.focus({ preventScroll: true });
+    if (open) (sheet.current?.querySelector<HTMLElement>('[aria-pressed="true"]') ?? sheet.current?.querySelector("button"))?.focus({ preventScroll: true });
   }, [open]);
   const close = () => { setOpen(false); trigger.current?.focus({ preventScroll: true }); };
   const choose = (key: string) => { close(); if (key !== value) onChange(key); };

@@ -1,4 +1,5 @@
 import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
+import { refusal, type FailureReason } from "./load-failure";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
 
 /** What `/api/snapshot` yielded: a snapshot, nothing uploaded yet (404), a failure, or (dev server only) the example. */
@@ -6,27 +7,17 @@ export type PublishedSnapshot =
   | { status: "loaded"; snapshot: SlateSnapshot }
   | { status: "example"; snapshot: SlateSnapshot }
   | { status: "unpublished" }
-  | { status: "failed"; notice: string };
+  | { status: "failed"; reason: FailureReason };
 
-function failed(cause: unknown, notice: string): PublishedSnapshot {
+function failed(cause: unknown, reason: FailureReason): PublishedSnapshot {
   console.error("SNAPSHOT_LOAD_FAILED", cause);
-  return { status: "failed", notice };
+  return { status: "failed", reason };
 }
 
 /** Only the dev server shows the example unasked: the deployed build drops this branch. */
 function devExample(): PublishedSnapshot {
   if (!import.meta.env.DEV) return { status: "unpublished" };
   return { status: "example", snapshot: parseSnapshot(syntheticExample) };
-}
-
-const UNREACHABLE = "Couldn't load the latest snapshot.";
-
-/** What to tell the user about a failed request: the connection, or why the published file can't be read. */
-export function failureText(notice: string): string {
-  const reason = notice.slice(UNREACHABLE.length).trim();
-  if (!reason) return "Check your connection, then try again.";
-  // The parser's own words go to the console only.
-  return reason.startsWith("Unsupported snapshot schema") ? "The published file is a version this page can't read. Expected version 1." : "The published file can't be read.";
 }
 
 export async function fetchSnapshot(timeoutMs = 10_000): Promise<PublishedSnapshot> {
@@ -39,11 +30,11 @@ export async function fetchSnapshot(timeoutMs = 10_000): Promise<PublishedSnapsh
     body = await response.json();
   } catch (caught) {
     // A body that is not JSON arrived, so the connection is not what to check.
-    return failed(caught, (caught as Error).name === "SyntaxError" ? `${UNREACHABLE} ${(caught as Error).message}` : UNREACHABLE);
+    return failed(caught, (caught as Error).name === "SyntaxError" ? "unreadable" : "unreachable");
   }
   try {
     return { status: "loaded", snapshot: parseSnapshot(body) };
   } catch (caught) {
-    return failed(caught, caught instanceof Error ? `${UNREACHABLE} ${caught.message}` : UNREACHABLE);
+    return failed(caught, refusal(caught));
   }
 }

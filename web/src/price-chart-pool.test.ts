@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { abovePrice, plot, priceChart, type ChartPlayer } from "./price-chart";
+import { plot, priceChart, type ChartPlayer } from "./price-chart";
 
 const player = (id: string, salary: number, published: number, projection = published): ChartPlayer =>
   ({ id, salary, published, projection, position: "PG" });
@@ -95,7 +95,7 @@ describe("the price chart's small pools", () => {
 
 describe("the difference from price", () => {
   it("is still known for a player with no dot, so the Players page can sort by it", () => {
-    const above = abovePrice([...core(12), player("out", 4000, 2)], NONE, false);
+    const above = priceChart([...core(12), player("out", 4000, 2)], NONE, false)!.above;
 
     expect(above.get("out")).toBeCloseTo(-18);
   });

@@ -1,4 +1,4 @@
-import { Fragment } from "react";
+import { Fragment, useId } from "react";
 import { Ban, Check, Lock } from "lucide-react";
 import { shortMoney, money, type Player } from "./model";
 import { PlayerName } from "./table-parts";
@@ -68,6 +68,8 @@ export function Range({ range: { floor, ceiling, scale }, projection }: { range:
 
 /** The lineup's rows. The roles are spelt out because the rows are laid out as grids. */
 export function LineupTable({ label, rows, own, under, head, list, className = "", columns, open, onOpen }: Props) {
+  // The lineup and the players can name the same player side by side.
+  const id = useId();
   return <table role="table" className={`lt ${own === null ? "lt-no-own" : ""} ${className}`} aria-label={label}
     style={columns && { "--lt-columns": columns.join(" ") } as React.CSSProperties}>
     <thead role="rowgroup"><tr role="row" className="lt-cols">{head ?? <>
@@ -81,7 +83,7 @@ export function LineupTable({ label, rows, own, under, head, list, className = "
       const { player, held, slot, panel, inLineup } = row;
       const editable = panel !== undefined;
       const isOpen = editable && open === player.id;
-      const sub = `lineup-sub-${player.id}`;
+      const sub = `${id}sub-${player.id}`;
       // The list's rows say their marks as a description; the lineup's read their second line, which names the new.
       const marks = [held.captain ? "Captain" : held.locked && "Locked", held.excluded && "Excluded", inLineup].filter(Boolean).join(", ");
       const name = <>

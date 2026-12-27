@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chosenSlate } from "./slate-menu-helpers";
+import { chosenSlate } from "./slate-menu-test-helpers";
 import example from "../fixtures/synthetic-example-snapshot.json";
 import main from "../fixtures/synthetic-nfl-small-main.json";
 import showdown from "../fixtures/synthetic-nfl-small-showdown.json";

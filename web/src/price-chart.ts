@@ -49,10 +49,6 @@ export const chartPlayers = (players: Player[], source: ReadonlyMap<string, Play
   published: source.get(player.id)?.projection ?? NaN,
 }));
 
-/** By how many points each player beats what their salary usually buys, as the chart measures it. */
-export const abovePrice = (players: ChartPlayer[], lineup: ReadonlySet<string>, byPosition: boolean): ReadonlyMap<string, number> =>
-  priceChart(players, lineup, byPosition)?.above ?? new Map();
-
 /**
  * The players the lines are fitted to: those projected for at least half the points per $1K of the 50 highest projected,
  * or everyone above zero where fewer than 10 are.
@@ -79,7 +75,7 @@ export function priceChart(players: ChartPlayer[], lineup: ReadonlySet<string>, 
     }
   }
   const expected = (player: ChartPlayer) => (lines.get(player.position) ?? pooled)(player.salary);
-  const drawn = players.filter((player) => Number.isFinite(player.salary) && 
+  const drawn = players.filter((player) => Number.isFinite(player.salary) &&
     (priced.includes(player) || lineup.has(player.id) || player.locked || reaches(player.salary, player.projection)));
   const salaries = drawn.map((player) => player.salary);
   const published = priced.map((player) => player.published - expected(player));

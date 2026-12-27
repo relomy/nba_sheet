@@ -1,8 +1,8 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import etrGoldenSnapshot from "../fixtures/etr-golden-snapshot.json";
-import { failureText, fetchSnapshot } from "./snapshot-loader";
+import { fetchSnapshot } from "./snapshot-loader";
 
-const UNREACHABLE = { status: "failed", notice: "Couldn't load the latest snapshot." };
+const UNREACHABLE = { status: "failed", reason: "unreachable" };
 
 beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => {
@@ -56,8 +56,7 @@ describe("loading the published snapshot", () => {
 
     const result = await fetchSnapshot();
 
-    expect(result).toMatchObject({ status: "failed" });
-    expect(failureText((result as { notice: string }).notice)).toBe("The published file can't be read.");
+    expect(result).toEqual({ status: "failed", reason: "unreadable" });
     expect(vi.mocked(console.error).mock.calls).toEqual([["SNAPSHOT_LOAD_FAILED", expect.objectContaining({ message: expect.stringContaining("is not valid JSON") })]]);
   });
 
@@ -72,7 +71,7 @@ describe("loading the published snapshot", () => {
   it("reports and logs why the parser rejects a snapshot", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...etrGoldenSnapshot, schemaVersion: 2 })));
 
-    expect(await fetchSnapshot()).toEqual({ status: "failed", notice: "Couldn't load the latest snapshot. Unsupported snapshot schema. Expected version 1." });
+    expect(await fetchSnapshot()).toEqual({ status: "failed", reason: "unsupported" });
     expect(vi.mocked(console.error).mock.calls).toEqual([["SNAPSHOT_LOAD_FAILED", expect.objectContaining({ message: "Unsupported snapshot schema. Expected version 1." })]]);
   });
 });

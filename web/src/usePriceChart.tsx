@@ -20,6 +20,8 @@ type Options = Pick<PriceChartProps, "players" | "lineup" | "solving"> & {
   onClearFilters: () => void;
 };
 
+const NONE: ReadonlyMap<string, number> = new Map();
+
 /** Where a row opened from the chart comes to rest, in pixels below the top of the screen; lower beside the lineup. */
 const ROW_AT = 160;
 const WIDE_ROW_AT = 300;
@@ -27,7 +29,8 @@ const ROWS: Record<List, string> = { lineup: 'table[aria-label$=" lineup"] [data
 
 /**
  * The page's price chart, given who the search and filters leave, and the way from it to a player's panel.
- * `leftOut` says whether the chart has players it doesn't draw.
+ * `leftOut` says whether the chart has players it doesn't draw, and
+ * `above` by how many points each player beats what their salary usually buys.
  */
 export function usePriceChart({ rootRef, wide, tab, onTab, onOpen, onClearFilters, source, byPosition, editable = true, ...chart }: Options) {
   const lineupKey = [...chart.lineup].join();
@@ -58,5 +61,6 @@ export function usePriceChart({ rootRef, wide, tab, onTab, onOpen, onClearFilter
   return {
     chart: (shown?: ReadonlySet<string>) => <PriceChart {...chart} size={wide ? "large" : "small"} chart={drawing} memory={memory} shown={shown} onEdit={editable ? edit : undefined} />,
     leftOut: drawing?.leftOut ?? false,
+    above: drawing?.above ?? NONE,
   };
 }

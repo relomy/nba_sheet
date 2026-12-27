@@ -8,7 +8,7 @@ import { fetchNfl } from "./nfl-loader";
 import { NflSlatePicker } from "./NflSlatePicker";
 import { onWide, SolvingWorker } from "./nba-test-helpers";
 import { NflView } from "./NflView";
-import { chooseSlate, chosenSlate, slateButton, slateHeadings, slateRows } from "./slate-menu-helpers";
+import { chooseSlate, chosenSlate, slateButton, slateHeadings, slateRows } from "./slate-menu-test-helpers";
 
 type Row = Record<string, unknown>;
 const SATURDAY_LAST = "2099-01-03T22:00:00+00:00";

@@ -57,6 +57,21 @@ describe("pressing Optimize", () => {
     expect(pressed("Lineup shown")).toBe("Built-in");
   });
 
+  it("goes back when an edit cancels the solve with no Mine", async () => {
+    onWide();
+    await startApp();
+    const edit = () => act(async () => { fireEvent.click(within(screen.getByRole("table", { name: "Players" })).getByRole("button", { name: "Edit Austin Reaves" })); });
+    await edit();
+    await click("Lock");
+    await click("Optimize");
+
+    await edit();
+    await click("Locked");
+
+    expect(SolvingWorker.last!.terminated).toBe(true);
+    expect(pressed("Lineup shown")).toBe("Built-in");
+  });
+
   it("goes back when the solve fails with no Mine", async () => {
     await locked();
     await click("Optimize");

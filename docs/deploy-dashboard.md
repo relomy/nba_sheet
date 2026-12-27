@@ -40,7 +40,7 @@ alone; the static bundle holds no real data.
 A rejected token logs `ACCESS_DENIED reason=<why>`; unavailable keys log
 `ACCESS_KEYS_UNAVAILABLE reason=<why>` (`npx wrangler tail`). The
 dashboard shows no lineup on any non-200 response: a 404 reads as nothing
-published yet, anything else as a failed load with Retry. Either screen offers
+published yet, anything else as a failed load with Try again. Either screen offers
 Import snapshot and Show example data; the deployed build never shows the
 synthetic example unasked.
 
@@ -133,8 +133,8 @@ four private R2 objects in one bucket. The uploader owns the writes; the Worker 
   | `nfl_mini.json` | `/api/nfl/mini` |
   | `nfl_showdown.json` | `/api/nfl/showdown` |
 
-  The NFL files are described in `docs/browser-snapshot.md#nfl-files`. On the deployed site an NFL 404 shows "no NFL
-  projections uploaded yet"; only the local dev server (`docs/TESTING.md#ui-changes`) shows labelled example data.
+  The NFL files are described in `docs/browser-snapshot.md#nfl-files`. On the deployed site an NFL 404 says that
+  slate isn't there yet ("No main slate yet", "ETR's projections haven't been uploaded. Another slate may be ready."); only the local dev server (`docs/TESTING.md#ui-changes`) shows labelled example data.
   The Pi needs no new cron line, credentials or bucket.
 
 Renaming either on one side breaks the other silently.

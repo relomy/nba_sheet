@@ -4,7 +4,7 @@ import main from "../fixtures/synthetic-nfl-main.json";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
 import { onPhone, onWide, SolvingWorker } from "./nba-test-helpers";
 import { NflView } from "./NflView";
-import { chooseSlate, slateMenu } from "./slate-menu-helpers";
+import { chooseSlate, slateMenu } from "./slate-menu-test-helpers";
 
 let files: Record<string, () => Response | Promise<Response>>;
 const uploaded = (body: unknown) => () => Response.json(body);

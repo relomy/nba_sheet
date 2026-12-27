@@ -48,4 +48,18 @@ describe("the lineup page's tabs, panel and slate details", () => {
 
     expect(screen.getByRole("button", { name: "Copied" })).toBeDefined();
   });
+
+  it("does not carry Copied over to the other lineup", async () => {
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText: async () => {} } });
+    await startApp();
+    await click("Edit Austin Reaves");
+    await click("Lock");
+    await optimize();
+    await click("Copy");
+
+    await click("Built-in");
+
+    expect(screen.queryByRole("button", { name: "Copied" })).toBeNull();
+    expect(screen.getByRole("button", { name: "Copy" })).toBeDefined();
+  });
 });

@@ -23,7 +23,7 @@ export const ownership = (value: NflValue | undefined) => formatNfl(value, "perc
 export function nflRowParts(slate: NflSlate) {
   const showdown = slate.contest === "nfl-showdown";
   const showOwnership = !showdown || !ownershipAllZero(slate.rows);
-  const kickoff = kickoffStyle(slate.rows, true, showdown);
+  const kickoff = kickoffStyle(slate.rows, showdown);
   const mini = slate.source === "mini";
   // The ownership columns: Main's two fields, Showdown's total and captain, or the other classic slates' single one.
   const [ownKey, secondOwnKey]: [string, string | null] = showdown ? ["total_own", "cpt_own"] : mini ? ["own", null] : ["small_own", "large_own"];

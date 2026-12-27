@@ -5,6 +5,12 @@
 /* One colour per position, apart from the accent and state colours. NBA's guards, forwards and centres; then NFL's. */
 :root{--pos-g:oklch(.8 .1 220);--pos-f:oklch(.82 .13 80);--pos-c:oklch(.76 .14 350);--pos-qb:oklch(.76 .12 250);--pos-rb:oklch(.78 .14 60);--pos-wr:oklch(.76 .14 350);--pos-te:oklch(.83 .15 130);--pos-dst:oklch(.76 .11 300);--pos-k:oklch(.8 .03 260)}
 :root[data-theme="light"]{--pos-g:oklch(.5 .1 225);--pos-f:oklch(.53 .11 70);--pos-c:oklch(.52 .18 350);--pos-qb:oklch(.5 .15 255);--pos-rb:oklch(.54 .13 50);--pos-wr:oklch(.52 .18 350);--pos-te:oklch(.5 .13 135);--pos-dst:oklch(.5 .15 300);--pos-k:oklch(.48 .03 260)}
+/* The price chart's dots for players outside the lineup, and their skeleton. */
+:root{--dot:oklch(.56 .05 262)}
+:root[data-theme="light"]{--dot:oklch(.68 .04 262)}
+/* The bottom card takes the other theme's colours, so its action and error colours do too. */
+:root{--dock-go:#2865c7;--dock-on-go:#fff;--dock-danger:#a8201a}
+:root[data-theme="light"]{--dock-go:#75a7ff;--dock-on-go:#0c1a33;--dock-danger:#ffb4ab}
 /* The header and the page share a gutter. The stable scrollbar gutter keeps them still between a page that scrolls
    and one that does not. */
 html{scrollbar-gutter:stable}

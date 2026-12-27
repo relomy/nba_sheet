@@ -1,3 +1,4 @@
+import { UnsupportedVersionError } from "./load-failure";
 /** The dashboard's NFL files (docs/browser-snapshot.md#nfl-files): one per source, built by the uploader. */
 export type NflSource = "main" | "mini" | "showdown";
 export type NflValue = string | number | null;
@@ -36,7 +37,7 @@ export const NFL_COLUMNS: Record<NflSource, NflColumn[]> = {
 const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
 
 export function parseNflFile(value: unknown, source: NflSource): NflFile {
-  if (!record(value) || value.version !== 1) throw new Error("This NFL file is not in a format this page can read.");
+  if (!record(value) || value.version !== 1) throw new UnsupportedVersionError("This NFL file is not in a format this page can read.");
   if (String(value.source).toLowerCase() !== source) throw new Error("This NFL file is for another source.");
   if (typeof value.time !== "string" || Number.isNaN(Date.parse(value.time))) throw new Error("This NFL file has no valid time.");
   if (value.time_kind !== "etr_updated_at" && value.time_kind !== "fetched_at") throw new Error("This NFL file has no valid time kind.");

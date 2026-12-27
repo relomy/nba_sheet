@@ -4,7 +4,7 @@ import golden from "../fixtures/etr-golden-snapshot.json";
 import main from "../fixtures/synthetic-nfl-small-main.json";
 import showdown from "../fixtures/synthetic-nfl-small-showdown.json";
 import { FakeWorker } from "./fake-worker";
-import { chooseSlate, chosenSlate, openSlates, slateButton, slateMenu, slateRows } from "./slate-menu-helpers";
+import { chooseSlate, chosenSlate, openSlates, slateButton, slateMenu, slateRows } from "./slate-menu-test-helpers";
 
 /** A snapshot updated 12 minutes before the fixed time below, with its first tip at 7 PM ET that day. */
 const snapshot = {
@@ -74,8 +74,9 @@ describe("the page heading", () => {
     expect(localStorage.getItem("baseline-theme")).toBe("light");
     expect(bar()).toBe("#ffffff");
 
-    await click("Switch theme");
+    await click("Switch to dark theme");
     expect(bar()).toBe("#090e18");
+    expect(screen.getByRole("button", { name: "Switch to light theme" })).toBeDefined();
   });
 });
 
@@ -109,6 +110,15 @@ describe("the NFL slate menu", () => {
     await chooseSlate("main");
     expect(slateMenu()).toBeNull();
     expect(document.activeElement).toBe(slateButton());
+  });
+
+  it("takes focus on the chosen slate, not on the first", async () => {
+    await openNfl();
+    await chooseSlate("showdown:BUF@MIA");
+
+    fireEvent.click(slateButton());
+
+    expect(document.activeElement!.getAttribute("data-slate")).toBe("showdown:BUF@MIA");
   });
 
   it("keeps Tab inside itself and leaves the page's shortcuts alone", async () => {

@@ -7,7 +7,7 @@ import { LineupLayout, type Viewing } from "./LineupLayout";
 import { Say } from "./Say";
 import { ChangeRow } from "./Dock";
 import { ThemeFoot } from "./AppHeader";
-import { copyLineup, downloadLineup } from "./lineup-export";
+import { copyLineup, downloadLineup, NO_COPY } from "./lineup-export";
 import { NflRoster } from "./NflRoster";
 import { NflSlateDetails, type NflStamp } from "./NflSlateDetails";
 import { NflTable, NO_FILTERS, type NflFilters } from "./NflTable";
@@ -47,7 +47,7 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
   const [viewing, setViewing] = useState<Viewing>("builtin");
   const [filters, setFilters] = useState<NflFilters>(NO_FILTERS);
   const { open, setOpen, editorOf } = useOpenRow(wide, onTab);
-  const [message, setMessage] = useState("");
+  const [copied, setCopied] = useState(NO_COPY);
   const [detailsOpen, setDetailsOpen] = useState(false);
   /** Keys the players table, so a reset rebuilds its row order. */
   const [resets, setResets] = useState(0);
@@ -56,10 +56,10 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
     setHeld(heldOf(slate));
     // A team belongs to the rows it was picked from, as on the NBA page.
     setFilters({ ...filters, team: "All" });
-    setViewing("builtin"); setOpen(null); setMessage("");
+    setViewing("builtin"); setOpen(null); setCopied(NO_COPY);
   }
   // Leaving a slate closes what was open in it.
-  if (!visible && (open !== null || message !== "")) { setOpen(null); setMessage(""); }
+  if (!visible && (open !== null || copied !== NO_COPY)) { setOpen(null); setCopied(NO_COPY); }
 
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -78,16 +78,15 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
   shown.current = { visible, active };
   const session = useLineup(held.pool, builtIn.picks, {
     onSolved: () => {
-      setViewing("mine"); setOpen(null); setMessage("");
+      setViewing("mine"); setOpen(null); setCopied(NO_COPY);
       if (!shown.current.visible) return;
       onTab("lineup");
       if (shown.current.active) document.documentElement.scrollTop = 0;
       focusNext.current = '[aria-label="Lineup shown"] button:last-child';
     },
   });
-  const { mine, comparison, changeBar, solving, hasChanges } = session;
+  const { mine, comparison, changeBar, solving, hasChanges, cancel } = session;
   const solveView = useSolveView(session, tab, (before) => { setViewing(before.viewing); if (shown.current.visible) onTab(before.tab); });
-  const { cancel } = solveView;
   /** Where focus goes when the control in use is about to disappear. A wide screen has no page tabs. */
   const home = wide ? '[aria-label="Lineup shown"] [aria-pressed="true"]' : '[aria-label="NFL view"] [aria-pressed="true"]';
   const changed = hasChanges || mine !== null;
@@ -95,7 +94,7 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
   useEffect(() => () => onChanged(false), []);
 
   // A message was about the pool as it was.
-  const edit = <A extends unknown[]>(action: (...args: A) => void) => (...args: A) => { setMessage(""); action(...args); };
+  const edit = <A extends unknown[]>(action: (...args: A) => void) => (...args: A) => { setCopied(NO_COPY); action(...args); };
   const actions: PlayerActions = {
     project: edit(session.actions.project),
     lock: edit(session.actions.lock),
@@ -104,13 +103,14 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
     undo: edit((id: string) => { focusNext.current = '[data-focus="lock"]'; session.actions.undo(id); }),
   };
   const reset = () => {
+    solveView.forget();
     session.reset();
-    setMessage(""); setViewing("builtin"); setResets((count) => count + 1);
+    setCopied(NO_COPY); setViewing("builtin"); setResets((count) => count + 1);
     focusNext.current = home;
   };
   const solve = () => {
     if (!held.pool) return;
-    setMessage(""); setOpen(null);
+    setCopied(NO_COPY); setOpen(null);
     solveView.remember({ tab, viewing });
     setViewing("mine"); onTab("lineup");
     document.documentElement.scrollTop = 0;
@@ -131,10 +131,10 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
   const lineupIds = new Set(inLineup.map(({ player }) => player.id));
   // A slate no lineup can be built from still has players to chart.
   const published = useMemo(() => new Map(held.slate.players.map((player) => [player.id, player])), [held.slate]);
-  const { chart, leftOut } = usePriceChart({
+  const { chart, leftOut, above } = usePriceChart({
     players: held.pool ? session.players : held.slate.players, source: held.pool ? session.source : published,
     lineup: lineupIds, byPosition: held.slate.contest === "nfl-main", solving, editable: held.pool !== null,
-    rootRef, wide, tab, onTab: (next) => { onTab(next); setMessage(""); }, onOpen: setOpen,
+    rootRef, wide, tab, onTab: (next) => { onTab(next); setCopied(NO_COPY); }, onOpen: setOpen,
     onClearFilters: () => setFilters({ ...NO_FILTERS, sort: filters.sort }),
   });
 
@@ -152,7 +152,7 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
   const details = <NflSlateDetails leftOut={leftOut} slate={held.slate} stamp={stamp} example={example} open={detailsOpen} onToggle={setDetailsOpen} />;
 
   const players = () => <NflTable key={resets} slate={held.slate} session={held.pool && session} wide={wide}
-    lineupIds={lineupIds} chart={chart}
+    lineupIds={lineupIds} chart={chart} above={above}
     lineupLabel={inMine ? "In your lineup" : "In built-in lineup"}
     filters={filters} onFilters={setFilters} editor={editorOf("players", actions)} searchRef={searchRef} />;
   const lineup = () => held.slate.problem
@@ -161,18 +161,18 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
       <div className="line-foot">{details}<ThemeFoot /></div>
     </div>
     : <LineupLayout session={session} viewing={viewing} slots={slotNames(CONTESTS[held.slate.contest])}
-      onViewing={(next) => { solveView.forget(); setViewing(next); setOpen(null); setMessage(""); }}
+      onViewing={(next) => { solveView.forget(); setViewing(next); setOpen(null); setCopied(NO_COPY); }}
       onReset={changeBar || solving ? null : reset}
       salaryCap={CONTESTS[held.slate.contest].cap} noBuiltIn={noBuiltIn}
       building={builtIn.building} failed={builtIn.failure !== ""}
       roster={(picks: LineupPick[]) => <NflRoster slate={held.slate} picks={picks} session={session} mine={viewing === "mine"} editor={editorOf("lineup", actions)} />}
       onCopy={async (picks) => {
         const said = await copyLineup(picks, viewing === "mine");
-        setMessage(said);
-        return said.startsWith("Copied");
+        setCopied(said);
+        return said.ok;
       }}
       onExport={(picks) => downloadLineup(picks, exportName(viewing === "mine"))}
-      message={message}
+      copied={copied}
       chart={wide ? null : chart()}
       onChoosePlayers={wide ? null : seePlayers}
       details={details} />;
@@ -181,6 +181,6 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
     <p className="sr-only" role="status">{announcement}</p>
     {wide ? <Sides left={lineup()} right={players()} /> : tab === "players" ? players() : lineup()}
     {!wide && tab === "players" && <ThemeFoot />}
-    {active && dock && createPortal(<ChangeRow session={{ ...session, cancel }} onReset={reset} onOptimize={solve} />, dock)}
+    {active && dock && createPortal(<ChangeRow session={session} onReset={reset} onOptimize={solve} />, dock)}
   </div>;
 }

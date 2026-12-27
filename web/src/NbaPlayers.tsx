@@ -7,7 +7,6 @@ import { PlayerPanel, type RowEditor } from "./PlayerPanel";
 import { LineupTable } from "./LineupTable";
 import { ListHead, NoMatch, playerCount } from "./player-list";
 import { Cell, ProjectionCell, SalaryCell, WidePlayers } from "./WidePlayers";
-import { abovePrice, chartPlayers } from "./price-chart";
 import type { TopLineups } from "./snapshot";
 import { firstDirection, SortHeader, type Sort } from "./table-parts";
 import type { LineupSession } from "./useLineupSession";
@@ -22,6 +21,8 @@ type Props = {
   top?: TopLineups;
   lineupIds: ReadonlySet<string>;
   lineupLabel: string;
+  /** By how many points each player beats their price. */
+  above: ReadonlyMap<string, number>;
   /** Beside the lineup, where each value has a column; otherwise the phone's list. */
   wide: boolean;
   filters: Filters;
@@ -32,14 +33,14 @@ type Props = {
   chart: (shown: ReadonlySet<string>) => React.ReactNode;
 };
 
-export function NbaPlayers({ session: { players, source }, top, lineupIds, lineupLabel, wide, filters, onFilters, editor: { open, onOpen, actions }, searchRef, chart }: Props) {
+export function NbaPlayers({ session: { players, source }, top, lineupIds, lineupLabel, above, wide, filters, onFilters, editor: { open, onOpen, actions }, searchRef, chart }: Props) {
   // Columns are decided from the whole pool, so searching never shows or hides one.
   const { minutes: showMinutes, ownership: showOwnership } = optionalColumns(players);
   const offered = (key: SortKey) => !(key === "ownership" && !showOwnership) && !(key === "minutes" && !showMinutes) && !(key === "top" && !top) && (wide ? key !== "above" && key !== "team" : PHONE_SORTS.includes(key));
   const sort = offered(filters.sort.key) ? filters.sort : NO_FILTERS.sort;
 
   // Rows keep their order while values are edited; only a new sort, a new snapshot or a remount (reset, return to the tab) reorders them.
-  const order = useMemo(() => sortPlayers(players, sort.key, sort.direction, top, abovePrice(chartPlayers(players, source), lineupIds, false)).map((player) => player.id), [sort.key, sort.direction, source]);
+  const order = useMemo(() => sortPlayers(players, sort.key, sort.direction, top, above).map((player) => player.id), [sort.key, sort.direction, source]);
   const byId = new Map(players.map((player) => [player.id, player]));
   const needle = filters.query.trim().toLowerCase();
   const rows = order.map((id) => byId.get(id)!).filter((player) =>
@@ -51,8 +52,8 @@ export function NbaPlayers({ session: { players, source }, top, lineupIds, lineu
   const onSort = (keys: SortKey[]) => onFilters({ ...filters, sort: keys.includes(sort.key)
     ? { key: sort.key, direction: sort.direction === "asc" ? "desc" : "asc" }
     : { key: keys[0], direction: firstDirection(keys[0]) } });
-  const header = (keys: SortKey[], label: string, className: string, extra: { short?: string; sub?: string } = {}) =>
-    <SortHeader keys={keys} label={label} labels={SORT_LABELS} sort={sort} onSort={onSort} className={className} {...extra} />;
+  const header = (keys: SortKey[], label: string, extra: { short?: string; sub?: string } = {}) =>
+    <SortHeader keys={keys} label={label} labels={SORT_LABELS} sort={sort} onSort={onSort} {...extra} />;
   const parts = nbaRowParts(source, top, !wide);
   const panel = (player: (typeof rows)[number]) => <PlayerPanel player={player} source={source.get(player.id)!} top={top} actions={actions} unedited="as published" />;
   const inList = (player: (typeof rows)[number]) => ({
@@ -60,21 +61,21 @@ export function NbaPlayers({ session: { players, source }, top, lineupIds, lineu
   });
   const list = () => <LineupTable list label="Players" own={parts.ownHead} open={open} onOpen={onOpen}
     head={<ListHead count={rows.length}>
-      {header(["salary", "value"], "Salary", "nba-col-salary", { sub: "/$1K" })}
-      {showOwnership && header(["ownership"], "Ownership", "nba-col-own", { short: "Own" })}
-      {header(showMinutes ? ["projection", "minutes"] : ["projection"], "Projection", "nba-col-proj", { short: "Proj", ...(showMinutes ? { sub: "min" } : {}) })}
+      {header(["salary", "value"], "Salary", { sub: "/$1K" })}
+      {showOwnership && header(["ownership"], "Ownership", { short: "Own" })}
+      {header(showMinutes ? ["projection", "minutes"] : ["projection"], "Projection", { short: "Proj", ...(showMinutes ? { sub: "min" } : {}) })}
     </ListHead>}
     rows={rows.map(inList)} />;
   const table = () => <WidePlayers open={open} onOpen={onOpen}
-    position={header(["position"], "Position", "", { short: "Pos" })}
-    name={header(["name"], "Player", "", { short: playerCount(rows.length) })}
+    position={header(["position"], "Position", { short: "Pos" })}
+    name={header(["name"], "Player", { short: playerCount(rows.length) })}
     columns={[
-      { track: "var(--w-salary)", head: header(["salary"], "Salary", "") },
-      { track: "var(--w-value)", head: header(["value"], "Points per $1K", "", { short: "Pts/$1K" }) },
-      ...(showOwnership ? [{ track: "var(--w-own)", head: header(["ownership"], "Ownership", "", { short: "Own" }) }] : []),
-      ...(showMinutes ? [{ track: "var(--w-min)", head: header(["minutes"], "Minutes", "", { short: "Min" }) }] : []),
-      ...(top ? [{ track: "var(--w-top)", head: header(["top"], "Top lineups", "", { short: `Top ${top.count}` }) }] : []),
-      { track: "var(--w-proj)", head: header(["projection"], "Projection", "", { short: "Proj" }) },
+      { track: "var(--w-salary)", head: header(["salary"], "Salary") },
+      { track: "var(--w-value)", head: header(["value"], "Points per $1K", { short: "Pts/$1K" }) },
+      ...(showOwnership ? [{ track: "var(--w-own)", head: header(["ownership"], "Ownership", { short: "Own" }) }] : []),
+      ...(showMinutes ? [{ track: "var(--w-min)", head: header(["minutes"], "Minutes", { short: "Min" }) }] : []),
+      ...(top ? [{ track: "var(--w-top)", head: header(["top"], "Top lineups", { short: `Top ${top.count}` }) }] : []),
+      { track: "var(--w-proj)", head: header(["projection"], "Projection", { short: "Proj" }) },
     ]}
     rows={rows.map((player) => {
       const row = inList(player);

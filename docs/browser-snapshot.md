@@ -6,7 +6,7 @@ request ends, the page shows its title (with the tabs, below 1100 px) and, after
 latest lineup…"; there is no lineup, player list, Copy, Import or change bar. A
 loaded snapshot opens with its saved edits on the chosen opening tab. If none is
 published (404), or the request or validation fails, the page says which and
-offers Import snapshot and Show example data, plus Retry after a failure. The
+offers Import snapshot and Show example data, plus Try again after a failure. The
 example appears only when asked for, except on the local dev server, which shows
 it when nothing is published. A snapshot can also be
 imported from a local file. Both go through the same validation. The dashboard
@@ -244,6 +244,6 @@ alone. Built-in's players never change. A green check marks players in the lineu
 badge ("4/5") is left out, with its key, when the snapshot has none. The pipeline's lineups do not change with browser
 edits.
 
-On a phone, Lineup puts projected points, salary used, Copy and CSV (Export CSV) on one row. The key to the table's marks
-is in Slate details. Stale data, and a source time ahead of the clock, show a warning under the title. Aging data shows only its age
+Each lineup's projected total is on its Built-in or Mine tab; the row under the tabs has salary used and left, Copy and
+CSV (Export CSV). The key to the table's marks is in Slate details. Stale data, and a source time ahead of the clock, show a warning under the title. Aging data shows only its age
 there; the advice is in Slate details under the source's update time.

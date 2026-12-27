@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chooseSlate, slateButton, slateRows } from "./slate-menu-helpers";
+import { chooseSlate, slateButton, slateRows } from "./slate-menu-test-helpers";
 import main from "../fixtures/synthetic-nfl-main.json";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
 import { onWide, SolvingWorker } from "./nba-test-helpers";
