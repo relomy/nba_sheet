@@ -21,9 +21,11 @@ type Props = {
   onFilters: (filters: Filters) => void;
   editor: RowEditor;
   searchRef: React.RefObject<HTMLInputElement | null>;
+  /** The price chart, told which players the search and filters leave. */
+  chart: (shown: ReadonlySet<string>) => React.ReactNode;
 };
 
-export function NbaPlayers({ session: { players, source }, top, lineupIds, lineupLabel, phone, filters, onFilters, editor: { open, onOpen, actions }, searchRef }: Props) {
+export function NbaPlayers({ session: { players, source }, top, lineupIds, lineupLabel, phone, filters, onFilters, editor: { open, onOpen, actions }, searchRef, chart }: Props) {
   // Columns are decided from the whole pool, so searching never shows or hides one.
   const { minutes: showMinutes, ownership: showOwnership } = optionalColumns(players);
   const offered = (key: SortKey) => !(key === "ownership" && !showOwnership) && !(key === "minutes" && !showMinutes) && !(key === "top" && !top) && (!phone || PHONE_SORTS.includes(key));
@@ -62,6 +64,7 @@ export function NbaPlayers({ session: { players, source }, top, lineupIds, lineu
       </select></label>}
       <div className="sheet-chips" role="group" aria-label="Position">{POSITIONS.map((position) => <button key={position} type="button" aria-pressed={filters.position === position} onClick={() => onFilters({ ...filters, position })}><span>{position}</span></button>)}</div>
     </div>
+    {chart(new Set(rows.map((player) => player.id)))}
     <div className="nba-legend">
       <span className="nba-key"><InMark />{lineupLabel}</span>
       {top && <TopKey top={top} />}
@@ -95,7 +98,7 @@ export function NbaPlayers({ session: { players, source }, top, lineupIds, lineu
           const salary = <span className={sorted("salary")}><Salary value={player.salary} /></span>;
           const projection = <span className={`${sorted("projection") ?? ""} ${edited}`}>{player.projection.toFixed(1)}{edited && <span className="sr-only"> edited</span>}</span>;
           return <Fragment key={player.id}>
-            <tr className={`nba-row ${player.excluded ? "nba-excluded" : ""} ${isOpen ? "nba-open" : ""}`} onClick={() => onOpen(isOpen ? null : player.id)}>
+            <tr data-player={player.id} className={`nba-row ${player.excluded ? "nba-excluded" : ""} ${isOpen ? "nba-open" : ""}`} onClick={() => onOpen(isOpen ? null : player.id)}>
               <td className="sheet-who">
                 <span className="nba-name"><StateMark player={player} /><PlayerName name={player.name} />{inLineup && <><InMark /><span className="sr-only">{lineupLabel}</span></>}</span>
                 {(phone || player.tipoff) && <small className="nba-sub"><Positions player={player} /> {player.team}<TipoffTime player={player} days={days} short={phone} />{phone && <> <TopChip id={player.id} top={top} /></>}</small>}

@@ -69,7 +69,7 @@ export function LineupTable({ label, rows, own, under, className = "", open, onO
       const isOpen = open === player.id;
       const sub = `lineup-sub-${player.id}`;
       return <Fragment key={player.id}>
-        <tr role="row" data-pos={row.position} className={`lt-row ${slot === "CPT" ? "lt-cpt" : ""} ${held.excluded ? "lt-excluded" : ""} ${isOpen ? "lt-open" : ""}`} onClick={() => onOpen(isOpen ? null : player.id)}>
+        <tr role="row" data-pos={row.position} data-player={player.id} className={`lt-row ${slot === "CPT" ? "lt-cpt" : ""} ${held.excluded ? "lt-excluded" : ""} ${isOpen ? "lt-open" : ""}`} onClick={() => onOpen(isOpen ? null : player.id)}>
           <td role="cell" className="lt-slot"><span>{slot}</span></td>
           <td role="cell" className="lt-who">
             <button type="button" className="lt-name" aria-expanded={isOpen} aria-label={`Edit ${player.name}`} aria-describedby={sub}>

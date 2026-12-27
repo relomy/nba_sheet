@@ -8,6 +8,7 @@ import { openingTab, TABS, type Tab } from "./OpenOn";
 import { Loading, type Viewing } from "./LineupLayout";
 import { copyLineup, downloadLineup } from "./lineup-export";
 import { useLineupShortcuts } from "./useLineupShortcuts";
+import { usePriceChart } from "./usePriceChart";
 import type { RowEditor } from "./NbaPlayer";
 import type { SlateSnapshot } from "./snapshot";
 import type { PublishedSnapshot } from "./snapshot-loader";
@@ -109,6 +110,14 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     onSolve: () => { if (solving) cancel(); else solve(); },
   });
 
+  const inLineup = viewing === "mine" && mine ? mine : viewing === "mine" && tab === "lineup" ? [] : builtIn;
+  const lineupIds = new Set(inLineup.map(({ player }) => player.id));
+  const chart = usePriceChart({
+    players: session.players, source: session.source, lineup: lineupIds, byPosition: false, solving,
+    rootRef, tab, onTab: (next) => { setTab(next); setMessage(""); }, onOpen: setOpen,
+    onClearFilters: () => setFilters({ ...NO_FILTERS, sort: filters.sort }),
+  });
+
   const errorRef = useRef<HTMLDivElement>(null);
   // Import sits at the bottom of the page, so its failure has to come into view.
   useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" }); }, [error]);
@@ -172,7 +181,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     <p className="sr-only" role="status">{announcement}</p>
     {tab === "players"
       ? <NbaPlayers key={resets} session={session} top={snapshot.topLineups} phone={phone}
-          lineupIds={new Set((viewing === "mine" && mine ? mine : builtIn).map(({ player }) => player.id))}
+          lineupIds={lineupIds} chart={chart}
           lineupLabel={viewing === "mine" && mine ? "In your lineup" : "In built-in lineup"}
           filters={filters} onFilters={setFilters} editor={editor} searchRef={searchRef} />
       : <NbaLineup session={session} viewing={viewing}
@@ -182,6 +191,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
           onCopy={copy}
           onExport={(picks: LineupPick[]) => downloadLineup(picks, viewing === "mine" ? "my-lineup.csv" : "recommended-lineup.csv")}
           message={message}
+          chart={chart()}
           onChoosePlayers={() => showTab("players")}
           details={<NbaSlateDetails snapshot={snapshot} synthetic={synthetic} imported={imported} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />}
     {tab === "players" && <ThemeFoot />}

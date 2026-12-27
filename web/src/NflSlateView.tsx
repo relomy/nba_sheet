@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { CONTESTS, slotNames } from "./contests";
 import type { LineupPick } from "./model";
@@ -15,6 +15,7 @@ import type { RowEditor } from "./NbaPlayer";
 import { useBuiltIn } from "./useBuiltIn";
 import { useLineup, type PlayerActions } from "./useLineupSession";
 import { useLineupShortcuts } from "./useLineupShortcuts";
+import { usePriceChart } from "./usePriceChart";
 
 type Props = {
   slate: NflSlate;
@@ -109,9 +110,20 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, stamp,
     onSolve: () => { if (solving) cancel(); else solve(); },
   });
 
+  const inMine = viewing === "mine" && mine !== null;
+  const inLineup = inMine ? mine : viewing === "mine" && tab === "lineup" ? [] : session.builtIn;
+  const lineupIds = new Set(inLineup.map(({ player }) => player.id));
+  // A slate no lineup can be built from still has players to chart.
+  const published = useMemo(() => new Map(held.slate.players.map((player) => [player.id, player])), [held.slate]);
+  const chart = usePriceChart({
+    players: held.pool ? session.players : held.slate.players, source: held.pool ? session.source : published,
+    lineup: lineupIds, byPosition: held.slate.contest === "nfl-main", solving,
+    rootRef, tab, onTab: (next) => { onTab(next); setMessage(""); }, onOpen: setOpen,
+    onClearFilters: () => setFilters({ ...filters, query: "", position: "All" }),
+  });
+
   if (!visible) return null;
 
-  const inMine = viewing === "mine" && mine !== null;
   const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : inMine ? `Your lineup is ready. ${comparison}` : "";
   const exportName = (picksMine: boolean) => `${picksMine ? "my" : "recommended"}-nfl-${(held.slate.contest === "nfl-showdown" ? gameLabel(held.slate.key.slice(showdownKey("").length)) : held.slate.label).replace(/[^A-Za-z0-9]+/g, "-")}-lineup.csv`;
   const noBuiltIn = builtIn.building ? <Loading text="Building the best lineup…" /> : <div className="nba-mine-empty">
@@ -124,12 +136,12 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, stamp,
     <p className="sr-only" role="status">{announcement}</p>
     {tab === "players"
       ? <NflTable key={resets} slate={held.slate} session={held.pool && session} phone={phone}
-        lineupIds={new Set((inMine ? mine : session.builtIn).map(({ player }) => player.id))}
+        lineupIds={lineupIds} chart={chart}
         lineupLabel={inMine ? "In your lineup" : "In built-in lineup"}
         filters={filters} onFilters={setFilters} editor={editor} searchRef={searchRef} />
       : held.slate.problem
-        ? <div className="nba-mine-empty"><strong role="status">{held.slate.problem}</strong>
-          <button type="button" className="nba-wide" onClick={() => onTab("players")}>See players</button></div>
+        ? <>{chart()}<div className="nba-mine-empty"><strong role="status">{held.slate.problem}</strong>
+          <button type="button" className="nba-wide" onClick={() => onTab("players")}>See players</button></div></>
         : <LineupLayout session={session} viewing={viewing} slots={slotNames(CONTESTS[held.slate.contest])}
           onViewing={(next) => { setViewing(next); setOpen(null); setMessage(""); }}
           onReset={changeBar || solving ? null : reset}
@@ -142,6 +154,7 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, stamp,
           }}
           onExport={(picks) => downloadLineup(picks, exportName(viewing === "mine"))}
           message={message}
+          chart={chart()}
           onChoosePlayers={() => onTab("players")}
           details={<NflSlateDetails slate={held.slate} stamp={stamp} example={example} open={detailsOpen} onToggle={setDetailsOpen} />} />}
     {(tab === "players" || held.slate.problem) && <ThemeFoot />}
