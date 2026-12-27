@@ -10,7 +10,9 @@
 .duo b{font-size:25px;font-weight:640;letter-spacing:-.04em;line-height:1;color:var(--muted-text)}
 .duo button[aria-pressed="true"] b{color:var(--text)}
 .duo-delta{margin-left:auto;color:var(--muted-text);font-size:12.5px;font-weight:620}
-.duo-none{color:var(--subtle-text);font-size:12.5px;font-weight:450}
+.duo-none{margin-left:-7px;color:var(--subtle-text);font-size:12.5px;font-weight:450}
+/* An unseen total keeps "not built yet" on the same line as a tab that has one. */
+.duo-total:has(.duo-none):before{content:"0";width:0;visibility:hidden;font-size:25px;line-height:1}
 
 /* Salary, Copy and CSV */
 .meta{display:flex;align-items:center;height:40px;margin:0 14px;padding:0 6px 0 14px;border-radius:0 13px 0 0;background:var(--surface);color:var(--muted-text);font-size:13px}
