@@ -14,3 +14,5 @@
 .price-chart.sk-chart svg{cursor:default}
 .sk-chart circle{fill:var(--dot);animation:sk-breathe 1.5s ease-in-out infinite}
 @media(prefers-reduced-motion:reduce){.sk-chart circle{animation:none}}
+/* The loaded wide chart has no space above it, so the waiting one has none either. */
+.lineup-page>.price-chart.sk-chart.pc-large{padding-top:0}
