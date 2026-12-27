@@ -109,6 +109,8 @@ export function LineupLayout(props: LineupLayoutProps) {
   </div>;
 }
 
+const captain = (picks: LineupPick[]) => picks.find(({ slot }) => slot === "CPT")?.player.id;
+
 /** Who Built-in has that Mine doesn't, with the way back. */
 function OutLine({ builtIn, picks, onReset }: { builtIn: LineupPick[]; picks: LineupPick[]; onReset: (() => void) | null }) {
   const ids = new Set(picks.map(({ player }) => player.id));
@@ -118,6 +120,6 @@ function OutLine({ builtIn, picks, onReset }: { builtIn: LineupPick[]; picks: Li
     <p>{out.length ? <><b>Out:</b> {out.map(({ player }, index) => {
       const short = player.positions[0] !== "DST" && shortName(player.name);
       return <span key={player.id}>{index > 0 && ", "}{short ? <><span aria-hidden="true">{short.initial}. {short.rest}</span><span className="sr-only">{player.name}</span></> : player.name}</span>;
-    })}</> : builtIn.length > 0 && "Same players as Built-in"}</p>
+    })}</> : builtIn.length > 0 && `Same players as Built-in${captain(picks) === captain(builtIn) ? "" : ", different captain"}`}</p>
   </div>;
 }

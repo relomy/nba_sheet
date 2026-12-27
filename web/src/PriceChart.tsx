@@ -1,6 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Player } from "./model";
-import { nearest, plot, priceChart, SIZES, type ChartSize } from "./price-chart";
+import { chartPlayers, nearest, plot, priceChart, SIZES, type ChartSize } from "./price-chart";
 import "./price-chart.css";
 
 type Mark = { id: string; state: "lineup" | "excluded" | "other"; dim: boolean; cx: number; cy: number; r: number; fill: string; stroke: string; strokeWidth: number };
@@ -49,10 +49,7 @@ export function PriceChart({ players, source, lineup, byPosition, shown, solving
   const [scrubbed, setScrubbed] = useState<string | null>(null);
   const touching = useRef(false);
   const lineupKey = [...lineup].join();
-  const chart = useMemo(() => priceChart(players.map((player) => ({
-    id: player.id, position: player.positions[0] ?? "", salary: player.salary, projection: player.projection,
-    published: source.get(player.id)?.projection ?? NaN,
-  })), lineup, byPosition), [players, source, lineupKey, byPosition]);
+  const chart = useMemo(() => priceChart(chartPlayers(players, source), lineup, byPosition), [players, source, lineupKey, byPosition]);
   const drawn = chart !== null;
 
   useLayoutEffect(() => {

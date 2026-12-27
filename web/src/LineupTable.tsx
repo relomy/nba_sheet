@@ -1,5 +1,5 @@
 import { Fragment } from "react";
-import { Ban, Lock } from "lucide-react";
+import { Ban, Check, Lock } from "lucide-react";
 import { shortMoney, money, type Player } from "./model";
 import { PlayerName } from "./table-parts";
 
@@ -22,7 +22,10 @@ export type LineupRow = {
   /** Under the projection: minutes, ceiling or the captain's multiple. */
   under?: string;
   range?: { floor: number; ceiling: number; scale: number };
-  panel: React.ReactNode;
+  /** Absent where there is nothing to edit, and the row then doesn't open. */
+  panel?: React.ReactNode;
+  /** On the players' list, the lineup this player is in. */
+  inLineup?: string;
 };
 
 type Props = {
@@ -30,13 +33,18 @@ type Props = {
   rows: LineupRow[];
   /** What the second lines of the Salary, Own and Proj headings say; `own` is null without an ownership column. */
   own: string | null;
-  under: string;
+  under?: string;
+  /** Stands in for the lineup's column headings. */
+  head?: React.ReactNode;
+  /** The players' list, which marks a captain in words and describes each row by its marks. */
+  list?: boolean;
   className?: string;
   open: string | null;
   onOpen: (id: string | null) => void;
 };
 
-function Mark({ player }: { player: Player }) {
+function Mark({ player, list }: { player: Player; list?: boolean }) {
+  if (player.captain && list) return <em>CPT<span className="sr-only"> pick</span></em>;
   if (!player.captain && !player.locked && !player.excluded) return null;
   const label = player.captain ? "Captain pick" : player.locked ? "Locked" : "Excluded";
   return <span className="lt-mark" role="img" aria-label={label}>
@@ -55,30 +63,38 @@ function Range({ range: { floor, ceiling, scale }, projection }: { range: NonNul
 }
 
 /** The lineup's rows. The roles are spelt out because the rows are laid out as grids. */
-export function LineupTable({ label, rows, own, under, className = "", open, onOpen }: Props) {
+export function LineupTable({ label, rows, own, under, head, list, className = "", open, onOpen }: Props) {
   return <table role="table" className={`lt ${own === null ? "lt-no-own" : ""} ${className}`} aria-label={label}>
-    <thead role="rowgroup"><tr role="row" className="lt-cols">
+    <thead role="rowgroup"><tr role="row" className="lt-cols">{head ?? <>
       <th role="columnheader" scope="col">Slot</th>
       <th role="columnheader" scope="col">Player</th>
       <th role="columnheader" scope="col">Salary<small>/$1K</small></th>
       {own !== null && <th role="columnheader" scope="col">Own<small>{own}</small></th>}
       <th role="columnheader" scope="col">Proj<small>{under}</small></th>
-    </tr></thead>
+    </>}</tr></thead>
     <tbody role="rowgroup">{rows.map((row) => {
-      const { player, held, slot } = row;
-      const isOpen = open === player.id;
+      const { player, held, slot, panel, inLineup } = row;
+      const editable = panel !== undefined;
+      const isOpen = editable && open === player.id;
       const sub = `lineup-sub-${player.id}`;
+      // The list's rows say their marks as a description; the lineup's read their second line, which names the new.
+      const marks = [held.captain ? "Captain" : held.locked && "Locked", held.excluded && "Excluded", inLineup].filter(Boolean).join(", ");
+      const name = <>
+        <span className="lt-first"><Mark player={held} list={list} /><PlayerName name={player.name} shorten={row.shorten} />{row.isNew && <em>New</em>}
+          {inLineup && <><span className="lt-in" aria-hidden="true"><Check size={10} strokeWidth={4} /></span><span className="sr-only">{inLineup}</span></>}</span>
+        <small id={sub} className="lt-sub">{row.sub}
+          {!list && held.excluded && <span className="sr-only"> Excluded</span>}
+          {!list && held.locked && !held.captain && <span className="sr-only"> Locked</span>}
+          {row.isNew && <span className="sr-only"> New</span>}</small>
+      </>;
       return <Fragment key={player.id}>
-        <tr role="row" data-pos={row.position} data-player={player.id} className={`lt-row ${slot === "CPT" ? "lt-cpt" : ""} ${held.excluded ? "lt-excluded" : ""} ${isOpen ? "lt-open" : ""}`} onClick={() => onOpen(isOpen ? null : player.id)}>
+        <tr role="row" data-pos={row.position} data-player={player.id} className={`lt-row ${slot === "CPT" ? "lt-cpt" : ""} ${held.excluded ? "lt-excluded" : ""} ${isOpen ? "lt-open" : ""}`} onClick={editable ? () => onOpen(isOpen ? null : player.id) : undefined}>
           <td role="cell" className="lt-slot"><span>{slot}</span></td>
           <td role="cell" className="lt-who">
-            <button type="button" className="lt-name" aria-expanded={isOpen} aria-label={`Edit ${player.name}`} aria-describedby={sub}>
-              <span className="lt-first"><Mark player={held} /><PlayerName name={player.name} shorten={row.shorten} />{row.isNew && <em>New</em>}</span>
-              <small id={sub} className="lt-sub">{row.sub}
-                {held.excluded && <span className="sr-only"> Excluded</span>}
-                {held.locked && !held.captain && <span className="sr-only"> Locked</span>}
-                {row.isNew && <span className="sr-only"> New</span>}</small>
-            </button>
+            {editable
+              ? <button type="button" className="lt-name" aria-expanded={isOpen} aria-label={`Edit ${player.name}`}
+                aria-describedby={list ? undefined : sub} aria-description={list ? marks || undefined : undefined}>{name}</button>
+              : <div className="lt-name">{name}</div>}
           </td>
           <td role="cell" className="lt-num"><span aria-hidden="true">{shortMoney(player.salary)}</span><span className="sr-only">{money(player.salary)}</span>
             <small><span className="sr-only">Points per $1K </span>{row.value}</small></td>
@@ -89,7 +105,7 @@ export function LineupTable({ label, rows, own, under, className = "", open, onO
             {row.range && <Range range={row.range} projection={player.projection} />}
           </td>
         </tr>
-        {isOpen && <tr role="row" className="lt-panel"><td role="cell" colSpan={own === null ? 4 : 5}>{row.panel}</td></tr>}
+        {isOpen && <tr role="row" className="lt-panel"><td role="cell" colSpan={own === null ? 4 : 5}>{panel}</td></tr>}
       </Fragment>;
     })}</tbody>
   </table>;

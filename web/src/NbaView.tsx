@@ -9,7 +9,7 @@ import { Loading, type Viewing } from "./LineupLayout";
 import { copyLineup, downloadLineup } from "./lineup-export";
 import { useLineupShortcuts } from "./useLineupShortcuts";
 import { usePriceChart } from "./usePriceChart";
-import type { RowEditor } from "./NbaPlayer";
+import type { RowEditor } from "./PlayerPanel";
 import type { SlateSnapshot } from "./snapshot";
 import type { PublishedSnapshot } from "./snapshot-loader";
 import { InHeader, Segmented, ThemeFoot } from "./AppHeader";

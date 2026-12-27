@@ -19,7 +19,7 @@ const routes = (answers: Record<string, () => Response>) => vi.stubGlobal("fetch
 const show = async () => { render(<NflView />); await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); }); };
 const names = () => screen.getAllByRole("row").slice(1).map((row) => (row.querySelector(".sheet-name-full") ?? row.querySelector(".sheet-name"))!.textContent);
 /** Each column heading's accessible name. */
-const headings = () => screen.getAllByRole("columnheader").map((header) => header.querySelector("button")!.getAttribute("aria-label"));
+const headings = () => screen.getAllByRole("columnheader").map((header) => header.querySelector("button")?.getAttribute("aria-label") ?? header.textContent);
 const rowOf = (player: string) => screen.getAllByTitle(player)[0].closest("tr")!;
 const cellOf = (player: string, heading: string) => within(rowOf(player)).getAllByRole("cell")[headings().indexOf(heading)];
 const header = (name: string) => screen.getByRole("button", { name }).closest("th")!;
@@ -66,7 +66,7 @@ describe("the NFL view with uploaded data", () => {
     cleanup();
     onPhone();
     await show();
-    expect(rowOf("Zed Receiver").querySelector(".sheet-who small")!.textContent).toBe("WRDEN @ KC");
+    expect(rowOf("Zed Receiver").querySelector(".lt-sub")!.textContent).toBe("WR DEN @ KC");
     expect(screen.queryByText(/vs @/)).toBeNull();
   });
 
@@ -112,7 +112,7 @@ describe("the NFL view with uploaded data", () => {
 
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "quarterback" } });
     expect(screen.queryByRole("table")).toBeNull();
-    click("Clear search and position");
+    click("Clear search and filters");
     expect(names()).toHaveLength(main.players.length);
   });
 
@@ -150,7 +150,7 @@ describe("Showdown ownership", () => {
     await openShowdown(owned("BUF@MIA", { total_own: 0, cpt_own: 0 }));
 
     expect(note()).not.toBeNull();
-    expect(headings()).toEqual(["Player", "Salary", "Proj", "Value", "Ceiling"]);
+    expect(headings()).toEqual(["Pos", "3 players", "Salary", "Proj"]);
     const options = () => Array.from(screen.getByRole<HTMLSelectElement>("combobox", { name: "Sort" }).options).map((option) => option.value);
     expect(options()).not.toContain("total_own");
     expect(options()).not.toContain("cpt_own");
@@ -197,16 +197,17 @@ describe("the NFL view on a phone", () => {
 
   it("stacks the second field of a column, naming it for assistive technology", async () => {
     await show();
+    const range = (player: string) => within(rowOf(player)).queryByRole("img", { name: /^Floor/ })?.getAttribute("aria-label");
 
-    expect(headings()).toEqual(["Player", "Salary", "Proj", "Value", "Own"]);
-    expect(cellOf("Sample Quarterback", "Proj").textContent).toBe("22.5Floor 12.0–, Ceiling 30.0");
-    expect(cellOf("Sample Quarterback", "Own").textContent).toBe("Small own 14.4%Large own 15.2%");
-    expect(cellOf("Made Up Runner", "Proj").textContent).toBe("14.8ceil Ceiling 25.5");
+    expect(headings()).toEqual(["Pos", `${main.players.length} players`, "Salary", "Own", "Proj"]);
+    expect(cellOf("Sample Quarterback", "Proj").textContent).toBe("22.530.0");
+    expect(range("Sample Quarterback")).toBe("Floor 12.0, ceiling 30.0");
+    expect(cellOf("Sample Quarterback", "Own").textContent).toBe("14.4%15.2%");
+    expect(range("Made Up Runner")).toBeUndefined();
 
     await game("KC@DEN");
-    expect(cellOf("Zed Receiver", "Salary").textContent).toBe("$5.0KCaptain salary $7.5K");
-    expect(cellOf("Zed Receiver", "Proj").textContent).toBe("10.0Captain proj 15.0");
-    expect(cellOf("Zed Receiver", "Own").textContent).toBe("0.0%Captain own 3.5%");
+    expect(cellOf("Zed Receiver", "Salary").textContent).toMatch(/^\$5\.0K\$5,000Points per \$1K /);
+    expect(cellOf("Zed Receiver", "Own").textContent).toBe("0.0%3.5%");
   });
 
   it("sorts by a stacked field from the menu, and its header reverses it", async () => {
@@ -218,6 +219,8 @@ describe("the NFL view on a phone", () => {
     expect(names().at(-1)).toBe("Made Up Runner");
     expect(header("Proj").getAttribute("aria-sort")).toBe("descending");
     expect(screen.getByRole("button", { name: "Proj" }).getAttribute("aria-description")).toBe("Sorted by Floor");
+    // The figure under each projection is the one sorted by.
+    expect(cellOf("Sample Quarterback", "Proj").textContent).toBe("22.512.0");
     click("Proj");
     expect(header("Proj").getAttribute("aria-sort")).toBe("ascending");
     expect(names()[0]).toBe("Zed Receiver");
@@ -227,12 +230,12 @@ describe("the NFL view on a phone", () => {
   it("shortens a name on screen and keeps the full name for assistive technology", async () => {
     await show();
 
-    const cell = rowOf("Bartholomew Montgomery-Featherstonehaugh III").querySelector(".sheet-who")!;
+    const cell = rowOf("Bartholomew Montgomery-Featherstonehaugh III").querySelector(".lt-who")!;
 
     expect(cell.querySelector(".sheet-name-short")!.textContent).toBe("B. Montgomery-Featherstonehaugh III");
     expect(cell.querySelector(".sheet-name-short")!.getAttribute("aria-hidden")).toBe("true");
     expect(cell.querySelector(".sheet-name-full")!.hasAttribute("aria-hidden")).toBe(false);
-    expect(cell.querySelector("small")!.textContent).toBe("WRDEN vs KC");
+    expect(cell.querySelector("small")!.textContent).toBe("WR DEN vs KC");
   });
 });
 

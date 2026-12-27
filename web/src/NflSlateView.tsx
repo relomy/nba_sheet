@@ -11,7 +11,7 @@ import { NflRoster } from "./NflRoster";
 import { NflSlateDetails, type NflStamp } from "./NflSlateDetails";
 import { NflTable, NO_FILTERS, type NflFilters } from "./NflTable";
 import type { Tab } from "./OpenOn";
-import type { RowEditor } from "./NbaPlayer";
+import type { RowEditor } from "./PlayerPanel";
 import { useBuiltIn } from "./useBuiltIn";
 import { useLineup, type PlayerActions } from "./useLineupSession";
 import { useLineupShortcuts } from "./useLineupShortcuts";

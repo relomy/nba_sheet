@@ -1,6 +1,7 @@
-import { SLOTS, type LineupPick } from "./model";
+import { SLOTS, type LineupPick, type Player } from "./model";
 import { isEdited, optionalColumns, spansDays, valueOf } from "./nba";
-import { PlayerPanel, TipoffTime, TopChip, type RowEditor } from "./NbaPlayer";
+import { TipoffTime, TopChip } from "./NbaPlayer";
+import { PlayerPanel, type RowEditor } from "./PlayerPanel";
 import type { TopLineups } from "./snapshot";
 import { LineupLayout, type LineupLayoutProps } from "./LineupLayout";
 import { LineupTable } from "./LineupTable";
@@ -16,28 +17,38 @@ export function NbaLineup(props: Props) {
   return <LineupLayout {...props} slots={SLOTS} roster={(picks) => <Roster {...props} picks={picks} />} />;
 }
 
-function Roster({ picks, session: { builtIn, source }, viewing, top, editor: { open, onOpen, actions } }: Props & { picks: LineupPick[] }) {
-  const { minutes: showMinutes, ownership: showOwnership } = optionalColumns([...source.values()]);
-  const days = spansDays([...source.values()]);
-  const builtInIds = new Set(builtIn.map(({ player }) => player.id));
-  return <LineupTable label={`${viewing === "mine" ? "Mine" : "Built-in"} lineup`} own={showOwnership ? "" : null} under={showMinutes ? "min" : ""} open={open} onOpen={onOpen}
-    rows={picks.map(({ slot, player }) => {
-      const original = source.get(player.id)!;
+/** What an NBA row shows beyond its player, the same on both lists. Columns are decided from the whole pool. */
+export function nbaRowParts(pool: ReadonlyMap<string, Player>, top?: TopLineups) {
+  const { minutes: showMinutes, ownership: showOwnership } = optionalColumns([...pool.values()]);
+  const days = spansDays([...pool.values()]);
+  return {
+    ownHead: showOwnership ? "" : null,
+    underHead: showMinutes ? "min" : "",
+    row: (player: Player) => {
       const value = valueOf(player);
-      const several = player.positions.length > 1;
       return {
-        slot, player, held: player, position: player.positions[0],
-        isNew: viewing === "mine" && !builtInIds.has(player.id),
-        edited: isEdited(player, original),
+        player, held: player, position: player.positions[0],
+        edited: isEdited(player, pool.get(player.id)!),
         sub: <>
-          <span className={several ? undefined : "sr-only"}>{player.positions.join("/")}</span>{" "}
+          <span className={player.positions.length > 1 ? undefined : "sr-only"}>{player.positions.join("/")}</span>{" "}
           <span>{player.team}<TipoffTime player={player} days={days} short separator=" " /></span>{" "}
           <TopChip id={player.id} top={top} />
         </>,
         value: value === undefined ? "–" : value.toFixed(2),
         own: player.ownership === undefined ? "–" : `${player.ownership.toFixed(1)}%`,
         under: showMinutes ? `${player.minutes} min` : undefined,
-        panel: <PlayerPanel player={player} source={original} top={top} actions={actions} />,
       };
-    })} />;
+    },
+  };
+}
+
+function Roster({ picks, session: { builtIn, source }, viewing, top, editor: { open, onOpen, actions } }: Props & { picks: LineupPick[] }) {
+  const { ownHead, underHead, row } = nbaRowParts(source, top);
+  const builtInIds = new Set(builtIn.map(({ player }) => player.id));
+  return <LineupTable label={`${viewing === "mine" ? "Mine" : "Built-in"} lineup`} own={ownHead} under={underHead} open={open} onOpen={onOpen}
+    rows={picks.map(({ slot, player }) => ({
+      ...row(player), slot,
+      isNew: viewing === "mine" && !builtInIds.has(player.id),
+      panel: <PlayerPanel player={player} source={source.get(player.id)!} top={top} actions={actions} unedited="as published" />,
+    }))} />;
 }

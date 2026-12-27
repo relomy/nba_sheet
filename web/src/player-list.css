@@ -1,0 +1,23 @@
+/* The phone's players page: search and filters, then rows in the lineup's design (lineup.css). */
+/* `.sheet-view` outranks the shared control styles, whichever sheet loads first. */
+@media(max-width:700px){
+.sheet-view .sheet-controls{gap:8px;padding:0 14px 8px}
+.sheet-view .sheet-search{flex-basis:0;max-width:none}
+.sheet-view .sheet-search svg{left:11px}
+.sheet-view .sheet-search input,.sheet-view .sheet-select{border:0;border-radius:11px}
+.sheet-view .sheet-search input{padding-left:34px;font-size:16px}
+.sheet-view .sheet-select{max-width:122px;padding:0 22px 0 10px;appearance:none;-webkit-appearance:none;font-size:16px;font-weight:560;
+background:linear-gradient(45deg,transparent 50%,var(--muted-text) 50%) right 14px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--muted-text) 50%) right 9px center/5px 5px no-repeat var(--surface)}
+.sheet-view .sheet-chips{flex-basis:100%;justify-content:space-between;margin:-6px -8px -8px}
+.sheet-view .sheet-chips button{flex:0 0 auto;padding:0}
+.sheet-view .sheet-chips span{padding:6px 10px;font-size:13px}
+.sheet-view .sheet-controls+.price-chart{margin-bottom:0}
+}
+/* The headings sort; each button is a finger tall without making the row any taller. */
+.lt .lt-cols th[aria-sort] button{width:100%;height:40px;margin:-5px 0 -4px;padding:0;border:0;background:none;color:inherit;font-size:11.5px;font-weight:500;line-height:1.2;text-align:right}
+.lt th .sheet-sorted{color:var(--text);font-weight:620}
+.lt .lt-cols th small{color:var(--subtle-text);font-weight:500}
+.lt .lt-cols th small.sheet-sorted{color:var(--text)}
+.lt .lt-first em{color:var(--accent-color)}
+.lt-in{display:grid;flex:none;place-items:center;width:16px;height:16px;border-radius:50%;background:var(--success);color:var(--page)}
+.lt div.lt-name{cursor:default}

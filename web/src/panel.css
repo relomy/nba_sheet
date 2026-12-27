@@ -1,0 +1,16 @@
+/* The panel a tap opens, in every row list. */
+.nba-panel{display:flex;flex-direction:column;container-type:inline-size;font-variant-numeric:tabular-nums;line-height:1.3;white-space:normal}
+.nba-panel p{margin:0}
+.nba-panel-projection{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.nba-panel-projection p{min-width:0;font-weight:580}
+.nba-panel-projection p small{display:block;color:var(--muted-text);font-size:12px;font-weight:400}
+/* A finger-sized button that takes no more room than its words. */
+.nba-panel-projection p button{height:40px;min-width:40px;margin:-12px 0;padding:0;border:0;background:none;color:var(--accent-color);font-size:12px;font-weight:600}
+.nba-step{display:flex;flex:none;align-items:center;border-radius:12px;background:var(--page)}
+.nba-step button{width:50px;height:48px;border:0;background:none;color:var(--muted-text);font-size:22px}
+.nba-step input{width:66px;height:48px;padding:0;border:0;background:none;color:var(--text);font-size:23px;font-weight:640;letter-spacing:-.03em;text-align:center}
+.nba-panel-toggles{display:flex;gap:7px;margin-top:8px}
+.nba-panel-toggles button{display:flex;flex:1;align-items:center;justify-content:center;gap:7px;height:44px;padding:0 4px;border:0;border-radius:11px;background:var(--surface-raised);font-weight:600}
+.nba-panel-toggles button[aria-pressed="true"]{background:var(--text);color:var(--page)}
+.nba-panel>p{margin-top:9px;color:var(--muted-text);font-size:12.5px}
+.nba-panel>p b{color:var(--text);font-weight:600}

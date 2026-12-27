@@ -73,7 +73,7 @@ describe("tip-off times on the NBA rows", () => {
     await startApp(withTip("Austin Reaves", TIP));
     expect(secondLine("Austin Reaves", "Built-in lineup")).toContain(" 7:30p 5/5");
     await tab("Players");
-    expect(secondLine("Austin Reaves", "Players")).toContain("· 7:30p");
+    expect(secondLine("Austin Reaves", "Players")).toContain(" 7:30p 5/5");
   });
 });
 

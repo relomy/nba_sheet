@@ -89,22 +89,24 @@ export function parseProjection(text: string): number | null {
 
 export const valueOf = (player: Player) => (player.salary > 0 ? player.projection / (player.salary / 1000) : undefined);
 
-export type SortKey = "name" | "position" | "team" | "salary" | "value" | "projection" | "minutes" | "ownership" | "top";
+export type SortKey = "name" | "position" | "team" | "salary" | "value" | "projection" | "minutes" | "ownership" | "top" | "above";
 export const SORT_LABELS: Record<SortKey, string> = {
   projection: "Projection", salary: "Salary", value: "Points per $1K", ownership: "Ownership", minutes: "Minutes",
-  name: "Player", position: "Position", team: "Team", top: "Top lineups",
+  name: "Player", position: "Position", team: "Team", top: "Top lineups", above: "Above price",
 };
-/** The orders the phone's sort list offers; the other keys have a desktop column only. */
-export const PHONE_SORTS: SortKey[] = ["projection", "salary", "value", "ownership", "minutes", "name"];
+/** The orders the phone's sort list offers; "above" is only there, and the rest have a desktop column only. */
+export const PHONE_SORTS: SortKey[] = ["projection", "salary", "value", "ownership", "above", "minutes", "name"];
 
 /** Players in sorted order, missing values last either way. */
-export function sortPlayers(players: Player[], key: SortKey, direction: "asc" | "desc", topLineups?: SlateSnapshot["topLineups"]): Player[] {
+export function sortPlayers(players: Player[], key: SortKey, direction: "asc" | "desc", topLineups?: SlateSnapshot["topLineups"],
+  above?: ReadonlyMap<string, number>): Player[] {
   const read = (player: Player): string | number | undefined => {
     if (key === "name") return player.name;
     if (key === "team") return player.team;
     if (key === "position") return player.positions.join("/");
     if (key === "value") return valueOf(player);
     if (key === "top") return topLineups?.appearances.get(player.id);
+    if (key === "above") return above?.get(player.id);
     return player[key];
   };
   const sign = direction === "asc" ? 1 : -1;

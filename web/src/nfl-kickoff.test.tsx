@@ -81,7 +81,7 @@ describe("kickoff times on Main rows", () => {
     await show();
     await solved();
     await tab("Players");
-    expect(secondLine("Players", QB.player)).toMatch(/ · (Sun|Mon) \d+:\d\d[ap]$/);
+    expect(secondLine("Players", QB.player)).toMatch(/ (Sun|Mon) \d+:\d\d[ap]$/);
     await tab("Lineup");
     expect(lineupLines().every((line) => / (Sun|Mon) \d+:\d\d[ap]$/.test(line) && !line.includes("·"))).toBe(true);
   });
@@ -101,7 +101,7 @@ describe("kickoff times on Main rows", () => {
     files["/api/nfl/main"] = withRows(main, sunday);
     await show();
     await tab("Players");
-    expect(secondLine("Players", QB.player)).toMatch(/ · 4:25p$/);
+    expect(secondLine("Players", QB.player)).toMatch(/ 4:25p$/);
   });
 
   it("shows no time or separator for a row without a kickoff", async () => {
@@ -109,7 +109,7 @@ describe("kickoff times on Main rows", () => {
     files["/api/nfl/main"] = withRows(main, ({ kickoff: _kickoff, ...row }) => row);
     await show();
     await tab("Players");
-    expect(secondLine("Players", QB.player)).not.toContain("·");
+    expect(secondLine("Players", QB.player)).not.toMatch(/·|\d:\d\d/);
   });
 
   it("marks Main's lineup table, so its second line and slot column can give the kickoff room", async () => {

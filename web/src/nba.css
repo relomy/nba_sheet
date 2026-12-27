@@ -38,20 +38,8 @@ html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 .nba-key{display:inline-flex;align-items:center;gap:6px}
 .nba-key .nba-top{margin:0}
 
-/* Player panel */
-.sheet-table .nba-panel-row td{padding:4px 14px 6px;background:var(--surface);text-align:left;white-space:normal}
-.nba-panel{display:flex;flex-direction:column;gap:8px;container-type:inline-size}
-.nba-panel-projection{display:flex;align-items:center;justify-content:space-between;gap:12px}
-.nba-panel-projection span{font-weight:600}
-.nba-panel-projection small{display:block;color:var(--subtle-text);font-size:12px;font-weight:500}
-.nba-step{display:flex;border:1px solid var(--control);border-radius:10px;background:var(--page)}
-.nba-step button{width:48px;min-height:44px;border:0;background:none;font-size:20px}
-.nba-step input{width:72px;min-height:44px;padding:0;border:0;background:none;color:var(--text);text-align:center;font-size:17px;font-weight:700}
-.nba-panel-toggles{display:grid;grid-template-columns:1fr 1fr;gap:8px}
-.nba-panel-toggles button{display:flex;align-items:center;justify-content:center;gap:8px;min-height:44px;border:1px solid var(--control);border-radius:10px;background:none;font-weight:600}
-.nba-panel-toggles button[aria-pressed="true"]{background:var(--text);border-color:var(--text);color:var(--page)}
-.nba-panel p{margin:0;color:var(--muted-text);font-size:12px}
-.nba-panel .nba-link{align-self:flex-start;padding:0}
+/* Player panel: the wide table's row. The panel itself is in panel.css. */
+.sheet-table .nba-panel-row td{padding:8px 14px 10px;background:var(--surface);text-align:left;white-space:normal}
 
 /* Lineup */
 .nba-loading{margin:0;padding:24px 0;color:var(--muted-text)}
@@ -62,26 +50,18 @@ html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 
 /* Desktop */
 @media(min-width:701px){
-.nba-panel{flex-direction:row;flex-wrap:wrap;align-items:center;gap:8px 20px;padding:4px 0}
-.nba-panel-toggles{width:280px}
-.nba-panel .nba-link{align-self:center}
+.sheet-table .nba-panel{flex-flow:row wrap;align-items:center;gap:8px 24px}
+.sheet-table .nba-panel-toggles{width:300px;margin:0}
+.sheet-table .nba-panel>p{flex-basis:100%;margin:0}
 .sheet-table.nba-table th.nba-col-edit{width:58px}
 }
 
 /* Phones */
 @media(max-width:700px){
-.nba-loading,.nba-legend,.nba-error{margin-left:14px;margin-right:14px}
-.sheet-table th.nba-col-salary,.sheet-table th.nba-col-proj{width:58px}
-.sheet-table th.nba-col-own{width:56px}
-.nba-table th small,.nba-table th{line-height:1.25}
-.nba-controls .nba-team{width:68px;padding:0 4px}
-.nba-controls .sheet-sort .sheet-select,.nba-controls .nba-team,.nba-step input{font-size:16px}
-.nba-controls .sheet-sort .sheet-select{max-width:118px}
+.nba-loading,.nba-error{margin-left:14px;margin-right:14px}
+.nba-controls .nba-team{flex:none;width:auto;max-width:96px}
 }
 @container (max-width:385px){
-.nba-legend{font-size:11px}
-.nba-controls{gap:4px;padding:0 10px}
-.nba-controls .nba-team{width:70px;padding:0 2px}
-.nba-controls .sheet-sort{padding-left:0}
-.nba-controls .sheet-sort .sheet-select{max-width:126px;padding:0 2px 0 6px}
+.nba-controls{gap:6px}
+.nba-controls .nba-sort{max-width:116px}
 }

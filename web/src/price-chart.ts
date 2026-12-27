@@ -1,4 +1,5 @@
 /** The price chart's maths: what a salary usually buys, and where each player sits against that. */
+import type { Player } from "./model";
 
 export type ChartPlayer = {
   id: string;
@@ -36,6 +37,16 @@ function fit(players: ChartPlayer[]): Line {
   }
   return (at) => points + (product / square) * (at - salary);
 }
+
+/** The pool as the chart reads it: the user's edits, and each player as published. */
+export const chartPlayers = (players: Player[], source: ReadonlyMap<string, Player>): ChartPlayer[] => players.map((player) => ({
+  id: player.id, position: player.positions[0] ?? "", salary: player.salary, projection: player.projection,
+  published: source.get(player.id)?.projection ?? NaN,
+}));
+
+/** By how many points each charted player beats what their salary usually buys, as the chart's dots show it. */
+export const abovePrice = (players: ChartPlayer[], lineup: ReadonlySet<string>, byPosition: boolean): ReadonlyMap<string, number> =>
+  new Map(priceChart(players, lineup, byPosition)?.dots.map(({ id, over }) => [id, over]));
 
 /** Null when the pool has fewer than three different salaries to draw a line through. */
 export function priceChart(players: ChartPlayer[], lineup: ReadonlySet<string>, byPosition: boolean): PriceChart | null {

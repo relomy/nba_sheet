@@ -19,6 +19,6 @@ export function NbaSlateDetails({ snapshot, synthetic, imported, open, onToggle,
       ["Pool size", `${snapshot.players.length} players`],
     ]}>
     <button type="button" className="nba-import" onClick={onImport}>Import snapshot</button>
-    <button type="button" className="nba-link" onClick={onClear}>{synthetic ? "Hide example data" : "Clear imported snapshot"}</button>
+    <button type="button" className="nba-quiet" onClick={onClear}>{synthetic ? "Hide example data" : "Clear imported snapshot"}</button>
   </SlateDetails>;
 }
