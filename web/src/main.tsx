@@ -10,6 +10,8 @@ import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
 import "@fontsource-variable/geist";
 import "./style.css";
 
+const REJECTED = "That file isn't a valid snapshot. Your lineup hasn't changed.";
+
 /** The published snapshot as it is now, for the newer-data check; a failure or an example is no answer. */
 const latestSnapshot = () => fetchSnapshot().then((result) => (result.status === "loaded" ? result.snapshot : null));
 
@@ -81,8 +83,8 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
       const next = parseSnapshot(value);
       showSnapshot(next);
       return next;
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : "Could not read this snapshot.");
+    } catch {
+      setError(REJECTED);
     }
   };
 
@@ -99,7 +101,7 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
       // Import is at the bottom of the page; the new slate starts at the top.
       document.documentElement.scrollTop = 0;
       setImported(`Imported ${next.slate.name}.`);
-    } catch { setError("This file is not valid snapshot JSON."); }
+    } catch { setError(REJECTED); }
   };
 
   const clearSnapshot = () => {

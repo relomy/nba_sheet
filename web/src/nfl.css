@@ -6,10 +6,6 @@
 @media(min-width:701px){
 .nfl-body .nba-legend{padding-top:0}
 }
-.nfl-state{margin:0;padding:24px 0;color:var(--muted-text)}
-/* This note sits above a lineup, so it must not push it far down. */
-.nfl-state.nfl-all-started{padding-top:8px;padding-bottom:8px}
-.nfl-state button{min-height:44px;min-width:44px;border:0;background:none;color:var(--text);font-weight:600;text-decoration:underline}
 .sheet-pos[data-pos="QB"]{color:var(--pos-qb)}
 .sheet-pos[data-pos="RB"]{color:var(--pos-rb)}
 .sheet-pos[data-pos="WR"]{color:var(--pos-wr)}
@@ -18,6 +14,5 @@
 .sheet-pos[data-pos="K"]{color:var(--pos-k)}
 @media(max-width:700px){
 .sport-nfl .page-wrap{padding:0 0 calc(var(--dock-h,0px) + 24px + env(safe-area-inset-bottom))}
-.nfl-state{padding-left:14px;padding-right:14px}
 .nfl-body .nba-legend{margin:0 14px}
 }

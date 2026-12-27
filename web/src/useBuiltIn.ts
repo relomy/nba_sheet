@@ -19,6 +19,6 @@ export function useBuiltIn(slate: NflSlate): { picks: LineupPick[]; building: bo
   }, [slate]);
   const failure = slate.problem
     ?? (solver.status === "infeasible" ? "No legal lineup can be built from these projections."
-      : solver.status === "error" ? `The lineup couldn't be built. ${solver.message}` : "");
+      : solver.status === "error" ? "The optimizer stopped unexpectedly." : "");
   return { picks, building: !failure && !picks.length, failure, retry: solver.status === "error" ? solver.solve : null };
 }

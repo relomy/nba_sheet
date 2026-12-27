@@ -50,7 +50,7 @@ describe("the NBA / NFL switch", () => {
 
     await click("NFL");
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
-    expect(screen.getByRole("alert").textContent).toBe("Couldn't load the NFL projections.");
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't load the projections");
     await click("NBA");
 
     expect(screen.getByText("Example data")).toBeDefined();

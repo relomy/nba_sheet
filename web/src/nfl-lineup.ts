@@ -117,9 +117,9 @@ export function nflSlate(file: NflFile, key: string): NflSlate {
     // "." is encoded out of every ID, so a numbered duplicate can't collide with a real one.
     return playerOf(row, earlier ? `${id}.${earlier}` : id, showdown);
   });
-  const problem = duplicate ? `${duplicate} is listed twice with the same position and team, so no lineup can be built.`
-    : showdown && !game ? "ETR sent these players without a game, so no lineup can be built."
-    : showdown && !players.some((player) => player.captainValue) ? "ETR sent no captain numbers for this game, so no lineup can be built."
+  const problem = duplicate ? `${duplicate} is listed twice with the same position and team.`
+    : showdown && !game ? "ETR sent these players without a game."
+    : showdown && !players.some((player) => player.captainValue) ? "ETR sent no captain numbers for this game."
     : null;
   return {
     key, label: showdown ? gameLabel(game, file.players) : kind === "mini" ? game : "Main slate", source: file.source, contest: showdown ? "nfl-showdown" : "nfl-main",

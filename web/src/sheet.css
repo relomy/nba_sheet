@@ -1,6 +1,5 @@
 /* The page pieces both sports share: controls and the wide screen's table. */
 .sheet-view{container-type:inline-size;font-variant-numeric:tabular-nums;line-height:1.35}
-.sheet-banner{margin:0 0 8px;color:var(--warning);font-size:12px}
 .sheet-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:4px}
 .sheet-search{position:relative;display:flex;flex:1 1 160px;min-width:0;max-width:320px;color:var(--subtle-text)}
 .sheet-search svg{position:absolute;left:12px;top:14px}
@@ -42,7 +41,7 @@
 @media(max-width:700px){
 .app-shell .page-wrap{padding-left:0;padding-right:0;padding-top:0}
 .sheet-view{padding-bottom:4px}
-.sheet-banner,.sheet-note{padding-left:14px;padding-right:14px}
+.sheet-note{padding-left:14px;padding-right:14px}
 }
 @container (max-width:385px){
 .sheet-name{font-size:13px;letter-spacing:-.01em}

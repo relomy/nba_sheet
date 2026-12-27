@@ -246,7 +246,7 @@ describe("the NFL view without data", () => {
 
     await show();
 
-    expect(screen.getByText("No NFL Main projections have been uploaded yet.")).toBeDefined();
+    expect(screen.getByRole("heading", { name: "No main slate yet" })).toBeDefined();
     expect(screen.queryByText("Sample Quarterback")).toBeNull();
     expect(screen.queryByText(/Example data/)).toBeNull();
   });
@@ -257,7 +257,8 @@ describe("the NFL view without data", () => {
     await show();
 
     // The example is imported on demand, which can take longer than show() waits.
-    expect(await screen.findByText(/^Example data\./, {}, { timeout: 4000 })).toBeDefined();
+    expect(await screen.findByText("Example data", {}, { timeout: 4000 })).toBeDefined();
+    expect(screen.getByText("made-up players")).toBeDefined();
     // The dev server's example is larger than the uploaded files these tests serve: it has legal lineups.
     expect(screen.getByText("APX Anvils")).toBeDefined();
   });
@@ -266,7 +267,7 @@ describe("the NFL view without data", () => {
     routes({ "/api/nfl/main": () => new Response("", { status: 500 }), "/api/nfl/showdown": () => Response.json(showdown) });
 
     await show();
-    expect(screen.getByRole("alert").textContent).toBe("Couldn't load the NFL projections.");
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't load the projections");
     await game("BUF@MIA");
 
     expect(screen.getByText("Made Up Runner")).toBeDefined();
@@ -279,7 +280,7 @@ describe("the NFL view without data", () => {
     expect(screen.getByRole("alert")).toBeDefined();
 
     answer = () => Response.json(main);
-    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Retry" })); await new Promise((resolve) => setTimeout(resolve, 20)); });
+    await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Try again" })); await new Promise((resolve) => setTimeout(resolve, 20)); });
 
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText("Sample Quarterback")).toBeDefined();

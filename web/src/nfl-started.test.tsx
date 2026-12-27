@@ -10,7 +10,7 @@ import { NflView } from "./NflView";
 type Row = Record<string, unknown>;
 const FIRST = "2026-12-26T21:30:00+00:00";
 const SECOND = "2026-12-27T18:00:00+00:00";
-const NOTE = "No upcoming Showdown games in the latest data";
+const NOTE = "No upcoming Showdown games in the latest data.";
 let files: Record<string, unknown>;
 
 const games = (kickoffs: Record<string, string | undefined>) => ({

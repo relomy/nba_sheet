@@ -17,8 +17,8 @@ import type { LineupSession } from "./useLineupSession";
 
 const SORT_LABELS = Object.fromEntries([...SORT_OPTIONS.main, ...SORT_OPTIONS.mini, ...SORT_OPTIONS.showdown]);
 
-export type NflFilters = { query: string; position: string; sort: Sort };
-export const NO_FILTERS: NflFilters = { query: "", position: "All", sort: { key: "projection", direction: "desc" } };
+export type NflFilters = { query: string; position: string; team: string; sort: Sort };
+export const NO_FILTERS: NflFilters = { query: "", position: "All", team: "All", sort: { key: "projection", direction: "desc" } };
 
 const Position = ({ player }: { player: NflPlayer }) => <span className="sheet-pos" data-pos={player.position}>{player.position}</span>;
 
@@ -42,6 +42,8 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filter
   const { query, sort: chosen } = filters;
   const positions = useMemo(() => nflPositions(published), [published]);
   const position = positions.includes(filters.position) ? filters.position : "All";
+  const teams = useMemo(() => [...new Set(published.map((row) => String(row.team ?? "")).filter(Boolean))].sort(), [published]);
+  const team = teams.includes(filters.team) ? filters.team : "All";
 
   // Ownership is judged on the whole slate, never on the filtered rows.
   const showOwnership = source !== "showdown" || !ownershipAllZero(published);
@@ -63,7 +65,7 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filter
   }, [sort.key, sort.direction, slate]);
   const byId = new Map(entries.map((entry) => [entry.id, entry]));
   const needle = query.trim().toLowerCase();
-  const rows = order.map((id) => byId.get(id)!).filter(({ row }) => (position === "All" || row.position === position) && String(row.player).toLowerCase().includes(needle));
+  const rows = order.map((id) => byId.get(id)!).filter(({ row }) => (position === "All" || row.position === position) && (team === "All" || row.team === team) && String(row.player).toLowerCase().includes(needle));
 
   /** A header flips the order of whichever of its values is sorted, else sorts by its top one. */
   const onSort = (keys: string[]) => onFilters({ ...filters, sort: keys.includes(sort.key)
@@ -96,9 +98,12 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filter
   };
 
   return <div className={`nfl-body nfl-${source === "mini" ? "main" : source}${showOwnership ? "" : " nfl-no-own"}`}>
-    <div className="sheet-controls">
+    <div className="sheet-controls nba-controls">
       <label className="sheet-search"><Search size={16} aria-hidden="true" /><input ref={searchRef} type="search" aria-label="Search NFL players" placeholder="Search" autoComplete="off" aria-keyshortcuts="/" value={query} onChange={(event) => onFilters({ ...filters, query: event.target.value })} /></label>
-      {phone && <select className="sheet-select" aria-label="Sort" value={sort.key} onChange={(event) => onFilters({ ...filters, sort: { key: event.target.value, direction: firstDirection(event.target.value) } })}>{SORT_OPTIONS[source].filter(([key]) => offered(key)).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>}
+      <select className="sheet-select nba-team" aria-label="Team" value={team} onChange={(event) => onFilters({ ...filters, team: event.target.value })}>
+        <option value="All">Team</option>{teams.map((name) => <option key={name}>{name}</option>)}
+      </select>
+      {phone && <select className="sheet-select nba-sort" aria-label="Sort" value={sort.key} onChange={(event) => onFilters({ ...filters, sort: { key: event.target.value, direction: firstDirection(event.target.value) } })}>{SORT_OPTIONS[source].filter(([key]) => offered(key)).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select>}
       <div className="sheet-chips" role="group" aria-label="Position">{["All", ...positions].map((name) => <button key={name} type="button" aria-pressed={position === name} onClick={() => onFilters({ ...filters, position: name })}><span>{name}</span></button>)}</div>
     </div>
     {chart(new Set(rows.map(({ id }) => id)))}
@@ -109,7 +114,7 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filter
     {!showOwnership && <p className="sheet-note">Ownership hidden: all players are at 0%.</p>}
     <p className="sr-only" role="status">{rows.length} {rows.length === 1 ? "player" : "players"} shown</p>
     {rows.length === 0
-      ? <NoMatch advice="Try another position." onClear={() => onFilters({ ...filters, query: "", position: "All" })} />
+      ? <NoMatch advice="Try another position or team." onClear={() => onFilters({ ...NO_FILTERS, sort: filters.sort })} />
       : phone ? list()
       : <div className="sheet-scroll"><table className="sheet-table nba-table" aria-label="Players">
         <thead><tr>{columns.map((column) => <SortHeader labels={SORT_LABELS} key={column.key} className={column.key === "player" ? "sheet-who" : column.format === "text" ? "sheet-text" : undefined} keys={[column.key]} label={column.label} sort={sort} onSort={onSort} />)}</tr></thead>

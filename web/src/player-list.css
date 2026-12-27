@@ -8,8 +8,11 @@
 .sheet-view .sheet-search input{padding-left:34px;font-size:16px}
 .sheet-view .sheet-select{max-width:122px;padding:0 22px 0 10px;appearance:none;-webkit-appearance:none;font-size:16px;font-weight:560;
 background:linear-gradient(45deg,transparent 50%,var(--muted-text) 50%) right 14px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--muted-text) 50%) right 9px center/5px 5px no-repeat var(--surface)}
-.sheet-view .sheet-chips{flex-basis:100%;justify-content:space-between;margin:-6px -8px -8px}
+.sheet-view .sheet-chips{flex-basis:calc(100% + 16px);justify-content:space-between;margin:-6px -8px -8px}
 .sheet-view .sheet-chips button{flex:0 0 auto;padding:0}
+/* The end pills line up with the search box and the sort menu; their tap areas reach further. */
+.sheet-view .sheet-chips button:first-child{padding-left:8px}
+.sheet-view .sheet-chips button:last-child{padding-right:8px}
 .sheet-view .sheet-chips span{padding:6px 10px;font-size:13px}
 .sheet-view .sheet-controls+.price-chart{margin-bottom:0}
 }

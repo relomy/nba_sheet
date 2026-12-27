@@ -4,20 +4,10 @@ import { totalPoints, totalSalary } from "./nba";
 import { ThemeFoot } from "./AppHeader";
 import { shortName } from "./table-parts";
 import type { LineupSession } from "./useLineupSession";
-import { SkeletonLineup, SkeletonTotal } from "./LineupSkeleton";
+import { SkeletonLineup, SkeletonTotal, useSlow } from "./LineupSkeleton";
 import "./lineup.css";
 
 export type Viewing = "builtin" | "mine";
-
-/** Held back briefly, so quick work doesn't flash it. */
-export function Loading({ text }: { text: string }) {
-  const [slow, setSlow] = useState(false);
-  useEffect(() => {
-    const timer = setTimeout(() => setSlow(true), 300);
-    return () => clearTimeout(timer);
-  }, []);
-  return <p className="nba-loading" role="status">{slow ? text : ""}</p>;
-}
 
 export type LineupLayoutProps = {
   session: Pick<LineupSession, "builtIn" | "mine" | "solving" | "hasChanges">;
@@ -37,7 +27,9 @@ export type LineupLayoutProps = {
   details: React.ReactNode;
   chart: React.ReactNode;
   roster: (picks: LineupPick[]) => React.ReactNode;
-  /** Stands in for a built-in lineup while there is none. */
+  /** Built-in is being solved, or it can't be built, and then `noBuiltIn` says why. */
+  building?: boolean;
+  failed?: boolean;
   noBuiltIn?: React.ReactNode;
 };
 
@@ -50,13 +42,18 @@ function difference(mine: LineupPick[], builtIn: LineupPick[]): string {
 }
 
 /** Built-in and Mine, joined to the panel below, each carrying its total. */
-function Tabs({ builtIn, mine, building, viewing, onViewing }: { builtIn: LineupPick[]; mine: LineupPick[] | null; building: boolean; viewing: Viewing; onViewing: (viewing: Viewing) => void }) {
+function Tabs({ builtIn, mine, building, none, viewing, onViewing }: {
+  builtIn: LineupPick[]; mine: LineupPick[] | null; building: boolean;
+  /** What Built-in's tab says while it has no lineup. */
+  none: React.ReactNode;
+  viewing: Viewing; onViewing: (viewing: Viewing) => void;
+}) {
   const tab = (value: Viewing, label: string, total: React.ReactNode) =>
     <button type="button" aria-label={label} aria-describedby={`lineup-total-${value}`} aria-pressed={viewing === value} onClick={() => onViewing(value)}>
       {label}<span id={`lineup-total-${value}`} className="duo-total">{total}</span>
     </button>;
   return <div className="duo" role="group" aria-label="Lineup shown">
-    {tab("builtin", "Built-in", builtIn.length > 0 && <b>{totalPoints(builtIn).toFixed(1)}</b>)}
+    {tab("builtin", "Built-in", builtIn.length > 0 ? <b>{totalPoints(builtIn).toFixed(1)}</b> : none)}
     {tab("mine", "Mine", mine
       ? <><b>{totalPoints(mine).toFixed(1)}</b>{builtIn.length > 0 && <span className="duo-delta">{difference(mine, builtIn)}</span>}</>
       : building ? <SkeletonTotal /> : <span className="duo-none">not built yet</span>)}
@@ -91,19 +88,24 @@ export function LineupLayout(props: LineupLayoutProps) {
   const unbuilt = viewing === "mine" && !mine;
   /** Mine is being solved for the first time, so its place shows what is coming. */
   const building = solving && !mine;
+  const builtInDue = viewing === "builtin" && !picks && Boolean(props.building);
+  const slow = useSlow(Boolean(props.building) && !builtIn.length);
 
   return <div className={`lineup-page viewing-${viewing}`}>
-    <Tabs builtIn={builtIn} mine={mine} building={building} viewing={viewing} onViewing={props.onViewing} />
-    {(picks || unbuilt) && <div className="meta">{picks
+    <Tabs builtIn={builtIn} mine={mine} building={building} viewing={viewing} onViewing={props.onViewing}
+      none={props.failed ? <span className="duo-none">not built</span> : slow && <SkeletonTotal />} />
+    {(picks || unbuilt || builtInDue) && <div className="meta">{picks
       ? <Panel picks={picks} salaryCap={salaryCap} onCopy={props.onCopy} onExport={props.onExport} />
-      : <span className="meta-salary">{building ? "Building your lineup…" : `${COUNTS[props.slots.length]} slots to fill`}</span>}</div>}
+      : builtInDue
+        ? <span className="meta-salary" role="status">{slow ? "Building the best lineup…" : ""}</span>
+        : <span className="meta-salary">{building ? "Building your lineup…" : `${COUNTS[props.slots.length]} slots to fill`}</span>}</div>}
     {props.chart}
     {picks && <p className={message.startsWith("Copied") ? "sr-only" : "nba-status"} role="status">{message}</p>}
     {picks ? props.roster(picks) : unbuilt && building ? <SkeletonLineup slots={props.slots} /> : unbuilt ? <div className="lineup-empty">
       <h2>Make it yours</h2>
       <p>{hasChanges ? "Your changes are ready. Tap Optimize to build it." : "Lock, exclude or edit a player, then tap Optimize. Built-in stays as it is."}</p>
       {!hasChanges && <button type="button" onClick={props.onChoosePlayers}>Choose players</button>}
-    </div> : props.noBuiltIn}
+    </div> : builtInDue ? slow && <SkeletonLineup slots={props.slots} /> : props.noBuiltIn}
     {picks && viewing === "mine" && <OutLine builtIn={builtIn} picks={picks} onReset={onReset} />}
     <div className="line-foot">{details}<ThemeFoot /></div>
   </div>;

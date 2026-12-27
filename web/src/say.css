@@ -1,0 +1,20 @@
+/* Loading, error and old-data messages: the card that stands for the lineup, and the line above the page. */
+.say{margin:6px 14px 0;padding:22px 18px 18px;border-radius:13px;background:var(--surface);text-align:left}
+.say.bare{padding:22px 0 6px;background:none}
+.say h2{margin:0 0 6px;font-size:20px;font-weight:640;letter-spacing:-.025em;line-height:1.2;text-wrap:balance}
+.say p{max-width:36em;margin:0;color:var(--muted-text);line-height:1.45}
+.say-actions{display:flex;flex-wrap:wrap;gap:8px;margin-top:16px}
+.say button{height:44px;min-width:44px;padding:0 16px;border:0;border-radius:12px;background:var(--surface-raised);font-weight:620}
+.say button.say-main{background:var(--text);color:var(--page)}
+.say button.say-text{padding:0 4px;background:none;color:var(--muted-text)}
+.strip{display:flex;align-items:center;gap:9px;margin:0 14px 10px;padding:9px 13px;border-radius:12px;background:var(--surface);color:var(--text);font-size:13px;line-height:1.4}
+.strip svg{flex:none}
+.strip.warn svg{color:var(--warning)}
+.strip.bad svg{color:var(--danger)}
+.strip button{flex:none;height:44px;min-width:44px;margin:-6px -6px -6px auto;padding:0 8px;border:0;background:none;font-weight:600}
+@media(min-width:701px){.strip{max-width:612px;margin-inline:auto}}
+@media(min-width:1100px){
+.say{margin:0;padding:26px 24px 22px}
+.say.bare{padding:24px 0}
+.strip{width:fit-content;margin:0 0 16px}
+}

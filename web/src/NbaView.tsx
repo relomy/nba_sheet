@@ -1,17 +1,20 @@
 import { useEffect, useRef, useState } from "react";
-import type { LineupPick } from "./model";
+import { Clock } from "lucide-react";
+import { SLOTS, type LineupPick } from "./model";
 import { freshness, startText } from "./nba";
 import { NbaLineup } from "./NbaLineup";
 import { NbaPlayers, NO_FILTERS, type Filters } from "./NbaPlayers";
 import { NbaSlateDetails } from "./NbaSlateDetails";
 import { openingTab, TABS, type Tab } from "./OpenOn";
-import { Loading, type Viewing } from "./LineupLayout";
+import type { Viewing } from "./LineupLayout";
+import { LineupLoading, SkeletonLine, useSlow } from "./LineupSkeleton";
+import { Notice, Say } from "./Say";
 import { copyLineup, downloadLineup } from "./lineup-export";
 import { useLineupShortcuts } from "./useLineupShortcuts";
 import { usePriceChart } from "./usePriceChart";
 import type { RowEditor } from "./PlayerPanel";
 import type { SlateSnapshot } from "./snapshot";
-import type { PublishedSnapshot } from "./snapshot-loader";
+import { failureText, type PublishedSnapshot } from "./snapshot-loader";
 import { InHeader, Segmented, ThemeFoot } from "./AppHeader";
 import { useLineupSession, type PlayerActions } from "./useLineupSession";
 import { usePhone } from "./table-parts";
@@ -118,6 +121,8 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     onClearFilters: () => setFilters({ ...NO_FILTERS, sort: filters.sort }),
   });
 
+  /** The first request is out, and has been for long enough to show what is coming. */
+  const slow = useSlow(!snapshot && !published);
   const errorRef = useRef<HTMLDivElement>(null);
   // Import sits at the bottom of the page, so its failure has to come into view.
   useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" }); }, [error]);
@@ -132,37 +137,42 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     return said.startsWith("Copied");
   };
 
-  const errorBox = error && <div className="nba-error" ref={errorRef}><span role="alert">{error}</span><button type="button" className="nba-link" onClick={onDismissError}>Dismiss</button></div>;
+  const errorBox = error && <div ref={errorRef}><Notice tone="bad" role="alert" onDismiss={onDismissError}>{error}</Notice></div>;
 
   /** The notice's buttons disappear with it. */
   const leaveNotice = () => { focusNext.current = '[aria-label="NBA view"] [aria-pressed="true"]'; };
 
   /** The sport's tabs and its line under the heading, which names the slate, its start and the data's age. */
-  const header = (line: React.ReactNode) => <>
-    <InHeader slot="tabs" active={active}><Segmented label="NBA view" options={TABS} value={tab} onChange={showTab} /></InHeader>
+  const header = (line: React.ReactNode, tabs = true) => <>
+    {tabs && <InHeader slot="tabs" active={active}><Segmented label="NBA view" options={TABS} value={tab} onChange={showTab} /></InHeader>}
     <InHeader slot="line" active={active}><p className="sheet-fresh">{line}</p></InHeader>
   </>;
 
   if (!snapshot && !published) return <section className="nba-view sheet-view" aria-label="NBA lineups">
-    {header(<b>Classic</b>)}
-    <Loading text="Loading the latest lineup…" />
+    {header(slow && <SkeletonLine width={210} />)}
+    <p className="sr-only" role="status">{slow ? "Loading the latest lineup…" : ""}</p>
+    {slow && <LineupLoading slots={SLOTS} tab={tab} />}
     <ThemeFoot />
   </section>;
 
-  if (!snapshot) return <section className="nba-view sheet-view" aria-label="NBA lineups">
-    {header(<b>Classic</b>)}
-    {errorBox}
-    <div className="nba-mine-empty">
-      {published?.status === "failed"
-        ? <strong role="alert">{published.notice}</strong>
-        : <strong role="status">{published?.status === "unpublished" ? "Nothing has been published yet" : "No snapshot loaded"}</strong>}
-      <p>Import a saved recommendation with its matching player pool to see the real pipeline output here.</p>
-      {published?.status === "failed" && <button type="button" className="nba-wide" onClick={onRetry}>Retry</button>}
-      <button type="button" className="nba-wide" onClick={onImport}>Import snapshot</button>
-      <button type="button" className="nba-link" onClick={onShowExample}>Show example data</button>
-    </div>
-    <ThemeFoot />
-  </section>;
+  if (!snapshot) {
+    const importButton = (main?: boolean) => <button type="button" className={main ? "say-main" : undefined} onClick={onImport}>Import snapshot</button>;
+    const example = <button type="button" className="say-text" onClick={onShowExample}>Show example data</button>;
+    return <section className="nba-view sheet-view" aria-label="NBA lineups">
+      {header(<b>Classic</b>, false)}
+      {errorBox}
+      <div className="lineup-page">
+        {published?.status === "failed"
+          ? <Say role="alert" title="Couldn't load the lineup" body={failureText(published.notice)}>
+            <button type="button" className="say-main" onClick={onRetry}>Try again</button>{importButton()}{example}
+          </Say>
+          : published?.status === "unpublished"
+            ? <Say title="No lineup yet" body="Nothing has been published for today. You can import a saved one.">{importButton(true)}{example}</Say>
+            : <Say title="No snapshot loaded" body="Import a saved recommendation with its matching player pool to see the real pipeline output here.">{importButton(true)}{example}</Say>}
+      </div>
+      <ThemeFoot />
+    </section>;
+  }
 
   const tips = snapshot.players.flatMap(({ tipoff }) => tipoff ? [tipoff] : []).sort((x, y) => Date.parse(x) - Date.parse(y))[0];
   // The example's times are made up, so its tag stands where the start and age would.
@@ -173,10 +183,10 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
       <b>{snapshot.slate.contestType}</b>
       {imported && <span className="nba-imported">Imported</span>}
       {start && <span>Tips {start}</span>}
-      {synthetic && <><span className="nba-example">Example data</span><span>not a live slate</span></>}
-      {age && <span data-level={age.level}>{age.level === "ok" ? age.text.replace("Updated", "updated") : age.text}</span>}
+      {synthetic && <><span className="data-tag">Example data</span><span>not a live slate</span></>}
+      {age && <span data-level={age.level}>{age.level === "ok" ? age.text.replace("Updated", "updated") : <><Clock size={14} strokeWidth={2.4} aria-hidden="true" />{age.text}</>}</span>}
     </>)}
-    {age?.banner && <div className="sheet-banner" role="status">{age.advice}</div>}
+    {age?.banner && <Notice tone={age.level === "danger" ? "bad" : "warn"}>{age.advice}</Notice>}
     {errorBox}
     <p className="sr-only" role="status">{announcement}</p>
     {tab === "players"

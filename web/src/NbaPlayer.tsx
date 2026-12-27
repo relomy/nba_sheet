@@ -36,7 +36,9 @@ export const Positions = ({ player }: { player: Player }) => <span className="nb
 /** ` · 7:30 PM` after the team, or nothing when the tip-off is unknown. */
 export const TipoffTime = ({ player, days, short, separator = " · " }: { player: Player; days: boolean; short: boolean; separator?: string }) => {
   const text = tipoffText(player.tipoff, { days, short });
-  return text ? <span className="nba-tip">{separator}{text}</span> : null;
+  // A row's weekday is its own element, so the narrowest phones can drop it.
+  const day = short && days ? text.slice(0, text.indexOf(" ") + 1) : "";
+  return text ? <span className="nba-tip">{separator}{day && <span className="nba-day">{day}</span>}{text.slice(day.length)}</span> : null;
 };
 
 const Missing = ({ what }: { what: string }) => <><span aria-hidden="true">–</span><span className="sr-only">{what}</span></>;

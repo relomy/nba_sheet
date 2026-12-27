@@ -44,12 +44,15 @@ function showdowns(value: string, result: PublishedNfl | undefined, now: number)
   });
 }
 
-type Props = { value: string; results: NflResults; now: number; onChange: (key: string) => void; onRetry: () => void };
+type Props = { value: string; results: NflResults; now: number; onChange: (key: string) => void; onRetry: () => void;
+  /** The button that opens the menu, for a message that offers another slate. */
+  triggerRef?: React.RefObject<HTMLButtonElement | null> };
 
 /** One menu for the Main slate, the other classic slates and every Showdown game. */
-export function NflSlatePicker({ value, results, now, onChange, onRetry }: Props) {
+export function NflSlatePicker({ value, results, now, onChange, onRetry, triggerRef }: Props) {
   const [open, setOpen] = useState(false);
-  const trigger = useRef<HTMLButtonElement>(null);
+  const ownTrigger = useRef<HTMLButtonElement>(null);
+  const trigger = triggerRef ?? ownTrigger;
   const sheet = useRef<HTMLDivElement>(null);
   const groups: [string, Entry[]][] = [["Classic", classic(value, results, now)], ["Showdown", showdowns(value, results.showdown, now)]];
   const current = groups.flatMap(([, entries]) => entries).find((entry) => entry.key === value);

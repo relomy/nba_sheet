@@ -10,3 +10,7 @@
 .sk-total{position:relative;top:7px;align-self:center;margin-left:-7px}
 .duo-total:has(.sk-total):before{content:"0";width:0;visibility:hidden;font-size:25px;line-height:1}
 @media(prefers-reduced-motion:reduce){.sk-block{animation:none}}
+.sk-line{display:flex}
+.price-chart.sk-chart svg{cursor:default}
+.sk-chart circle{fill:var(--dot);animation:sk-breathe 1.5s ease-in-out infinite}
+@media(prefers-reduced-motion:reduce){.sk-chart circle{animation:none}}

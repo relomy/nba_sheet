@@ -2,13 +2,10 @@
 /* Room for the change bar is always there, so its arrival never moves the page. */
 .sport-nba .page-wrap{padding-bottom:calc(max(var(--dock-h,0px),76px) + 24px + env(safe-area-inset-bottom))}
 html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
-.nba-example{padding:0 4px;border:1px solid var(--warning);border-radius:4px;color:var(--warning);font-size:11px;font-weight:700}
 .nba-view button:not(:disabled){-webkit-tap-highlight-color:transparent}
 .nba-link{min-height:44px;min-width:44px;padding:0 8px;border:0;background:none;color:var(--text);font-weight:600;text-decoration:underline}
-.nba-wide{width:100%;min-height:44px;border:0;border-radius:10px;background:var(--surface);color:var(--text);font-weight:600}
 .nba-status{margin:0;padding:6px 0 0;color:var(--muted-text);font-size:12px}
 .nba-status:empty{padding:0}
-.nba-error{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:4px 4px 4px 12px;border:1px solid var(--danger);border-radius:10px;color:var(--danger)}
 .nba-team{flex:none;max-width:96px}
 
 /* Rows */
@@ -42,11 +39,6 @@ html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 .sheet-table .nba-panel-row td{padding:8px 14px 10px;background:var(--surface);text-align:left;white-space:normal}
 
 /* Lineup */
-.nba-loading{margin:0;padding:24px 0;color:var(--muted-text)}
-.nba-mine-empty{display:flex;flex-direction:column;align-items:center;gap:6px;padding:22px 14px;text-align:center}
-.nba-mine-empty strong{font-size:16px}
-.nba-mine-empty p{max-width:300px;margin:0 0 10px;color:var(--muted-text)}
-.nba-mine-empty .nba-wide{max-width:320px}
 
 /* Desktop */
 @media(min-width:701px){
@@ -58,7 +50,6 @@ html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 
 /* Phones */
 @media(max-width:700px){
-.nba-loading,.nba-error{margin-left:14px;margin-right:14px}
 .nba-controls .nba-team{flex:none;width:auto;max-width:96px}
 }
 @container (max-width:385px){

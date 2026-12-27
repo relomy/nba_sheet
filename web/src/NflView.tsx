@@ -1,5 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { NFL_LABELS, nflSlates, type NflPlayer } from "./nfl";
+import { CONTESTS, slotNames } from "./contests";
+import { LineupLoading, SkeletonLine, useSlow } from "./LineupSkeleton";
+import { failureText } from "./nfl-loader";
+import { Notice, Say } from "./Say";
 import { gameStarted, nflSlate, showdownKey, slateStart, sourceOf } from "./nfl-lineup";
 import { startText } from "./nba";
 import { currentSlate, losesChanges, rememberedSlate, rememberSlate, slateKeys, slateStamp } from "./nfl-slates";
@@ -113,22 +117,39 @@ export function NflView({ active = true }: { active?: boolean }) {
   const games = source === "showdown" && showdownFile ? nflSlates(showdownFile.players) : [];
   const allStarted = games.length > 0 && games.every((game) => gameStarted(game, showdownFile!.players, now));
   const hasSlate = slates.some((slate) => slate.key === current);
+  /** The file is in, and none of its rows belong to the slate chosen. */
+  const empty = file !== null && !hasSlate && !slateKeys(file).includes(current);
+  /** Nothing to switch between while there is no slate and none is on its way. */
+  const noSlate = result?.status === "unpublished" || result?.status === "failed" || empty;
+  const slow = useSlow(!result);
+  const example = result?.status === "example";
+  const slateButton = useRef<HTMLButtonElement>(null);
 
   return <section ref={rootRef} className="nfl-view sheet-view" aria-label="NFL projections">
-    <InHeader slot="tabs" active={active}>{tabs}</InHeader>
+    {!noSlate && <InHeader slot="tabs" active={active}>{tabs}</InHeader>}
     <InHeader slot="line" active={active}>
       <div className="sheet-fresh">
-        <NflSlatePicker value={current} results={results} now={now} onChange={choose} onRetry={() => load("showdown")} />
-        {start && <span>{start === "Started" ? <strong>{start}</strong> : start}</span>}
-        {file && <Age {...slateStamp(file, current)} />}
+        <NflSlatePicker value={current} results={results} now={now} onChange={choose} onRetry={() => load("showdown")} triggerRef={slateButton} />
+        {/* The example's times are made up, so its tag stands where the start and age would. */}
+        {start === "Started" ? <span><strong>{start}</strong></span> : start && !example && <span>{start}</span>}
+        {example ? <><span className="data-tag" role="status">Example data</span><span>made-up players</span></> : file && <Age {...slateStamp(file, current)} />}
+        {slow && <SkeletonLine width={150} />}
       </div>
     </InHeader>
-    {result?.status === "example" && <div className="sheet-banner" role="status">Example data. Made-up players for the local dev server, not ETR's projections.</div>}
-    {allStarted && <p className="nfl-state nfl-all-started" role="status">No upcoming Showdown games in the latest data</p>}
-    {!result && <p className="nfl-state" role="status">Loading {NFL_LABELS[source]} projections…</p>}
-    {result?.status === "unpublished" && <p className="nfl-state" role="status">No NFL {NFL_LABELS[source]} projections have been uploaded yet.</p>}
-    {result?.status === "failed" && <div className="nfl-state"><span role="alert">{result.notice}</span> <button type="button" onClick={() => load(source)}>Retry</button></div>}
-    {file && !hasSlate && !slateKeys(file).includes(current) && <p className="nfl-state" role="status">The {NFL_LABELS[source]} file has no players.</p>}
+    {allStarted && <Notice>No upcoming Showdown games in the latest data.</Notice>}
+    <p className="sr-only" role="status">{slow ? `Loading ${NFL_LABELS[source]} projections…` : ""}</p>
+    {slow && <LineupLoading slots={slotNames(CONTESTS[source === "showdown" ? "nfl-showdown" : "nfl-main"])} tab={tab} />}
+    {noSlate && <div className="lineup-page">
+      {result?.status === "unpublished"
+        ? <Say title={`No ${{ main: "main", mini: "other", showdown: "Showdown" }[source]} slate yet`} body="ETR's projections haven't been uploaded. Another slate may be ready.">
+          <button type="button" className="say-main" onClick={() => slateButton.current?.click()}>Choose a slate</button>
+        </Say>
+        : result?.status === "failed"
+          ? <Say role="alert" title="Couldn't load the projections" body={failureText(result.notice)}>
+            <button type="button" className="say-main" onClick={() => load(source)}>Try again</button>
+          </Say>
+          : <Say title={`The ${NFL_LABELS[source]} file has no players.`} />}
+    </div>}
     {slates.map((slate) => {
       const held = fileOf(results[slate.source])!;
       return <NflSlateView key={slate.key} slate={slate} visible={slate.key === current} active={active} phone={phone} tab={tab} onTab={setTab}

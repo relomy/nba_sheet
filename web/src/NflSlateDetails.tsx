@@ -16,5 +16,5 @@ export function NflSlateDetails({ slate, stamp, example, leftOut, open, onToggle
     ["Pool size", `${slate.players.length} players`],
   ];
   const ranges = slate.rows.some((row) => typeof row.floor === "number" && typeof row.ceiling === "number");
-  return <SlateDetails sport="NFL" facts={facts} ranges={ranges} leftOut={leftOut} open={open} onToggle={onToggle} />;
+  return <SlateDetails sport="NFL" facts={facts} ranges={ranges} captains={slate.contest === "nfl-showdown"} leftOut={leftOut} open={open} onToggle={onToggle} />;
 }

@@ -68,7 +68,7 @@ describe("NFL slates", () => {
   it("refuses a lineup, but keeps every row, when two rows share a name, position and team", () => {
     const slate = game([...showdown.players, showdown.players[1]]);
 
-    expect(slate.problem).toBe("Zed Receiver is listed twice with the same position and team, so no lineup can be built.");
+    expect(slate.problem).toBe("Zed Receiver is listed twice with the same position and team.");
     expect(slate.players).toHaveLength(4);
     expect(new Set(slate.players.map((player) => player.id)).size).toBe(4);
   });

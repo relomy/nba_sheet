@@ -4,8 +4,8 @@
 
 /* Tabs, joined to the panel below */
 .duo{display:grid;grid-template-columns:1fr 1fr;padding:0 14px}
-.duo button{display:flex;align-items:baseline;gap:7px;height:52px;padding:12px 13px 0;border:0;border-radius:13px 13px 0 0;background:none;color:var(--muted-text);font-size:13px;font-weight:560;text-align:left;white-space:nowrap}
-.duo button[aria-pressed="true"]{background:var(--surface);color:var(--text)}
+.duo :is(button,.duo-tab){display:flex;align-items:baseline;gap:7px;height:52px;padding:12px 13px 0;border:0;border-radius:13px 13px 0 0;background:none;color:var(--muted-text);font-size:13px;font-weight:560;text-align:left;white-space:nowrap}
+.duo :is(button[aria-pressed="true"],.duo-on){background:var(--surface);color:var(--text)}
 .duo-total{display:flex;flex:1;align-items:baseline;gap:7px;min-width:0}
 .duo b{font-size:25px;font-weight:640;letter-spacing:-.04em;line-height:1;color:var(--muted-text)}
 .duo button[aria-pressed="true"] b{color:var(--text)}
@@ -59,7 +59,8 @@
 .lt .lt-sub{display:flex;align-items:center;gap:6px;color:var(--subtle-text);font-size:12px;line-height:1.35}
 .lt-sub .nba-tip{white-space:pre}
 /* A narrow phone: less space between the pieces. A long line runs on beside the short figure next to it. */
-@media(max-width:384px){.lt .lt-sub{gap:4px;white-space:nowrap}}
+/* A weekday pushes a two-position player's badge into the salary column here. */
+@media(max-width:384px){.lt .lt-sub{gap:4px;white-space:nowrap}.lt-sub .nba-day{display:none}}
 .lt-sub .nba-top{margin:0;padding:0 5px;border:0;background:var(--surface-raised);font-weight:660;line-height:15px}
 .lt-sub .nba-top[data-all="true"]{background:var(--text)}
 .lt .lt-num{font-size:14px}
@@ -138,7 +139,7 @@
 @media(min-width:1100px){
 .lineup-page{max-width:468px;margin:0}
 .duo{padding:0}
-.duo button{height:62px;padding-top:15px}
+.duo :is(button,.duo-tab){height:62px;padding-top:15px}
 .duo b{font-size:31px}
 .meta{height:46px;margin:0;padding:0 8px 0 14px;border-radius:0 13px 13px 13px}
 .viewing-mine .meta{border-radius:13px 0 13px 13px}

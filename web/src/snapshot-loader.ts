@@ -21,6 +21,13 @@ function devExample(): PublishedSnapshot {
 
 const UNREACHABLE = "Couldn't load the latest snapshot.";
 
+/** What to tell the user about a failed request: the connection, or why the published file can't be read. */
+export function failureText(notice: string): string {
+  const reason = notice.slice(UNREACHABLE.length).trim();
+  if (!reason) return "Check your connection, then try again.";
+  return reason.startsWith("Unsupported snapshot schema") ? "The published file is a version this page can't read. Expected version 1." : reason;
+}
+
 export async function fetchSnapshot(timeoutMs = 10_000): Promise<PublishedSnapshot> {
   let body: unknown;
   try {

@@ -3,7 +3,8 @@ import { createPortal } from "react-dom";
 import { CONTESTS, slotNames } from "./contests";
 import type { LineupPick } from "./model";
 import { gameLabel, nflPool, showdownKey, type NflSlate } from "./nfl-lineup";
-import { LineupLayout, Loading, type Viewing } from "./LineupLayout";
+import { LineupLayout, type Viewing } from "./LineupLayout";
+import { Say } from "./Say";
 import { ChangeRow } from "./Dock";
 import { ThemeFoot } from "./AppHeader";
 import { copyLineup, downloadLineup } from "./lineup-export";
@@ -50,6 +51,8 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, stamp,
   // New rows drop everything that was about the old ones; search, filters and sort stay.
   if (held.slate.version !== slate.version) {
     setHeld(heldOf(slate));
+    // A team belongs to the rows it was picked from, as on the NBA page.
+    setFilters({ ...filters, team: "All" });
     setViewing("builtin"); setOpen(null); setMessage("");
   }
   // Leaving a slate closes what was open in it.
@@ -119,18 +122,19 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, stamp,
     players: held.pool ? session.players : held.slate.players, source: held.pool ? session.source : published,
     lineup: lineupIds, byPosition: held.slate.contest === "nfl-main", solving, editable: held.pool !== null,
     rootRef, tab, onTab: (next) => { onTab(next); setMessage(""); }, onOpen: setOpen,
-    onClearFilters: () => setFilters({ ...filters, query: "", position: "All" }),
+    onClearFilters: () => setFilters({ ...NO_FILTERS, sort: filters.sort }),
   });
 
   if (!visible) return null;
 
   const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : inMine ? `Your lineup is ready. ${comparison}` : "";
   const exportName = (picksMine: boolean) => `${picksMine ? "my" : "recommended"}-nfl-${(held.slate.contest === "nfl-showdown" ? gameLabel(held.slate.key.slice(showdownKey("").length)) : held.slate.label).replace(/[^A-Za-z0-9]+/g, "-")}-lineup.csv`;
-  const noBuiltIn = builtIn.building ? <Loading text="Building the best lineup…" /> : <div className="nba-mine-empty">
-    <strong role="status">{builtIn.failure}</strong>
-    {builtIn.retry && <button type="button" className="nba-wide" onClick={builtIn.retry}>Try again</button>}
-    <button type="button" className="nba-wide" onClick={() => onTab("players")}>Choose players</button>
-  </div>;
+  const choosePlayers = <button type="button" onClick={() => onTab("players")}>Choose players</button>;
+  const noBuiltIn = builtIn.failure && (builtIn.retry
+    ? <Say bare title="The lineup couldn't be built" body={builtIn.failure}>
+      <button type="button" className="say-main" onClick={builtIn.retry}>Try again</button>{choosePlayers}
+    </Say>
+    : <Say bare title="A lineup can't be built" body={builtIn.failure}>{choosePlayers}</Say>);
 
   return <div ref={rootRef}>
     <p className="sr-only" role="status">{announcement}</p>
@@ -140,12 +144,13 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, stamp,
         lineupLabel={inMine ? "In your lineup" : "In built-in lineup"}
         filters={filters} onFilters={setFilters} editor={editor} searchRef={searchRef} />
       : held.slate.problem
-        ? <>{chart()}<div className="nba-mine-empty"><strong role="status">{held.slate.problem}</strong>
-          <button type="button" className="nba-wide" onClick={() => onTab("players")}>See players</button></div></>
+        ? <div className="lineup-page">{chart()}<Say bare title="A lineup can't be built" body={held.slate.problem}>
+          <button type="button" className="say-main" onClick={() => onTab("players")}>See players</button></Say></div>
         : <LineupLayout session={session} viewing={viewing} slots={slotNames(CONTESTS[held.slate.contest])}
           onViewing={(next) => { setViewing(next); setOpen(null); setMessage(""); }}
           onReset={changeBar || solving ? null : reset}
           salaryCap={CONTESTS[held.slate.contest].cap} noBuiltIn={noBuiltIn}
+          building={builtIn.building} failed={builtIn.failure !== ""}
           roster={(picks: LineupPick[]) => <NflRoster slate={held.slate} picks={picks} session={session} mine={viewing === "mine"} editor={editor} />}
           onCopy={async (picks) => {
             const said = await copyLineup(picks, viewing === "mine");

@@ -7,8 +7,9 @@ const EXAMPLE = "Example data";
 // The golden snapshot's metric, which the example does not share.
 const PUBLISHED = etrGoldenSnapshot.metric;
 const LOADING = "Loading the latest lineup…";
-const UNPUBLISHED = "Nothing has been published yet";
-const FAILED = "Couldn't load the latest snapshot.";
+const UNPUBLISHED = "No lineup yet";
+const FAILED = "Couldn't load the lineup";
+const REJECTED = "That file isn't a valid snapshot. Your lineup hasn't changed.";
 
 beforeEach(() => {
   vi.resetModules();
@@ -76,6 +77,22 @@ describe("while the published snapshot is loading", () => {
     expect(screen.getByText(LOADING).getAttribute("role")).toBe("status");
   });
 
+  it("draws the page that is coming, held back as long, with nothing to act on", async () => {
+    vi.useFakeTimers();
+    await startApp();
+    const slots = () => [...document.querySelectorAll(".lt.sk .lt-slot")].map((cell) => cell.textContent);
+    expect(slots()).toEqual([]);
+
+    await act(async () => { vi.advanceTimersByTime(300); });
+
+    expect(slots()).toEqual(["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]);
+    expect(document.querySelectorAll(".sk-chart circle").length).toBeGreaterThan(0);
+    expect(screen.queryByRole("table")).toBeNull();
+    expect(button(/^(Built-in|Mine|Copy)/)).toBeNull();
+    await tab("Players");
+    expect(document.querySelectorAll(".lt.sk .lt-row")).toHaveLength(9);
+  });
+
   it("still switches to NFL", async () => {
     await startApp();
 
@@ -117,7 +134,7 @@ describe("once the request ends", () => {
     expect(screen.queryByText(EXAMPLE)).toBeNull();
     expect(screen.queryByRole("table")).toBeNull();
     expect(screen.queryByRole("alert")).toBeNull();
-    expect(button("Retry")).toBeNull();
+    expect(button("Try again")).toBeNull();
     expect(button("Import snapshot")).toBeDefined();
     await click("Show example data");
     expect(screen.getByText(EXAMPLE)).toBeDefined();
@@ -132,22 +149,45 @@ describe("once the request ends", () => {
     expect(screen.queryByRole("alert")).toBeNull();
   });
 
-  it("says the load failed, without an example, and loads on Retry", async () => {
+  it("says the load failed, without an example or tabs, and loads on Try again", async () => {
     vi.mocked(console.error).mockImplementation(() => {});
     const answer = await startApp();
 
     await answer(failed());
 
-    expect(screen.getByRole("alert").textContent).toBe(FAILED);
+    expect(screen.getByRole("alert").textContent).toBe(`${FAILED}Check your connection, then try again.`);
     expect(screen.queryByText(EXAMPLE)).toBeNull();
+    expect(screen.queryByRole("group", { name: "NBA view" })).toBeNull();
     expect(button("Import snapshot")).not.toBeNull();
     expect(button("Show example data")).not.toBeNull();
 
-    await click("Retry");
+    await click("Try again");
     expect(screen.queryByRole("alert")).toBeNull();
     expect(button("Import snapshot")).toBeNull();
     await answer(published());
 
+    expect(screen.getByText(PUBLISHED)).toBeDefined();
+  });
+
+  it("says a published file of another version can't be read", async () => {
+    vi.mocked(console.error).mockImplementation(() => {});
+    const answer = await startApp();
+
+    await answer(Response.json({ ...etrGoldenSnapshot, schemaVersion: 2 }));
+
+    expect(screen.getByRole("alert").textContent).toBe(`${FAILED}The published file is a version this page can't read. Expected version 1.`);
+    expect(button("Try again")).not.toBeNull();
+  });
+
+  it("dismisses a failed import's notice and keeps the lineup", async () => {
+    const answer = await startApp();
+    await answer(published());
+
+    await importSnapshot({ schemaVersion: 2 });
+    expect(screen.getByRole("alert").textContent).toBe(REJECTED);
+    await click("Dismiss");
+
+    expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText(PUBLISHED)).toBeDefined();
   });
 
@@ -167,7 +207,7 @@ describe("once the request ends", () => {
     await answer(failed());
 
     await importSnapshot({ schemaVersion: 2 });
-    expect(screen.getByText("Unsupported snapshot schema. Expected version 1.")).toBeDefined();
+    expect(screen.getByText(REJECTED)).toBeDefined();
     expect(screen.getByText(FAILED)).toBeDefined();
 
     await importSnapshot({ ...etrGoldenSnapshot, slate: { ...etrGoldenSnapshot.slate, name: "Imported slate" } });

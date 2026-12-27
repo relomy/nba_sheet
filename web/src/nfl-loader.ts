@@ -7,6 +7,14 @@ export type PublishedNfl =
   | { status: "unpublished" }
   | { status: "failed"; notice: string };
 
+const UNREACHABLE = "Couldn't load the NFL projections.";
+
+/** What to tell the user about a failed request: the connection, or why the published file can't be read. */
+export function failureText(notice: string): string {
+  if (notice === UNREACHABLE) return "Check your connection, then try again.";
+  return notice.startsWith("This NFL file is not in a format") ? "The published file is a version this page can't read. Expected version 1." : notice;
+}
+
 function failed(cause: unknown, notice: string): PublishedNfl {
   console.error("NFL_LOAD_FAILED", cause);
   return { status: "failed", notice };
@@ -32,7 +40,7 @@ export async function fetchNfl(source: NflSource, timeoutMs = 10_000): Promise<P
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     body = await response.json();
   } catch (caught) {
-    return failed(caught, "Couldn't load the NFL projections.");
+    return failed(caught, UNREACHABLE);
   }
   try {
     return { status: "loaded", file: parseNflFile(body, source) };
