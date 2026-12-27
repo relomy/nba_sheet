@@ -5,8 +5,18 @@
 .sides-right .price-chart{margin:0;border-radius:16px}
 .sides-right .lineup-page{max-width:none}
 .sides-right .sheet-controls{gap:8px 18px;padding:14px 0 2px}
-.sides-right .sheet-filters{display:flex;flex:0 1 380px;gap:8px;min-width:240px}
-.sides-right .sheet-search{flex:1;max-width:none}
+.sides-right .sheet-filters{display:flex;flex:1 1 230px;gap:8px;max-width:380px;min-width:0}
+.sides-right .sheet-search{flex:1;min-width:140px;max-width:none}
 .sides-right .sheet-chips{gap:2px}
 .sides-right .sheet-note{padding-top:8px}
-@media(min-width:1100px){.app-shell .page-wrap{padding-top:0}}
+/* Where the positions don't fit beside the search (230px, an 18px gap, then six or seven of them), they take the next
+   line: Team ends at the column's edge and the first chip starts at the search box's. */
+@container players (max-width:539px){
+.sides-right .sheet-filters{flex-basis:100%;max-width:none}
+.sides-right .sheet-chips button:first-child{padding-left:0;text-align:left}
+}
+@container players (min-width:540px) and (max-width:585px){
+.sides-right .sheet-controls:has(.sheet-chips button:nth-child(7)) .sheet-filters{flex-basis:100%;max-width:none}
+.sides-right .sheet-controls:has(.sheet-chips button:nth-child(7)) .sheet-chips button:first-child{padding-left:0;text-align:left}
+}
+@media(min-width:1100px){main.app-shell .page-wrap{padding-top:0}}

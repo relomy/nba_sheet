@@ -1,13 +1,14 @@
 /* The narrow screen's players page: search and filters, then rows in the lineup's design (lineup.css). */
 /* `.sheet-view` outranks the shared control styles, whichever sheet loads first. */
+.sheet-view .sheet-select{padding:0 22px 0 10px;appearance:none;-webkit-appearance:none;
+background:linear-gradient(45deg,transparent 50%,var(--muted-text) 50%) right 14px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--muted-text) 50%) right 9px center/5px 5px no-repeat var(--surface)}
 @media(max-width:1099px){
 .sheet-view .sheet-controls{gap:8px;padding:0 14px 8px}
 .sheet-view .sheet-search{flex-basis:0;max-width:none}
 .sheet-view .sheet-search svg{left:11px}
 .sheet-view .sheet-search input,.sheet-view .sheet-select{border:0;border-radius:11px}
 .sheet-view .sheet-search input{padding-left:34px;font-size:16px}
-.sheet-view .sheet-select{max-width:122px;padding:0 22px 0 10px;appearance:none;-webkit-appearance:none;font-size:16px;font-weight:560;
-background:linear-gradient(45deg,transparent 50%,var(--muted-text) 50%) right 14px center/5px 5px no-repeat,linear-gradient(-45deg,transparent 50%,var(--muted-text) 50%) right 9px center/5px 5px no-repeat var(--surface)}
+.sheet-view .sheet-select{max-width:122px;font-size:16px;font-weight:560}
 .sheet-view .sheet-chips{flex-basis:calc(100% + 16px);justify-content:space-between;margin:-6px -8px -8px}
 .sheet-view .sheet-chips button{flex:0 0 auto;padding:0}
 /* The end pills line up with the search box and the sort menu; their tap areas reach further. */

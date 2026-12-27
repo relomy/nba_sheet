@@ -28,12 +28,16 @@ export const SkeletonTotal = () => <span className="sk-total" aria-hidden="true"
 export const SkeletonLine = ({ width }: { width: number }) => <span className="sk-line" aria-hidden="true">{block(width, 11)}</span>;
 
 /** A lineup on its way, in the shape of its rows. Screen readers get the announcement instead. */
-export function SkeletonLineup({ slots, head = "Slot" }: { slots: readonly string[]; head?: "Slot" | "Pos" }) {
-  return <table className="lt sk" aria-hidden="true">
+export function SkeletonLineup({ slots, head = "Slot", held }: {
+  slots: readonly string[]; head?: "Slot" | "Pos";
+  /** Set where the rows stand at once and their grey bars follow: true until they do. */
+  held?: boolean;
+}) {
+  return <table className={`lt sk${held === undefined ? "" : held ? " sk-wait sk-held" : " sk-wait"}`} aria-hidden="true">
     <thead><tr className="lt-cols"><th>{head}</th><th>Player</th></tr></thead>
     <tbody>{slots.map((slot, index) => {
       const [name, under] = NAMES[index];
-      return <tr key={index} className="lt-row">
+      return <tr key={index} className={`lt-row${slot === "CPT" ? " lt-cpt" : ""}`}>
         <td className="lt-slot"><span>{slot}</span></td>
         <td className="lt-who">{block(name, 11)}{block(under, 8)}</td>
         <td>{block(38, 10)}{block(24, 8)}</td>
@@ -65,11 +69,20 @@ function SkeletonChart({ size = "small" }: { size?: keyof typeof CHARTS }) {
   </div>;
 }
 
+/** The search, team and position row, laid out unseen so that nothing moves when it arrives. */
+const HeldControls = ({ positions }: { positions: readonly string[] }) => <div className="sheet-controls nba-controls" style={{ visibility: "hidden" }} aria-hidden="true">
+  <div className="sheet-filters">
+    <label className="sheet-search"><input type="search" disabled /></label>
+    <select className="sheet-select nba-team" disabled><option>Team</option></select>
+  </div>
+  <div className="sheet-chips">{positions.map((position) => <button key={position} type="button" disabled><span>{position}</span></button>)}</div>
+</div>;
+
 const PlayerRows = () => <SkeletonLineup head="Pos" slots={Array<string>(9).fill("")} />;
 
 /** The page that is coming, before its data: everything in the place the real page has it. */
-export function LineupLoading({ slots, tab, wide }: { slots: readonly string[]; tab: Tab; wide: boolean }) {
-  const players = <div className="lineup-page"><SkeletonChart size={wide ? "large" : "small"} /><PlayerRows /></div>;
+export function LineupLoading({ slots, positions, tab, wide }: { slots: readonly string[]; positions: readonly string[]; tab: Tab; wide: boolean }) {
+  const players = <div className="lineup-page"><SkeletonChart size={wide ? "large" : "small"} />{wide && <HeldControls positions={positions} />}<PlayerRows /></div>;
   const lineup = <div className="lineup-page viewing-builtin">
     <div className="duo" aria-hidden="true">
       <span className="duo-tab duo-on">Built-in<span className="duo-total"><SkeletonTotal /></span></span>

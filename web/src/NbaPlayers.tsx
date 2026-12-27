@@ -12,7 +12,7 @@ import type { TopLineups } from "./snapshot";
 import { firstDirection, SortHeader, type Sort } from "./table-parts";
 import type { LineupSession } from "./useLineupSession";
 
-const POSITIONS = ["All", "PG", "SG", "SF", "PF", "C"];
+export const POSITIONS = ["All", "PG", "SG", "SF", "PF", "C"];
 
 export type Filters = { query: string; position: string; team: string; sort: Sort<SortKey> };
 export const NO_FILTERS: Filters = { query: "", position: "All", team: "All", sort: { key: "projection", direction: "desc" } };

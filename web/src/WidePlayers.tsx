@@ -1,3 +1,4 @@
+import { Fragment } from "react";
 import { type Player } from "./model";
 import { LineupTable, type LineupRow } from "./LineupTable";
 import { Salary } from "./NbaPlayer";
@@ -24,7 +25,7 @@ export function WidePlayers({ position, name, columns, rows, open, onOpen }: {
   open: string | null;
   onOpen: (id: string | null) => void;
 }) {
-  return <LineupTable list label="Players" className="lt-wide" own="" open={open} onOpen={onOpen} rows={rows}
+  return <LineupTable list label="Players" className="lt-wide" own="" open={open} onOpen={onOpen} rows={rows.map((row) => ({ ...row, shorten: false }))}
     columns={["var(--w-pos)", "minmax(0,1fr)", ...columns.map((column) => column.track)]}
-    head={<>{position}{name}{columns.map((column) => column.head)}</>} />;
+    head={<>{position}{name}{columns.map((column) => <Fragment key={column.track}>{column.head}</Fragment>)}</>} />;
 }

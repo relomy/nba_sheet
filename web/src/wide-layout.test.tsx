@@ -4,7 +4,7 @@ import example from "../fixtures/synthetic-example-snapshot.json";
 import { changeBar, click, lineupNames, onWide, playerNames, pressed, projection, resetPage, startApp, tab, type } from "./nba-test-helpers";
 
 beforeEach(() => { resetPage(); vi.spyOn(console, "error").mockImplementation(() => {}); });
-afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
+afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
 const table = (name: string) => screen.queryByRole("table", { name });
 const inLineup = (name: string) => within(table("Built-in lineup")!).getByRole("button", { name: `Edit ${name}` });
@@ -96,7 +96,33 @@ describe("side by side", () => {
     await act(async () => { vi.advanceTimersByTime(400); });
 
     expect(document.querySelectorAll(".lt.sk")).toHaveLength(2);
-    vi.useRealTimers();
+    // The search, team and positions keep their row, unseen, so nothing moves when the data arrives.
+    const held = document.querySelector<HTMLElement>(".sides-right .sheet-controls")!;
+    expect(held.style.visibility).toBe("hidden");
+    expect(held.querySelectorAll(".sheet-chips button")).toHaveLength(6);
+  });
+
+  it("names every player in full, never by initial", async () => {
+    onWide();
+    await startApp();
+
+    const players = table("Players")!;
+    expect(players.textContent).toContain("Austin Reaves");
+    expect(players.querySelector(".sheet-name-short")).toBeNull();
+  });
+
+  it("falls back to Projection for a sort only the phone offers, and says so on the heading", async () => {
+    const window = onWide();
+    await window.narrow();
+    await startApp();
+    await tab("Players");
+    await type(screen.getByRole("combobox", { name: "Sort" }), "above");
+
+    await window.widen();
+
+    expect(headings().at(-1)).toBe("Proj ↓");
+    expect(within(table("Players")!).getByRole("button", { name: "Projection" }).closest("th")!.getAttribute("aria-sort")).toBe("descending");
+    expect(playerNames()[0]).toBe("Nikola Jokic");
   });
 
   it("keeps the tabs below 1100px", async () => {

@@ -41,12 +41,12 @@ const owned = (slate: string, fields: Record<string, number | null>) => ({ ...sh
 describe("the NFL view with uploaded data", () => {
   beforeEach(() => { onWide(); routes({ "/api/nfl/main": () => Response.json(main), "/api/nfl/showdown": () => Response.json(showdown) }); });
 
-  it("shows one column per Main field on a wide screen, blanks as blank and zeros as zero", async () => {
+  it("shows one column per Main field on a wide screen, blank ownership as a dash and zeros as zero", async () => {
     await show();
 
     expect(headings()).toEqual(["Position", "Player", "Salary", "Points per $1K", "Small own", "Large own", "Floor to ceiling", "Projection"]);
     expect(range("Made Up Runner")).toBeUndefined();
-    expect(cellOf("Made Up Runner", "Small own").textContent).toBe("");
+    expect(cellOf("Made Up Runner", "Small own").textContent).toBe("–");
     expect(range("Zed Receiver")).toMatch(/^Floor 0\.0, ceiling /);
     expect(cellOf("Zed Receiver", "Small own").textContent).toBe("0.0%");
     expect(cellOf("Sample Quarterback", "Salary").textContent).toBe("$8.8K");
@@ -180,12 +180,12 @@ describe("Showdown ownership", () => {
     expect(header("Projection").getAttribute("aria-sort")).toBe("descending");
   });
 
-  it("stays when some values are blank, which stay blank", async () => {
+  it("stays when some values are blank, which show a dash", async () => {
     const file = owned("BUF@MIA", { total_own: 0, cpt_own: 0 });
     await openShowdown({ ...file, players: file.players.map((player) => (player.player === "Made Up Runner" ? { ...player, cpt_own: null } : player)) });
 
     expect(note()).toBeNull();
-    expect(cellOf("Made Up Runner", "Captain own").textContent).toBe("");
+    expect(cellOf("Made Up Runner", "Captain own").textContent).toBe("–");
     expect(cellOf("Made Up Runner", "Total own").textContent).toBe("0.0%");
   });
 

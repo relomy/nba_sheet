@@ -20,7 +20,8 @@
 .dock .dock-dismiss{display:grid;place-items:center;width:44px;padding:0}
 .dock-error{display:flex;gap:7px;margin:-3px 18px 13px;color:var(--dock-danger);font-size:13px;font-weight:560;line-height:1.35}
 .dock-error svg{flex:none;margin-top:1px}
-.dock-run{height:3px;overflow:hidden}
+/* Laid over the top of the row under it, so the card keeps its height. */
+.dock-run{height:3px;margin-bottom:-3px;overflow:hidden}
 .dock-run:after{content:"";display:block;width:34%;height:3px;border-radius:3px;background:var(--dock-go);animation:dock-run 1.3s ease-in-out infinite}
 @keyframes dock-run{from{margin-left:-34%}to{margin-left:100%}}
 /* Between a phone and the two columns, the card spans the centred column; beside the players it sits under the lineup. */

@@ -6,6 +6,10 @@
 .sk .lt-slot span{border-color:var(--border);color:var(--subtle-text)}
 .sk td:not(.lt-slot){display:grid;gap:6px;justify-items:end}
 .sk td.lt-who{justify-items:start}
+.sk-held .sk-block{visibility:hidden}
+.sk-wait:not(.sk-held) .sk-block{animation:sk-in .2s both,sk-breathe 1.5s .2s ease-in-out infinite}
+@keyframes sk-in{from{opacity:0}}
+@media(prefers-reduced-motion:reduce){.sk-wait:not(.sk-held) .sk-block{animation:none}}
 /* Centred in the tab, below the number's line: the unseen number keeps the label on its baseline. */
 .sk-total{position:relative;top:7px;align-self:center;margin-left:-7px}
 .duo-total:has(.sk-total):before{content:"0";width:0;visibility:hidden;font-size:25px;line-height:1}

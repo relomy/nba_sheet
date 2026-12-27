@@ -103,7 +103,7 @@ export function LineupLayout(props: LineupLayoutProps) {
         : <span className="meta-salary">{buildSlow ? "Building your lineup…" : building ? "" : `${COUNTS[props.slots.length]} slots to fill`}</span>}</div>}
     {props.chart}
     {picks && <p className={message.startsWith("Copied") ? "sr-only" : "nba-status"} role="status">{message}</p>}
-    {picks ? props.roster(picks) : unbuilt && building ? buildSlow && <SkeletonLineup slots={props.slots} /> : unbuilt ? <div className="lineup-empty">
+    {picks ? props.roster(picks) : unbuilt && building ? <SkeletonLineup slots={props.slots} held={!buildSlow} /> : unbuilt ? <div className="lineup-empty">
       <h2>Make it yours</h2>
       <p>{hasChanges ? "Your changes are ready. Tap Optimize to build it." : "Lock, exclude or edit a player, then tap Optimize. Built-in stays as it is."}</p>
       {!hasChanges && props.onChoosePlayers && <button type="button" onClick={props.onChoosePlayers}>Choose players</button>}

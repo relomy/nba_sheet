@@ -60,4 +60,18 @@ describe("names on the large chart", () => {
     expect(placed.box[0]).toBeLessThan(574);
     expect(placed.box[2]).toBeGreaterThan(574);
   });
+
+  it("takes a place that covers no other dot, if there is one", () => {
+    const [placed] = placeNames([at(200, 100, "Sam Alpha")], 600, 236, [{ x: 200, y: 80 }]);
+
+    expect(placed).toMatchObject({ anchor: "start", x: 212 });
+  });
+
+  it("covers an unlit dot only when every place covers one", () => {
+    const around = Array.from({ length: 100 }, (_, index) => ({ x: 155 + (index % 10) * 10, y: 55 + Math.floor(index / 10) * 10 }));
+
+    const [placed] = placeNames([at(200, 100, "Sam Alpha")], 600, 236, around);
+
+    expect(placed).toMatchObject({ anchor: "middle", y: 87 });
+  });
 });

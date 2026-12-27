@@ -138,7 +138,7 @@ export function NflView({ active = true }: { active?: boolean }) {
     </InHeader>
     {allStarted && <Notice>No upcoming Showdown games in the latest data.</Notice>}
     <p className="sr-only" role="status">{slow ? `Loading ${NFL_LABELS[source]} projections…` : ""}</p>
-    {slow && <LineupLoading slots={slotNames(CONTESTS[source === "showdown" ? "nfl-showdown" : "nfl-main"])} tab={tab} wide={wide} />}
+    {slow && <LineupLoading slots={slotNames(CONTESTS[source === "showdown" ? "nfl-showdown" : "nfl-main"])} positions={["All", "QB", "RB", "WR", "TE", ...(source === "showdown" ? ["K"] : []), "DST"]} tab={tab} wide={wide} />}
     {noSlate && <div className="lineup-page">
       {result?.status === "unpublished"
         ? <Say title={`No ${{ main: "main", mini: "other", showdown: "Showdown" }[source]} slate yet`} body="ETR's projections haven't been uploaded. Another slate may be ready.">

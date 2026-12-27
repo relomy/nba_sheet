@@ -3,7 +3,7 @@ import { Clock } from "lucide-react";
 import { SLOTS, type LineupPick } from "./model";
 import { freshness, startText } from "./nba";
 import { NbaLineup } from "./NbaLineup";
-import { NbaPlayers, NO_FILTERS, type Filters } from "./NbaPlayers";
+import { NbaPlayers, NO_FILTERS, POSITIONS, type Filters } from "./NbaPlayers";
 import { NbaSlateDetails } from "./NbaSlateDetails";
 import { openingTab, TABS, type Tab } from "./OpenOn";
 import type { Viewing } from "./LineupLayout";
@@ -162,7 +162,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   if (!snapshot && !published) return <section className="nba-view sheet-view" aria-label="NBA lineups">
     {header(slow && <SkeletonLine width={210} />)}
     <p className="sr-only" role="status">{slow ? "Loading the latest lineup…" : ""}</p>
-    {slow && <LineupLoading slots={SLOTS} tab={tab} wide={wide} />}
+    {slow && <LineupLoading slots={SLOTS} positions={POSITIONS} tab={tab} wide={wide} />}
     <ThemeFoot />
   </section>;
 

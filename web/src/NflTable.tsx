@@ -9,7 +9,7 @@ import { PlayerPanel, type RowEditor } from "./PlayerPanel";
 import { LineupTable, Range } from "./LineupTable";
 import { ListHead, NoMatch, playerCount } from "./player-list";
 import { Cell, ProjectionCell, WidePlayers, type WideColumn } from "./WidePlayers";
-import { nflRowParts } from "./NflRoster";
+import { nflRowParts, ownership } from "./NflRoster";
 import { abovePrice, chartPlayers } from "./price-chart";
 import { firstDirection, SortHeader, type Sort } from "./table-parts";
 import type { LineupSession } from "./useLineupSession";
@@ -133,7 +133,7 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, wide, filters
         cells: <>
           <Cell>{formatNfl(row.salary, "money")}</Cell>
           <Cell>{listed[index].value}</Cell>
-          {owners.map(([key]) => <Cell key={key}>{formatNfl(row[key], "percent")}</Cell>)}
+          {owners.map(([key]) => <Cell key={key}>{ownership(row[key])}</Cell>)}
           <Cell>{showRange ? listed[index].range && <span className="lt-bar"><Range range={listed[index].range} projection={player.projection} /></span> : formatNfl(row.ceiling, "number")}</Cell>
           <ProjectionCell player={player} edited={listed[index].edited} />
         </>,

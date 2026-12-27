@@ -17,6 +17,8 @@ type Props = {
 
 const finite = (value: NflValue | undefined): value is number => typeof value === "number" && Number.isFinite(value);
 
+export const ownership = (value: NflValue | undefined) => formatNfl(value, "percent") || "–";
+
 /** What an NFL row shows beyond its player: the matchup, the ownership and the range, the same on both lists. */
 export function nflRowParts(slate: NflSlate) {
   const showdown = slate.contest === "nfl-showdown";
@@ -33,7 +35,7 @@ export function nflRowParts(slate: NflSlate) {
       position: String(row.position ?? ""),
       shorten: row.position !== "DST",
       sub: <><span className="sr-only">{row.position} </span><Matchup row={row} kickoff={kickoff} separator=" " /></>,
-      own: <>{formatNfl(row[ownKey], "percent")}{secondOwnKey && <small>{formatNfl(row[secondOwnKey], "percent")}</small>}</>,
+      own: <>{ownership(row[ownKey])}{secondOwnKey && <small>{ownership(row[secondOwnKey])}</small>}</>,
       range: finite(row.floor) && finite(row.ceiling) && scale > 0 ? { floor: row.floor, ceiling: row.ceiling, scale } : undefined,
     }),
   };

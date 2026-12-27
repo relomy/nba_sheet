@@ -67,6 +67,14 @@ describe("the built-in lineup", () => {
     expect(roster()).toHaveLength(6);
   });
 
+  it("shows a dash for an ownership the file doesn't give", async () => {
+    await show();
+    solveAll();
+    const row = screen.getByRole("button", { name: "Edit Sorrel Placeholder" }).closest("tr")!;
+
+    expect(within(row).getAllByRole("cell")[3].textContent).toBe("––");
+  });
+
   it("says so when the slate has no legal lineup, and keeps the players usable", async () => {
     files["/api/nfl/showdown"] = { ...showdown, players: showdown.players.filter((player) => player.team === "BRZ") };
     await show();

@@ -111,7 +111,9 @@ export function PriceChart({ players, chart, lineup, shown, solving, onEdit, mem
   const names = useMemo(() => {
     if (size !== "large") return [];
     const byId = new Map(players.map((player) => [player.id, player.name]));
-    return placeNames(marks.filter((mark) => mark.state === "lineup").map((mark) => ({ id: mark.id, x: mark.cx, y: mark.cy, name: byId.get(mark.id)! })), width, SIZES[size].height);
+    const at = (mark: Mark) => ({ x: mark.cx, y: mark.cy });
+    return placeNames(marks.filter((mark) => mark.state === "lineup").map((mark) => ({ ...at(mark), name: byId.get(mark.id)! })), width, SIZES[size].height,
+      marks.filter((mark) => mark.state !== "lineup").map(at));
   }, [marks, size]);
 
   if (!chart) return null;

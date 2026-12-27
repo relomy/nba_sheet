@@ -15,7 +15,7 @@ const fail = () => act(async () => { SolvingWorker.last!.onerror?.({ message: "b
 const skeleton = () => document.querySelector(".lt.sk");
 
 describe("pressing Optimize", () => {
-  it("shows Mine at once, and the skeleton only when the solve is slow", async () => {
+  it("shows Mine's slots at once, and greys in the rows only when the solve is slow", async () => {
     await locked();
     vi.useFakeTimers();
 
@@ -23,11 +23,12 @@ describe("pressing Optimize", () => {
 
     expect(pressed("NBA view")).toBe("Lineup");
     expect(pressed("Lineup shown")).toBe("Mine");
-    expect(skeleton()).toBeNull();
+    expect([...skeleton()!.querySelectorAll(".lt-slot")].map((cell) => cell.textContent)).toEqual(["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]);
+    expect(skeleton()!.classList.contains("sk-held")).toBe(true);
     expect(screen.queryByText("Building your lineup…")).toBeNull();
     expect(screen.queryByText("Make it yours")).toBeNull();
     await act(async () => { vi.advanceTimersByTime(300); });
-    expect(skeleton()).not.toBeNull();
+    expect(skeleton()!.classList.contains("sk-held")).toBe(false);
     expect(screen.getByText("Building your lineup…")).toBeDefined();
   });
 

@@ -19,28 +19,33 @@ const overlaps = (a: Box, b: Box) => a[0] < b[2] && b[0] < a[2] && a[1] < b[3] &
 /** How close another lineup dot's centre may come to a name. */
 const CLEAR = 7;
 /** The chart's own words: "Better than the price" top right, and the salary scale along the bottom. */
+const within = (dot: { x: number; y: number }, box: Box, by: number) => dot.x > box[0] - by && dot.x < box[2] + by && dot.y > box[1] - by && dot.y < box[3] + by;
 const words = (width: number, height: number): Box[] => [[width - 137, 13, width - 12, 28], [0, height - 14, width, height]];
 
-/** A player with no free place goes unnamed. */
-export function placeNames(dots: NameAt[], width: number, height: number): PlacedName[] {
+/** How far an unlit dot reaches from its centre. */
+const UNLIT = 4;
+
+/** `others` are the unlit dots, covered only when every place covers one. A player with no free place goes unnamed. */
+export function placeNames(dots: NameAt[], width: number, height: number, others: { x: number; y: number }[] = []): PlacedName[] {
   const taken = words(width, height);
   const placed: PlacedName[] = [];
   for (const dot of dots) {
     const text = surname(dot.name);
     const wide = widthOf(text);
-    for (const [dx, dy, anchor] of PLACES) {
+    const free = PLACES.flatMap(([dx, dy, anchor]): PlacedName[] => {
       // A centred name by an edge slides inwards, staying over or under its dot.
       const x = anchor === "middle" ? Math.min(Math.max(dot.x, wide / 2 + 5), width - 5 - wide / 2) : dot.x + dx;
       const left = anchor === "middle" ? x - wide / 2 : anchor === "end" ? x - wide : x;
       // The browser's line box for that size: 12px over the baseline, 3px under it.
       const box: Box = [left, dot.y + dy - 12, left + wide, dot.y + dy + 3];
-      const free = box[0] > 4 && box[2] < width - 4 && box[1] >= 0 && !taken.some((other) => overlaps(box, other))
-        && !dots.some((other) => other !== dot && other.x > box[0] - CLEAR && other.x < box[2] + CLEAR && other.y > box[1] - CLEAR && other.y < box[3] + CLEAR);
-      if (!free) continue;
-      taken.push(box);
-      placed.push({ text, x, y: dot.y + dy, anchor, box });
-      break;
-    }
+      const clear = box[0] > 4 && box[2] < width - 4 && box[1] >= 0 && !taken.some((other) => overlaps(box, other))
+        && !dots.some((other) => other !== dot && within(other, box, CLEAR));
+      return clear ? [{ text, x, y: dot.y + dy, anchor, box }] : [];
+    });
+    const best = free.find(({ box }) => !others.some((other) => within(other, box, UNLIT))) ?? free[0];
+    if (!best) continue;
+    taken.push(best.box);
+    placed.push(best);
   }
   return placed;
 }

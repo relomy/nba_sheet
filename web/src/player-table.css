@@ -1,32 +1,36 @@
 /* The players beside the lineup: the phone's rows, with a column for each value. */
-.lt-wide{--w-pos:36px;--w-salary:74px;--w-value:62px;--w-own:62px;--w-own2:70px;--w-min:70px;--w-top:46px;--w-range:190px;--w-proj:66px}
-.sides-right .lt-wide tr{column-gap:14px}
+.lt-wide{--w-pos:36px;--w-salary:74px;--w-value:62px;--w-own:62px;--w-own2:70px;--w-min:70px;--w-top:46px;--w-range:190px;--w-proj:66px;--w-pad:14px;--w-bleed:10px;
+--w-gap:clamp(7px,calc((100cqw - 614px) / 7),14px)}
+.lt-wide:has(.lt-ends){--w-gap:clamp(7px,calc((100cqw - 758px) / 7),14px)}
+.sides-right .lt-wide tr{column-gap:var(--w-gap);padding-inline:var(--w-pad)}
 .lt-wide .lt-cols th:is(:first-child,:nth-child(2)) button{text-align:left}
 .lt-wide .lt-cols th button{white-space:nowrap}
 .lt .lt-cols th.lt-ends{text-align:right}
 .lt .lt-cols th.lt-ends button{display:inline-block;width:auto;height:40px}
 .lt-wide .lt-row{height:46px}
-.lt-wide .lt-row:after{left:64px}
+.lt-wide .lt-row:after{right:var(--w-pad);left:calc(var(--w-pad) + var(--w-pos) + var(--w-gap))}
 .lt-bar{position:relative;display:block;height:20px}
 .lt-bar .lt-range{top:8px;bottom:auto;left:0;right:0;height:4px}
 .lt-bar .lt-range i{height:4px;border-radius:4px}
 .lt-bar .lt-range u{top:-3px;height:10px}
-.lt-wide .lt-open,.lt-wide .lt-panel{margin:0 -10px;background:var(--surface)}
-.lt-wide .lt-open,.lt-wide .lt-panel{padding:0 24px}
-.lt-wide .lt-panel{padding-bottom:12px}
+.lt-wide .lt-open,.lt-wide .lt-panel{background:var(--surface)}
+.sides-right .lt-wide tr:is(.lt-open,.lt-panel){margin-inline:calc(-1 * var(--w-bleed));padding-inline:calc(var(--w-pad) + var(--w-bleed))}
+.sides-right .lt-wide .lt-panel{padding-bottom:12px}
 .lt-wide .nba-panel{flex-flow:row wrap;align-items:center;gap:0 20px}
 .lt-wide .nba-panel-projection{flex:1}
 .lt-wide .nba-panel-toggles{width:300px;margin:0}
 .lt-wide .nba-panel>p{flex-basis:100%;margin:-12px 0 0}
-/* A narrow window: the columns give up room so that names keep some. */
-@container players (max-width:759px){
-.lt-wide{--w-pos:30px;--w-salary:52px;--w-value:44px;--w-own:42px;--w-own2:44px;--w-min:36px;--w-top:40px;--w-range:70px;--w-proj:46px}
-.sides-right .lt-wide tr{column-gap:7px;padding-inline:10px}
-.lt-wide .lt-cols th button{white-space:normal}
-.lt-wide .lt-row:after{left:47px}
-.lt-wide .lt-open,.lt-wide .lt-panel{margin-inline:-4px}
-.sides-right .lt-wide .lt-panel{padding-inline:14px}
-.lt-wide .sheet-name-full{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-.lt-wide .sheet-name-short{display:inline}
-.lt-wide .nba-panel-toggles{width:100%}
+@container players (max-width:759px){.lt-wide .nba-panel-toggles{width:100%}}
+/* A range takes what is left beside the name, so its table gives up room on the other columns first. */
+@container players (max-width:806px){
+.lt-wide:has(.lt-ends){--w-pos:30px;--w-salary:48px;--w-value:42px;--w-own:40px;--w-own2:60px;--w-proj:46px;--w-pad:8px;--w-bleed:4px;--w-gap:6px;--w-range:clamp(70px,calc(100cqw - 494px),190px)}
+}
+/* A narrow window: the columns give up room so that names keep some, and headings may take two lines. */
+@container players (max-width:662px){
+.lt-wide:not(:has(.lt-ends)){--w-pos:30px;--w-salary:52px;--w-value:44px;--w-own:42px;--w-own2:44px;--w-min:36px;--w-top:40px;--w-proj:46px;--w-pad:10px;--w-bleed:4px;--w-gap:7px}
+.lt-wide:not(:has(.lt-ends)) .lt-cols th button{white-space:normal}
+}
+@container players (max-width:619px){
+.lt-wide:has(.lt-ends){--w-salary:52px;--w-value:44px;--w-own:42px;--w-own2:44px;--w-pad:10px;--w-gap:7px;--w-range:clamp(70px,calc(100cqw - 497px),190px)}
+.lt-wide:has(.lt-ends) .lt-cols th button{white-space:normal}
 }
