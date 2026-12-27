@@ -44,7 +44,7 @@ export function useSolver(players: Player[], { onSolved, contest, createWorker =
       if (requestId !== String(requestRef.current)) return;
       worker.terminate();
       workerRef.current = null;
-      setState({ status: "error", message: event.message || "The solver worker stopped unexpectedly." });
+      setState({ status: "error", message: event.message || "The optimizer stopped unexpectedly. Try again." });
     };
     worker.postMessage({ players, requestId, contest });
   };

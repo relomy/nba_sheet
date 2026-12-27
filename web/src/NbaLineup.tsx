@@ -1,4 +1,4 @@
-import type { LineupPick } from "./model";
+import { SLOTS, type LineupPick } from "./model";
 import { isEdited, optionalColumns, spansDays, valueOf } from "./nba";
 import { PlayerPanel, TipoffTime, TopChip, type RowEditor } from "./NbaPlayer";
 import type { TopLineups } from "./snapshot";
@@ -13,7 +13,7 @@ type Props = Omit<LineupLayoutProps, "session" | "roster" | "slots"> & {
 };
 
 export function NbaLineup(props: Props) {
-  return <LineupLayout {...props} slots={8} roster={(picks) => <Roster {...props} picks={picks} />} />;
+  return <LineupLayout {...props} slots={SLOTS} roster={(picks) => <Roster {...props} picks={picks} />} />;
 }
 
 function Roster({ picks, session: { builtIn, source }, viewing, top, editor: { open, onOpen, actions } }: Props & { picks: LineupPick[] }) {

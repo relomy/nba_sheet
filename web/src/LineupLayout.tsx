@@ -4,6 +4,7 @@ import { totalPoints, totalSalary } from "./nba";
 import { ThemeFoot } from "./AppHeader";
 import { shortName } from "./table-parts";
 import type { LineupSession } from "./useLineupSession";
+import { SkeletonLineup, SkeletonTotal } from "./LineupSkeleton";
 import "./lineup.css";
 
 export type Viewing = "builtin" | "mine";
@@ -25,8 +26,8 @@ export type LineupLayoutProps = {
   /** Offered on the Out line when the change bar is not there to offer it. */
   onReset: (() => void) | null;
   salaryCap: number;
-  /** How many players a lineup of this contest has. */
-  slots: number;
+  /** The slot names of this contest's lineup, in order. */
+  slots: readonly string[];
   /** Resolves to whether the lineup reached the clipboard. */
   onCopy: (picks: LineupPick[]) => Promise<boolean>;
   onExport: (picks: LineupPick[]) => void;
@@ -48,7 +49,7 @@ function difference(mine: LineupPick[], builtIn: LineupPick[]): string {
 }
 
 /** Built-in and Mine, joined to the panel below, each carrying its total. */
-function Tabs({ builtIn, mine, viewing, onViewing }: { builtIn: LineupPick[]; mine: LineupPick[] | null; viewing: Viewing; onViewing: (viewing: Viewing) => void }) {
+function Tabs({ builtIn, mine, building, viewing, onViewing }: { builtIn: LineupPick[]; mine: LineupPick[] | null; building: boolean; viewing: Viewing; onViewing: (viewing: Viewing) => void }) {
   const tab = (value: Viewing, label: string, total: React.ReactNode) =>
     <button type="button" aria-label={label} aria-describedby={`lineup-total-${value}`} aria-pressed={viewing === value} onClick={() => onViewing(value)}>
       {label}<span id={`lineup-total-${value}`} className="duo-total">{total}</span>
@@ -57,7 +58,7 @@ function Tabs({ builtIn, mine, viewing, onViewing }: { builtIn: LineupPick[]; mi
     {tab("builtin", "Built-in", builtIn.length > 0 && <b>{totalPoints(builtIn).toFixed(1)}</b>)}
     {tab("mine", "Mine", mine
       ? <><b>{totalPoints(mine).toFixed(1)}</b>{builtIn.length > 0 && <span className="duo-delta">{difference(mine, builtIn)}</span>}</>
-      : <span className="duo-none">not built yet</span>)}
+      : building ? <SkeletonTotal /> : <span className="duo-none">not built yet</span>)}
   </div>;
 }
 
@@ -87,21 +88,23 @@ export function LineupLayout(props: LineupLayoutProps) {
   const { builtIn, mine, solving, hasChanges } = session;
   const picks = viewing === "mine" ? mine : builtIn.length ? builtIn : null;
   const unbuilt = viewing === "mine" && !mine;
+  /** Mine is being solved for the first time, so its place shows what is coming. */
+  const building = solving && !mine;
 
   return <div className={`lineup-page viewing-${viewing}`}>
-    <Tabs builtIn={builtIn} mine={mine} viewing={viewing} onViewing={props.onViewing} />
+    <Tabs builtIn={builtIn} mine={mine} building={building} viewing={viewing} onViewing={props.onViewing} />
     {(picks || unbuilt) && <>
       <div className="meta">{picks
         ? <Panel picks={picks} salaryCap={salaryCap} onCopy={props.onCopy} onExport={props.onExport} />
-        : <span className="meta-salary">{COUNTS[props.slots]} slots to fill</span>}</div>
+        : <span className="meta-salary">{building ? "Building your lineup…" : `${COUNTS[props.slots.length]} slots to fill`}</span>}</div>
       {/* The price chart's place. */}
       <div className="chart-space" aria-hidden="true" />
     </>}
     {picks && <p className={message.startsWith("Copied") ? "sr-only" : "nba-status"} role="status">{message}</p>}
-    {picks ? props.roster(picks) : unbuilt ? <div className="lineup-empty">
+    {picks ? props.roster(picks) : unbuilt && building ? <SkeletonLineup slots={props.slots} /> : unbuilt ? <div className="lineup-empty">
       <h2>Make it yours</h2>
-      <p>{solving ? "Optimizing your lineup…" : hasChanges ? "Your changes are ready. Tap Optimize to build it." : "Lock, exclude or edit a player, then tap Optimize. Built-in stays as it is."}</p>
-      {!hasChanges && !solving && <button type="button" onClick={props.onChoosePlayers}>Choose players</button>}
+      <p>{hasChanges ? "Your changes are ready. Tap Optimize to build it." : "Lock, exclude or edit a player, then tap Optimize. Built-in stays as it is."}</p>
+      {!hasChanges && <button type="button" onClick={props.onChoosePlayers}>Choose players</button>}
     </div> : props.noBuiltIn}
     {picks && viewing === "mine" && <OutLine builtIn={builtIn} picks={picks} onReset={onReset} />}
     <div className="line-foot">{details}<ThemeFoot /></div>

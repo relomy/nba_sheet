@@ -11,11 +11,6 @@ html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 .nba-error{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:0 0 10px;padding:4px 4px 4px 12px;border:1px solid var(--danger);border-radius:10px;color:var(--danger)}
 .nba-team{flex:none;max-width:96px}
 
-/* Change bar */
-.nba-count{flex:1;min-width:0;font-weight:600}
-.nba-primary{min-height:44px;padding:0 16px;border:0;border-radius:10px;background:var(--accent-color);color:var(--on-accent);font-weight:700}
-.nba-fail{margin:0;padding:6px 6px 4px 0;color:var(--danger);font-size:13px;font-weight:600}
-
 /* Rows */
 .nba-row{cursor:pointer}
 .nba-open td{background:var(--surface)}

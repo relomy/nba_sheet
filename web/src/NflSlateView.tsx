@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CONTESTS, rosterSize } from "./contests";
+import { CONTESTS, slotNames } from "./contests";
 import type { LineupPick } from "./model";
 import { gameLabel, nflPool, showdownKey, type NflSlate } from "./nfl-lineup";
 import { LineupLayout, Loading, type Viewing } from "./LineupLayout";
@@ -130,7 +130,7 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, stamp,
       : held.slate.problem
         ? <div className="nba-mine-empty"><strong role="status">{held.slate.problem}</strong>
           <button type="button" className="nba-wide" onClick={() => onTab("players")}>See players</button></div>
-        : <LineupLayout session={session} viewing={viewing} slots={rosterSize(CONTESTS[held.slate.contest])}
+        : <LineupLayout session={session} viewing={viewing} slots={slotNames(CONTESTS[held.slate.contest])}
           onViewing={(next) => { setViewing(next); setOpen(null); setMessage(""); }}
           onReset={changeBar || solving ? null : reset}
           salaryCap={CONTESTS[held.slate.contest].cap} noBuiltIn={noBuiltIn}

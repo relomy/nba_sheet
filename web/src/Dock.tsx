@@ -1,5 +1,5 @@
 import { useCallback, useRef, useState } from "react";
-import { X } from "lucide-react";
+import { TriangleAlert, X } from "lucide-react";
 import type { LineupSession } from "./useLineupSession";
 import "./dock.css";
 
@@ -15,7 +15,7 @@ function useDockHeight() {
   }, []);
 }
 
-/** Bars pinned at the bottom of the screen, stacked. Only the sport on screen may have one. */
+/** The one card pinned at the bottom of the screen; its rows stack in it. Only the sport on screen may have one. */
 export function Dock({ children }: { children: React.ReactNode }) {
   const ref = useDockHeight();
   return <div className="dock" ref={ref}>{children}</div>;
@@ -39,16 +39,11 @@ export function NewerNotice({ offered, title, detail, loadedText, dismissLabel, 
   const [loaded, setLoaded] = useState(false);
   if (offered && loaded) setLoaded(false);
   return <>
-    <p className="sr-only" role="status">{offered ? [title, detail].filter(Boolean).join(". ") : loaded ? loadedText : ""}</p>
-    {offered && <div className="dock-bar" role="group" aria-label="Newer data">
-      <div className="dock-row">
-        <div className="dock-text">
-          <span>{title}</span>
-          {detail && <small>{detail}</small>}
-        </div>
-        <button type="button" className="dock-load" onClick={() => { setLoaded(true); onLoad(); }}>Load</button>
-        <button type="button" className="dock-dismiss" aria-label={dismissLabel} onClick={onDismiss}><X size={18} aria-hidden="true" /></button>
-      </div>
+    <p className="sr-only" role="status">{offered ? [`${title} available`, detail].filter(Boolean).join(". ") : loaded ? loadedText : ""}</p>
+    {offered && <div className="dock-row dock-newer" role="group" aria-label="Newer data">
+      <b className="dock-text">{title}{detail && <small>{detail}</small>}</b>
+      <button type="button" className="dock-soft" onClick={() => { setLoaded(true); onLoad(); }}>Load</button>
+      <button type="button" className="dock-dismiss" aria-label={dismissLabel} onClick={onDismiss}><X size={18} strokeWidth={2.4} aria-hidden="true" /></button>
     </div>}
   </>;
 }
@@ -60,14 +55,15 @@ export function ChangeRow({ session: { changeBar, solving, failure, mine, cancel
   onOptimize: () => void;
 }) {
   if (!changeBar && !solving && !failure) return null;
-  return <div className="dock-bar">
+  return <>
+    {solving && <div className="dock-run" role="progressbar" aria-label="Optimizing" />}
     <div className="dock-row" role="group" aria-label="Changes">
-      <span className="nba-count">{solving ? "Optimizing…" : changeBar?.text ?? "Not optimized"}</span>
-      {(changeBar || mine) && <button type="button" className="nba-link" onClick={onReset}>Reset</button>}
+      <b className="dock-text">{solving ? "Optimizing…" : changeBar?.text ?? "Not optimized"}</b>
+      {(changeBar || mine || solving) && <button type="button" className="dock-reset" onClick={onReset}>Reset</button>}
       {solving
-        ? <button type="button" className="nba-primary" onClick={cancel}>Cancel</button>
-        : (changeBar?.canOptimize ?? true) && <button type="button" className="nba-primary" onClick={onOptimize} aria-keyshortcuts="Meta+Enter Control+Enter">Optimize</button>}
+        ? <button type="button" className="dock-soft" onClick={cancel}>Cancel</button>
+        : (changeBar?.canOptimize ?? true) && <button type="button" className="dock-go" onClick={onOptimize} aria-keyshortcuts="Meta+Enter Control+Enter">Optimize</button>}
     </div>
-    {failure && <p className="nba-fail" role="alert">{failure}</p>}
-  </div>;
+    {failure && <p className="dock-error" role="alert"><TriangleAlert size={17} strokeWidth={2.3} aria-hidden="true" />{failure}</p>}
+  </>;
 }

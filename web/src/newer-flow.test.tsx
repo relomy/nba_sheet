@@ -61,7 +61,7 @@ describe("newer NBA data", () => {
     const focused = document.activeElement;
     await returnToTab();
 
-    expect(notice()).toBe("Newer lineup availableLoad");
+    expect(notice()).toBe("Newer lineupLoad");
     expect(announced("Newer lineup available")).toBe(true);
     expect(document.activeElement).toBe(focused);
     expect(screen.queryByText("Newer metric")).toBeNull();
@@ -211,7 +211,7 @@ describe("newer NFL data", () => {
     routes["/api/nfl/main"] = newerMain;
     await returnToTab();
 
-    expect(notice()).toBe("Newer projections availableLoad");
+    expect(notice()).toBe("Newer projectionsLoad");
     expect(screen.getByText("Sample Quarterback")).toBeDefined();
 
     await click("Load");
@@ -233,7 +233,7 @@ describe("newer NFL data", () => {
     routes["/api/nfl/showdown"] = newerShowdown;
     await returnToTab();
 
-    expect(notice()).toBe("Newer projections availableShowdown onlyLoad");
+    expect(notice()).toBe("Newer projectionsShowdown onlyLoad");
     await click("Load");
 
     expect(slate()).toBe("main");
@@ -286,7 +286,7 @@ describe("switching sports", () => {
     await switchTo("NFL");
 
     expect(asked()).toEqual(["/api/snapshot", "/api/nfl/main", "/api/nfl/mini", "/api/nfl/showdown"]);
-    expect(notice()).toContain("Newer projections available");
+    expect(notice()).toContain("Newer projections");
   });
 
   it("checks NBA when it comes on screen after a return on NFL", async () => {
@@ -299,6 +299,6 @@ describe("switching sports", () => {
     await switchTo("NBA");
 
     expect(asked()).toEqual(["/api/nfl/main", "/api/nfl/mini", "/api/nfl/showdown", "/api/snapshot"]);
-    expect(notice()).toContain("Newer lineup available");
+    expect(notice()).toContain("Newer lineup");
   });
 });

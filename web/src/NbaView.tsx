@@ -186,7 +186,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
           details={<NbaSlateDetails snapshot={snapshot} synthetic={synthetic} imported={imported} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />}
     {tab === "players" && <ThemeFoot />}
     {active && <Dock>
-      <NewerNotice offered={newer.offered} title="Newer lineup available"
+      <NewerNotice offered={newer.offered} title="Newer lineup"
         detail={session.hasChanges || mine ? "Your changes won't carry over" : undefined}
         loadedText="Loaded the newer lineup." dismissLabel="Dismiss newer lineup notice"
         onLoad={() => { leaveNotice(); newer.onLoad(); }}

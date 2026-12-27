@@ -86,7 +86,7 @@ describe("useSolver", () => {
     act(() => result.current.solve());
     workers[0].fail("");
 
-    expect(result.current.message).toBe("The solver worker stopped unexpectedly.");
+    expect(result.current.message).toBe("The optimizer stopped unexpectedly. Try again.");
   });
 
   it("terminates an in-flight worker on unmount", () => {

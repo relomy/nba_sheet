@@ -137,7 +137,7 @@ export function NflView({ active = true }: { active?: boolean }) {
     })}
     {!hasSlate && <ThemeFoot />}
     {active && <Dock>
-      <NewerNotice offered={newer.offer !== null} title="Newer projections available"
+      <NewerNotice offered={newer.offer !== null} title="Newer projections"
         detail={detail || undefined}
         loadedText="Loaded the newer projections." dismissLabel="Dismiss newer projections notice"
         onLoad={loadNewer} onDismiss={() => { focusTabs(); newer.dismiss(); }} />

@@ -1,0 +1,12 @@
+/* Blocks standing in for what is being built. */
+.sk-block{display:block;border-radius:5px;background:var(--surface-raised);animation:sk-breathe 1.5s ease-in-out infinite}
+@keyframes sk-breathe{50%{opacity:.45}}
+.lineup-page .sk .lt-row{cursor:default}
+.lineup-page .sk .lt-row:hover{background:none}
+.sk .lt-slot span{border-color:var(--border);color:var(--subtle-text)}
+.sk td:not(.lt-slot){display:grid;gap:6px;justify-items:end}
+.sk td.lt-who{justify-items:start}
+/* Centred in the tab, below the number's line: the unseen number keeps the label on its baseline. */
+.sk-total{position:relative;top:7px;align-self:center;margin-left:-7px}
+.duo-total:has(.sk-total):before{content:"0";width:0;visibility:hidden;font-size:25px;line-height:1}
+@media(prefers-reduced-motion:reduce){.sk-block{animation:none}}
