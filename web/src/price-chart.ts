@@ -9,6 +9,7 @@ export type ChartPlayer = {
   published: number;
   /** The projection with the user's edit, which alone moves the player's dot. */
   projection: number;
+  locked?: boolean;
 };
 
 export type PriceChart = {
@@ -20,6 +21,10 @@ export type PriceChart = {
   under: number;
   /** Who is drawn, and by how many points each beats what their salary usually buys. */
   dots: { id: string; salary: number; over: number }[];
+  /** The same difference for everyone projected above zero, drawn or not. */
+  above: ReadonlyMap<string, number>;
+  /** Whether anyone in the pool has no dot. */
+  leftOut: boolean;
 };
 
 type Line = (salary: number) => number;
@@ -40,17 +45,30 @@ function fit(players: ChartPlayer[]): Line {
 
 /** The pool as the chart reads it: the user's edits, and each player as published. */
 export const chartPlayers = (players: Player[], source: ReadonlyMap<string, Player>): ChartPlayer[] => players.map((player) => ({
-  id: player.id, position: player.positions[0] ?? "", salary: player.salary, projection: player.projection,
+  id: player.id, position: player.positions[0] ?? "", salary: player.salary, projection: player.projection, locked: player.locked,
   published: source.get(player.id)?.projection ?? NaN,
 }));
 
-/** By how many points each charted player beats what their salary usually buys, as the chart's dots show it. */
+/** By how many points each player beats what their salary usually buys, as the chart measures it. */
 export const abovePrice = (players: ChartPlayer[], lineup: ReadonlySet<string>, byPosition: boolean): ReadonlyMap<string, number> =>
-  new Map(priceChart(players, lineup, byPosition)?.dots.map(({ id, over }) => [id, over]));
+  priceChart(players, lineup, byPosition)?.above ?? new Map();
+
+/**
+ * The players the lines are fitted to: those projected for at least half the points per $1K of the 50 highest projected,
+ * or everyone above zero where fewer than 10 are.
+ */
+function relevant(players: ChartPlayer[]): { fitted: ChartPlayer[]; reaches: (salary: number, projection: number) => boolean } {
+  const best = [...players].sort((a, b) => b.published - a.published).slice(0, 50);
+  const rate = best.reduce((sum, player) => sum + player.published, 0) / best.reduce((sum, player) => sum + player.salary / 1000, 0);
+  const reaches = (salary: number, projection: number) => projection > 0 && projection / (salary / 1000) >= rate / 2;
+  const fitted = players.filter((player) => reaches(player.salary, player.published));
+  return { fitted: fitted.length < 10 ? players.filter((player) => player.published > 0) : fitted, reaches };
+}
 
 /** Null when the pool has fewer than three different salaries to draw a line through. */
 export function priceChart(players: ChartPlayer[], lineup: ReadonlySet<string>, byPosition: boolean): PriceChart | null {
-  const priced = players.filter((player) => Number.isFinite(player.salary) && player.published > 0);
+  const listed = players.filter((player) => Number.isFinite(player.salary) && Number.isFinite(player.published));
+  const { fitted: priced, reaches } = relevant(listed);
   if (!enoughSalaries(priced)) return null;
   const pooled = fit(priced);
   const lines = new Map<string, Line>();
@@ -61,15 +79,20 @@ export function priceChart(players: ChartPlayer[], lineup: ReadonlySet<string>, 
     }
   }
   const expected = (player: ChartPlayer) => (lines.get(player.position) ?? pooled)(player.salary);
-  const salaries = priced.map((player) => player.salary);
+  const drawn = players.filter((player) => Number.isFinite(player.salary) && 
+    (priced.includes(player) || lineup.has(player.id) || player.locked || reaches(player.salary, player.projection)));
+  const salaries = drawn.map((player) => player.salary);
   const published = priced.map((player) => player.published - expected(player));
+  const difference = (player: ChartPlayer) => (Number.isFinite(player.projection) ? player.projection : 0) - expected(player);
+  const known = players.filter((player) => Number.isFinite(player.salary) && (player.published > 0 || lineup.has(player.id)));
   return {
+    above: new Map(known.map((player) => [player.id, difference(player)])),
+    leftOut: drawn.length < players.length,
     low: Math.min(...salaries),
     high: Math.max(...salaries),
     over: Math.max(0, ...published) * 1.05,
     under: Math.max(0, ...published.map((value) => -value)) * 1.05,
-    dots: players.filter((player) => Number.isFinite(player.salary) && (player.published > 0 || lineup.has(player.id)))
-      .map((player) => ({ id: player.id, salary: player.salary, over: (Number.isFinite(player.projection) ? player.projection : 0) - expected(player) })),
+    dots: drawn.map((player) => ({ id: player.id, salary: player.salary, over: difference(player) })),
   };
 }
 

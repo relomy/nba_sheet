@@ -1,8 +1,15 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { PriceChart, type PriceChartProps } from "./PriceChart";
 import type { Tab } from "./OpenOn";
+import { chartPlayers, priceChart } from "./price-chart";
+import type { Player } from "./model";
 
-type Options = Pick<PriceChartProps, "players" | "source" | "lineup" | "byPosition" | "solving"> & {
+type Options = Pick<PriceChartProps, "players" | "lineup" | "solving"> & {
+  /** The same players as published. */
+  source: ReadonlyMap<string, Player>;
+  byPosition: boolean;
+  /** Whether a player's panel can open at all. */
+  editable?: boolean;
   /** The page holding the rows. */
   rootRef: React.RefObject<HTMLElement | null>;
   tab: Tab;
@@ -14,8 +21,13 @@ type Options = Pick<PriceChartProps, "players" | "source" | "lineup" | "byPositi
 /** Where a row opened from the chart comes to rest, in pixels below the top of the screen. */
 const ROW_AT = 160;
 
-/** The page's price chart, given who the search and filters leave, and the way from it to a player's panel. */
-export function usePriceChart({ rootRef, tab, onTab, onOpen, onClearFilters, ...chart }: Options) {
+/**
+ * The page's price chart, given who the search and filters leave, and the way from it to a player's panel.
+ * `leftOut` says whether the chart has players it doesn't draw.
+ */
+export function usePriceChart({ rootRef, tab, onTab, onOpen, onClearFilters, source, byPosition, editable = true, ...chart }: Options) {
+  const lineupKey = [...chart.lineup].join();
+  const drawing = useMemo(() => priceChart(chartPlayers(chart.players, source), chart.lineup, byPosition), [chart.players, source, lineupKey, byPosition]);
   const memory: PriceChartProps["memory"] = useRef(new Map());
   const [target, setTarget] = useState<{ id: string; cleared: boolean } | null>(null);
   useEffect(() => {
@@ -37,5 +49,8 @@ export function usePriceChart({ rootRef, tab, onTab, onOpen, onClearFilters, ...
     onOpen(id);
     setTarget({ id, cleared: false });
   };
-  return (shown?: ReadonlySet<string>) => <PriceChart {...chart} memory={memory} shown={shown} onEdit={edit} />;
+  return {
+    chart: (shown?: ReadonlySet<string>) => <PriceChart {...chart} chart={drawing} memory={memory} shown={shown} onEdit={editable ? edit : undefined} />,
+    leftOut: drawing?.leftOut ?? false,
+  };
 }

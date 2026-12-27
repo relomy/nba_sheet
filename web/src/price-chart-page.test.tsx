@@ -4,6 +4,8 @@ import example from "../fixtures/synthetic-example-snapshot.json";
 import main from "../fixtures/synthetic-nfl-main.json";
 import { click, lineupNames, resetPage, startApp, tab, type } from "./nba-test-helpers";
 import { NflView } from "./NflView";
+import showdown from "../fixtures/synthetic-nfl-showdown.json";
+import { chooseSlate } from "./slate-menu-helpers";
 
 beforeEach(resetPage);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -31,7 +33,7 @@ describe("the price chart on the page", () => {
     expect(dot(id(lineupPlayer)).getAttribute("data-state")).toBe("lineup");
     expect(dot(other.id).getAttribute("data-state")).toBe("other");
     expect(chart()!.getAttribute("aria-hidden")).toBe("true");
-    expect(screen.getByText(/Chart of projection against salary/)).toBeDefined();
+    expect(screen.getByText("Chart of each player's projected points against salary. The same numbers are in the player rows.")).toBeDefined();
 
     await tab("Players");
     await click(`Edit ${other.name}`);
@@ -97,5 +99,56 @@ describe("the price chart on the page", () => {
     await edit();
 
     expect(panel(named)).not.toBeNull();
+  });
+});
+
+/** The example's pool with `count` more players at one salary and projection. */
+const extra = (count: number, name: string, salary: number, projection: number) => Array.from({ length: count }, (_, i) =>
+  ({ ...example.players[0], id: `${name}${i}`, name: `${name} ${i}`, salary, projection, locked: false, excluded: false }));
+const withPlayers = (players: unknown[]) => ({ ...example, players: [...example.players, ...players] });
+const leftOutLine = () => screen.queryByText("Players with very low projections aren't on the chart");
+
+describe("a large pool on the chart", () => {
+  it("leaves out players with very low projections, and says so only then", async () => {
+    await startApp(withPlayers(extra(20, "Scrub", 3000, 0.5)));
+
+    expect(chart()!.querySelectorAll("[data-dot]")).toHaveLength(example.players.length);
+    expect(leftOutLine()).not.toBeNull();
+
+    cleanup();
+    resetPage();
+    await startApp();
+    expect(leftOutLine()).toBeNull();
+  });
+
+  it("shrinks and fades the unlit dots above 120, leaving the lineup's", async () => {
+    await startApp(withPlayers(extra(130, "Regular", 5000, 25)));
+    const style = (playerId: string) => ["r", "opacity"].map((name) => dot(playerId).getAttribute(name));
+
+    expect(style("Regular0")).toEqual(["2.5", "0.7"]);
+    expect(style(id(lineupPlayer))).toEqual(["5.6", "1"]);
+  });
+
+  it("keeps the usual dots at 120 or fewer", async () => {
+    await startApp(withPlayers(extra(120 - example.players.length, "Regular", 5000, 25)));
+
+    expect(chart()!.querySelectorAll("[data-dot]")).toHaveLength(120);
+    expect([dot("Regular0").getAttribute("r"), dot("Regular0").getAttribute("opacity")]).toEqual(["3.1", "1"]);
+  });
+});
+
+describe("an NFL slate no lineup can be built from", () => {
+  it("names a player on the chart but offers no Edit", async () => {
+    const twice = showdown.players.find((player) => player.slate === "BRZ@APX")!;
+    const file = { ...showdown, players: [...showdown.players, twice] };
+    vi.stubGlobal("fetch", vi.fn(async (url: string) => (url === "/api/nfl/showdown" ? Response.json(file) : new Response("", { status: 404 }))));
+    render(<NflView />);
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 100)); });
+    await chooseSlate("showdown:BRZ@APX");
+
+    await touch(chart()!.querySelector("[data-dot]")!.getAttribute("data-dot")!);
+
+    expect(tip().querySelector("b")!.textContent).toBeTruthy();
+    expect(within(tip() as HTMLElement).queryByText("Edit")).toBeNull();
   });
 });

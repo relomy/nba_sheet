@@ -115,9 +115,9 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, stamp,
   const lineupIds = new Set(inLineup.map(({ player }) => player.id));
   // A slate no lineup can be built from still has players to chart.
   const published = useMemo(() => new Map(held.slate.players.map((player) => [player.id, player])), [held.slate]);
-  const chart = usePriceChart({
+  const { chart, leftOut } = usePriceChart({
     players: held.pool ? session.players : held.slate.players, source: held.pool ? session.source : published,
-    lineup: lineupIds, byPosition: held.slate.contest === "nfl-main", solving,
+    lineup: lineupIds, byPosition: held.slate.contest === "nfl-main", solving, editable: held.pool !== null,
     rootRef, tab, onTab: (next) => { onTab(next); setMessage(""); }, onOpen: setOpen,
     onClearFilters: () => setFilters({ ...filters, query: "", position: "All" }),
   });
@@ -156,7 +156,7 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, stamp,
           message={message}
           chart={chart()}
           onChoosePlayers={() => onTab("players")}
-          details={<NflSlateDetails slate={held.slate} stamp={stamp} example={example} open={detailsOpen} onToggle={setDetailsOpen} />} />}
+          details={<NflSlateDetails leftOut={leftOut} slate={held.slate} stamp={stamp} example={example} open={detailsOpen} onToggle={setDetailsOpen} />} />}
     {(tab === "players" || held.slate.problem) && <ThemeFoot />}
     {active && dock && createPortal(<ChangeRow session={session} onReset={reset} onOptimize={solve} />, dock)}
   </div>;

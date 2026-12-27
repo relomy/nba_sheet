@@ -112,7 +112,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
 
   const inLineup = viewing === "mine" && mine ? mine : viewing === "mine" && tab === "lineup" ? [] : builtIn;
   const lineupIds = new Set(inLineup.map(({ player }) => player.id));
-  const chart = usePriceChart({
+  const { chart, leftOut } = usePriceChart({
     players: session.players, source: session.source, lineup: lineupIds, byPosition: false, solving,
     rootRef, tab, onTab: (next) => { setTab(next); setMessage(""); }, onOpen: setOpen,
     onClearFilters: () => setFilters({ ...NO_FILTERS, sort: filters.sort }),
@@ -193,7 +193,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
           message={message}
           chart={chart()}
           onChoosePlayers={() => showTab("players")}
-          details={<NbaSlateDetails snapshot={snapshot} synthetic={synthetic} imported={imported} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />}
+          details={<NbaSlateDetails leftOut={leftOut} snapshot={snapshot} synthetic={synthetic} imported={imported} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />}
     {tab === "players" && <ThemeFoot />}
     {active && <Dock>
       <NewerNotice offered={newer.offered} title="Newer lineup"

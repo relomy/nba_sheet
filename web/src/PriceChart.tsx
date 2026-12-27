@@ -1,28 +1,30 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Player } from "./model";
-import { chartPlayers, nearest, plot, priceChart, SIZES, type ChartSize } from "./price-chart";
+import { nearest, plot, SIZES, type ChartSize, type PriceChart as Chart } from "./price-chart";
 import "./price-chart.css";
 
-type Mark = { id: string; state: "lineup" | "excluded" | "other"; dim: boolean; cx: number; cy: number; r: number; fill: string; stroke: string; strokeWidth: number };
+type Mark = { id: string; state: "lineup" | "excluded" | "other"; dim: boolean; cx: number; cy: number; r: number; fill: string; stroke: string; strokeWidth: number; opacity: number };
 /** What was last drawn, kept by the view so a chart that moves to another tab carries on from there. */
 export type ChartMemory = React.RefObject<Map<string, Mark>>;
 
 export type PriceChartProps = {
-  /** The pool with the user's edits, and the same players as published. */
+  /** The pool with the user's edits. */
   players: Player[];
-  source: ReadonlyMap<string, Player>;
+  chart: Chart | null;
   lineup: ReadonlySet<string>;
-  byPosition: boolean;
   /** Who the Players page's search and filters leave; absent where there are none. */
   shown?: ReadonlySet<string>;
   solving: boolean;
-  onEdit: (id: string) => void;
+  /** Absent where no player's panel can open, and then the chart offers no Edit. */
+  onEdit?: (id: string) => void;
   memory: ChartMemory;
   size?: ChartSize;
 };
 
 const POSITIONS: Record<string, string> = { PG: "g", SG: "g", SF: "f", PF: "f", C: "c" };
 const colour = (position: string) => `var(--pos-${POSITIONS[position] ?? position.toLowerCase()})`;
+/** Above this many dots the unlit ones are drawn smaller and fainter. */
+const CROWD = 120;
 const thousands = (value: number) => `$${(value / 1000).toFixed(1)}K`;
 
 const Dots = memo(function Dots({ marks }: { marks: Mark[] }) {
@@ -38,18 +40,17 @@ const Dots = memo(function Dots({ marks }: { marks: Mark[] }) {
     }
   }, [marks]);
   return <g ref={layer}>{marks.map((mark) => <circle key={mark.id} data-dot={mark.id} data-state={mark.state} data-dim={mark.dim || undefined}
-    cx={mark.cx} cy={mark.cy} r={mark.r} fill={mark.fill} stroke={mark.stroke} strokeWidth={mark.strokeWidth} opacity={mark.dim ? 0.22 : 1} />)}</g>;
+    cx={mark.cx} cy={mark.cy} r={mark.r} fill={mark.fill} stroke={mark.stroke} strokeWidth={mark.strokeWidth} opacity={mark.opacity} />)}</g>;
 });
 
 /** Projection against salary: a visual extra over the rows, which carry every value it shows. */
-export function PriceChart({ players, source, lineup, byPosition, shown, solving, onEdit, memory, size = "small" }: PriceChartProps) {
+export function PriceChart({ players, chart, lineup, shown, solving, onEdit, memory, size = "small" }: PriceChartProps) {
   const svg = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(0);
   const [settled, setSettled] = useState(false);
   const [scrubbed, setScrubbed] = useState<string | null>(null);
   const touching = useRef(false);
   const lineupKey = [...lineup].join();
-  const chart = useMemo(() => priceChart(chartPlayers(players, source), lineup, byPosition), [players, source, lineupKey, byPosition]);
   const drawn = chart !== null;
 
   useLayoutEffect(() => {
@@ -74,9 +75,12 @@ export function PriceChart({ players, source, lineup, byPosition, shown, solving
       const player = byId.get(id)!;
       const state = player.excluded ? "excluded" : lineup.has(id) ? "lineup" : "other";
       const matched = filtered && shown!.has(id);
+      const dim = filtered && !matched;
+      const faint = plotted.points.length > CROWD && state === "other" && !matched;
       return {
-        id, state, dim: filtered && !matched, cx: x, cy: y,
-        r: state === "excluded" ? 2.6 : state === "lineup" ? lit : dot,
+        id, state, dim, cx: x, cy: y,
+        r: state === "excluded" ? 2.6 : state === "lineup" ? lit : faint ? 2.5 : dot,
+        opacity: dim ? 0.22 : faint ? 0.7 : 1,
         fill: state === "excluded" ? "none" : state === "lineup" || matched ? colour(player.positions[0] ?? "") : "var(--dot)",
         stroke: state === "excluded" ? "var(--danger)" : state === "lineup" ? "var(--surface)" : "none",
         strokeWidth: state === "excluded" ? 1.4 : 1.5,
@@ -138,10 +142,10 @@ export function PriceChart({ players, source, lineup, byPosition, shown, solving
           <span>{thousands(player.salary)}</span>
           <span>{Number.isFinite(player.projection) ? player.projection.toFixed(1) : "–"} pts, <b>{over >= 0 ? "+" : "−"}{Math.abs(over).toFixed(1)}</b></span>
           {/* Out of the tab order: the rows offer the same way in. */}
-          <button type="button" tabIndex={-1} onClick={() => onEdit(player.id)}>Edit</button>
+          {onEdit && <button type="button" tabIndex={-1} onClick={() => onEdit(player.id)}>Edit</button>}
         </>}
       </div>
     </div>
-    <p className="sr-only">Chart of projection against salary. Every value is also in the player rows.</p>
+    <p className="sr-only">Chart of each player's projected points against salary. The same numbers are in the player rows.</p>
   </>;
 }

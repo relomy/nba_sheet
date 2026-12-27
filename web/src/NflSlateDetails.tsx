@@ -6,8 +6,8 @@ export type NflStamp = Pick<NflFile, "time" | "timeKind">;
 
 export const stampText = (time: string) => `${new Intl.DateTimeFormat("en-US", { dateStyle: "medium", timeStyle: "short", timeZone: "America/New_York" }).format(new Date(time))} ET`;
 
-export function NflSlateDetails({ slate, stamp, example, open, onToggle }: {
-  slate: NflSlate; stamp: NflStamp; example: boolean; open: boolean; onToggle: (open: boolean) => void;
+export function NflSlateDetails({ slate, stamp, example, leftOut, open, onToggle }: {
+  slate: NflSlate; stamp: NflStamp; example: boolean; leftOut: boolean; open: boolean; onToggle: (open: boolean) => void;
 }) {
   const facts: [string, string][] = [
     ["Slate", slate.contest === "nfl-showdown" ? `Showdown · ${slate.label}` : slate.label],
@@ -16,5 +16,5 @@ export function NflSlateDetails({ slate, stamp, example, open, onToggle }: {
     ["Pool size", `${slate.players.length} players`],
   ];
   const ranges = slate.rows.some((row) => typeof row.floor === "number" && typeof row.ceiling === "number");
-  return <SlateDetails sport="NFL" facts={facts} ranges={ranges} open={open} onToggle={onToggle} />;
+  return <SlateDetails sport="NFL" facts={facts} ranges={ranges} leftOut={leftOut} open={open} onToggle={onToggle} />;
 }
