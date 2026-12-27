@@ -21,7 +21,7 @@ dependencies = [
   "dfs-common",
   "cryptography>=51.0.1",
   "playwright",
-  "boto3>=1.45.7",
+  "boto3>=1.45.8",
   "curl-cffi>=0.17,<0.18",
 ]
 
