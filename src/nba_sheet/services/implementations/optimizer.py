@@ -192,14 +192,22 @@ class Optimizer(PositionConstraintsMixin):
         lineup exists. Any other failure, or any failure when `feasible_by_construction`, is
         logged as a warning.
         """
+        expect_infeasible = refinement is not None and not feasible_by_construction
         selected_players = self._build_problem(diversity_rows, refinement)
         self.solve_problem()
-        lineup = self.extract_optimal_lineup(selected_players, log_non_optimal=log_non_optimal)
+        lineup = self.extract_optimal_lineup(
+            selected_players,
+            log_non_optimal=log_non_optimal,
+            expect_infeasible=expect_infeasible,
+        )
         if lineup is None and refinement is not None:
-            status = self.solve_stats.status
-            if feasible_by_construction or status != pl.LpSolveStatus.Infeasible:
-                self.logger.warning("Lineup tie-break solve returned no lineup (status=%s).", status.name)
+            self._warn_unexpected_tie_break(feasible_by_construction)
         return lineup
+
+    def _warn_unexpected_tie_break(self, feasible_by_construction: bool) -> None:
+        status = self.solve_stats.status
+        if feasible_by_construction or status != pl.LpSolveStatus.Infeasible:
+            self.logger.warning("Lineup tie-break solve returned no lineup (status=%s).", status.name)
 
     def _solve_tie_broken(self, diversity_rows: list[DiversityRow], *, log_non_optimal: bool) -> LineupResult | None:
         """Best score, then highest total salary, then the lineup holding the lowest player IDs.
@@ -367,7 +375,16 @@ class Optimizer(PositionConstraintsMixin):
     def solve_problem(self):
         self.solve_stats = self.prob.solve(pl.HiGHS(msg=False))
 
-    def extract_optimal_lineup(self, selected_players, *, log_non_optimal: bool = True) -> LineupResult | None:
+    def _log_non_optimal(self, as_error: bool, expect_infeasible: bool) -> None:
+        status = self.solve_stats.status
+        if as_error:
+            self.logger.error("Optimization did not find an optimal solution.")
+        elif not (expect_infeasible and status == pl.LpSolveStatus.Infeasible):
+            self.logger.debug("Optimization solve status=%s", status.name)
+
+    def extract_optimal_lineup(
+        self, selected_players, *, log_non_optimal: bool = True, expect_infeasible: bool = False
+    ) -> LineupResult | None:
         optimal_players = []
         if self.solve_stats.status == pl.LpSolveStatus.Optimal:
             total_points = 0
@@ -406,8 +423,5 @@ class Optimizer(PositionConstraintsMixin):
                 },
             )
         else:
-            if log_non_optimal:
-                self.logger.error("Optimization did not find an optimal solution.")
-            else:
-                self.logger.debug("Optimization solve status=%s", self.solve_stats.status.name)
+            self._log_non_optimal(log_non_optimal, expect_infeasible)
             return None

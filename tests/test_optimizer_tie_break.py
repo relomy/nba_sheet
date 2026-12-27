@@ -95,3 +95,25 @@ def test_failed_salary_stage_logs_a_warning_and_keeps_the_best_score_lineup(
         "Lineup tie-break solve returned no lineup (status=Optimal).",
         "Lineup tie-break solve returned no lineup (status=Optimal).",
     ]
+
+
+def _status_lines(caplog: pytest.LogCaptureFixture) -> list[str]:
+    return [m for m in (r.getMessage() for r in caplog.records) if m.startswith("Optimization solve status=")]
+
+
+def test_expected_tie_break_infeasible_solves_log_no_status_lines(caplog: pytest.LogCaptureFixture) -> None:
+    optimizer = Optimizer(_players({"U1": 5000}), CONSTRAINTS)
+    with caplog.at_level(logging.DEBUG):
+        lineups = optimizer.get_top_lineups(count=1, min_lineup_diff=1)
+
+    assert len(lineups) == 1
+    assert _status_lines(caplog) == []
+
+
+def test_first_stage_infeasible_solve_still_logs_its_status(caplog: pytest.LogCaptureFixture) -> None:
+    optimizer = Optimizer(_players({"U1": 5000}), CONSTRAINTS)
+    with caplog.at_level(logging.DEBUG):
+        lineups = optimizer.get_top_lineups(count=2, min_lineup_diff=1)
+
+    assert len(lineups) == 1
+    assert _status_lines(caplog) == ["Optimization solve status=Infeasible"]
