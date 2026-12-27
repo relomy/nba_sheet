@@ -2,7 +2,7 @@ import React, { useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { NbaView } from "./NbaView";
 import { NflView } from "./NflView";
-import { AppHeader, type Sport } from "./AppHeader";
+import { AppHeader, rememberedSport, rememberSport, type Sport } from "./AppHeader";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
 import { newerSnapshot, useNewerData } from "./newer-data";
 import { refusal } from "./load-failure";
@@ -21,19 +21,20 @@ const latestSnapshot = () => fetchSnapshot().then((result) => (result.status ===
 // Mirrors `--page` in base.css, which the browser's theme-color can't read.
 const BAR_COLOUR = { dark: "#090e18", light: "#ffffff" };
 
-function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
+function App({ openOn, firstRequest }: { openOn: Sport; firstRequest: Promise<PublishedSnapshot> | null }) {
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     try {
       const saved = localStorage.getItem("baseline-theme");
       return saved === "light" || saved === "dark" ? saved : matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
     } catch { return "light"; }
   });
+  /** The NBA request; null until NBA has been opened. */
   const [request, setRequest] = useState(firstRequest);
   /** How the last request ended; null while it is pending. */
   const [published, setPublished] = useState<PublishedSnapshot | null>(null);
   const [snapshot, setSnapshot] = useState<SlateSnapshot | null>(null);
-  const [view, setView] = useState<Sport>("nba");
-  const [nflOpened, setNflOpened] = useState(false);
+  const [view, setView] = useState(openOn);
+  const [nflOpened, setNflOpened] = useState(openOn === "nfl");
   const [error, setError] = useState("");
   const fileRef = React.useRef<HTMLInputElement>(null);
   const [imported, setImported] = useState("");
@@ -47,6 +48,7 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
 
   // Nothing can be imported or edited until a request ends, so its snapshot replaces no one's work.
   useEffect(() => {
+    if (!request) return;
     let ignore = false;
     void request.then((result) => {
       if (ignore) return;
@@ -113,6 +115,13 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
     } catch (caught) { reject(INVALID, caught); }
   };
 
+  const openSport = (name: Sport) => {
+    setView(name);
+    rememberSport(name);
+    if (name === "nfl") setNflOpened(true);
+    else if (!request) setRequest(fetchSnapshot());
+  };
+
   const clearSnapshot = () => {
     setSnapshot(null);
     setError("");
@@ -120,15 +129,15 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
   };
 
   return <main className={`app-shell sport-${view}`}>
-    <AppHeader sport={view} onSportChange={(name) => { setView(name); if (name === "nfl") setNflOpened(true); }}
+    <AppHeader sport={view} onSportChange={openSport}
       theme={theme} onThemeChange={() => setTheme((value) => value === "dark" ? "light" : "dark")}>
       <div className="page-wrap">
         {nflOpened && <div hidden={view !== "nfl"}><NflView active={view === "nfl"} /></div>}
         <div hidden={view !== "nba"}>
-          <NbaView snapshot={snapshot} published={published} onRetry={retry} active={view === "nba"} imported={snapshot !== null && snapshot === fromFile} error={error} onDismissError={() => setError("")}
+          {request && <NbaView snapshot={snapshot} published={published} onRetry={retry} active={view === "nba"} imported={snapshot !== null && snapshot === fromFile} error={error} onDismissError={() => setError("")}
             newer={{ offered: newer.offer !== null, onLoad: loadNewer, onDismiss: newer.dismiss }}
             onImport={() => fileRef.current?.click()}
-            onClear={clearSnapshot} onShowExample={() => loadSnapshot(syntheticExample)} />
+            onClear={clearSnapshot} onShowExample={() => loadSnapshot(syntheticExample)} />}
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importFile} />
         </div>
       </div>
@@ -138,5 +147,7 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
 }
 
 const root = createRoot(document.getElementById("root")!);
-root.render(<React.StrictMode><App firstRequest={fetchSnapshot()} /></React.StrictMode>);
+const openOn = rememberedSport();
+// Opening on NFL leaves the NBA data unasked for until NBA is chosen.
+root.render(<React.StrictMode><App openOn={openOn} firstRequest={openOn === "nba" ? fetchSnapshot() : null} /></React.StrictMode>);
 if (import.meta.hot) import.meta.hot.dispose(() => root.unmount());
