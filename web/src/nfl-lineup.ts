@@ -31,12 +31,6 @@ export const sourceOf = (key: string): NflSource => (key === MAIN_KEY ? "main" :
 const kickoffTimes = (name: string, players: NflPlayer[]): number[] =>
   players.filter((row) => slateOf(row) === name).map((row) => Date.parse(text(row.kickoff))).filter((time) => !Number.isNaN(time));
 
-/** The kickoff of the slate's first game; none when no row has a kickoff. */
-export const firstKickoff = (name: string, players: NflPlayer[]): number | undefined => {
-  const times = kickoffTimes(name, players);
-  return times.length ? Math.min(...times) : undefined;
-};
-
 /** The kickoff of the slate's last game; none when no row has a kickoff. */
 export const lastKickoff = (name: string, players: NflPlayer[]): number | undefined => {
   const times = kickoffTimes(name, players);

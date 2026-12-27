@@ -3,7 +3,6 @@
 .sport-nba .page-wrap{padding-bottom:calc(max(var(--dock-h,0px),76px) + 24px + env(safe-area-inset-bottom))}
 html{scroll-padding-bottom:calc(var(--dock-h,0px) + 16px)}
 .nba-view button:not(:disabled){-webkit-tap-highlight-color:transparent}
-.nba-link{min-height:44px;min-width:44px;padding:0 8px;border:0;background:none;color:var(--text);font-weight:600;text-decoration:underline}
 .nba-status{margin:0;padding:6px 0 0;color:var(--muted-text);font-size:12px}
 .nba-status:empty{padding:0}
 .nba-team{flex:none;max-width:96px}
