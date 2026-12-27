@@ -1,7 +1,7 @@
 /* The slate's name on the heading line, and the sheet of slates it opens. */
 .slate-button{position:relative;display:flex;align-items:center;gap:4px;min-width:0;margin-right:-2px;padding:0;border:0;background:none;color:var(--muted-text)}
 /* A larger target than the words. */
-.slate-button:before{content:"";position:absolute;inset:-13px -8px}
+.slate-button:before{content:"";position:absolute;inset:-11px -8px -12px}
 .slate-button b{overflow:hidden;text-overflow:ellipsis}
 .slate-button svg{flex:none}
 .slate-scrim{position:fixed;inset:0;z-index:20;background:#0008;animation:slate-fade .2s}

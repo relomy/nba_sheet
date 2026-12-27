@@ -18,7 +18,7 @@ background:linear-gradient(45deg,transparent 50%,var(--muted-text) 50%) right 14
 .sheet-view .sheet-controls+.price-chart{margin-bottom:0}
 }
 /* The headings sort; each button is a finger tall without making the row any taller. */
-.lt .lt-cols th[aria-sort] button{width:100%;height:40px;margin:-5px 0 -4px;padding:0;border:0;background:none;color:inherit;font-size:11.5px;font-weight:500;line-height:1.2;text-align:right}
+.lt .lt-cols th[aria-sort] button{position:relative;z-index:1;width:100%;min-width:40px;height:40px;margin:-5px 0 -4px;padding:0;border:0;background:none;color:inherit;font-size:11.5px;font-weight:500;line-height:1.2;text-align:right}
 .lt th .sheet-sorted{color:var(--text);font-weight:620}
 .lt .lt-cols th small{color:var(--subtle-text);font-weight:500}
 .lt .lt-cols th small.sheet-sorted{color:var(--text)}

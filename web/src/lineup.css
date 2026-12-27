@@ -19,7 +19,7 @@
 .viewing-mine .meta{border-radius:13px 0 0 0}
 .meta-salary{margin-right:auto}
 .meta b{color:var(--text);font-weight:600}
-.meta button{height:42px;min-width:40px;padding:0 9px;border:0;background:none;color:var(--text);font-weight:600}
+.meta button{position:relative;z-index:1;height:42px;min-width:40px;padding:0 9px;border:0;background:none;color:var(--text);font-weight:600}
 .meta .meta-copy{display:grid;place-items:center}
 .meta-copy span{grid-area:1/1}
 .lineup-page>.nba-status:not(:empty){margin:0 14px;padding:6px 0 0}
