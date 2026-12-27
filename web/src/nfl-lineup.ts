@@ -50,16 +50,19 @@ export const gameStarted = (game: string, players: NflPlayer[], now: number): bo
   return kickoff !== undefined && Date.parse(kickoff) <= now;
 };
 
-/** A game's two teams, alphabetically, when its players come from exactly two; else ETR's own name. */
-export function gameName(game: string, players: NflPlayer[] = []): string {
+/** A game's two teams, alphabetically; null unless its players come from exactly two. */
+function teamsOf(game: string, players: NflPlayer[]): string | null {
   const teams = [...new Set(players.filter((row) => slateOf(row) === game).map((row) => text(row.team).trim()).filter(Boolean))].sort();
-  return teams.length === 2 ? teams.join(" / ") : game || "No slate";
+  return teams.length === 2 ? teams.join(" / ") : null;
 }
+
+/** A game's two teams when it has them, else ETR's own name. */
+export const gameName = (game: string, players: NflPlayer[] = []): string => teamsOf(game, players) ?? (game || "No slate");
 
 /** A slate's name, with a game's kickoff in ET when the file has it: "LAR / SEA · Fri 8:15 PM ET". */
 export function gameLabel(game: string, players: NflPlayer[] = []): string {
   const name = gameName(game, players);
-  const kickoff = name === (game || "No slate") ? "" : tipoffText(kickoffIn(game, players), { days: true, short: false });
+  const kickoff = teamsOf(game, players) ? tipoffText(kickoffIn(game, players), { days: true, short: false }) : "";
   return kickoff ? `${name} · ${kickoff} ET` : name;
 }
 

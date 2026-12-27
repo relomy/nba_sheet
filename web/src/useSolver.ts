@@ -7,7 +7,8 @@ type SolveMessage = { requestId: string; kind: "success"; result: { picks: Lineu
 type SolveState = { status: "idle" | "solving" | "error" | "infeasible"; message?: string };
 
 /** What a crash says, whatever threw: the raw text is for the console. */
-const CRASHED = "The optimizer stopped unexpectedly. Try again.";
+export const STOPPED = "The optimizer stopped unexpectedly.";
+const CRASHED = `${STOPPED} Try again.`;
 
 const defaultWorker = () => new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
 

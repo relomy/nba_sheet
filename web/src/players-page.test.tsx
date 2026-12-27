@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
 import main from "../fixtures/synthetic-nfl-main.json";
+import example from "../fixtures/synthetic-example-snapshot.json";
 import { click, onPhone, playerNames, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
 import { NflView } from "./NflView";
 import { chooseSlate } from "./slate-menu-test-helpers";
@@ -22,9 +23,9 @@ const ownCaptainNumbers = { ...showdown, players: showdown.players.map((player) 
 const SIX = { ...showdown, players: ["BRZ", "APX"].flatMap((team) => showdown.players.filter((player) => player.slate === "BRZ@APX" && player.team === team)
   .sort((a, b) => a.salary - b.salary).slice(0, 3)) };
 
-const openNfl = async (slate?: string, showdownFile: unknown = ownCaptainNumbers) => {
+const openNfl = async (slate?: string, showdownFile: unknown = ownCaptainNumbers, mainFile: unknown = main) => {
   localStorage.setItem("nfl-open-tab", "players");
-  const files: Record<string, unknown> = { "/api/nfl/main": main, "/api/nfl/showdown": showdownFile };
+  const files: Record<string, unknown> = { "/api/nfl/main": mainFile, "/api/nfl/showdown": showdownFile };
   vi.stubGlobal("fetch", vi.fn(async (url: string) => (url in files ? Response.json(files[url]) : new Response("", { status: 404 }))));
   render(<NflView />);
   await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
@@ -65,6 +66,25 @@ describe("the phone's players page", () => {
 
     expect(playerNames()[0]).toBe("Brook Lopez");
     expect(screen.getByRole<HTMLSelectElement>("combobox", { name: "Sort" }).selectedOptions[0].textContent).toBe("Above price");
+  });
+
+  it("offers no sort by price when there is no chart to compare against", async () => {
+    // One salary for everyone gives the chart no line to draw.
+    await startApp({ ...example, players: example.players.map((player) => ({ ...player, salary: 5000 })), recommendation: { ...example.recommendation, salary: 40000 } });
+    await tab("Players");
+    const offered = [...screen.getByRole<HTMLSelectElement>("combobox", { name: "Sort" }).options].map((option) => option.textContent);
+
+    expect(document.querySelector(".price-chart")).toBeNull();
+    expect(offered).toContain("Projection");
+    expect(offered).not.toContain("Above price");
+  });
+
+  it("offers no NFL sort by price when there is no chart either", async () => {
+    await openNfl(undefined, showdown, { ...main, players: main.players.map((player) => ({ ...player, salary: 5000 })) });
+    const offered = [...screen.getByRole<HTMLSelectElement>("combobox", { name: "Sort" }).options].map((option) => option.textContent);
+
+    expect(document.querySelector(".price-chart")).toBeNull();
+    expect(offered).not.toContain("Above price");
   });
 
   it("opens a panel that names the projection's source and counts the top lineups", async () => {

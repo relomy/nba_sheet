@@ -103,9 +103,9 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
     undo: edit((id: string) => { focusNext.current = '[data-focus="lock"]'; session.actions.undo(id); }),
   };
   const reset = () => {
-    solveView.forget();
+    solveView.reset();
     session.reset();
-    setCopied(NO_COPY); setViewing("builtin"); setResets((count) => count + 1);
+    setCopied(NO_COPY); setResets((count) => count + 1);
     focusNext.current = home;
   };
   const solve = () => {

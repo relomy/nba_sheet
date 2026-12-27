@@ -100,9 +100,9 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     },
   };
   const reset = () => {
-    solveView.forget();
+    solveView.reset();
     session.reset();
-    setCopied(NO_COPY); setViewing("builtin"); setResets((count) => count + 1);
+    setCopied(NO_COPY); setResets((count) => count + 1);
     focusNext.current = home;
   };
   const solve = () => {
@@ -138,7 +138,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" }); }, [error]);
 
   const synthetic = snapshot?.snapshotId.startsWith("synthetic-") ?? false;
-  const age = snapshot && !synthetic ? freshness(snapshot.source.updatedAt, Date.now()) : null;
+  const age = snapshot && !synthetic ? freshness(snapshot.source.updatedAt, Date.now(), { midLine: true }) : null;
   const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : mine && viewing === "mine" ? `Your lineup is ready. ${comparison}` : "";
 
   const copy = async (picks: LineupPick[]) => {
@@ -186,7 +186,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
 
   const tips = snapshot.players.flatMap(({ tipoff }) => tipoff ? [tipoff] : []).sort((x, y) => Date.parse(x) - Date.parse(y))[0];
   // The example's times are made up, so its tag stands where the start and age would.
-  const start = synthetic ? "" : startText(tips, Date.now()).replace("Today ", "");
+  const start = synthetic ? "" : startText(tips, Date.now(), { today: false });
 
   const players = () => <NbaPlayers key={resets} session={session} top={snapshot.topLineups} wide={wide}
     lineupIds={lineupIds} chart={chart} above={above}
@@ -209,7 +209,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
       {imported && <span className="nba-imported">Imported</span>}
       {start && <span>Tips {start}</span>}
       {synthetic && <><span className="data-tag">Example data</span><span>not a live slate</span></>}
-      {age && <span data-level={age.level}>{age.level === "ok" ? age.text.replace("Updated", "updated") : <><Clock size={14} strokeWidth={2.4} aria-hidden="true" />{age.text}</>}</span>}
+      {age && <span data-level={age.level}>{age.level === "ok" ? age.text : <><Clock size={14} strokeWidth={2.4} aria-hidden="true" />{age.text}</>}</span>}
     </>)}
     {age?.banner && <Notice tone={age.level === "danger" ? "bad" : "warn"}>{age.advice}</Notice>}
     {errorBox}

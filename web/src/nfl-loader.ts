@@ -1,4 +1,4 @@
-import { refusal, requestFailure, type FailureReason } from "./load-failure";
+import { checkAnswer, refusal, requestFailure, type FailureReason } from "./load-failure";
 import { NFL_ROUTES, parseNflFile, type NflFile, type NflSource } from "./nfl";
 
 /** What an NFL route yielded: a file, nothing uploaded yet (404), a failure, or (dev server only) example data. */
@@ -30,7 +30,7 @@ export async function fetchNfl(source: NflSource, timeoutMs = 10_000): Promise<P
   try {
     const response = await fetch(NFL_ROUTES[source], { signal: AbortSignal.timeout(timeoutMs) });
     if (response.status === 404) return await devExample(source);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    checkAnswer(response);
     body = await response.json();
   } catch (caught) {
     return failed(caught, requestFailure(caught));

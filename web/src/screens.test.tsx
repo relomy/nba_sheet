@@ -9,7 +9,6 @@ import { chooseSlate, slateMenu } from "./slate-menu-test-helpers";
 let files: Record<string, () => Response | Promise<Response>>;
 const uploaded = (body: unknown) => () => Response.json(body);
 const missing = () => new Response("", { status: 404 });
-const broken = () => new Response("", { status: 500 });
 
 beforeEach(() => {
   localStorage.clear();
@@ -58,7 +57,7 @@ describe("NFL without a file", () => {
   });
 
   it("says the projections couldn't be loaded, and loads them on Try again", async () => {
-    files["/api/nfl/main"] = broken;
+    files["/api/nfl/main"] = () => Promise.reject(new TypeError("Failed to fetch"));
     await show();
     expect(screen.getByRole("alert").textContent).toBe("Couldn't load the projectionsCheck your connection, then try again.");
     expect(tabs()).toBeNull();
@@ -77,6 +76,20 @@ describe("NFL without a file", () => {
 
     expect(screen.getByRole("alert").textContent).toBe("Couldn't load the projectionsThe published file can't be read.");
     expect(console.error).toHaveBeenCalledWith("NFL_LOAD_FAILED", expect.any(Object));
+  });
+
+  it("says a file without a list of players has none", async () => {
+    files["/api/nfl/main"] = uploaded({ ...main, players: null });
+    await show();
+
+    expect(screen.getByRole("alert").textContent).toBe("Couldn't load the projectionsThis NFL file has no players.");
+  });
+
+  it("blames the server, not the connection, for a failed answer", async () => {
+    files["/api/nfl/main"] = () => new Response("", { status: 503 });
+    await show();
+
+    expect(screen.getByRole("alert").textContent).toBe("Couldn't load the projectionsSomething went wrong on the server. Try again in a moment.");
   });
 
   it("says a file of another version can't be read", async () => {

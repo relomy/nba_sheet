@@ -22,8 +22,8 @@ export type PriceChartProps = {
   size?: ChartSize;
 };
 
-const POSITIONS: Record<string, string> = { PG: "g", SG: "g", SF: "f", PF: "f", C: "c" };
-const colour = (position: string) => `var(--pos-${POSITIONS[position] ?? position.toLowerCase()})`;
+const POSITION_TOKENS: Record<string, string> = { PG: "g", SG: "g", SF: "f", PF: "f", C: "c" };
+const colour = (position: string) => `var(--pos-${POSITION_TOKENS[position] ?? position.toLowerCase()})`;
 /** Above this many dots the unlit ones are drawn smaller and fainter. */
 const CROWD = 120;
 const thousands = (value: number) => `$${(value / 1000).toFixed(1)}K`;
@@ -152,8 +152,8 @@ export function PriceChart({ players, chart, lineup, shown, solving, onEdit, mem
           <b>{player.name}</b>
           <span>{thousands(player.salary)}</span>
           <span>{Number.isFinite(player.projection) ? player.projection.toFixed(1) : "–"} pts, <b>{over >= 0 ? "+" : "−"}{Math.abs(over).toFixed(1)}</b></span>
-          {/* Out of the tab order: the rows offer the same way in. */}
-          {onEdit && <button type="button" tabIndex={-1} onClick={() => onEdit(player.id)}>Edit</button>}
+          {/* Out of the tab order and never focused, since this is hidden from screen readers: the rows offer the same way in. */}
+          {onEdit && <button type="button" tabIndex={-1} onMouseDown={(event) => event.preventDefault()} onClick={() => onEdit(player.id)}>Edit</button>}
         </>}
       </div>
     </div>

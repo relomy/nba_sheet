@@ -41,14 +41,14 @@ describe("loading the published snapshot", () => {
   });
 
   it.each([
-    ["the request is refused (403)", async () => new Response("Forbidden", { status: 403 }), "HTTP 403"],
-    ["an error status carries a valid snapshot", async () => Response.json(etrGoldenSnapshot, { status: 500 }), "HTTP 500"],
-    ["the network fails", async () => { throw new TypeError("Failed to fetch"); }, "Failed to fetch"],
-  ])("reports and logs a failure when %s", async (_label, respond, reason) => {
+    ["the request is refused (403)", async () => new Response("Forbidden", { status: 403 }), "HTTP 403", "server"],
+    ["an error status carries a valid snapshot", async () => Response.json(etrGoldenSnapshot, { status: 500 }), "HTTP 500", "server"],
+    ["the network fails", async () => { throw new TypeError("Failed to fetch"); }, "Failed to fetch", "unreachable"],
+  ])("reports and logs a failure when %s", async (_label, respond, message, reason) => {
     vi.stubGlobal("fetch", vi.fn(respond));
 
-    expect(await fetchSnapshot()).toEqual(UNREACHABLE);
-    expect(vi.mocked(console.error).mock.calls).toEqual([["SNAPSHOT_LOAD_FAILED", expect.objectContaining({ message: expect.stringContaining(reason) })]]);
+    expect(await fetchSnapshot()).toEqual({ status: "failed", reason });
+    expect(vi.mocked(console.error).mock.calls).toEqual([["SNAPSHOT_LOAD_FAILED", expect.objectContaining({ message: expect.stringContaining(message) })]]);
   });
 
   it("reports a body that is not JSON as a file that can't be read, not a lost connection", async () => {

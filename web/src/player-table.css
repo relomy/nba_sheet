@@ -3,11 +3,12 @@
 --w-gap:clamp(7px,calc((100cqw - 614px) / 7),14px)}
 .lt-wide:has(.lt-ends){--w-gap:clamp(7px,calc((100cqw - 758px) / 7),14px)}
 .sides-right .lt-wide tr{column-gap:var(--w-gap);padding-inline:var(--w-pad)}
-.lt-wide .lt-cols th:is(:first-child,:nth-child(2)) button{text-align:left}
+/* `.lt.lt-wide` outranks the shared heading rules (player-list.css), whichever sheet loads first. */
+.lt.lt-wide .lt-cols th:is(:first-child,:nth-child(2)) button{text-align:left}
 .lt-wide .lt-cols th button{white-space:nowrap}
-.lt .lt-cols th.lt-ends{text-align:right}
-.lt .lt-cols th.lt-ends button{display:inline-block;width:auto;min-width:0;height:40px;margin-inline:-8px -6px;padding-inline:8px 6px}
-.lt-wide .lt-cols th:first-child button{margin-left:-4px;padding-left:4px}
+.lt.lt-wide .lt-cols th.lt-ends{text-align:right}
+.lt.lt-wide .lt-cols th.lt-ends button{display:inline-block;width:auto;min-width:0;height:40px;margin-inline:-8px -6px;padding-inline:8px 6px}
+.lt.lt-wide .lt-cols th:first-child button{margin-left:-4px;padding-left:4px}
 .lt-wide .lt-row{height:46px}
 .lt-wide .lt-row:after{right:var(--w-pad);left:calc(var(--w-pad) + var(--w-pos) + var(--w-gap))}
 .lt-bar{position:relative;display:block;height:20px}

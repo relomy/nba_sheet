@@ -1,5 +1,5 @@
 import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
-import { refusal, requestFailure, type FailureReason } from "./load-failure";
+import { checkAnswer, refusal, requestFailure, type FailureReason } from "./load-failure";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
 
 /** What `/api/snapshot` yielded: a snapshot, nothing uploaded yet (404), a failure, or (dev server only) the example. */
@@ -26,7 +26,7 @@ export async function fetchSnapshot(timeoutMs = 10_000): Promise<PublishedSnapsh
     // A hung request must not leave the page loading for ever.
     const response = await fetch("/api/snapshot", { signal: AbortSignal.timeout(timeoutMs) });
     if (response.status === 404) return devExample();
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    checkAnswer(response);
     body = await response.json();
   } catch (caught) {
     return failed(caught, requestFailure(caught));

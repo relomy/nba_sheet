@@ -34,7 +34,7 @@ describe("fetchNfl", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     answer(new Response("Forbidden", { status: 403 }));
 
-    expect(await fetchNfl("main")).toEqual({ status: "failed", reason: "unreachable" });
+    expect(await fetchNfl("main")).toEqual({ status: "failed", reason: "server" });
   });
 
   it("fails on a file it cannot read", async () => {

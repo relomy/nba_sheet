@@ -2,9 +2,20 @@ import { describe, expect, it } from "vitest";
 import { firstDirection } from "./table-parts";
 import main from "../fixtures/synthetic-nfl-small-main.json";
 import showdown from "../fixtures/synthetic-nfl-small-showdown.json";
+import { UnsupportedVersionError } from "./load-failure";
 import { formatNfl, nflPositions, nflSlates, opponentText, ownershipAllZero, parseNflFile, sortNfl } from "./nfl";
 
 describe("parseNflFile", () => {
+  const thrownBy = (value: unknown) => { try { parseNflFile(value, "main"); } catch (caught) { return caught; } };
+
+  it("calls only a file of a different version one this page can't read", () => {
+    expect(thrownBy({ ...main, version: 2 })).toBeInstanceOf(UnsupportedVersionError);
+    for (const value of [[], null, "text", { rows: [] }]) {
+      expect(thrownBy(value)).toBeInstanceOf(Error);
+      expect(thrownBy(value)).not.toBeInstanceOf(UnsupportedVersionError);
+    }
+  });
+
   it("reads the example files, keeping blanks as null and zeros as zeros", () => {
     const file = parseNflFile(main, "main");
 

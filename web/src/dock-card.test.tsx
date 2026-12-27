@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { click, lineupNames, press, resetPage, SolvingWorker, startApp, tab } from "./nba-test-helpers";
+import { click, lineupNames, press, pressed, resetPage, SolvingWorker, startApp, tab } from "./nba-test-helpers";
 
 beforeEach(resetPage);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -59,6 +59,21 @@ describe("the bottom card", () => {
 
     expect(SolvingWorker.last!.terminated).toBe(true);
     expect(screen.queryByRole("group", { name: "Changes" })).toBeNull();
+  });
+
+  it("goes back to the tab and page it was solving from when reset before there is a Mine", async () => {
+    await startApp();
+    await tab("Players");
+    await exclude("Cam Thomas");
+    await click("Optimize");
+
+    await click("Reset");
+
+    expect(SolvingWorker.last!.terminated).toBe(true);
+    expect(pressed("NBA view")).toBe("Players");
+    expect(document.activeElement).toBe(within(screen.getByRole("group", { name: "NBA view" })).getByRole("button", { name: "Players" }));
+    await tab("Lineup");
+    expect(pressed("Lineup shown")).toBe("Built-in");
   });
 
   it("holds a failure in the card with its row, announced", async () => {

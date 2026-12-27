@@ -1,10 +1,10 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { chosenSlate } from "./slate-menu-test-helpers";
+import { chosenSlate, slateButton } from "./slate-menu-test-helpers";
 import example from "../fixtures/synthetic-example-snapshot.json";
 import main from "../fixtures/synthetic-nfl-small-main.json";
 import showdown from "../fixtures/synthetic-nfl-small-showdown.json";
-import { changeBar, click, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
+import { changeBar, click, onWide, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
 
 const published = { ...example, snapshotId: "published-slate" };
 const [first, ...others] = published.players;
@@ -225,6 +225,21 @@ describe("newer NFL data", () => {
     expect(screen.getByRole<HTMLInputElement>("searchbox", { name: "Search NFL players" }).value).toBe("e");
     expect(slate()).toBe("main");
     expect(document.activeElement).toBe(within(screen.getByRole("group", { name: "NFL view" })).getByRole("button", { name: "Players" }));
+  });
+
+  it("sends focus to the slate button, not to NBA's hidden tabs, when the newer file allows no lineup", async () => {
+    onWide();
+    await start();
+    await click("NFL");
+    await settle();
+    // A player listed twice: the slate has players but no lineup, so no Built-in and Mine tabs.
+    routes["/api/nfl/main"] = { ...main, time: "2030-01-01T00:00:00+00:00", players: [...main.players, main.players[0]] };
+    await returnToTab();
+
+    await click("Load");
+
+    expect(screen.getByRole("heading", { name: "A lineup can't be built" })).toBeDefined();
+    expect(document.activeElement).toBe(slateButton());
   });
 
   it("says when only the other source is newer, and keeps the chosen one on Load", async () => {

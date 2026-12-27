@@ -36,7 +36,7 @@ type Props = {
 export function NbaPlayers({ session: { players, source }, top, lineupIds, lineupLabel, above, wide, filters, onFilters, editor: { open, onOpen, actions }, searchRef, chart }: Props) {
   // Columns are decided from the whole pool, so searching never shows or hides one.
   const { minutes: showMinutes, ownership: showOwnership } = optionalColumns(players);
-  const offered = (key: SortKey) => !(key === "ownership" && !showOwnership) && !(key === "minutes" && !showMinutes) && !(key === "top" && !top) && (wide ? key !== "above" && key !== "team" : PHONE_SORTS.includes(key));
+  const offered = (key: SortKey) => !(key === "ownership" && !showOwnership) && !(key === "minutes" && !showMinutes) && !(key === "top" && !top) && !(key === "above" && !above.size) && (wide ? key !== "above" : PHONE_SORTS.includes(key));
   const sort = offered(filters.sort.key) ? filters.sort : NO_FILTERS.sort;
 
   // Rows keep their order while values are edited; only a new sort, a new snapshot or a remount (reset, return to the tab) reorders them.

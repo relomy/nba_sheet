@@ -23,5 +23,11 @@ export function useSolveView({ mine, solving, failure, source }: Pick<LineupSess
     /** Call as a solve starts, with where the user is. */
     start: (from: Place) => { before.current = { ...from, source }; show({ tab: "lineup", viewing: "mine" }); },
     forget: () => { before.current = null; },
+    /** Call on Reset, which shows Built-in. With a solve running and no Mine yet, it goes back as Cancel does. */
+    reset: () => {
+      const place = before.current;
+      before.current = null;
+      show(solving && !mine && place ? { tab: place.tab, viewing: place.viewing } : { tab, viewing: "builtin" });
+    },
   };
 }

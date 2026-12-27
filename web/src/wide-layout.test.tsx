@@ -152,6 +152,28 @@ describe("the large chart", () => {
     await act(async () => { fireEvent.click(within(chart()).getByText("Edit")); });
   };
 
+  it("brings a lineup player's panel into view when opened from the chart", async () => {
+    const shown: Element[] = [];
+    Element.prototype.scrollIntoView = function (this: Element) { shown.push(this); };
+    onWide();
+    await startApp();
+
+    await touchAndEdit("Austin Reaves");
+
+    expect(shown.map((element) => element.className)).toEqual(["lt-panel"]);
+    expect(shown[0].closest("table")!.getAttribute("aria-label")).toBe("Built-in lineup");
+    delete (Element.prototype as Partial<Element>).scrollIntoView;
+  });
+
+  it("keeps focus off the chart's Edit button, which screen readers never reach", async () => {
+    onWide();
+    await startApp();
+    await act(async () => { fireEvent(chart().querySelector("svg")!, new MouseEvent("pointerdown", { clientX: Number(dot("Austin Reaves").getAttribute("cx")), clientY: Number(dot("Austin Reaves").getAttribute("cy")), bubbles: true })); });
+
+    // A prevented mousedown gives a button no focus.
+    expect(fireEvent.mouseDown(within(chart()).getByText("Edit"))).toBe(false);
+  });
+
   it("names the lineup's players and nobody else", async () => {
     onWide();
     await startApp();

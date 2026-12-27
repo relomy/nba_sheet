@@ -25,5 +25,7 @@ button:disabled{opacity:.42;cursor:not-allowed}
 .app-shell{min-height:100vh;background:var(--page)}
 .page-wrap{max-width:1536px;margin:0 auto;padding:4px var(--gutter) 26px}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
+/* The lineup column beside the players, and the card under it. A narrow window gives some of it to the names. */
+:root{--lineup-w:clamp(420px,38.2vw,468px)}
 @media(max-width:1099px){:root{--gutter:28px}}
 @media(max-width:700px){:root{--gutter:14px}}

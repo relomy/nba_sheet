@@ -23,5 +23,5 @@
 @keyframes dock-run{from{margin-left:-34%}to{margin-left:100%}}
 /* Between a phone and the two columns, the card spans the centred column; beside the players it sits under the lineup. */
 @media(min-width:701px){.dock{width:min(640px,calc(100% - 20px))}}
-@media(min-width:1100px){.dock{right:auto;left:max(40px,50vw - 728px);bottom:20px;width:468px;margin:0}}
+@media(min-width:1100px){.dock{right:auto;left:max(40px,50% - 728px);bottom:20px;width:var(--lineup-w);margin:0}}
 @media(prefers-reduced-motion:reduce){.dock:has(.dock-row),.dock-run:after{animation:none}}

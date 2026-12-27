@@ -155,7 +155,7 @@ describe("once the request ends", () => {
 
     await answer(failed());
 
-    expect(screen.getByRole("alert").textContent).toBe(`${FAILED}Check your connection, then try again.`);
+    expect(screen.getByRole("alert").textContent).toBe(`${FAILED}Something went wrong on the server. Try again in a moment.`);
     expect(screen.queryByText(EXAMPLE)).toBeNull();
     expect(screen.queryByRole("group", { name: "NBA view" })).toBeNull();
     expect(button("Import snapshot")).not.toBeNull();
@@ -207,6 +207,21 @@ describe("once the request ends", () => {
       expect(button("Try again")).not.toBeNull();
       expect(button("Import snapshot")).not.toBeNull();
       expect(console.error).toHaveBeenCalledWith("SNAPSHOT_LOAD_FAILED", expect.any(Object));
+    });
+  }
+
+  for (const [kind, value] of [["a list", []], ["null", null]] as const) {
+    it(`says ${kind} is not a snapshot, rather than another version of one`, async () => {
+      vi.mocked(console.error).mockImplementation(() => {});
+      const answer = await startApp();
+      await answer(failed());
+
+      await importSnapshot(value);
+      expect(screen.getByText("That file isn't a valid snapshot.")).toBeDefined();
+
+      await click("Try again");
+      await answer(Response.json(value));
+      expect(screen.getByRole("alert").textContent).toBe(`${FAILED}The published file can't be read.`);
     });
   }
 

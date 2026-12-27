@@ -64,7 +64,7 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, above, wide, 
   const sortable = wide
     ? ["position", "player", "salary", "points_per_1k", ...ownKeys, ...(showRange ? ["floor"] : []), "ceiling", "projection"]
     : SORT_OPTIONS[source].map(([key]) => key);
-  const offered = (key: string) => (showOwnership || !OWNERSHIP_KEYS.has(key)) && sortable.includes(key);
+  const offered = (key: string) => (showOwnership || !OWNERSHIP_KEYS.has(key)) && !(key === "above" && !above.size) && sortable.includes(key);
   const sort: Sort = offered(chosen.key) ? chosen : NO_FILTERS.sort;
 
   const current = new Map(session?.players.map((player) => [player.id, player]));

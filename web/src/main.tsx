@@ -5,6 +5,7 @@ import { NflView } from "./NflView";
 import { AppHeader, type Sport } from "./AppHeader";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
 import { newerSnapshot, useNewerData } from "./newer-data";
+import { refusal } from "./load-failure";
 import { fetchSnapshot, type PublishedSnapshot } from "./snapshot-loader";
 import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
 import "@fontsource-variable/geist";
@@ -12,7 +13,6 @@ import "./style.css";
 
 const INVALID = "That file isn't a valid snapshot.";
 const OTHER_VERSION = "That file is a version this page can't read.";
-const otherVersion = (value: unknown) => typeof value === "object" && value !== null && "schemaVersion" in value && value.schemaVersion !== 1;
 
 /** The published snapshot as it is now, for the newer-data check; a failure or an example is no answer. */
 const latestSnapshot = () => fetchSnapshot().then((result) => (result.status === "loaded" ? result.snapshot : null));
@@ -93,7 +93,7 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
       showSnapshot(next);
       return next;
     } catch (caught) {
-      reject(otherVersion(value) ? OTHER_VERSION : INVALID, caught);
+      reject(refusal(caught) === "unsupported" ? OTHER_VERSION : INVALID, caught);
     }
   };
 

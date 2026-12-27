@@ -1,6 +1,10 @@
 /* Lineup on the left, chart and players on the right. Only rendered at 1100px and up. */
-.sides{display:grid;grid-template-columns:468px minmax(0,1fr);column-gap:44px;align-items:start}
-.sides-left{position:sticky;top:0;min-width:0}
+.sides{display:grid;grid-template-columns:var(--lineup-w) minmax(0,1fr);column-gap:44px;align-items:start}
+/* The column stays on screen; taller than the window, it scrolls on its own, clear of the card when there is one. */
+.sides-left{position:sticky;top:0;min-width:0;max-height:100vh;max-height:100dvh;overflow-y:auto;scrollbar-width:thin}
+html:has(.dock:not(.dock-leaving) .dock-row) .sides-left{max-height:calc(100dvh - var(--dock-h,0px) - 32px)}
+/* A panel brought into view keeps its row above it, and stays off the card. */
+.sides-left .lt-panel{scroll-margin:62px 0 calc(var(--dock-h,0px) + 32px)}
 .sides-right{min-width:0;container:players/inline-size}
 .sides-right .price-chart{margin:0;border-radius:16px}
 .sides-right .lineup-page{max-width:none}

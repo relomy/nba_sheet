@@ -92,7 +92,9 @@ export function NflView({ active = true }: { active?: boolean }) {
     if (!target) return;
     refocus.current = null;
     /* The tabs are in the header, outside this view, when there is one. A slate with no lineup may have neither. */
-    (rootRef.current?.querySelector<HTMLElement>(target) ?? document.querySelector<HTMLElement>(target) ?? slateButton.current)?.focus({ preventScroll: true });
+    // The other sport's view stays mounted, hidden, with controls of the same names.
+    const onScreen = (place: ParentNode) => [...place.querySelectorAll<HTMLElement>(target)].find((control) => !control.closest("[hidden]"));
+    (onScreen(rootRef.current!) ?? onScreen(document) ?? slateButton.current)?.focus({ preventScroll: true });
   });
   const focusTabs = () => { refocus.current = wide ? '[aria-label="Lineup shown"] [aria-pressed="true"]' : '[aria-label="NFL view"] [aria-pressed="true"]'; };
 

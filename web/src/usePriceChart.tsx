@@ -48,8 +48,10 @@ export function usePriceChart({ rootRef, wide, tab, onTab, onOpen, onClearFilter
     }
     setTarget(null);
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    // Beside the players the lineup column stays put, so scrolling would not bring its row any closer.
-    if (row && !(wide && target.list === "lineup")) document.documentElement.scrollBy?.({ top: row.getBoundingClientRect().top - (wide ? WIDE_ROW_AT : ROW_AT), behavior: still ? "auto" : "smooth" });
+    const behavior = still ? "auto" : "smooth";
+    // Beside the players the lineup column scrolls on its own, so only the panel under the row has to come into view.
+    if (row && wide && target.list === "lineup") row.nextElementSibling?.scrollIntoView?.({ block: "nearest", behavior });
+    else if (row) document.documentElement.scrollBy?.({ top: row.getBoundingClientRect().top - (wide ? WIDE_ROW_AT : ROW_AT), behavior });
   }, [target]);
 
   const edit = (id: string) => {
