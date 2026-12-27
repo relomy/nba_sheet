@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Search } from "lucide-react";
-import { formatNfl, nflPositions, ownershipAllZero, sortNfl, type NflPlayer } from "./nfl";
-import { OWNERSHIP_KEYS, SORT_OPTIONS } from "./nfl-columns";
+import { formatNfl, nflPositions, sortNfl, type NflPlayer } from "./nfl";
+import { OWNERS, OWNERSHIP_KEYS, SORT_OPTIONS } from "./nfl-columns";
 import type { NflSlate } from "./nfl-lineup";
 import { editedRow } from "./nfl-view-model";
 import { isEdited } from "./nba";
@@ -55,12 +55,14 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, above, wide, 
   const teams = useMemo(() => [...new Set(published.map((row) => String(row.team ?? "")).filter(Boolean))].sort(), [published]);
   const team = teams.includes(filters.team) ? filters.team : "All";
 
-  // Ownership is judged on the whole slate, never on the filtered rows.
-  const showOwnership = source !== "showdown" || !ownershipAllZero(published);
+  const parts = nflRowParts(slate);
+  // The rows judge it on the whole slate, never on the filtered ones.
+  const showOwnership = parts.ownHead !== null;
+  const ownKeys = OWNERS[source].map(([key]) => key);
   // Main's file alone has a floor, so only its table draws the range.
   const showRange = source === "main";
   const sortable = wide
-    ? ["position", "player", "salary", "points_per_1k", ...(source === "main" ? ["small_own", "large_own", "floor"] : source === "mini" ? ["own"] : ["total_own", "cpt_own"]), "ceiling", "projection"]
+    ? ["position", "player", "salary", "points_per_1k", ...ownKeys, ...(showRange ? ["floor"] : []), "ceiling", "projection"]
     : SORT_OPTIONS[source].map(([key]) => key);
   const offered = (key: string) => (showOwnership || !OWNERSHIP_KEYS.has(key)) && sortable.includes(key);
   const sort: Sort = offered(chosen.key) ? chosen : NO_FILTERS.sort;
@@ -90,7 +92,6 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, above, wide, 
     <SortHeader labels={SORT_LABELS} key={keys[0]} keys={keys.filter(offered)} label={label} short={short} sub={sub} sort={sort} onSort={onSort} />;
   const showdown = source === "showdown";
   const inList = () => {
-    const parts = nflRowParts(slate);
     const under = sort.key === "floor" ? "floor" : "ceiling";
     return rows.map(({ id, player, original, row }) => ({
       ...parts.row(row), slot: String(row.position ?? ""), player, held: player, isNew: false, edited: isEdited(player, original),
@@ -100,20 +101,17 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, above, wide, 
     }));
   };
   const list = () => {
-    const ownHead = nflRowParts(slate).ownHead;
+    const { ownHead } = parts;
     return <LineupTable list label="Players" className={showdown ? "nfl-roster" : "nfl-roster nfl-roster-main"} own={ownHead} open={open} onOpen={onOpen}
       head={<ListHead count={rows.length}>
         {header(showdown ? ["salary", "points_per_1k", "cpt_salary"] : ["salary", "points_per_1k"], "Salary", "/$1K")}
-        {ownHead !== null && header(showdown ? ["total_own", "cpt_own"] : source === "mini" ? ["own"] : ["small_own", "large_own"], "Own", ownHead || undefined)}
+        {ownHead !== null && header(ownKeys, "Own", ownHead || undefined)}
         {header(showdown ? ["projection", "ceiling", "cpt_projection"] : ["projection", "ceiling", "floor"], "Proj", sort.key === "floor" ? "floor" : "ceiling")}
       </ListHead>}
       rows={inList()} />;
   };
   const table = () => {
-    const owners: [key: string, label: string, short: string][] = !showOwnership ? []
-      : source === "main" ? [["small_own", "Small own", "Own"], ["large_own", "Large own", "Large own"]]
-      : source === "mini" ? [["own", "Own", "Own"]]
-      : [["total_own", "Total own", "Own"], ["cpt_own", "Captain own", "CPT own"]];
+    const owners = showOwnership ? OWNERS[source] : [];
     const columns: WideColumn[] = [
       { track: "var(--w-salary)", head: header(["salary"], "Salary") },
       { track: "var(--w-value)", head: header(["points_per_1k"], "Points per $1K", undefined, "Pts/$1K") },

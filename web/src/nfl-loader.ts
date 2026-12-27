@@ -1,4 +1,4 @@
-import { refusal, type FailureReason } from "./load-failure";
+import { refusal, requestFailure, type FailureReason } from "./load-failure";
 import { NFL_ROUTES, parseNflFile, type NflFile, type NflSource } from "./nfl";
 
 /** What an NFL route yielded: a file, nothing uploaded yet (404), a failure, or (dev server only) example data. */
@@ -33,8 +33,7 @@ export async function fetchNfl(source: NflSource, timeoutMs = 10_000): Promise<P
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     body = await response.json();
   } catch (caught) {
-    // A body that is not JSON arrived, so the connection is not what to check.
-    return failed(caught, (caught as Error).name === "SyntaxError" ? "unreadable" : "unreachable");
+    return failed(caught, requestFailure(caught));
   }
   try {
     return { status: "loaded", file: parseNflFile(body, source) };

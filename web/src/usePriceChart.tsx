@@ -3,6 +3,7 @@ import { PriceChart, type PriceChartProps } from "./PriceChart";
 import type { Tab } from "./OpenOn";
 import type { List } from "./useOpenRow";
 import { chartPlayers, priceChart } from "./price-chart";
+import { ROWS } from "./LineupTable";
 import type { Player } from "./model";
 
 type Options = Pick<PriceChartProps, "players" | "lineup" | "solving"> & {
@@ -25,7 +26,6 @@ const NONE: ReadonlyMap<string, number> = new Map();
 /** Where a row opened from the chart comes to rest, in pixels below the top of the screen; lower beside the lineup. */
 const ROW_AT = 160;
 const WIDE_ROW_AT = 300;
-const ROWS: Record<List, string> = { lineup: 'table[aria-label$=" lineup"] [data-player]', players: 'table[aria-label="Players"] [data-player]' };
 
 /**
  * The page's price chart, given who the search and filters leave, and the way from it to a player's panel.

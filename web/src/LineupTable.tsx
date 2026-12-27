@@ -66,11 +66,14 @@ export function Range({ range: { floor, ceiling, scale }, projection }: { range:
   </span>;
 }
 
+/** Finds a player's row in either table. */
+export const ROWS = { lineup: 'table[data-list="lineup"] [data-player]', players: 'table[data-list="players"] [data-player]' };
+
 /** The lineup's rows. The roles are spelt out because the rows are laid out as grids. */
 export function LineupTable({ label, rows, own, under, head, list, className = "", columns, open, onOpen }: Props) {
   // The lineup and the players can name the same player side by side.
   const id = useId();
-  return <table role="table" className={`lt ${own === null ? "lt-no-own" : ""} ${className}`} aria-label={label}
+  return <table role="table" className={`lt ${own === null ? "lt-no-own" : ""} ${className}`} aria-label={label} data-list={list ? "players" : "lineup"}
     style={columns && { "--lt-columns": columns.join(" ") } as React.CSSProperties}>
     <thead role="rowgroup"><tr role="row" className="lt-cols">{head ?? <>
       <th role="columnheader" scope="col">Slot</th>

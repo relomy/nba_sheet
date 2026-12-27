@@ -12,5 +12,8 @@ const TEXT: Record<FailureReason, string> = {
 
 export const failureText = (reason: FailureReason) => TEXT[reason];
 
+/** The reason when no JSON came back. A body that is not JSON did arrive, so the connection is not what to check. */
+export const requestFailure = (cause: unknown): FailureReason => ((cause as Error).name === "SyntaxError" ? "unreadable" : "unreachable");
+
 /** The reason for a file that arrived and was refused; the parser's own words go to the console only. */
 export const refusal = (cause: unknown): FailureReason => (cause instanceof UnsupportedVersionError ? "unsupported" : "unreadable");

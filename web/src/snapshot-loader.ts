@@ -1,5 +1,5 @@
 import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
-import { refusal, type FailureReason } from "./load-failure";
+import { refusal, requestFailure, type FailureReason } from "./load-failure";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
 
 /** What `/api/snapshot` yielded: a snapshot, nothing uploaded yet (404), a failure, or (dev server only) the example. */
@@ -29,8 +29,7 @@ export async function fetchSnapshot(timeoutMs = 10_000): Promise<PublishedSnapsh
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     body = await response.json();
   } catch (caught) {
-    // A body that is not JSON arrived, so the connection is not what to check.
-    return failed(caught, (caught as Error).name === "SyntaxError" ? "unreadable" : "unreachable");
+    return failed(caught, requestFailure(caught));
   }
   try {
     return { status: "loaded", snapshot: parseSnapshot(body) };

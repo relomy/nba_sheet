@@ -1,5 +1,12 @@
 import type { NflSource } from "./nfl";
 
+/** Each source's ownership fields, with the wide table's heading and its short form. */
+export const OWNERS: Record<NflSource, [key: string, label: string, short: string][]> = {
+  main: [["small_own", "Small own", "Own"], ["large_own", "Large own", "Large own"]],
+  mini: [["own", "Own", "Own"]],
+  showdown: [["total_own", "Total own", "Own"], ["cpt_own", "Captain own", "CPT own"]],
+};
+
 export const OWNERSHIP_KEYS = new Set(["total_own", "cpt_own"]);
 
 /** "above" is not a field of ETR's: it is the price chart's difference, and only the phone's list offers it. */

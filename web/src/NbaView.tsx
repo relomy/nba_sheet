@@ -6,7 +6,7 @@ import { NbaLineup } from "./NbaLineup";
 import { NbaPlayers, NO_FILTERS, POSITIONS, type Filters } from "./NbaPlayers";
 import { NbaSlateDetails } from "./NbaSlateDetails";
 import { openingTab, TABS, type Tab } from "./OpenOn";
-import type { Viewing } from "./LineupLayout";
+import { markedIds, type Viewing } from "./LineupLayout";
 import { LineupLoading, SkeletonLine, useSlow } from "./LineupSkeleton";
 import { Notice, Say } from "./Say";
 import { copyLineup, downloadLineup, NO_COPY } from "./lineup-export";
@@ -85,7 +85,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   /** Where focus goes when the control in use is about to disappear. A wide screen has no page tabs. */
   const home = wide ? '[aria-label="Lineup shown"] [aria-pressed="true"]' : '[aria-label="NBA view"] [aria-pressed="true"]';
   const { builtIn, mine, comparison, changeBar, solving, cancel } = session;
-  const solveView = useSolveView(session, tab, (before) => { setViewing(before.viewing); setTab(before.tab); });
+  const solveView = useSolveView(session, tab, (place) => { setViewing(place.viewing); setTab(place.tab); });
 
   // A message was about the pool as it was.
   const actions: PlayerActions = {
@@ -107,8 +107,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   };
   const solve = () => {
     setCopied(NO_COPY); setOpen(null);
-    solveView.remember({ tab, viewing });
-    setViewing("mine"); setTab("lineup");
+    solveView.start({ tab, viewing });
     document.documentElement.scrollTop = 0;
     session.optimize();
   };
@@ -125,8 +124,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     onSolve: () => { if (solving) cancel(); else solve(); },
   });
 
-  const inLineup = viewing === "mine" && mine ? mine : viewing === "mine" && (wide || tab === "lineup") ? [] : builtIn;
-  const lineupIds = new Set(inLineup.map(({ player }) => player.id));
+  const lineupIds = markedIds(viewing, mine, builtIn, wide || tab === "lineup");
   const { chart, leftOut, above } = usePriceChart({
     players: session.players, source: session.source, lineup: lineupIds, byPosition: false, solving,
     rootRef, wide, tab, onTab: (next) => { setTab(next); setCopied(NO_COPY); }, onOpen: setOpen,

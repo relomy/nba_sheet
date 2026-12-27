@@ -4,6 +4,7 @@ import { formatNfl, ownershipAllZero, type NflPlayer, type NflValue } from "./nf
 import type { NflSlate } from "./nfl-lineup";
 import { kickoffStyle, Matchup } from "./NflCell";
 import { isEdited } from "./nba";
+import { OWNERS } from "./nfl-columns";
 import { LineupTable } from "./LineupTable";
 import type { LineupSession } from "./useLineupSession";
 
@@ -25,8 +26,7 @@ export function nflRowParts(slate: NflSlate) {
   const showOwnership = !showdown || !ownershipAllZero(slate.rows);
   const kickoff = kickoffStyle(slate.rows, showdown);
   const mini = slate.source === "mini";
-  // The ownership columns: Main's two fields, Showdown's total and captain, or the other classic slates' single one.
-  const [ownKey, secondOwnKey]: [string, string | null] = showdown ? ["total_own", "cpt_own"] : mini ? ["own", null] : ["small_own", "large_own"];
+  const [ownKey, secondOwnKey] = OWNERS[slate.source].map(([key]) => key);
   // One scale for every row's bar, so ranges compare across the rows.
   const scale = Math.max(0, ...slate.rows.map((row) => (finite(row.ceiling) ? row.ceiling : 0)));
   return {

@@ -3,7 +3,7 @@ import { createPortal } from "react-dom";
 import { CONTESTS, slotNames } from "./contests";
 import type { LineupPick } from "./model";
 import { gameLabel, nflPool, showdownKey, type NflSlate } from "./nfl-lineup";
-import { LineupLayout, type Viewing } from "./LineupLayout";
+import { LineupLayout, markedIds, type Viewing } from "./LineupLayout";
 import { Say } from "./Say";
 import { ChangeRow } from "./Dock";
 import { ThemeFoot } from "./AppHeader";
@@ -86,7 +86,7 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
     },
   });
   const { mine, comparison, changeBar, solving, hasChanges, cancel } = session;
-  const solveView = useSolveView(session, tab, (before) => { setViewing(before.viewing); if (shown.current.visible) onTab(before.tab); });
+  const solveView = useSolveView(session, tab, (place) => { setViewing(place.viewing); if (shown.current.visible) onTab(place.tab); });
   /** Where focus goes when the control in use is about to disappear. A wide screen has no page tabs. */
   const home = wide ? '[aria-label="Lineup shown"] [aria-pressed="true"]' : '[aria-label="NFL view"] [aria-pressed="true"]';
   const changed = hasChanges || mine !== null;
@@ -111,8 +111,7 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
   const solve = () => {
     if (!held.pool) return;
     setCopied(NO_COPY); setOpen(null);
-    solveView.remember({ tab, viewing });
-    setViewing("mine"); onTab("lineup");
+    solveView.start({ tab, viewing });
     document.documentElement.scrollTop = 0;
     session.optimize();
   };
@@ -127,8 +126,7 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
   });
 
   const inMine = viewing === "mine" && mine !== null;
-  const inLineup = inMine ? mine : viewing === "mine" && (wide || tab === "lineup") ? [] : session.builtIn;
-  const lineupIds = new Set(inLineup.map(({ player }) => player.id));
+  const lineupIds = markedIds(viewing, mine, session.builtIn, wide || tab === "lineup");
   // A slate no lineup can be built from still has players to chart.
   const published = useMemo(() => new Map(held.slate.players.map((player) => [player.id, player])), [held.slate]);
   const { chart, leftOut, above } = usePriceChart({

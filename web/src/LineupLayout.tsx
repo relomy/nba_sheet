@@ -43,6 +43,15 @@ function difference(mine: LineupPick[], builtIn: LineupPick[]): string {
   return tenths ? `${tenths > 0 ? "+" : "−"}${(Math.abs(tenths) / 10).toFixed(1)}` : "level";
 }
 
+/**
+ * Who the chart and the player rows mark as in the lineup. Where Mine is on screen but not yet built, no one is;
+ * on the players' tab of a narrow page it isn't on screen, so Built-in stands in.
+ */
+export function markedIds(viewing: Viewing, mine: LineupPick[] | null, builtIn: LineupPick[], lineupOnScreen: boolean): ReadonlySet<string> {
+  const picks = viewing === "builtin" ? builtIn : mine ?? (lineupOnScreen ? [] : builtIn);
+  return new Set(picks.map(({ player }) => player.id));
+}
+
 /** Built-in and Mine, joined to the panel below, each carrying its total. */
 function Tabs({ builtIn, mine, building, none, viewing, onViewing }: {
   builtIn: LineupPick[]; mine: LineupPick[] | null; building: boolean;

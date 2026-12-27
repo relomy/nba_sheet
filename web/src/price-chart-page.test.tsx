@@ -42,6 +42,14 @@ describe("the price chart on the page", () => {
     expect(dot(other.id).getAttribute("data-state")).toBe("excluded");
   });
 
+  it("marks no one while Mine is on screen and not built", async () => {
+    await startApp();
+
+    await click("Mine");
+
+    expect(chart()!.querySelectorAll('[data-state="lineup"]')).toHaveLength(0);
+  });
+
   it("names the player touched, and Edit opens their row in the lineup", async () => {
     await startApp();
 
