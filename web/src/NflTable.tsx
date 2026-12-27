@@ -29,9 +29,11 @@ type Props = {
   onFilters: (filters: NflFilters) => void;
   editor: RowEditor;
   searchRef: React.RefObject<HTMLInputElement | null>;
+  /** The price chart, told which players the search and filters leave. */
+  chart: (shown: ReadonlySet<string>) => React.ReactNode;
 };
 
-export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filters, onFilters, editor: { open, onOpen, actions }, searchRef }: Props) {
+export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filters, onFilters, editor: { open, onOpen, actions }, searchRef, chart }: Props) {
   const { source, rows: published } = slate;
   const { query, sort: chosen } = filters;
   const positions = useMemo(() => nflPositions(published), [published]);
@@ -71,6 +73,7 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filter
       {phone && <label className="sheet-sort"><span>Sort</span><select className="sheet-select" value={sort.key} onChange={(event) => onFilters({ ...filters, sort: { key: event.target.value, direction: firstDirection(event.target.value) } })}>{SORT_OPTIONS[source].filter(([key]) => offered(key)).map(([key, label]) => <option key={key} value={key}>{label}</option>)}</select></label>}
       <div className="sheet-chips" role="group" aria-label="Position">{["All", ...positions].map((name) => <button key={name} type="button" aria-pressed={position === name} onClick={() => onFilters({ ...filters, position: name })}><span>{name}</span></button>)}</div>
     </div>
+    {chart(new Set(rows.map(({ id }) => id)))}
     {session && <div className="nba-legend">
       <span className="nba-key">{lineupIds.size > 0 && <><InMark />{lineupLabel}</>}</span>
       <span>{phone ? "Tap" : "Select"} a player to edit</span>
@@ -92,7 +95,7 @@ export function NflTable({ slate, session, lineupIds, lineupLabel, phone, filter
           const name = <span className="nba-name">{!phone && mark}<PlayerName name={String(row.player)} shorten={row.position !== "DST"} />{inLineup && <><InMark /><span className="sr-only">{lineupLabel}</span></>}</span>;
           const details = phone && <small><Position player={row} /><Matchup row={row} kickoff={kickoff} />{player.locked || player.captain || player.excluded ? <> {mark}</> : null}</small>;
           return <Fragment key={id}>
-            <tr className={`${session ? "nba-row" : ""} ${player.excluded ? "nba-excluded" : ""} ${isOpen ? "nba-open" : ""}`} onClick={session ? () => onOpen(isOpen ? null : id) : undefined}>
+            <tr data-player={id} className={`${session ? "nba-row" : ""} ${player.excluded ? "nba-excluded" : ""} ${isOpen ? "nba-open" : ""}`} onClick={session ? () => onOpen(isOpen ? null : id) : undefined}>
               <td className="sheet-who">{session
                 ? <button type="button" className="nba-name-button" aria-expanded={isOpen} aria-label={`Edit ${String(row.player)}`}
                   aria-description={[player.captain ? "Captain" : player.locked && "Locked", player.excluded && "Excluded", inLineup && lineupLabel].filter(Boolean).join(", ") || undefined}>{name}{details}</button>

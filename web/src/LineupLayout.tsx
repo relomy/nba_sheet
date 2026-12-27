@@ -34,6 +34,7 @@ export type LineupLayoutProps = {
   message: string;
   onChoosePlayers: () => void;
   details: React.ReactNode;
+  chart: React.ReactNode;
   roster: (picks: LineupPick[]) => React.ReactNode;
   /** Stands in for a built-in lineup while there is none. */
   noBuiltIn?: React.ReactNode;
@@ -90,13 +91,10 @@ export function LineupLayout(props: LineupLayoutProps) {
 
   return <div className={`lineup-page viewing-${viewing}`}>
     <Tabs builtIn={builtIn} mine={mine} viewing={viewing} onViewing={props.onViewing} />
-    {(picks || unbuilt) && <>
-      <div className="meta">{picks
-        ? <Panel picks={picks} salaryCap={salaryCap} onCopy={props.onCopy} onExport={props.onExport} />
-        : <span className="meta-salary">{COUNTS[props.slots]} slots to fill</span>}</div>
-      {/* The price chart's place. */}
-      <div className="chart-space" aria-hidden="true" />
-    </>}
+    {(picks || unbuilt) && <div className="meta">{picks
+      ? <Panel picks={picks} salaryCap={salaryCap} onCopy={props.onCopy} onExport={props.onExport} />
+      : <span className="meta-salary">{COUNTS[props.slots]} slots to fill</span>}</div>}
+    {props.chart}
     {picks && <p className={message.startsWith("Copied") ? "sr-only" : "nba-status"} role="status">{message}</p>}
     {picks ? props.roster(picks) : unbuilt ? <div className="lineup-empty">
       <h2>Make it yours</h2>

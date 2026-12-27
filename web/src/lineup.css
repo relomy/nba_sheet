@@ -22,7 +22,6 @@
 .meta button{height:42px;min-width:40px;padding:0 9px;border:0;background:none;color:var(--text);font-weight:600}
 .meta .meta-copy{display:grid;place-items:center}
 .meta-copy span{grid-area:1/1}
-.chart-space{height:96px;margin:0 14px;border-radius:0 0 13px 13px;background:var(--surface)}
 .lineup-page>.nba-status:not(:empty){margin:0 14px;padding:6px 0 0}
 
 /* Rows */
@@ -140,8 +139,6 @@
 .duo b{font-size:31px}
 .meta{height:46px;margin:0;padding:0 8px 0 14px;border-radius:0 13px 13px 13px}
 .viewing-mine .meta{border-radius:13px 0 13px 13px}
-/* The chart's place here is beside the lineup, not above it. */
-.chart-space{display:none}
 .lineup-page>.nba-status:not(:empty){margin:0}
 .outr{margin:4px 0 0}
 .line-foot .theme-foot{display:none}
