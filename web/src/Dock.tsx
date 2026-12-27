@@ -1,4 +1,5 @@
 import { useCallback, useRef, useState } from "react";
+import { useLeaving } from "./useLeaving";
 import { TriangleAlert, X } from "lucide-react";
 import type { LineupSession } from "./useLineupSession";
 import "./dock.css";
@@ -17,7 +18,9 @@ function useDockHeight() {
 
 /** The one card pinned at the bottom of the screen; its rows stack in it. Only the sport on screen may have one. */
 export function Dock({ children }: { children: React.ReactNode }) {
-  const ref = useDockHeight();
+  const height = useDockHeight();
+  const leaving = useLeaving();
+  const ref = useCallback((node: HTMLDivElement | null) => { height(node); leaving(node); }, [height, leaving]);
   return <div className="dock" ref={ref}>{children}</div>;
 }
 

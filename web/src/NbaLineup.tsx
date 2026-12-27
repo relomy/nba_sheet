@@ -18,7 +18,7 @@ export function NbaLineup(props: Props) {
 }
 
 /** What an NBA row shows beyond its player, the same on both lists. Columns are decided from the whole pool. */
-export function nbaRowParts(pool: ReadonlyMap<string, Player>, top?: TopLineups) {
+export function nbaRowParts(pool: ReadonlyMap<string, Player>, top?: TopLineups, chip = true) {
   const { minutes: showMinutes, ownership: showOwnership } = optionalColumns([...pool.values()]);
   const days = spansDays([...pool.values()]);
   return {
@@ -31,8 +31,8 @@ export function nbaRowParts(pool: ReadonlyMap<string, Player>, top?: TopLineups)
         edited: isEdited(player, pool.get(player.id)!),
         sub: <>
           <span className={player.positions.length > 1 ? undefined : "sr-only"}>{player.positions.join("/")}</span>{" "}
-          <span>{player.team}<TipoffTime player={player} days={days} short separator=" " /></span>{" "}
-          <TopChip id={player.id} top={top} />
+          <span>{player.team}<TipoffTime player={player} days={days} short separator=" " /></span>
+          {chip && <> <TopChip id={player.id} top={top} /></>}
         </>,
         value: value === undefined ? "–" : value.toFixed(2),
         own: player.ownership === undefined ? "–" : `${player.ownership.toFixed(1)}%`,

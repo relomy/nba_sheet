@@ -1,7 +1,7 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import example from "../fixtures/synthetic-example-snapshot.json";
-import { onPhone, resetPage, startApp, tab } from "./nba-test-helpers";
+import { onPhone, onWide, resetPage, startApp, tab } from "./nba-test-helpers";
 import { spansDays, tipoffText } from "./nba";
 import { parseSnapshot } from "./snapshot";
 
@@ -53,8 +53,12 @@ describe("tip-off times on the NBA rows", () => {
     const reaves = example.players.find((player) => player.name === "Austin Reaves")!;
     await startApp(withTip("Austin Reaves", TIP));
     expect(secondLine("Austin Reaves", "Built-in lineup")).toBe(`SG/PG ${reaves.team} 7:30p 5/5`);
-    await tab("Players");
-    expect(secondLine("Austin Reaves", "Players")).toBe(`SG/PG ${reaves.team} · 7:30 PM`);
+    cleanup();
+    resetPage();
+    onWide();
+    await startApp(withTip("Austin Reaves", TIP));
+    // Beside the lineup the badge has a column of its own.
+    expect(secondLine("Austin Reaves", "Players")).toBe(`SG/PG ${reaves.team} 7:30p`);
   });
 
   it("shows no time or separator for a player without a tip-off", async () => {
@@ -84,12 +88,11 @@ const withTipOnly = (name: string, tipoff: string) => {
 };
 
 describe("a second line that does not fit", () => {
-  it("keeps the tip-off in one piece and lets the line wrap before the badge", async () => {
+  it("keeps the tip-off in one piece beside the lineup", async () => {
+    onWide();
     await startApp(withTipOnly("Austin Reaves", TIP));
-    await tab("Players");
     const small = within(screen.getByRole("table", { name: "Players" })).getByRole("button", { name: "Edit Austin Reaves" }).closest("tr")!.querySelector("small")!;
-    expect(small.classList.contains("nba-sub")).toBe(true);
-    expect(small.querySelector(".nba-tip")!.textContent).toBe(" · 7:30 PM");
+    expect(small.querySelector(".nba-tip")!.textContent).toBe(" 7:30p");
   });
 
   it("keeps the tip-off in one piece on the lineup too", async () => {

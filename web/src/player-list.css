@@ -1,6 +1,6 @@
-/* The phone's players page: search and filters, then rows in the lineup's design (lineup.css). */
+/* The narrow screen's players page: search and filters, then rows in the lineup's design (lineup.css). */
 /* `.sheet-view` outranks the shared control styles, whichever sheet loads first. */
-@media(max-width:700px){
+@media(max-width:1099px){
 .sheet-view .sheet-controls{gap:8px;padding:0 14px 8px}
 .sheet-view .sheet-search{flex-basis:0;max-width:none}
 .sheet-view .sheet-search svg{left:11px}

@@ -8,8 +8,8 @@ every change against the widths and screenshots in
 
 - Colour marks position, state and the accent: brand, focus, the primary action
   and the sorted column. Numbers stay in the text colours.
-- Position labels share the accent and status tokens, so changing one can
-  recolour positions in either sport. Check both pages.
+- Positions have their own `--pos-*` tokens, apart from the accent and status
+  colours. NBA and NFL use them, so check both pages.
 - Pair every state with text, a shape or an icon, as in "Stale · 2d old".
 - Keep selected tabs and chips neutral, so the player rows hold the eye. A
   violet palette with solid tabs was tried and dropped for this.
@@ -25,7 +25,11 @@ every change against the widths and screenshots in
 - Put editing controls in the panel a tap opens, so rows stay compact.
 - Keep the space above the lineup small enough that a whole lineup fits on one
   phone screen.
-- Keep the header identical on every page, with Lineup | Players beside the
-  page title.
+- Head every page the same way: the sports, then the line naming what is on
+  screen. Below 1100 px, Lineup | Players sits beside them.
+- From 1100 px, show the lineup on the left and the chart and player table on
+  the right, with no tabs or phone-only choices. Between phone and that width,
+  keep the phone layout in a centred column.
+- Keep legends in Slate details rather than under the tables.
 - Keep Built-in | Mine visible even before a lineup is built; users could not
   find Mine when it was hidden.

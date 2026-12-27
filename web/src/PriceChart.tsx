@@ -1,5 +1,6 @@
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Player } from "./model";
+import { placeNames } from "./chart-names";
 import { nearest, plot, SIZES, type ChartSize, type PriceChart as Chart } from "./price-chart";
 import "./price-chart.css";
 
@@ -106,6 +107,13 @@ export function PriceChart({ players, chart, lineup, shown, solving, onEdit, mem
     return () => { window.removeEventListener("pointerup", lift); window.removeEventListener("pointercancel", lift); };
   }, []);
 
+  // The large chart names the lineup's players, where their dots have landed.
+  const names = useMemo(() => {
+    if (size !== "large") return [];
+    const byId = new Map(players.map((player) => [player.id, player.name]));
+    return placeNames(marks.filter((mark) => mark.state === "lineup").map((mark) => ({ id: mark.id, x: mark.cx, y: mark.cy, name: byId.get(mark.id)! })), width, SIZES[size].height);
+  }, [marks, size]);
+
   if (!chart) return null;
 
   const { height, pad, ring, above } = SIZES[size];
@@ -131,6 +139,7 @@ export function PriceChart({ players, chart, lineup, shown, solving, onEdit, mem
           <text x={width - 12} y={height - 4} textAnchor="end">{thousands(chart.high)}</text>
         </>}
         <Dots marks={from} />
+        {names.map((name) => <text key={`${name.text} ${name.x} ${name.y}`} className="pc-name" x={name.x} y={name.y} textAnchor={name.anchor}>{name.text}</text>)}
         {point && <g className="pc-scrub">
           <circle cx={point.x} cy={point.y} r={ring} />
           <line x1={point.x} x2={point.x} y1={point.y + ring} y2={height - 16} />

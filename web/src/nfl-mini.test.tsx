@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import main from "../fixtures/synthetic-nfl-main.json";
 import mini from "../fixtures/synthetic-nfl-mini.json";
@@ -6,7 +6,7 @@ import showdown from "../fixtures/synthetic-nfl-showdown.json";
 import { parseNflFile } from "./nfl";
 import { fetchNfl } from "./nfl-loader";
 import { NflSlatePicker } from "./NflSlatePicker";
-import { SolvingWorker } from "./nba-test-helpers";
+import { onWide, SolvingWorker } from "./nba-test-helpers";
 import { NflView } from "./NflView";
 import { chooseSlate, chosenSlate, slateButton, slateHeadings, slateRows } from "./slate-menu-helpers";
 
@@ -123,12 +123,12 @@ describe("an other slate on screen", () => {
   });
 
   it("lists the players with Own and no floor or field-size ownership", async () => {
+    onWide();
     await show();
     await choose("mini:Saturday");
-    await act(async () => { fireEvent.click(within(screen.getByRole("group", { name: "NFL view" })).getByRole("button", { name: "Players" })); });
 
     const headers = within(screen.getByRole("table", { name: "Players" })).getAllByRole("columnheader").map((header) => header.textContent);
-    expect(headers).toEqual(["Player", "Pos", "Team", "Opp", "Salary", "Proj ↓", "Value", "Own", "Ceiling"]);
+    expect(headers).toEqual(["Pos", "24 players", "Salary", "Pts/$1K", "Own", "Ceiling", "Proj ↓"]);
     expect(screen.queryByText(/small own|large own|floor/i)).toBeNull();
   });
 

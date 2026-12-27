@@ -12,12 +12,14 @@ import { Notice, Say } from "./Say";
 import { copyLineup, downloadLineup } from "./lineup-export";
 import { useLineupShortcuts } from "./useLineupShortcuts";
 import { usePriceChart } from "./usePriceChart";
-import type { RowEditor } from "./PlayerPanel";
 import type { SlateSnapshot } from "./snapshot";
 import { failureText, type PublishedSnapshot } from "./snapshot-loader";
 import { InHeader, Segmented, ThemeFoot } from "./AppHeader";
 import { useLineupSession, type PlayerActions } from "./useLineupSession";
-import { usePhone } from "./table-parts";
+import { useWide } from "./table-parts";
+import { Sides } from "./Sides";
+import { useOpenRow } from "./useOpenRow";
+import { useSolveView } from "./useSolveView";
 import { ChangeRow, Dock, NewerNotice } from "./Dock";
 import "./nba.css";
 
@@ -40,11 +42,11 @@ type Props = {
 };
 
 export function NbaView({ snapshot, published, onRetry, onImport, onClear, onShowExample, error, onDismissError, active, imported, newer }: Props) {
-  const phone = usePhone();
+  const wide = useWide();
   const [tab, setTab] = useState<Tab>(() => openingTab("NBA"));
   const [viewing, setViewing] = useState<Viewing>("builtin");
   const [filters, setFilters] = useState<Filters>(NO_FILTERS);
-  const [open, setOpen] = useState<string | null>(null);
+  const { setOpen, editorOf } = useOpenRow(wide, setTab);
   const [message, setMessage] = useState("");
   const [detailsOpen, setDetailsOpen] = useState(false);
   /** Keys the players table, so a reset rebuilds its row order. */
@@ -79,7 +81,11 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
       focusNext.current = '[aria-label="Lineup shown"] button:last-child';
     },
   });
-  const { builtIn, mine, comparison, changeBar, solving, cancel } = session;
+  /** Where focus goes when the control in use is about to disappear. A wide screen has no page tabs. */
+  const home = wide ? '[aria-label="Lineup shown"] [aria-pressed="true"]' : '[aria-label="NBA view"] [aria-pressed="true"]';
+  const { builtIn, mine, comparison, changeBar, solving } = session;
+  const solveView = useSolveView(session, tab, (before) => { setViewing(before.viewing); setTab(before.tab); });
+  const { cancel } = solveView;
 
   // A message was about the pool as it was.
   const actions: PlayerActions = {
@@ -93,13 +99,18 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
       session.actions.undo(id);
     },
   };
-  const editor: RowEditor = { open, onOpen: setOpen, actions };
   const reset = () => {
     session.reset();
     setMessage(""); setViewing("builtin"); setResets((count) => count + 1);
-    focusNext.current = '[aria-label="NBA view"] [aria-pressed="true"]';
+    focusNext.current = home;
   };
-  const solve = () => { setMessage(""); session.optimize(); };
+  const solve = () => {
+    setMessage(""); setOpen(null);
+    solveView.remember({ tab, viewing });
+    setViewing("mine"); setTab("lineup");
+    document.documentElement.scrollTop = 0;
+    session.optimize();
+  };
   const showTab = (next: Tab) => {
     setTab(next); setOpen(null); setMessage("");
   };
@@ -107,17 +118,17 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   useLineupShortcuts({
     enabled: active && snapshot !== null,
     onSearch: () => {
-      if (tab === "players") searchRef.current?.focus();
+      if (wide || tab === "players") searchRef.current?.focus();
       else { focusNext.current = "search"; showTab("players"); }
     },
     onSolve: () => { if (solving) cancel(); else solve(); },
   });
 
-  const inLineup = viewing === "mine" && mine ? mine : viewing === "mine" && tab === "lineup" ? [] : builtIn;
+  const inLineup = viewing === "mine" && mine ? mine : viewing === "mine" && (wide || tab === "lineup") ? [] : builtIn;
   const lineupIds = new Set(inLineup.map(({ player }) => player.id));
   const { chart, leftOut } = usePriceChart({
     players: session.players, source: session.source, lineup: lineupIds, byPosition: false, solving,
-    rootRef, tab, onTab: (next) => { setTab(next); setMessage(""); }, onOpen: setOpen,
+    rootRef, wide, tab, onTab: (next) => { setTab(next); setMessage(""); }, onOpen: setOpen,
     onClearFilters: () => setFilters({ ...NO_FILTERS, sort: filters.sort }),
   });
 
@@ -140,18 +151,18 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   const errorBox = error && <div ref={errorRef}><Notice tone="bad" role="alert" onDismiss={onDismissError}>{error}</Notice></div>;
 
   /** The notice's buttons disappear with it. */
-  const leaveNotice = () => { focusNext.current = '[aria-label="NBA view"] [aria-pressed="true"]'; };
+  const leaveNotice = () => { focusNext.current = home; };
 
   /** The sport's tabs and its line under the heading, which names the slate, its start and the data's age. */
   const header = (line: React.ReactNode, tabs = true) => <>
-    {tabs && <InHeader slot="tabs" active={active}><Segmented label="NBA view" options={TABS} value={tab} onChange={showTab} /></InHeader>}
+    {tabs && !wide && <InHeader slot="tabs" active={active}><Segmented label="NBA view" options={TABS} value={tab} onChange={showTab} /></InHeader>}
     <InHeader slot="line" active={active}><p className="sheet-fresh">{line}</p></InHeader>
   </>;
 
   if (!snapshot && !published) return <section className="nba-view sheet-view" aria-label="NBA lineups">
     {header(slow && <SkeletonLine width={210} />)}
     <p className="sr-only" role="status">{slow ? "Loading the latest lineup…" : ""}</p>
-    {slow && <LineupLoading slots={SLOTS} tab={tab} />}
+    {slow && <LineupLoading slots={SLOTS} tab={tab} wide={wide} />}
     <ThemeFoot />
   </section>;
 
@@ -178,6 +189,21 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   // The example's times are made up, so its tag stands where the start and age would.
   const start = synthetic ? "" : startText(tips, Date.now()).replace("Today ", "");
 
+  const players = () => <NbaPlayers key={resets} session={session} top={snapshot.topLineups} wide={wide}
+    lineupIds={lineupIds} chart={chart}
+    lineupLabel={viewing === "mine" && mine ? "In your lineup" : "In built-in lineup"}
+    filters={filters} onFilters={setFilters} editor={editorOf("players", actions)} searchRef={searchRef} />;
+  const lineup = () => <NbaLineup session={session} viewing={viewing}
+    onViewing={(next) => { solveView.forget(); setViewing(next); setOpen(null); setMessage(""); }}
+    onReset={changeBar || solving ? null : reset}
+    salaryCap={snapshot.slate.salaryCap} top={snapshot.topLineups} editor={editorOf("lineup", actions)}
+    onCopy={copy}
+    onExport={(picks: LineupPick[]) => downloadLineup(picks, viewing === "mine" ? "my-lineup.csv" : "recommended-lineup.csv")}
+    message={message}
+    chart={wide ? null : chart()}
+    onChoosePlayers={wide ? null : () => showTab("players")}
+    details={<NbaSlateDetails leftOut={leftOut} snapshot={snapshot} synthetic={synthetic} imported={imported} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />;
+
   return <section className="nba-view sheet-view" aria-label="NBA lineups" ref={rootRef}>
     {header(<>
       <b>{snapshot.slate.contestType}</b>
@@ -189,29 +215,15 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     {age?.banner && <Notice tone={age.level === "danger" ? "bad" : "warn"}>{age.advice}</Notice>}
     {errorBox}
     <p className="sr-only" role="status">{announcement}</p>
-    {tab === "players"
-      ? <NbaPlayers key={resets} session={session} top={snapshot.topLineups} phone={phone}
-          lineupIds={lineupIds} chart={chart}
-          lineupLabel={viewing === "mine" && mine ? "In your lineup" : "In built-in lineup"}
-          filters={filters} onFilters={setFilters} editor={editor} searchRef={searchRef} />
-      : <NbaLineup session={session} viewing={viewing}
-          onViewing={(next) => { setViewing(next); setOpen(null); setMessage(""); }}
-          onReset={changeBar || solving ? null : reset}
-          salaryCap={snapshot.slate.salaryCap} top={snapshot.topLineups} editor={editor}
-          onCopy={copy}
-          onExport={(picks: LineupPick[]) => downloadLineup(picks, viewing === "mine" ? "my-lineup.csv" : "recommended-lineup.csv")}
-          message={message}
-          chart={chart()}
-          onChoosePlayers={() => showTab("players")}
-          details={<NbaSlateDetails leftOut={leftOut} snapshot={snapshot} synthetic={synthetic} imported={imported} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />}
-    {tab === "players" && <ThemeFoot />}
+    {wide ? <Sides left={lineup()} right={players()} /> : tab === "players" ? players() : lineup()}
+    {!wide && tab === "players" && <ThemeFoot />}
     {active && <Dock>
       <NewerNotice offered={newer.offered} title="Newer lineup"
         detail={session.hasChanges || mine ? "Your changes won't carry over" : undefined}
         loadedText="Loaded the newer lineup." dismissLabel="Dismiss newer lineup notice"
         onLoad={() => { leaveNotice(); newer.onLoad(); }}
         onDismiss={() => { leaveNotice(); newer.onDismiss(); }} />
-      <ChangeRow session={session} onReset={reset} onOptimize={solve} />
+      <ChangeRow session={{ ...session, cancel }} onReset={reset} onOptimize={solve} />
     </Dock>}
   </section>;
 }

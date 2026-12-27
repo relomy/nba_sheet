@@ -16,6 +16,7 @@
 .page-line{grid-column:1/-1;min-width:0}
 .sheet-fresh{display:flex;align-items:center;gap:10px;min-height:34px;margin:0;padding-bottom:4px;color:var(--subtle-text);font-size:13px;white-space:nowrap}
 .sheet-fresh b{color:var(--text);font-size:14.5px;font-weight:620}
+.sheet-fresh strong{color:var(--text);font-weight:600}
 .sheet-fresh :is([data-level="warning"],[data-level="danger"]){display:flex;align-items:center;gap:5px;font-weight:580}
 .sheet-fresh [data-level="warning"]{color:var(--warning)}
 .sheet-fresh [data-level="danger"]{color:var(--danger)}
@@ -26,7 +27,6 @@
 .theme-foot{display:flex;justify-content:flex-end;padding:14px 14px 0}
 .theme-foot button{min-height:44px;min-width:44px;padding:0;border:0;background:none;color:var(--muted-text);font-size:13px;font-weight:560}
 .theme-foot button{position:relative;pointer-events:auto}
-@media(min-width:701px){.theme-foot{padding-left:0;padding-right:0}}
 @media(min-width:1100px){
 .page-head{grid-template-columns:auto 1fr auto auto;column-gap:32px;padding:18px var(--gutter)}
 .page-head h1{gap:20px;font-size:36px}
@@ -37,3 +37,5 @@
 .page-theme{display:grid;grid-column:4;grid-row:1}
 .theme-foot{display:none}
 }
+/* Between phone and wide the header keeps to the same centred column as the page under it. */
+@media(min-width:701px) and (max-width:1099px){.page-head{max-width:640px;padding-left:14px;padding-right:14px}}

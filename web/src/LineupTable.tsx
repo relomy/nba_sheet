@@ -26,6 +26,8 @@ export type LineupRow = {
   panel?: React.ReactNode;
   /** On the players' list, the lineup this player is in. */
   inLineup?: string;
+  /** Stand in for the three number cells, on a table with columns of its own. */
+  cells?: React.ReactNode;
 };
 
 type Props = {
@@ -39,6 +41,8 @@ type Props = {
   /** The players' list, which marks a captain in words and describes each row by its marks. */
   list?: boolean;
   className?: string;
+  /** The wide players table's grid, one track per column. */
+  columns?: string[];
   open: string | null;
   onOpen: (id: string | null) => void;
 };
@@ -55,7 +59,7 @@ function Mark({ player, list }: { player: Player; list?: boolean }) {
 const percent = (value: number, scale: number) => `${Math.min(100, Math.max(0, (value / scale) * 100))}%`;
 
 /** Floor to ceiling, with a mark at the projection. */
-function Range({ range: { floor, ceiling, scale }, projection }: { range: NonNullable<LineupRow["range"]>; projection: number }) {
+export function Range({ range: { floor, ceiling, scale }, projection }: { range: NonNullable<LineupRow["range"]>; projection: number }) {
   return <span className="lt-range" role="img" aria-label={`Floor ${floor.toFixed(1)}, ceiling ${ceiling.toFixed(1)}`}>
     <i style={{ left: percent(floor, scale), width: percent(ceiling - floor, scale) }} />
     {Number.isFinite(projection) && <u style={{ left: `calc(${percent(projection, scale)} - 1.5px)` }} />}
@@ -63,8 +67,9 @@ function Range({ range: { floor, ceiling, scale }, projection }: { range: NonNul
 }
 
 /** The lineup's rows. The roles are spelt out because the rows are laid out as grids. */
-export function LineupTable({ label, rows, own, under, head, list, className = "", open, onOpen }: Props) {
-  return <table role="table" className={`lt ${own === null ? "lt-no-own" : ""} ${className}`} aria-label={label}>
+export function LineupTable({ label, rows, own, under, head, list, className = "", columns, open, onOpen }: Props) {
+  return <table role="table" className={`lt ${own === null ? "lt-no-own" : ""} ${className}`} aria-label={label}
+    style={columns && { "--lt-columns": columns.join(" ") } as React.CSSProperties}>
     <thead role="rowgroup"><tr role="row" className="lt-cols">{head ?? <>
       <th role="columnheader" scope="col">Slot</th>
       <th role="columnheader" scope="col">Player</th>
@@ -96,16 +101,18 @@ export function LineupTable({ label, rows, own, under, head, list, className = "
                 aria-describedby={list ? undefined : sub} aria-description={list ? marks || undefined : undefined}>{name}</button>
               : <div className="lt-name">{name}</div>}
           </td>
-          <td role="cell" className="lt-num"><span aria-hidden="true">{shortMoney(player.salary)}</span><span className="sr-only">{money(player.salary)}</span>
-            <small><span className="sr-only">Points per $1K </span>{row.value}</small></td>
-          {own !== null && <td role="cell" className="lt-num">{row.own}</td>}
-          <td role="cell" className="lt-proj">
-            <span className={row.edited ? "lt-edited" : undefined}>{Number.isFinite(player.projection) ? player.projection.toFixed(1) : ""}{row.edited && <span className="sr-only"> edited</span>}</span>
-            {row.under && <small>{row.under}</small>}
-            {row.range && <Range range={row.range} projection={player.projection} />}
-          </td>
+          {row.cells ?? <>
+            <td role="cell" className="lt-num">{Number.isFinite(player.salary) && <><span aria-hidden="true">{shortMoney(player.salary)}</span><span className="sr-only">{money(player.salary)}</span></>}
+              <small><span className="sr-only">Points per $1K </span>{row.value}</small></td>
+            {own !== null && <td role="cell" className="lt-num">{row.own}</td>}
+            <td role="cell" className="lt-proj">
+              <span className={row.edited ? "lt-edited" : undefined}>{Number.isFinite(player.projection) ? player.projection.toFixed(1) : ""}{row.edited && <span className="sr-only"> edited</span>}</span>
+              {row.under && <small>{row.under}</small>}
+              {row.range && <Range range={row.range} projection={player.projection} />}
+            </td>
+          </>}
         </tr>
-        {isOpen && <tr role="row" className="lt-panel"><td role="cell" colSpan={own === null ? 4 : 5}>{panel}</td></tr>}
+        {isOpen && <tr role="row" className="lt-panel"><td role="cell" colSpan={columns?.length ?? (own === null ? 4 : 5)}>{panel}</td></tr>}
       </Fragment>;
     })}</tbody>
   </table>;

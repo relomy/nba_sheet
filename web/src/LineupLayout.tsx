@@ -23,7 +23,8 @@ export type LineupLayoutProps = {
   onExport: (picks: LineupPick[]) => void;
   /** What the last copy said. */
   message: string;
-  onChoosePlayers: () => void;
+  /** Null where the players are already on screen. */
+  onChoosePlayers: (() => void) | null;
   details: React.ReactNode;
   chart: React.ReactNode;
   roster: (picks: LineupPick[]) => React.ReactNode;
@@ -86,25 +87,26 @@ export function LineupLayout(props: LineupLayoutProps) {
   const { builtIn, mine, solving, hasChanges } = session;
   const picks = viewing === "mine" ? mine : builtIn.length ? builtIn : null;
   const unbuilt = viewing === "mine" && !mine;
-  /** Mine is being solved for the first time, so its place shows what is coming. */
+  /** Mine is being solved for the first time, so its place shows what is coming, once the wait is worth it. */
   const building = solving && !mine;
+  const buildSlow = useSlow(building);
   const builtInDue = viewing === "builtin" && !picks && Boolean(props.building);
   const slow = useSlow(Boolean(props.building) && !builtIn.length);
 
   return <div className={`lineup-page viewing-${viewing}`}>
-    <Tabs builtIn={builtIn} mine={mine} building={building} viewing={viewing} onViewing={props.onViewing}
+    <Tabs builtIn={builtIn} mine={mine} building={buildSlow} viewing={viewing} onViewing={props.onViewing}
       none={props.failed ? <span className="duo-none">not built</span> : slow && <SkeletonTotal />} />
     {(picks || unbuilt || builtInDue) && <div className="meta">{picks
       ? <Panel picks={picks} salaryCap={salaryCap} onCopy={props.onCopy} onExport={props.onExport} />
       : builtInDue
         ? <span className="meta-salary" role="status">{slow ? "Building the best lineup…" : ""}</span>
-        : <span className="meta-salary">{building ? "Building your lineup…" : `${COUNTS[props.slots.length]} slots to fill`}</span>}</div>}
+        : <span className="meta-salary">{buildSlow ? "Building your lineup…" : building ? "" : `${COUNTS[props.slots.length]} slots to fill`}</span>}</div>}
     {props.chart}
     {picks && <p className={message.startsWith("Copied") ? "sr-only" : "nba-status"} role="status">{message}</p>}
-    {picks ? props.roster(picks) : unbuilt && building ? <SkeletonLineup slots={props.slots} /> : unbuilt ? <div className="lineup-empty">
+    {picks ? props.roster(picks) : unbuilt && building ? buildSlow && <SkeletonLineup slots={props.slots} /> : unbuilt ? <div className="lineup-empty">
       <h2>Make it yours</h2>
       <p>{hasChanges ? "Your changes are ready. Tap Optimize to build it." : "Lock, exclude or edit a player, then tap Optimize. Built-in stays as it is."}</p>
-      {!hasChanges && <button type="button" onClick={props.onChoosePlayers}>Choose players</button>}
+      {!hasChanges && props.onChoosePlayers && <button type="button" onClick={props.onChoosePlayers}>Choose players</button>}
     </div> : builtInDue ? slow && <SkeletonLineup slots={props.slots} /> : props.noBuiltIn}
     {picks && viewing === "mine" && <OutLine builtIn={builtIn} picks={picks} onReset={onReset} />}
     <div className="line-foot">{details}<ThemeFoot /></div>

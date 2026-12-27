@@ -184,11 +184,42 @@ describe("once the request ends", () => {
     await answer(published());
 
     await importSnapshot({ schemaVersion: 2 });
+    expect(screen.getByRole("alert").textContent).toBe("That file is a version this page can't read. Your lineup hasn't changed.");
+    await importSnapshot({ rows: [] });
     expect(screen.getByRole("alert").textContent).toBe(REJECTED);
     await click("Dismiss");
 
     expect(screen.queryByRole("alert")).toBeNull();
     expect(screen.getByText(PUBLISHED)).toBeDefined();
+  });
+
+  for (const [kind, response] of [
+    ["is not JSON", () => new Response("<html>oops</html>", { status: 200 })],
+    ["fails the parser", () => Response.json({ ...etrGoldenSnapshot, players: "nobody" })],
+  ] as const) {
+    it(`says a published file that ${kind} can't be read, keeping the reason for the console`, async () => {
+      vi.mocked(console.error).mockImplementation(() => {});
+      const answer = await startApp();
+
+      await answer(response());
+
+      expect(screen.getByRole("alert").textContent).toBe(`${FAILED}The published file can't be read.`);
+      expect(button("Try again")).not.toBeNull();
+      expect(button("Import snapshot")).not.toBeNull();
+      expect(console.error).toHaveBeenCalledWith("SNAPSHOT_LOAD_FAILED", expect.any(Object));
+    });
+  }
+
+  it("says a failed import's kind, and keeps quiet about a lineup that isn't there", async () => {
+    vi.mocked(console.error).mockImplementation(() => {});
+    const answer = await startApp();
+    await answer(failed());
+
+    await importSnapshot({ schemaVersion: 2 });
+    expect(screen.getByText("That file is a version this page can't read.")).toBeDefined();
+    await importSnapshot({ rows: [] });
+    expect(screen.getByText("That file isn't a valid snapshot.")).toBeDefined();
+    expect(console.error).toHaveBeenCalledWith("SNAPSHOT_IMPORT_FAILED", expect.any(Object));
   });
 
   it("shows the example after a failure when asked", async () => {
@@ -207,7 +238,7 @@ describe("once the request ends", () => {
     await answer(failed());
 
     await importSnapshot({ schemaVersion: 2 });
-    expect(screen.getByText(REJECTED)).toBeDefined();
+    expect(screen.getByText("That file is a version this page can't read.")).toBeDefined();
     expect(screen.getByText(FAILED)).toBeDefined();
 
     await importSnapshot({ ...etrGoldenSnapshot, slate: { ...etrGoldenSnapshot.slate, name: "Imported slate" } });

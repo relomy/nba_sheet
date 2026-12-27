@@ -1,0 +1,12 @@
+/* Lineup on the left, chart and players on the right. Only rendered at 1100px and up. */
+.sides{display:grid;grid-template-columns:468px minmax(0,1fr);column-gap:44px;align-items:start}
+.sides-left{position:sticky;top:0;min-width:0}
+.sides-right{min-width:0;container:players/inline-size}
+.sides-right .price-chart{margin:0;border-radius:16px}
+.sides-right .lineup-page{max-width:none}
+.sides-right .sheet-controls{gap:8px 18px;padding:14px 0 2px}
+.sides-right .sheet-filters{display:flex;flex:0 1 380px;gap:8px;min-width:240px}
+.sides-right .sheet-search{flex:1;max-width:none}
+.sides-right .sheet-chips{gap:2px}
+.sides-right .sheet-note{padding-top:8px}
+@media(min-width:1100px){.app-shell .page-wrap{padding-top:0}}

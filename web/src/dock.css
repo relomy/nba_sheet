@@ -6,6 +6,9 @@
 .dock{position:fixed;z-index:10;left:0;right:0;bottom:calc(12px + env(safe-area-inset-bottom));width:min(520px,calc(100% - 20px));margin:0 auto;line-height:1.3}
 .dock:has(.dock-row){overflow:hidden;border-radius:18px;background:var(--text);color:var(--page);box-shadow:0 12px 34px #0006;animation:dock-in .42s cubic-bezier(.2,.9,.25,1)}
 @keyframes dock-in{from{transform:translateY(calc(100% + 24px))}}
+/* The way out is the way in, run backwards, by a copy that can't be touched. */
+.dock.dock-leaving:has(.dock-row){pointer-events:none;animation:dock-out .42s cubic-bezier(.8,0,.75,.1) forwards}
+@keyframes dock-out{to{transform:translateY(calc(100% + 24px))}}
 .dock-row{display:flex;align-items:center;gap:4px;min-height:60px;padding:6px 7px 6px 18px}
 .dock-newer+.dock-row,.dock-newer+.dock-slot>.dock-row:first-child{border-top:1px solid color-mix(in srgb,var(--page) 16%,transparent)}
 .dock-text{flex:1;min-width:0;font-size:15px;font-weight:620}
@@ -20,4 +23,7 @@
 .dock-run{height:3px;overflow:hidden}
 .dock-run:after{content:"";display:block;width:34%;height:3px;border-radius:3px;background:var(--dock-go);animation:dock-run 1.3s ease-in-out infinite}
 @keyframes dock-run{from{margin-left:-34%}to{margin-left:100%}}
+/* Between a phone and the two columns, the card spans the centred column; beside the players it sits under the lineup. */
+@media(min-width:701px){.dock{width:min(640px,calc(100% - 20px))}}
+@media(min-width:1100px){.dock{right:auto;left:max(40px,50vw - 728px);bottom:20px;width:468px;margin:0}}
 @media(prefers-reduced-motion:reduce){.dock:has(.dock-row),.dock-run:after{animation:none}}

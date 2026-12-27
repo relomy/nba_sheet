@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PriceChart, type PriceChartProps } from "./PriceChart";
 import type { Tab } from "./OpenOn";
+import type { List } from "./useOpenRow";
 import { chartPlayers, priceChart } from "./price-chart";
 import type { Player } from "./model";
 
@@ -12,45 +13,50 @@ type Options = Pick<PriceChartProps, "players" | "lineup" | "solving"> & {
   editable?: boolean;
   /** The page holding the rows. */
   rootRef: React.RefObject<HTMLElement | null>;
+  wide: boolean;
   tab: Tab;
   onTab: (tab: Tab) => void;
-  onOpen: (id: string) => void;
+  onOpen: (id: string, list: List) => void;
   onClearFilters: () => void;
 };
 
-/** Where a row opened from the chart comes to rest, in pixels below the top of the screen. */
+/** Where a row opened from the chart comes to rest, in pixels below the top of the screen; lower beside the lineup. */
 const ROW_AT = 160;
+const WIDE_ROW_AT = 300;
+const ROWS: Record<List, string> = { lineup: 'table[aria-label$=" lineup"] [data-player]', players: 'table[aria-label="Players"] [data-player]' };
 
 /**
  * The page's price chart, given who the search and filters leave, and the way from it to a player's panel.
  * `leftOut` says whether the chart has players it doesn't draw.
  */
-export function usePriceChart({ rootRef, tab, onTab, onOpen, onClearFilters, source, byPosition, editable = true, ...chart }: Options) {
+export function usePriceChart({ rootRef, wide, tab, onTab, onOpen, onClearFilters, source, byPosition, editable = true, ...chart }: Options) {
   const lineupKey = [...chart.lineup].join();
   const drawing = useMemo(() => priceChart(chartPlayers(chart.players, source), chart.lineup, byPosition), [chart.players, source, lineupKey, byPosition]);
   const memory: PriceChartProps["memory"] = useRef(new Map());
-  const [target, setTarget] = useState<{ id: string; cleared: boolean } | null>(null);
+  const [target, setTarget] = useState<{ id: string; list: List; cleared: boolean } | null>(null);
   useEffect(() => {
     if (!target) return;
-    const row = [...rootRef.current?.querySelectorAll<HTMLElement>("[data-player]") ?? []].find((each) => each.dataset.player === target.id);
+    const row = [...rootRef.current?.querySelectorAll<HTMLElement>(ROWS[target.list]) ?? []].find((each) => each.dataset.player === target.id);
     if (!row && !target.cleared) {
       // The search or a filter is hiding the row.
       onClearFilters();
-      setTarget({ id: target.id, cleared: true });
+      setTarget({ ...target, cleared: true });
       return;
     }
     setTarget(null);
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
-    if (row) document.documentElement.scrollBy?.({ top: row.getBoundingClientRect().top - ROW_AT, behavior: still ? "auto" : "smooth" });
+    // Beside the players the lineup column stays put, so scrolling would not bring its row any closer.
+    if (row && !(wide && target.list === "lineup")) document.documentElement.scrollBy?.({ top: row.getBoundingClientRect().top - (wide ? WIDE_ROW_AT : ROW_AT), behavior: still ? "auto" : "smooth" });
   }, [target]);
 
   const edit = (id: string) => {
-    if (tab === "lineup" && !chart.lineup.has(id)) onTab("players");
-    onOpen(id);
-    setTarget({ id, cleared: false });
+    const list: List = chart.lineup.has(id) && (wide || tab === "lineup") ? "lineup" : "players";
+    if (!wide && tab === "lineup" && list === "players") onTab("players");
+    onOpen(id, list);
+    setTarget({ id, list, cleared: false });
   };
   return {
-    chart: (shown?: ReadonlySet<string>) => <PriceChart {...chart} chart={drawing} memory={memory} shown={shown} onEdit={editable ? edit : undefined} />,
+    chart: (shown?: ReadonlySet<string>) => <PriceChart {...chart} size={wide ? "large" : "small"} chart={drawing} memory={memory} shown={shown} onEdit={editable ? edit : undefined} />,
     leftOut: drawing?.leftOut ?? false,
   };
 }

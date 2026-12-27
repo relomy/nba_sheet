@@ -2,16 +2,16 @@ import { useSyncExternalStore } from "react";
 
 export type Sort<Key extends string = string> = { key: Key; direction: "asc" | "desc" };
 
-const PHONE = "(max-width: 700px)";
-const phoneQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(PHONE) : null);
-function watchPhone(changed: () => void): () => void {
-  const query = phoneQuery();
+const WIDE = "(min-width: 1100px)";
+const wideQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(WIDE) : null);
+function watchWide(changed: () => void): () => void {
+  const query = wideQuery();
   query?.addEventListener("change", changed);
   return () => query?.removeEventListener("change", changed);
 }
-const isPhone = () => phoneQuery()?.matches ?? false;
-/** Whether the page is as narrow as a phone, which changes the columns and not only their styling. */
-export const usePhone = () => useSyncExternalStore(watchPhone, isPhone);
+const isWide = () => wideQuery()?.matches ?? false;
+/** Whether the lineup and players sit side by side. Narrower pages, phones and tablets alike, give each a tab. */
+export const useWide = () => useSyncExternalStore(watchWide, isWide);
 
 /** Names sort A to Z first; numbers highest first. */
 export const firstDirection = (key: string): Sort["direction"] => (["player", "name", "team", "position", "opponent"].includes(key) ? "asc" : "desc");

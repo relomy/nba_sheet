@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import example from "../fixtures/synthetic-example-snapshot.json";
-import { changeBar, click, lineupNames, lineupTab, onPhone, playerNames, points, press, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
+import { changeBar, click, lineupNames, lineupTab, onPhone, onWide, playerNames, points, press, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
 
 beforeEach(resetPage);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -112,6 +112,7 @@ describe("the NBA lineup flow", () => {
 
     expect(screen.getByRole("alert").textContent).toBe("These locks and exclusions leave no legal eight-player lineup under the $50,000 cap.");
     expect(pressed("NBA view")).toBe("Players");
+    await click("Edit Tyrese Maxey");
     await click("Locked");
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -136,7 +137,7 @@ describe("the NBA lineup flow", () => {
     await press("Enter", { metaKey: true });
     await act(async () => { SolvingWorker.last!.onerror?.({ message: "boom" } as ErrorEvent); });
 
-    expect(screen.getByRole("alert").textContent).toBe("boom");
+    expect(screen.getByRole("alert").textContent).toBe("The optimizer stopped unexpectedly. Try again.");
   });
 });
 
@@ -155,9 +156,13 @@ describe("a solve that finishes late", () => {
     await click("Exclude");
     await click("Optimize");
     const stale = SolvingWorker.last!;
+    // Optimize showed Mine; the edit is made back among the players.
+    await tab("Players");
+    await click("Edit Cam Thomas");
     await click("Excluded");
     stale.finish();
 
+    await tab("Lineup");
     expect(lineupNames("Mine")).toEqual(before);
   });
 
@@ -309,19 +314,18 @@ describe("the Players tab", () => {
 
     expect(within(row()).getByText("In built-in lineup")).toBeDefined();
     expect(within(row()).getByRole("img", { name: "In 5 of the pipeline's top 5 lineups" }).textContent).toBe("5/5");
-    expect(screen.getByText("In 3 of the top 5 lineups")).toBeDefined();
   });
 
   it("sorts every desktop column both ways, names first ascending", async () => {
+    onWide();
     await startApp();
-    await tab("Players");
     await click("Player");
     expect(playerNames()[0]).toBe("Austin Reaves");
     await click("Salary");
     expect(playerNames()[0]).toBe("Nikola Jokic");
     await click("Salary");
     expect(playerNames()[0]).toBe("Brook Lopez");
-    for (const name of ["Position", "Team", "Points per $1K", "Projection", "Minutes", "Ownership", "Top lineups"]) expect(screen.getByRole("button", { name })).toBeDefined();
+    for (const name of ["Position", "Points per $1K", "Projection", "Minutes", "Ownership", "Top lineups"]) expect(screen.getByRole("button", { name })).toBeDefined();
   });
 
   it("offers a sort list on a phone", async () => {

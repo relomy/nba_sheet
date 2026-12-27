@@ -25,7 +25,7 @@ describe("the bottom card", () => {
     expect(progress()).not.toBeNull();
     expect(card().getByRole("button", { name: "Reset" })).toBeDefined();
     expect(card().getByRole("button", { name: "Cancel" })).toBeDefined();
-    expect(screen.getByText("Building your lineup…")).toBeDefined();
+    expect(await screen.findByText("Building your lineup…")).toBeDefined();
     expect(screen.queryByText("Make it yours")).toBeNull();
     expect(screen.queryByText("8 slots to fill")).toBeNull();
     const skeleton = [...document.querySelectorAll('[aria-hidden="true"] .lt-slot')].map((cell) => cell.textContent);

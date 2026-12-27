@@ -25,7 +25,8 @@ const UNREACHABLE = "Couldn't load the latest snapshot.";
 export function failureText(notice: string): string {
   const reason = notice.slice(UNREACHABLE.length).trim();
   if (!reason) return "Check your connection, then try again.";
-  return reason.startsWith("Unsupported snapshot schema") ? "The published file is a version this page can't read. Expected version 1." : reason;
+  // The parser's own words go to the console only.
+  return reason.startsWith("Unsupported snapshot schema") ? "The published file is a version this page can't read. Expected version 1." : "The published file can't be read.";
 }
 
 export async function fetchSnapshot(timeoutMs = 10_000): Promise<PublishedSnapshot> {
@@ -37,7 +38,8 @@ export async function fetchSnapshot(timeoutMs = 10_000): Promise<PublishedSnapsh
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     body = await response.json();
   } catch (caught) {
-    return failed(caught, UNREACHABLE);
+    // A body that is not JSON arrived, so the connection is not what to check.
+    return failed(caught, (caught as Error).name === "SyntaxError" ? `${UNREACHABLE} ${(caught as Error).message}` : UNREACHABLE);
   }
   try {
     return { status: "loaded", snapshot: parseSnapshot(body) };

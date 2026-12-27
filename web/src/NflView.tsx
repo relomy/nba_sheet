@@ -15,7 +15,7 @@ import { openingTab, TABS, type Tab } from "./OpenOn";
 import { Dock, NewerNotice } from "./Dock";
 import { newerNfl, useNewerData, type NflShown } from "./newer-data";
 import { fileOf, latestNfl, SOURCES, useNflFiles } from "./useNflFiles";
-import { usePhone } from "./table-parts";
+import { useWide } from "./table-parts";
 import "./nba.css";
 import "./nfl.css";
 
@@ -46,7 +46,7 @@ function useNow(active: boolean): number {
 
 /** Loads and shows both NFL sources, independent of the NBA page around it. */
 export function NflView({ active = true }: { active?: boolean }) {
-  const phone = usePhone();
+  const wide = useWide();
   const now = useNow(active);
   const { results, load, replace } = useNflFiles();
   const [chosen, setChosen] = useState(rememberedSlate);
@@ -91,10 +91,10 @@ export function NflView({ active = true }: { active?: boolean }) {
     const target = refocus.current;
     if (!target) return;
     refocus.current = null;
-    /* The tabs are in the header, outside this view, when there is one. */
-    (rootRef.current?.querySelector<HTMLElement>(target) ?? document.querySelector<HTMLElement>(target))?.focus({ preventScroll: true });
+    /* The tabs are in the header, outside this view, when there is one. A slate with no lineup may have neither. */
+    (rootRef.current?.querySelector<HTMLElement>(target) ?? document.querySelector<HTMLElement>(target) ?? slateButton.current)?.focus({ preventScroll: true });
   });
-  const focusTabs = () => { refocus.current = '[aria-label="NFL view"] [aria-pressed="true"]'; };
+  const focusTabs = () => { refocus.current = wide ? '[aria-label="Lineup shown"] [aria-pressed="true"]' : '[aria-label="NFL view"] [aria-pressed="true"]'; };
 
   const choose = (key: string) => {
     setChosen(key);
@@ -126,7 +126,7 @@ export function NflView({ active = true }: { active?: boolean }) {
   const slateButton = useRef<HTMLButtonElement>(null);
 
   return <section ref={rootRef} className="nfl-view sheet-view" aria-label="NFL projections">
-    {!noSlate && <InHeader slot="tabs" active={active}>{tabs}</InHeader>}
+    {!noSlate && !wide && <InHeader slot="tabs" active={active}>{tabs}</InHeader>}
     <InHeader slot="line" active={active}>
       <div className="sheet-fresh">
         <NflSlatePicker value={current} results={results} now={now} onChange={choose} onRetry={() => load("showdown")} triggerRef={slateButton} />
@@ -138,7 +138,7 @@ export function NflView({ active = true }: { active?: boolean }) {
     </InHeader>
     {allStarted && <Notice>No upcoming Showdown games in the latest data.</Notice>}
     <p className="sr-only" role="status">{slow ? `Loading ${NFL_LABELS[source]} projections…` : ""}</p>
-    {slow && <LineupLoading slots={slotNames(CONTESTS[source === "showdown" ? "nfl-showdown" : "nfl-main"])} tab={tab} />}
+    {slow && <LineupLoading slots={slotNames(CONTESTS[source === "showdown" ? "nfl-showdown" : "nfl-main"])} tab={tab} wide={wide} />}
     {noSlate && <div className="lineup-page">
       {result?.status === "unpublished"
         ? <Say title={`No ${{ main: "main", mini: "other", showdown: "Showdown" }[source]} slate yet`} body="ETR's projections haven't been uploaded. Another slate may be ready.">
@@ -152,7 +152,7 @@ export function NflView({ active = true }: { active?: boolean }) {
     </div>}
     {slates.map((slate) => {
       const held = fileOf(results[slate.source])!;
-      return <NflSlateView key={slate.key} slate={slate} visible={slate.key === current} active={active} phone={phone} tab={tab} onTab={setTab}
+      return <NflSlateView key={slate.key} slate={slate} visible={slate.key === current} active={active} wide={wide} tab={tab} onTab={setTab}
         stamp={slateStamp(held, slate.key)} example={results[slate.source]?.status === "example"} dock={dock}
         onChanged={(value) => report(slate.key, value)} />;
     })}

@@ -10,7 +10,9 @@ import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
 import "@fontsource-variable/geist";
 import "./style.css";
 
-const REJECTED = "That file isn't a valid snapshot. Your lineup hasn't changed.";
+const INVALID = "That file isn't a valid snapshot.";
+const OTHER_VERSION = "That file is a version this page can't read.";
+const otherVersion = (value: unknown) => typeof value === "object" && value !== null && "schemaVersion" in value && value.schemaVersion !== 1;
 
 /** The published snapshot as it is now, for the newer-data check; a failure or an example is no answer. */
 const latestSnapshot = () => fetchSnapshot().then((result) => (result.status === "loaded" ? result.snapshot : null));
@@ -78,13 +80,19 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
 
   useEffect(() => { document.title = `${view.toUpperCase()} lineup`; }, [view]);
 
+  /** Says why a file was turned down; the parser's reason goes to the console. */
+  const reject = (message: string, cause: unknown) => {
+    console.error("SNAPSHOT_IMPORT_FAILED", cause);
+    setError(snapshot ? `${message} Your lineup hasn't changed.` : message);
+  };
+
   const loadSnapshot = (value: unknown) => {
     try {
       const next = parseSnapshot(value);
       showSnapshot(next);
       return next;
-    } catch {
-      setError(REJECTED);
+    } catch (caught) {
+      reject(otherVersion(value) ? OTHER_VERSION : INVALID, caught);
     }
   };
 
@@ -101,7 +109,7 @@ function App({ firstRequest }: { firstRequest: Promise<PublishedSnapshot> }) {
       // Import is at the bottom of the page; the new slate starts at the top.
       document.documentElement.scrollTop = 0;
       setImported(`Imported ${next.slate.name}.`);
-    } catch { setError(REJECTED); }
+    } catch (caught) { reject(INVALID, caught); }
   };
 
   const clearSnapshot = () => {

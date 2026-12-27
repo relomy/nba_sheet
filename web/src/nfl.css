@@ -2,17 +2,6 @@
 .sport-nfl .page-wrap{padding:4px var(--gutter) calc(var(--dock-h,0px) + 26px + env(safe-area-inset-bottom))}
 .dock-slot{display:contents}
 .nfl-nw{white-space:nowrap}
-.sheet-table td .nfl-ctag{flex:none;padding:0 4px;border:1px solid var(--control);border-radius:4px;color:var(--text);font-style:normal;font-size:11px;font-weight:700;line-height:14px}
-@media(min-width:701px){
-.nfl-body .nba-legend{padding-top:0}
-}
-.sheet-pos[data-pos="QB"]{color:var(--pos-qb)}
-.sheet-pos[data-pos="RB"]{color:var(--pos-rb)}
-.sheet-pos[data-pos="WR"]{color:var(--pos-wr)}
-.sheet-pos[data-pos="TE"]{color:var(--pos-te)}
-.sheet-pos[data-pos="DST"]{color:var(--pos-dst)}
-.sheet-pos[data-pos="K"]{color:var(--pos-k)}
 @media(max-width:700px){
 .sport-nfl .page-wrap{padding:0 0 calc(var(--dock-h,0px) + 24px + env(safe-area-inset-bottom))}
-.nfl-body .nba-legend{margin:0 14px}
 }

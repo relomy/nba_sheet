@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Tab } from "./OpenOn";
 import "./price-chart.css";
 import "./skeleton.css";
+import { Sides } from "./Sides";
 
 const block = (width: number, height: number) => <span className="sk-block" style={{ width, height }} />;
 
@@ -43,33 +44,40 @@ export function SkeletonLineup({ slots, head = "Slot" }: { slots: readonly strin
   </table>;
 }
 
+/** Where the empty chart's line and dots go, as the real chart sizes them. */
+const CHARTS = {
+  small: { height: 100, line: 60, dots: CHART_DOTS, r: 3.1 },
+  large: { height: 236, line: 130, dots: 34, r: 4 },
+};
+
 /** The chart before there is anyone to put on it: its line, with dots waiting. */
-function SkeletonChart() {
+function SkeletonChart({ size = "small" }: { size?: keyof typeof CHARTS }) {
+  const { height, line, dots, r } = CHARTS[size];
   const svg = useRef<SVGSVGElement>(null);
   const [width, setWidth] = useState(362);
   useLayoutEffect(() => { setWidth(svg.current?.clientWidth || 362); }, []);
-  return <div className="price-chart pc-small sk-chart" aria-hidden="true">
-    <svg ref={svg} viewBox={`0 0 ${width} 100`}>
-      <line className="pc-line" x1={12} x2={width - 12} y1={60} y2={60} />
-      {Array.from({ length: CHART_DOTS }, (_, index) =>
-        <circle key={index} cx={22 + (index * (width - 44)) / (CHART_DOTS - 1)} cy={60} r={3.1} style={{ animationDelay: `${index * 55}ms` }} />)}
+  return <div className={`price-chart pc-${size} sk-chart`} aria-hidden="true">
+    <svg ref={svg} viewBox={`0 0 ${width} ${height}`}>
+      <line className="pc-line" x1={12} x2={width - 12} y1={line} y2={line} />
+      {Array.from({ length: dots }, (_, index) =>
+        <circle key={index} cx={22 + (index * (width - 44)) / (dots - 1)} cy={line} r={r} style={{ animationDelay: `${index * 55}ms` }} />)}
     </svg>
   </div>;
 }
 
+const PlayerRows = () => <SkeletonLineup head="Pos" slots={Array<string>(9).fill("")} />;
+
 /** The page that is coming, before its data: everything in the place the real page has it. */
-export function LineupLoading({ slots, tab }: { slots: readonly string[]; tab: Tab }) {
-  return <div className="lineup-page viewing-builtin">
-    {tab === "players"
-      ? <><SkeletonChart /><SkeletonLineup head="Pos" slots={Array<string>(9).fill("")} /></>
-      : <>
-        <div className="duo" aria-hidden="true">
-          <span className="duo-tab duo-on">Built-in<span className="duo-total"><SkeletonTotal /></span></span>
-          <span className="duo-tab">Mine<span className="duo-total"><span className="duo-none">not built yet</span></span></span>
-        </div>
-        <div className="meta" aria-hidden="true">{block(120, 11)}</div>
-        <SkeletonChart />
-        <SkeletonLineup slots={slots} />
-      </>}
+export function LineupLoading({ slots, tab, wide }: { slots: readonly string[]; tab: Tab; wide: boolean }) {
+  const players = <div className="lineup-page"><SkeletonChart size={wide ? "large" : "small"} /><PlayerRows /></div>;
+  const lineup = <div className="lineup-page viewing-builtin">
+    <div className="duo" aria-hidden="true">
+      <span className="duo-tab duo-on">Built-in<span className="duo-total"><SkeletonTotal /></span></span>
+      <span className="duo-tab">Mine<span className="duo-total"><span className="duo-none">not built yet</span></span></span>
+    </div>
+    <div className="meta" aria-hidden="true">{block(120, 11)}</div>
+    {!wide && <SkeletonChart />}
+    <SkeletonLineup slots={slots} />
   </div>;
+  return wide ? <Sides left={lineup} right={players} /> : tab === "players" ? players : lineup;
 }

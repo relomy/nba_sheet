@@ -71,20 +71,26 @@ describe("useSolver", () => {
     expect(result.current.message).toBe("No lineup fits.");
   });
 
-  it("reports a worker error and terminates the worker", () => {
+  it("reports a worker error in plain words and terminates the worker", () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
     const { result, workers } = setup();
     act(() => result.current.solve());
     workers[0].fail("boom");
 
     expect(result.current.status).toBe("error");
-    expect(result.current.message).toBe("boom");
+    expect(result.current.message).toBe("The optimizer stopped unexpectedly. Try again.");
+    expect(console.error).toHaveBeenCalledWith("boom");
     expect(workers[0].terminated).toBe(true);
   });
 
-  it("falls back to a default message when the worker error has none", () => {
+  it("says the same when the solve throws inside the worker", () => {
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const { result, workers } = setup();
     act(() => result.current.solve());
-    workers[0].fail("");
+    workers[0].reply({ requestId: "1", kind: "error", detail: "TypeError: x is undefined" });
+
+    expect(result.current.status).toBe("error");
+    expect(logged).toHaveBeenCalledWith("TypeError: x is undefined");
 
     expect(result.current.message).toBe("The optimizer stopped unexpectedly. Try again.");
   });

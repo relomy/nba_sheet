@@ -1,10 +1,12 @@
 import "./player-list.css";
 
 /** The column headings of the phone's player list; `children` are the sortable ones after the count. */
+export const playerCount = (count: number) => `${count} ${count === 1 ? "player" : "players"}`;
+
 export function ListHead({ count, children }: { count: number; children: React.ReactNode }) {
   return <>
     <th role="columnheader" scope="col">Pos</th>
-    <th role="columnheader" scope="col">{count} {count === 1 ? "player" : "players"}</th>
+    <th role="columnheader" scope="col">{playerCount(count)}</th>
     {children}
   </>;
 }

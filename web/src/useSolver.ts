@@ -6,6 +6,9 @@ type SolveMessage = { requestId: string; kind: "success"; result: { picks: Lineu
   | { requestId: string; kind: "infeasible" | "error"; detail: string };
 type SolveState = { status: "idle" | "solving" | "error" | "infeasible"; message?: string };
 
+/** What a crash says, whatever threw: the raw text is for the console. */
+const CRASHED = "The optimizer stopped unexpectedly. Try again.";
+
 const defaultWorker = () => new Worker(new URL("./solver.worker.ts", import.meta.url), { type: "module" });
 
 /** Owns the browser solve lifecycle: one worker per request, stale replies dropped, cleanup on unmount. */
@@ -36,15 +39,19 @@ export function useSolver(players: Player[], { onSolved, contest, createWorker =
       if (message.kind === "success") {
         onSolved(message.result.picks);
         setState({ status: "idle" });
+      } else if (message.kind === "infeasible") {
+        setState({ status: "infeasible", message: message.detail });
       } else {
-        setState({ status: message.kind, message: message.detail });
+        console.error(message.detail);
+        setState({ status: "error", message: CRASHED });
       }
     };
     worker.onerror = (event) => {
       if (requestId !== String(requestRef.current)) return;
       worker.terminate();
       workerRef.current = null;
-      setState({ status: "error", message: event.message || "The optimizer stopped unexpectedly. Try again." });
+      console.error(event.message);
+      setState({ status: "error", message: CRASHED });
     };
     worker.postMessage({ players, requestId, contest });
   };

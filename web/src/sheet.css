@@ -1,6 +1,7 @@
-/* The page pieces both sports share: controls and the wide screen's table. */
+/* The page pieces both sports share: the players' search and filters. */
 .sheet-view{container-type:inline-size;font-variant-numeric:tabular-nums;line-height:1.35}
 .sheet-controls{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding-bottom:4px}
+.sheet-filters{display:contents}
 .sheet-search{position:relative;display:flex;flex:1 1 160px;min-width:0;max-width:320px;color:var(--subtle-text)}
 .sheet-search svg{position:absolute;left:12px;top:14px}
 .sheet-search input{width:100%;height:44px;padding:0 8px 0 36px;border:1px solid transparent;border-radius:10px;background:var(--surface);color:var(--text);font-size:14px}
@@ -11,36 +12,15 @@
 .sheet-chips span{display:block;padding:5px 9px;border-radius:99px;color:var(--muted-text);font-size:12.5px;font-weight:600}
 .sheet-chips button[aria-pressed="true"] span{background:var(--text);color:var(--page)}
 .sheet-note{margin:0;padding:0 0 10px;color:var(--muted-text);font-size:12px}
-.sheet-scroll{overflow-x:auto}
-.sheet-table{width:100%;border-collapse:collapse;text-align:right}
-.sheet-table th{padding:0;background:var(--surface);color:var(--muted-text);font-size:12px;font-weight:600;vertical-align:middle}
-.sheet-table th button{width:100%;min-height:44px;padding:0 6px;border:0;background:none;color:inherit;font-size:12px;font-weight:600;line-height:1.25;text-align:right}
-.sheet-table th small{display:block;color:var(--subtle-text);font-size:11px;font-weight:500}
-.sheet-table td{padding:8px 6px;border-bottom:1px solid var(--hairline);font-size:14px;white-space:nowrap}
-.sheet-table td small{display:block;margin-top:1px;color:var(--subtle-text);font-size:12px}
-/* A player's second line wraps its badge to a third line rather than run under the next column; the tip-off stays whole. */
-.sheet-table td small.nba-sub{white-space:normal}
 .nba-tip{white-space:nowrap}
-.sheet-table .sheet-who,.sheet-table .sheet-text{text-align:left}
-.sheet-table .sheet-who button,.sheet-table .sheet-text button{text-align:left}
-.sheet-table th:first-child button,.sheet-table td:first-child{padding-left:14px}
-.sheet-table th:last-child button,.sheet-table td:last-child{padding-right:14px}
-.sheet-table th .sheet-sorted{color:var(--accent-color)}
-.sheet-table td .sheet-sorted{font-weight:700}
 .sheet-name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:620}
 .sheet-name-short{display:none}
 .sheet-name-short b{font-weight:inherit}
-.sheet-pos{font-weight:700;color:var(--muted-text)}
-.sheet-who .sheet-pos{margin-right:5px}
 .sheet-view :is(button,select,summary):focus-visible,.sheet-search input:focus-visible{outline:2px solid var(--accent-color);outline-offset:-2px}
-@media(min-width:701px){.sheet-controls{padding-bottom:12px}}
-/* In between, the name gives way first so every column stays on screen. */
-@media(min-width:701px) and (max-width:999px){.sheet-table .sheet-name{max-width:clamp(130px,20vw,260px)}.sheet-table td,.sheet-table th button{padding-left:4px;padding-right:4px}}
-/* Wide enough for every column to get an even share beside a capped player column. */
-@media(min-width:1000px){.sheet-table{table-layout:fixed}.sheet-table th.sheet-who{width:280px}}
-@media(max-width:700px){
-.app-shell .page-wrap{padding-left:0;padding-right:0;padding-top:0}
-.sheet-view{padding-bottom:4px}
+@media(max-width:700px){.app-shell .page-wrap{padding-left:0;padding-right:0;padding-top:0}}
+/* Below the two columns, phones and tablets share one layout: a centred column. */
+@media(max-width:1099px){
+.sheet-view{max-width:640px;margin:0 auto;padding-bottom:4px}
 .sheet-note{padding-left:14px;padding-right:14px}
 }
 @container (max-width:385px){

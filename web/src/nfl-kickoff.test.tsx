@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chooseSlate, slateButton, slateRows } from "./slate-menu-helpers";
 import main from "../fixtures/synthetic-nfl-main.json";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
-import { SolvingWorker } from "./nba-test-helpers";
+import { onWide, SolvingWorker } from "./nba-test-helpers";
 import { parseNflFile } from "./nfl";
 import { gameLabel, nflSlate, showdownKey } from "./nfl-lineup";
 import { NflView } from "./NflView";
@@ -122,10 +122,9 @@ describe("kickoff times on Main rows", () => {
   });
 
   it("puts the time after the opponent on a wide screen", async () => {
+    onWide();
     files["/api/nfl/main"] = withRows(main, sunday);
     await show();
-    await tab("Players");
-    const row = screen.getAllByTitle(QB.player)[0].closest("tr")!;
-    expect(within(row).getByText(/^(vs|@) \w+ · 4:25 PM$/)).toBeTruthy();
+    expect(secondLine("Players", QB.player)).toMatch(/(vs|@) \w+ 4:25p$/);
   });
 });

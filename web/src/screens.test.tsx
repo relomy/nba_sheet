@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import main from "../fixtures/synthetic-nfl-main.json";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
-import { onPhone, SolvingWorker } from "./nba-test-helpers";
+import { onPhone, onWide, SolvingWorker } from "./nba-test-helpers";
 import { NflView } from "./NflView";
 import { chooseSlate, slateMenu } from "./slate-menu-helpers";
 
@@ -71,6 +71,14 @@ describe("NFL without a file", () => {
     expect(tabs()).not.toBeNull();
   });
 
+  it("says a file it can't parse can't be read, without the parser's words", async () => {
+    files["/api/nfl/main"] = uploaded({ ...main, source: "showdown" });
+    await show();
+
+    expect(screen.getByRole("alert").textContent).toBe("Couldn't load the projectionsThe published file can't be read.");
+    expect(console.error).toHaveBeenCalledWith("NFL_LOAD_FAILED", expect.any(Object));
+  });
+
   it("says a file of another version can't be read", async () => {
     files["/api/nfl/main"] = uploaded({ ...main, version: 2 });
     await show();
@@ -111,6 +119,18 @@ describe("NFL without a built-in lineup", () => {
     expect(message("status", "A lineup can't be built")).toBe(`A lineup can't be built${main.players[0].player} is listed twice with the same position and team.`);
     expect(screen.getByRole("button", { name: "See players" })).toBeDefined();
     expect(screen.queryByRole("group", { name: "Lineup shown" })).toBeNull();
+    expect(screen.getByText("Slate details")).toBeDefined();
+  });
+
+  it("shows the reason on the left of the players on a wide screen, with Slate details and no way elsewhere", async () => {
+    onWide();
+    files["/api/nfl/main"] = uploaded({ ...main, players: [...main.players, main.players[0]] });
+    await show();
+
+    expect(message("status", "A lineup can't be built")).toContain("listed twice with the same position and team.");
+    expect(screen.getByText("Slate details")).toBeDefined();
+    expect(screen.getByRole("table", { name: "Players" })).toBeDefined();
+    expect(screen.queryByRole("button", { name: "See players" })).toBeNull();
   });
 
   it("says ETR sent no captain numbers for a game", async () => {

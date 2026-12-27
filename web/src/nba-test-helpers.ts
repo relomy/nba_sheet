@@ -52,6 +52,19 @@ export async function startApp(snapshot?: unknown) {
 
 export const onPhone = () => vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(max-width: 700px)", addEventListener: () => {}, removeEventListener: () => {} }));
 
+/** A window 1100px wide or wider until `narrow()` or `widen()` says otherwise. */
+export function onWide() {
+  let wide = true;
+  const listeners = new Set<() => void>();
+  vi.stubGlobal("matchMedia", (query: string) => ({
+    get matches() { return wide && query === "(min-width: 1100px)"; },
+    addEventListener: (_: string, listener: () => void) => listeners.add(listener),
+    removeEventListener: (_: string, listener: () => void) => listeners.delete(listener),
+  }));
+  const set = (next: boolean) => act(async () => { wide = next; listeners.forEach((listener) => listener()); });
+  return { narrow: () => set(false), widen: () => set(true) };
+}
+
 export const click = (name: string | RegExp) => act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
 /** "Lineup" and "Players" also name choices in slate details, so a tab is picked from its own switch. */
 export const tab = (name: "Lineup" | "Players") => act(async () => { fireEvent.click(within(screen.getByRole("group", { name: "NBA view" })).getByRole("button", { name })); });
