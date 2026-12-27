@@ -14,6 +14,17 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
 export type Sport = "nba" | "nfl";
 const SPORTS: [Sport, string][] = [["nba", "NBA"], ["nfl", "NFL"]];
 
+const STORE = "open-sport";
+
+/** The sport last chosen, NBA until one has been. */
+export function rememberedSport(): Sport {
+  try { return localStorage.getItem(STORE) === "nfl" ? "nfl" : "nba"; } catch { return "nba"; }
+}
+
+export function rememberSport(sport: Sport) {
+  try { localStorage.setItem(STORE, sport); } catch { /* The choice still holds for this visit. */ }
+}
+
 /** The parts of the header that belong to the sport on screen. */
 type Slot = "tabs" | "line";
 type Header = { theme: "light" | "dark"; onThemeChange: () => void; slots: Partial<Record<Slot, HTMLElement>> };

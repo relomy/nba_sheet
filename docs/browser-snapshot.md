@@ -228,6 +228,11 @@ Data is newer only if it is later **and** different, so a run or fetch that repu
   so when there are any.
 - NFL file: later means a later `time`, and content is the players. Each source is compared with its own.
 
+## Sport
+
+The page opens on the sport last chosen in this browser, NBA when none has been saved or storage is unavailable.
+Opening on NFL asks for no NBA data until NBA is chosen.
+
 ## NBA pages
 
 NBA has two tabs. **Lineup** (the default) switches between **Built-in**, the published recommendation, and **Mine**,
