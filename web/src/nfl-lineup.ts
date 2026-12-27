@@ -31,12 +31,6 @@ export const sourceOf = (key: string): NflSource => (key === MAIN_KEY ? "main" :
 const kickoffTimes = (name: string, players: NflPlayer[]): number[] =>
   players.filter((row) => slateOf(row) === name).map((row) => Date.parse(text(row.kickoff))).filter((time) => !Number.isNaN(time));
 
-/** The kickoff of the slate's first game; none when no row has a kickoff. */
-export const firstKickoff = (name: string, players: NflPlayer[]): number | undefined => {
-  const times = kickoffTimes(name, players);
-  return times.length ? Math.min(...times) : undefined;
-};
-
 /** The kickoff of the slate's last game; none when no row has a kickoff. */
 export const lastKickoff = (name: string, players: NflPlayer[]): number | undefined => {
   const times = kickoffTimes(name, players);
@@ -56,22 +50,28 @@ export const gameStarted = (game: string, players: NflPlayer[], now: number): bo
   return kickoff !== undefined && Date.parse(kickoff) <= now;
 };
 
-/**
- * A slate's name: its two teams, alphabetically, when its players come from exactly two, then the kickoff in ET
- * when the file has it ("LAR / SEA · Fri 8:15 PM ET"); else ETR's own name. Given display options, a started game is
- * "LAR / SEA · Started", with no time, and on a phone an upcoming one is short: "LAR / SEA · 8:15p".
- */
-export function gameLabel(game: string, players: NflPlayer[] = [], display?: { now: number; phone: boolean }): string {
-  const rows = players.filter((row) => slateOf(row) === game);
-  const teams = [...new Set(rows.map((row) => text(row.team).trim()).filter(Boolean))].sort();
-  const phone = display?.phone ?? false;
-  const started = display !== undefined && gameStarted(game, players, display.now);
-  if (teams.length !== 2) return [game || "No slate", started ? "Started" : ""].filter(Boolean).join(" · ");
-  const matchup = teams.join(" / ");
-  if (started) return `${matchup} · Started`;
-  const kickoff = tipoffText(kickoffIn(game, players), { days: !phone, short: phone });
-  const time = kickoff && (phone ? kickoff : `${kickoff} ET`);
-  return [matchup, time].filter(Boolean).join(" · ");
+/** A game's two teams, alphabetically; null unless its players come from exactly two. */
+function teamsOf(game: string, players: NflPlayer[]): string | null {
+  const teams = [...new Set(players.filter((row) => slateOf(row) === game).map((row) => text(row.team).trim()).filter(Boolean))].sort();
+  return teams.length === 2 ? teams.join(" / ") : null;
+}
+
+/** A game's two teams when it has them, else ETR's own name. */
+export const gameName = (game: string, players: NflPlayer[] = []): string => teamsOf(game, players) ?? (game || "No slate");
+
+/** A slate's name, with a game's kickoff in ET when the file has it: "LAR / SEA · Fri 8:15 PM ET". */
+export function gameLabel(game: string, players: NflPlayer[] = []): string {
+  const name = gameName(game, players);
+  const kickoff = teamsOf(game, players) ? tipoffText(kickoffIn(game, players), { days: true, short: false }) : "";
+  return kickoff ? `${name} · ${kickoff} ET` : name;
+}
+
+/** When the slate's first game kicks off; none when no row of it has a kickoff. Main's rows are the whole file. */
+export function slateStart(key: string, players: NflPlayer[]): string | undefined {
+  const kind = sourceOf(key);
+  const rows = kind === "main" ? players : players.filter((row) => slateOf(row) === key.slice((kind === "mini" ? miniKey("") : showdownKey("")).length));
+  const times = rows.map((row) => text(row.kickoff)).filter((time) => !Number.isNaN(Date.parse(time)));
+  return times.sort((a, b) => Date.parse(a) - Date.parse(b))[0];
 }
 
 const number = (value: NflValue | undefined) => (typeof value === "number" ? value : Number.NaN);
@@ -114,9 +114,9 @@ export function nflSlate(file: NflFile, key: string): NflSlate {
     // "." is encoded out of every ID, so a numbered duplicate can't collide with a real one.
     return playerOf(row, earlier ? `${id}.${earlier}` : id, showdown);
   });
-  const problem = duplicate ? `${duplicate} is listed twice with the same position and team, so no lineup can be built.`
-    : showdown && !game ? "ETR sent these players without a game, so no lineup can be built."
-    : showdown && !players.some((player) => player.captainValue) ? "ETR sent no captain numbers for this game, so no lineup can be built."
+  const problem = duplicate ? `${duplicate} is listed twice with the same position and team.`
+    : showdown && !game ? "ETR sent these players without a game."
+    : showdown && !players.some((player) => player.captainValue) ? "ETR sent no captain numbers for this game."
     : null;
   return {
     key, label: showdown ? gameLabel(game, file.players) : kind === "mini" ? game : "Main slate", source: file.source, contest: showdown ? "nfl-showdown" : "nfl-main",

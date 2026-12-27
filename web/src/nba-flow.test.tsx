@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import example from "../fixtures/synthetic-example-snapshot.json";
-import { changeBar, click, lineupNames, onPhone, playerNames, points, press, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
+import { changeBar, click, lineupNames, lineupTab, onPhone, onWide, playerNames, points, press, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
 
 beforeEach(resetPage);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -24,7 +24,7 @@ describe("the NBA lineup flow", () => {
     expect(changeBar()).toBe("");
     expect(screen.getByText("Example data")).toBeDefined();
     await click("Mine");
-    expect(screen.getByText("You haven't built a lineup yet")).toBeDefined();
+    expect(screen.getByText("Make it yours")).toBeDefined();
     await click("Choose players");
     expect(pressed("NBA view")).toBe("Players");
   });
@@ -48,7 +48,8 @@ describe("the NBA lineup flow", () => {
     const mine = lineupNames("Mine");
     expect(mine).toContain("Derrick White");
     expect(mine).not.toContain("Austin Reaves");
-    expect(screen.getByText(/^Mine is [\d.]+ points (higher|lower), using your projections\.$/)).toBeDefined();
+    expect(screen.getByText(/Mine is [\d.]+ points (higher|lower), using your projections\.$/)).toBeDefined();
+    expect(lineupTab("Mine")).toMatch(/^Mine[\d.]+[+−][\d.]+$/);
     expect(screen.getByText("Out:").closest("p")!.textContent).toContain("A. Reaves");
     const fresh = mine.filter((name) => !BUILT_IN.includes(name));
     expect(screen.getAllByText("New", { selector: "em" })).toHaveLength(fresh.length);
@@ -65,7 +66,7 @@ describe("the NBA lineup flow", () => {
     expect(changeBar()).toBe("");
     expect(points()).toBe("254.3");
     await click("Mine");
-    expect(screen.getByText("You haven't built a lineup yet")).toBeDefined();
+    expect(screen.getByText("Make it yours")).toBeDefined();
   });
 
   it("says when every change has been undone, offering only Reset", async () => {
@@ -91,14 +92,13 @@ describe("the NBA lineup flow", () => {
 
     expect(lineupNames("Built-in")).toEqual(BUILT_IN);
     const row = screen.getByRole("button", { name: "Edit Austin Reaves" }).closest("tr")!;
-    expect(within(row).getByText("Excluded", { selector: "em" })).toBeDefined();
     expect(within(row).getByRole("img", { name: "Excluded" })).toBeDefined();
     expect(points()).toBe("254.3");
 
     await optimize();
 
     expect(lineupNames("Mine")).not.toContain("Austin Reaves");
-    expect(screen.getByText(/^Mine is [\d.]+ points lower\.$/)).toBeDefined();
+    expect(screen.getByText(/Mine is [\d.]+ points lower\.$/)).toBeDefined();
   });
 
   it("explains when no legal lineup fits, until something changes", async () => {
@@ -112,6 +112,7 @@ describe("the NBA lineup flow", () => {
 
     expect(screen.getByRole("alert").textContent).toBe("These locks and exclusions leave no legal eight-player lineup under the $50,000 cap.");
     expect(pressed("NBA view")).toBe("Players");
+    await click("Edit Tyrese Maxey");
     await click("Locked");
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -136,7 +137,7 @@ describe("the NBA lineup flow", () => {
     await press("Enter", { metaKey: true });
     await act(async () => { SolvingWorker.last!.onerror?.({ message: "boom" } as ErrorEvent); });
 
-    expect(screen.getByRole("alert").textContent).toBe("boom");
+    expect(screen.getByRole("alert").textContent).toBe("The optimizer stopped unexpectedly. Try again.");
   });
 });
 
@@ -155,9 +156,13 @@ describe("a solve that finishes late", () => {
     await click("Exclude");
     await click("Optimize");
     const stale = SolvingWorker.last!;
+    // Optimize showed Mine; the edit is made back among the players.
+    await tab("Players");
+    await click("Edit Cam Thomas");
     await click("Excluded");
     stale.finish();
 
+    await tab("Lineup");
     expect(lineupNames("Mine")).toEqual(before);
   });
 
@@ -169,7 +174,7 @@ describe("a solve that finishes late", () => {
     stale.finish();
     await click("Mine");
 
-    expect(screen.getByText("You haven't built a lineup yet")).toBeDefined();
+    expect(screen.getByText("Make it yours")).toBeDefined();
   });
 
   it("does not scroll the NFL page", async () => {
@@ -309,19 +314,18 @@ describe("the Players tab", () => {
 
     expect(within(row()).getByText("In built-in lineup")).toBeDefined();
     expect(within(row()).getByRole("img", { name: "In 5 of the pipeline's top 5 lineups" }).textContent).toBe("5/5");
-    expect(screen.getByText("In 3 of the top 5 lineups")).toBeDefined();
   });
 
   it("sorts every desktop column both ways, names first ascending", async () => {
+    onWide();
     await startApp();
-    await tab("Players");
     await click("Player");
     expect(playerNames()[0]).toBe("Austin Reaves");
     await click("Salary");
     expect(playerNames()[0]).toBe("Nikola Jokic");
     await click("Salary");
     expect(playerNames()[0]).toBe("Brook Lopez");
-    for (const name of ["Position", "Team", "Points per $1K", "Projection", "Minutes", "Ownership", "Top lineups"]) expect(screen.getByRole("button", { name })).toBeDefined();
+    for (const name of ["Position", "Points per $1K", "Projection", "Minutes", "Ownership", "Top lineups"]) expect(screen.getByRole("button", { name })).toBeDefined();
   });
 
   it("offers a sort list on a phone", async () => {
@@ -420,7 +424,7 @@ describe("remembering and saving", () => {
     expect(names).toEqual(["recommended-lineup.csv"]);
     expect((await blobs[0].text()).split("\n")[1]).toBe('"PG","Austin Reaves","LAL","SG/PG","7000","36.2"');
     writeText.mockRejectedValueOnce(new Error("denied"));
-    await click("Copy");
+    await click(/^Cop(y|ied)$/);
     expect(screen.getByText("Clipboard access was blocked. Use Export CSV to save the lineup.")).toBeDefined();
   });
 
@@ -432,25 +436,25 @@ describe("remembering and saving", () => {
   });
 
   it.each([
-    [2, "Updated 2h ago", null],
-    [49, "Stale · 2d old", "This snapshot's source timestamp is over 24 hours old. Verify the slate before using it."],
-    [-2, "Source time is ahead", "The source timestamp is ahead of this device clock; freshness could not be established."],
+    [2, "updated 2h ago", null],
+    [49, "2 days old", "This data is over a day old. Check the slate before you use it."],
+    [-2, "age unknown", "The data's time is ahead of this device's clock, so its age can't be worked out."],
   ])("labels a source updated %i hours ago", async (hours, label, warning) => {
     const updatedAt = new Date(Date.now() - hours * 3_600_000 - 60_000 * Math.sign(hours)).toISOString();
     await startApp({ ...example, snapshotId: "saved-aged", source: { ...example.source, updatedAt } });
 
     expect(screen.getByText(label)).toBeDefined();
     expect(screen.queryByText("Example data")).toBeNull();
-    if (warning) expect(screen.getByText(warning, { selector: ".sheet-banner" })).toBeDefined();
-    else expect(document.querySelector(".sheet-banner")).toBeNull();
+    if (warning) expect(screen.getByText(warning, { selector: ".strip span" })).toBeDefined();
+    else expect(document.querySelector(".strip")).toBeNull();
   });
 
   it("keeps the advice about aging data beside its update time, with no banner", async () => {
     const updatedAt = new Date(Date.now() - 20 * 3_600_000).toISOString();
     await startApp({ ...example, snapshotId: "saved-aging", source: { ...example.source, updatedAt } });
 
-    expect(screen.getByText("Aging · 20h old")).toBeDefined();
-    expect(document.querySelector(".sheet-banner")).toBeNull();
+    expect(screen.getByText("20h old")).toBeDefined();
+    expect(document.querySelector(".strip")).toBeNull();
     const advice = screen.getByText("The source timestamp is several hours old. Check for late news before relying on it.");
     expect(advice.parentElement!.firstChild!.textContent).toBe("Last update");
   });

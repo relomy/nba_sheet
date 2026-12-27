@@ -33,7 +33,7 @@ Open the Vite URL printed in the terminal. The app uses the included synthetic s
 
 ## Current dashboard
 
-The NBA page is two tabs, Lineup and Players, described in [browser-snapshot.md](browser-snapshot.md#nba-pages);
+The NBA page is a Lineup and a Players list, side by side on wide screens and two tabs below 1100 px, described in [browser-snapshot.md](browser-snapshot.md#nba-pages);
 it replaces the recommendation overview and the separate optimizer page this first slice led to. The bundled
 recommendation is explicitly synthetic and only exercises the display and comparison flow; it is not a pipeline
 recommendation. Real snapshot provenance and source time are still needed to validate pipeline parity. The JSON

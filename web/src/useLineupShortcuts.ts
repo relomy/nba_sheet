@@ -5,6 +5,8 @@ export function useLineupShortcuts({ enabled, onSearch, onSolve }: { enabled: bo
   useEffect(() => {
     if (!enabled) return;
     const onKeyDown = (event: KeyboardEvent) => {
+      // An open sheet has the keyboard to itself.
+      if ((event.target as HTMLElement).closest?.('[role="dialog"]')) return;
       const typing = ["INPUT", "TEXTAREA", "SELECT"].includes((event.target as HTMLElement).tagName);
       if (event.key === "/" && !event.metaKey && !event.ctrlKey && !event.altKey && !typing) {
         event.preventDefault();

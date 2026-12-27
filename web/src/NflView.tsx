@@ -1,8 +1,13 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { NFL_LABELS, nflSlates } from "./nfl";
-import { gameStarted, nflSlate, sourceOf } from "./nfl-lineup";
+import { NFL_LABELS, nflSlates, type NflPlayer } from "./nfl";
+import { CONTESTS, slotNames } from "./contests";
+import { LineupLoading, SkeletonLine, useSlow } from "./LineupSkeleton";
+import { failureText } from "./load-failure";
+import { Notice, Say } from "./Say";
+import { gameStarted, nflSlate, showdownKey, slateStart, sourceOf } from "./nfl-lineup";
+import { startText } from "./nba";
 import { currentSlate, losesChanges, rememberedSlate, rememberSlate, slateKeys, slateStamp } from "./nfl-slates";
-import { Segmented } from "./AppHeader";
+import { InHeader, Segmented, ThemeFoot } from "./AppHeader";
 import { NflSlatePicker } from "./NflSlatePicker";
 import { NflSlateView } from "./NflSlateView";
 import { stampText, type NflStamp } from "./NflSlateDetails";
@@ -10,15 +15,21 @@ import { openingTab, TABS, type Tab } from "./OpenOn";
 import { Dock, NewerNotice } from "./Dock";
 import { newerNfl, useNewerData, type NflShown } from "./newer-data";
 import { fileOf, latestNfl, SOURCES, useNflFiles } from "./useNflFiles";
-import { usePhone } from "./table-parts";
+import { useWide } from "./table-parts";
 import "./nba.css";
 import "./nfl.css";
 
-/** How old the data is, then exactly when; "ETR updated" is ETR's own time, "Fetched" is ours. */
-function Freshness({ time, timeKind }: NflStamp) {
+/** How old the data is; "ETR" is ETR's own time, "Fetched" is ours. */
+function Age({ time, timeKind }: NflStamp) {
   const hours = Math.max(0, (Date.now() - Date.parse(time)) / 3_600_000);
   const age = hours < 1 ? `${Math.max(1, Math.floor(hours * 60))}m ago` : hours < 48 ? `${Math.floor(hours)}h ago` : `${Math.floor(hours / 24)}d ago`;
-  return <p className="sheet-fresh"><span>{timeKind === "etr_updated_at" ? "ETR updated" : "Fetched"} {age}</span> <time dateTime={time}>{stampText(time)}</time></p>;
+  return <time dateTime={time} title={stampText(time)}>{timeKind === "etr_updated_at" ? "ETR" : "Fetched"} {age}</time>;
+}
+
+/** The slate's first kickoff, or that its one game has started. */
+function startOf(key: string, players: NflPlayer[], now: number): string {
+  if (sourceOf(key) === "showdown" && gameStarted(key.slice(showdownKey("").length), players, now)) return "Started";
+  return startText(slateStart(key, players), now, { tonight: true });
 }
 
 /** The time, read again every 20 seconds while the view is on screen so a kickoff shows within about a minute. */
@@ -35,7 +46,7 @@ function useNow(active: boolean): number {
 
 /** Loads and shows both NFL sources, independent of the NBA page around it. */
 export function NflView({ active = true }: { active?: boolean }) {
-  const phone = usePhone();
+  const wide = useWide();
   const now = useNow(active);
   const { results, load, replace } = useNflFiles();
   const [chosen, setChosen] = useState(rememberedSlate);
@@ -80,15 +91,16 @@ export function NflView({ active = true }: { active?: boolean }) {
     const target = refocus.current;
     if (!target) return;
     refocus.current = null;
-    rootRef.current?.querySelector<HTMLElement>(target)?.focus({ preventScroll: true });
+    /* The tabs are in the header, outside this view, when there is one. A slate with no lineup may have neither. */
+    // The other sport's view stays mounted, hidden, with controls of the same names.
+    const onScreen = (place: ParentNode) => [...place.querySelectorAll<HTMLElement>(target)].find((control) => !control.closest("[hidden]"));
+    (onScreen(rootRef.current!) ?? onScreen(document) ?? slateButton.current)?.focus({ preventScroll: true });
   });
-  const focusTabs = () => { refocus.current = '[aria-label="NFL view"] [aria-pressed="true"]'; };
+  const focusTabs = () => { refocus.current = wide ? '[aria-label="Lineup shown"] [aria-pressed="true"]' : '[aria-label="NFL view"] [aria-pressed="true"]'; };
 
   const choose = (key: string) => {
     setChosen(key);
     rememberSlate(key);
-    // Each slate draws the menu for itself.
-    refocus.current = '[aria-label="Slate"]';
   };
   const loadNewer = () => {
     if (newer.offer) replace(newer.offer);
@@ -102,32 +114,53 @@ export function NflView({ active = true }: { active?: boolean }) {
     return next;
   }), []);
 
-  const picker = <NflSlatePicker value={current} mini={results.mini} showdown={results.showdown} now={now} onChange={choose} />;
+  const start = file ? startOf(current, file.players, now) : "";
   const tabs = <Segmented label="NFL view" options={TABS} value={tab} onChange={setTab} />;
   const games = source === "showdown" && showdownFile ? nflSlates(showdownFile.players) : [];
   const allStarted = games.length > 0 && games.every((game) => gameStarted(game, showdownFile!.players, now));
   const hasSlate = slates.some((slate) => slate.key === current);
+  /** The file is in, and none of its rows belong to the slate chosen. */
+  const empty = file !== null && !hasSlate && !slateKeys(file).includes(current);
+  /** Nothing to switch between while there is no slate and none is on its way. */
+  const noSlate = result?.status === "unpublished" || result?.status === "failed" || empty;
+  const slow = useSlow(!result);
+  const example = result?.status === "example";
+  const slateButton = useRef<HTMLButtonElement>(null);
 
   return <section ref={rootRef} className="nfl-view sheet-view" aria-label="NFL projections">
-    <div className="sheet-heading">
-      <div><h1>ETR projections</h1>{file && <Freshness {...slateStamp(file, current)} />}</div>
-      {phone ? tabs : <div className="nfl-tools">{picker}{tabs}</div>}
-    </div>
-    {result?.status === "example" && <div className="sheet-banner" role="status">Example data. Made-up players for the local dev server, not ETR's projections.</div>}
-    {!hasSlate && phone && <div className="nfl-bar alone">{picker}</div>}
-    {allStarted && <p className="nfl-state nfl-all-started" role="status">No upcoming Showdown games in the latest data</p>}
-    {!result && <p className="nfl-state" role="status">Loading {NFL_LABELS[source]} projections…</p>}
-    {result?.status === "unpublished" && <p className="nfl-state" role="status">No NFL {NFL_LABELS[source]} projections have been uploaded yet.</p>}
-    {result?.status === "failed" && <div className="nfl-state"><span role="alert">{result.notice}</span> <button type="button" onClick={() => load(source)}>Retry</button></div>}
-    {file && !hasSlate && !slateKeys(file).includes(current) && <p className="nfl-state" role="status">The {NFL_LABELS[source]} file has no players.</p>}
+    {!noSlate && !wide && <InHeader slot="tabs" active={active}>{tabs}</InHeader>}
+    <InHeader slot="line" active={active}>
+      <div className="sheet-fresh">
+        <NflSlatePicker value={current} results={results} now={now} onChange={choose} onRetry={() => load("showdown")} triggerRef={slateButton} />
+        {/* The example's times are made up, so its tag stands where the start and age would. */}
+        {start === "Started" ? <span><strong>{start}</strong></span> : start && !example && <span>{start}</span>}
+        {example ? <><span className="data-tag" role="status">Example data</span><span>made-up players</span></> : file && <Age {...slateStamp(file, current)} />}
+        {slow && <SkeletonLine width={150} />}
+      </div>
+    </InHeader>
+    {allStarted && <Notice>No upcoming Showdown games in the latest data.</Notice>}
+    <p className="sr-only" role="status">{slow ? `Loading ${NFL_LABELS[source]} projections…` : ""}</p>
+    {slow && <LineupLoading slots={slotNames(CONTESTS[source === "showdown" ? "nfl-showdown" : "nfl-main"])} positions={["All", "QB", "RB", "WR", "TE", ...(source === "showdown" ? ["K"] : []), "DST"]} tab={tab} wide={wide} />}
+    {noSlate && <div className="lineup-page">
+      {result?.status === "unpublished"
+        ? <Say title={`No ${{ main: "main", mini: "other", showdown: "Showdown" }[source]} slate yet`} body="ETR's projections haven't been uploaded. Another slate may be ready.">
+          <button type="button" className="say-main" onClick={() => slateButton.current?.click()}>Choose a slate</button>
+        </Say>
+        : result?.status === "failed"
+          ? <Say role="alert" title="Couldn't load the projections" body={failureText(result.reason)}>
+            <button type="button" className="say-main" onClick={() => load(source)}>Try again</button>
+          </Say>
+          : <Say title={`The ${NFL_LABELS[source]} file has no players.`} />}
+    </div>}
     {slates.map((slate) => {
       const held = fileOf(results[slate.source])!;
-      return <NflSlateView key={slate.key} slate={slate} visible={slate.key === current} active={active} phone={phone} tab={tab} onTab={setTab}
-        picker={picker} stamp={slateStamp(held, slate.key)} example={results[slate.source]?.status === "example"} dock={dock}
+      return <NflSlateView key={slate.key} slate={slate} visible={slate.key === current} active={active} wide={wide} tab={tab} onTab={setTab}
+        stamp={slateStamp(held, slate.key)} example={results[slate.source]?.status === "example"} dock={dock}
         onChanged={(value) => report(slate.key, value)} />;
     })}
+    {!hasSlate && <ThemeFoot />}
     {active && <Dock>
-      <NewerNotice offered={newer.offer !== null} title="Newer projections available"
+      <NewerNotice offered={newer.offer !== null} title="Newer projections"
         detail={detail || undefined}
         loadedText="Loaded the newer projections." dismissLabel="Dismiss newer projections notice"
         onLoad={loadNewer} onDismiss={() => { focusTabs(); newer.dismiss(); }} />

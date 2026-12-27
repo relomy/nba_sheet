@@ -89,22 +89,23 @@ export function parseProjection(text: string): number | null {
 
 export const valueOf = (player: Player) => (player.salary > 0 ? player.projection / (player.salary / 1000) : undefined);
 
-export type SortKey = "name" | "position" | "team" | "salary" | "value" | "projection" | "minutes" | "ownership" | "top";
+export type SortKey = "name" | "position" | "salary" | "value" | "projection" | "minutes" | "ownership" | "top" | "above";
 export const SORT_LABELS: Record<SortKey, string> = {
   projection: "Projection", salary: "Salary", value: "Points per $1K", ownership: "Ownership", minutes: "Minutes",
-  name: "Player", position: "Position", team: "Team", top: "Top lineups",
+  name: "Player", position: "Position", top: "Top lineups", above: "Above price",
 };
-/** The orders the phone's sort list offers; the other keys have a desktop column only. */
-export const PHONE_SORTS: SortKey[] = ["projection", "salary", "value", "ownership", "minutes", "name"];
+/** The orders the phone's sort list offers; "above" is only there, and the rest have a desktop column only. */
+export const PHONE_SORTS: SortKey[] = ["projection", "salary", "value", "ownership", "above", "minutes", "name"];
 
 /** Players in sorted order, missing values last either way. */
-export function sortPlayers(players: Player[], key: SortKey, direction: "asc" | "desc", topLineups?: SlateSnapshot["topLineups"]): Player[] {
+export function sortPlayers(players: Player[], key: SortKey, direction: "asc" | "desc", topLineups?: SlateSnapshot["topLineups"],
+  above?: ReadonlyMap<string, number>): Player[] {
   const read = (player: Player): string | number | undefined => {
     if (key === "name") return player.name;
-    if (key === "team") return player.team;
     if (key === "position") return player.positions.join("/");
     if (key === "value") return valueOf(player);
     if (key === "top") return topLineups?.appearances.get(player.id);
+    if (key === "above") return above?.get(player.id);
     return player[key];
   };
   const sign = direction === "asc" ? 1 : -1;
@@ -122,18 +123,23 @@ export const formatDate = (value: string) => eastern({ dateStyle: "medium" }).fo
 export const formatDateTime = (value: string) => `${eastern({ dateStyle: "medium", timeStyle: "short" }).format(new Date(value))} ET`;
 
 /** How old the source is, how loudly to say so, and what to do about it. `banner` puts the advice under the title. */
-export function freshness(updatedAt: string, now: number): { text: string; level: "ok" | "warning" | "danger"; advice: string; banner?: true } {
+export function freshness(updatedAt: string, now: number, { midLine = false } = {}): { text: string; level: "ok" | "warning" | "danger"; advice: string; banner?: true } {
   const hours = (now - Date.parse(updatedAt)) / HOUR;
-  if (hours < -0.1) return { text: "Source time is ahead", level: "warning", advice: "The source timestamp is ahead of this device clock; freshness could not be established.", banner: true };
-  if (hours > 24) return { text: `Stale · ${Math.floor(hours / 24)}d old`, level: "danger", advice: "This snapshot's source timestamp is over 24 hours old. Verify the slate before using it.", banner: true };
-  if (hours > 6) return { text: `Aging · ${Math.round(hours)}h old`, level: "warning", advice: "The source timestamp is several hours old. Check for late news before relying on it." };
-  const text = hours >= 1 ? `Updated ${Math.floor(hours)}h ago` : `Updated ${Math.max(1, Math.floor(hours * 60))}m ago`;
+  if (hours < -0.1) return { text: "age unknown", level: "warning", advice: "The data's time is ahead of this device's clock, so its age can't be worked out.", banner: true };
+  if (hours > 24) {
+    const days = Math.floor(hours / 24);
+    return { text: `${days} ${days === 1 ? "day" : "days"} old`, level: "danger", advice: "This data is over a day old. Check the slate before you use it.", banner: true };
+  }
+  if (hours > 6) return { text: `${Math.round(hours)}h old`, level: "warning", advice: "The source timestamp is several hours old. Check for late news before relying on it." };
+  const age = hours >= 1 ? `${Math.floor(hours)}h` : `${Math.max(1, Math.floor(hours * 60))}m`;
+  const text = `${midLine ? "updated" : "Updated"} ${age} ago`;
   return { text, level: "ok", advice: "The source timestamp is recent. Confirm player availability before making decisions." };
 }
 
 const ET = { timeZone: "America/New_York" } as const;
 const etDay = new Intl.DateTimeFormat("en-CA", { ...ET, year: "numeric", month: "2-digit", day: "2-digit" });
 const etWeekday = new Intl.DateTimeFormat("en-US", { ...ET, weekday: "short" });
+const etHour = new Intl.DateTimeFormat("en-US", { ...ET, hour: "numeric", hourCycle: "h23" });
 const etClock = new Intl.DateTimeFormat("en-US", { ...ET, hour: "numeric", minute: "2-digit", hour12: true });
 
 /** Whether the players' tip-offs fall on more than one ET date, so each row has to name its day. */
@@ -150,4 +156,18 @@ export function tipoffText(tipoff: string | undefined, { days, short }: { days: 
   const period = part("dayPeriod");
   const clock = short ? `${time}${period.slice(0, 1).toLowerCase()}` : `${time} ${period}`;
   return days ? `${etWeekday.format(at)} ${clock}` : clock;
+}
+
+/**
+ * When a slate starts, as the heading line says it: "Today 4:30 PM" on the current ET date, else "Sun 1:00 PM"; empty
+ * when unknown. With `tonight`, a start today from 5 PM ET is "Tonight 8:00 PM". Without `today`, a start today is its
+ * clock time alone.
+ */
+export function startText(start: string | undefined, now: number, { tonight = false, today = true } = {}): string {
+  if (!start) return "";
+  const at = new Date(start);
+  if (etDay.format(at) !== etDay.format(now)) return tipoffText(start, { days: true, short: false });
+  const clock = tipoffText(start, { days: false, short: false });
+  if (!today) return clock;
+  return `${tonight && Number(etHour.format(at)) >= 17 ? "Tonight" : "Today"} ${clock}`;
 }

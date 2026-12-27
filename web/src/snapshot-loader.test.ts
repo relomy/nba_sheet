@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import etrGoldenSnapshot from "../fixtures/etr-golden-snapshot.json";
 import { fetchSnapshot } from "./snapshot-loader";
 
-const UNREACHABLE = { status: "failed", notice: "Couldn't load the latest snapshot." };
+const UNREACHABLE = { status: "failed", reason: "unreachable" };
 
 beforeEach(() => vi.spyOn(console, "error").mockImplementation(() => {}));
 afterEach(() => {
@@ -41,15 +41,23 @@ describe("loading the published snapshot", () => {
   });
 
   it.each([
-    ["the request is refused (403)", async () => new Response("Forbidden", { status: 403 }), "HTTP 403"],
-    ["an error status carries a valid snapshot", async () => Response.json(etrGoldenSnapshot, { status: 500 }), "HTTP 500"],
-    ["the network fails", async () => { throw new TypeError("Failed to fetch"); }, "Failed to fetch"],
-    ["the body is not JSON", async () => new Response("<!doctype html>"), "is not valid JSON"],
-  ])("reports and logs a failure when %s", async (_label, respond, reason) => {
+    ["the request is refused (403)", async () => new Response("Forbidden", { status: 403 }), "HTTP 403", "server"],
+    ["an error status carries a valid snapshot", async () => Response.json(etrGoldenSnapshot, { status: 500 }), "HTTP 500", "server"],
+    ["the network fails", async () => { throw new TypeError("Failed to fetch"); }, "Failed to fetch", "unreachable"],
+  ])("reports and logs a failure when %s", async (_label, respond, message, reason) => {
     vi.stubGlobal("fetch", vi.fn(respond));
 
-    expect(await fetchSnapshot()).toEqual(UNREACHABLE);
-    expect(vi.mocked(console.error).mock.calls).toEqual([["SNAPSHOT_LOAD_FAILED", expect.objectContaining({ message: expect.stringContaining(reason) })]]);
+    expect(await fetchSnapshot()).toEqual({ status: "failed", reason });
+    expect(vi.mocked(console.error).mock.calls).toEqual([["SNAPSHOT_LOAD_FAILED", expect.objectContaining({ message: expect.stringContaining(message) })]]);
+  });
+
+  it("reports a body that is not JSON as a file that can't be read, not a lost connection", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response("<!doctype html>")));
+
+    const result = await fetchSnapshot();
+
+    expect(result).toEqual({ status: "failed", reason: "unreadable" });
+    expect(vi.mocked(console.error).mock.calls).toEqual([["SNAPSHOT_LOAD_FAILED", expect.objectContaining({ message: expect.stringContaining("is not valid JSON") })]]);
   });
 
   it("gives up on a request that never answers", async () => {
@@ -63,7 +71,7 @@ describe("loading the published snapshot", () => {
   it("reports and logs why the parser rejects a snapshot", async () => {
     vi.stubGlobal("fetch", vi.fn(async () => Response.json({ ...etrGoldenSnapshot, schemaVersion: 2 })));
 
-    expect(await fetchSnapshot()).toEqual({ status: "failed", notice: "Couldn't load the latest snapshot. Unsupported snapshot schema. Expected version 1." });
+    expect(await fetchSnapshot()).toEqual({ status: "failed", reason: "unsupported" });
     expect(vi.mocked(console.error).mock.calls).toEqual([["SNAPSHOT_LOAD_FAILED", expect.objectContaining({ message: "Unsupported snapshot schema. Expected version 1." })]]);
   });
 });

@@ -34,13 +34,13 @@ describe("fetchNfl", () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     answer(new Response("Forbidden", { status: 403 }));
 
-    expect(await fetchNfl("main")).toEqual({ status: "failed", notice: "Couldn't load the NFL projections." });
+    expect(await fetchNfl("main")).toEqual({ status: "failed", reason: "server" });
   });
 
   it("fails on a file it cannot read", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     answer(Response.json({ ...main, version: 9 }));
 
-    expect((await fetchNfl("main")).status).toBe("failed");
+    expect(await fetchNfl("main")).toEqual({ status: "failed", reason: "unsupported" });
   });
 });

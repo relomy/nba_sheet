@@ -1,8 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { chooseSlate, slateButton, slateRows } from "./slate-menu-test-helpers";
 import main from "../fixtures/synthetic-nfl-main.json";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
-import { SolvingWorker } from "./nba-test-helpers";
+import { onWide, SolvingWorker } from "./nba-test-helpers";
 import { parseNflFile } from "./nfl";
 import { gameLabel, nflSlate, showdownKey } from "./nfl-lineup";
 import { NflView } from "./NflView";
@@ -63,12 +64,12 @@ describe("a Showdown slate's label", () => {
     vi.useFakeTimers({ toFake: ["Date"] });
     vi.setSystemTime(Date.parse("2026-12-19T00:00:00Z"));
     await show();
-    fireEvent.change(screen.getByRole("combobox", { name: "Slate" }), { target: { value: showdownKey("BRZ@APX") } });
+    await chooseSlate(showdownKey("BRZ@APX"));
     await solved();
-    expect(screen.getByRole("option", { name: "APX / BRZ · Sun 1:00 PM ET" })).toBeTruthy();
+    expect(slateRows("Showdown")).toContain("APX / BRZ · Sun 1:00 PM");
     const roster = screen.getByRole("table", { name: "Built-in lineup" });
     expect(roster.textContent).not.toMatch(/PM|AM/);
-    expect(screen.getByRole("combobox", { name: "Slate" }).closest("div")!.textContent).toContain("APX / BRZ · Sun 1:00 PM ET");
+    expect(slateButton().closest("div")!.textContent).toContain("APX / BRZSun 1:00 PM");
   });
 });
 
@@ -80,9 +81,9 @@ describe("kickoff times on Main rows", () => {
     await show();
     await solved();
     await tab("Players");
-    expect(secondLine("Players", QB.player)).toMatch(/ · (Sun|Mon) \d+:\d\d[ap]$/);
+    expect(secondLine("Players", QB.player)).toMatch(/ (Sun|Mon) \d+:\d\d[ap]$/);
     await tab("Lineup");
-    expect(lineupLines().every((line) => / · (Sun|Mon) \d+:\d\d[ap]$/.test(line))).toBe(true);
+    expect(lineupLines().every((line) => / (Sun|Mon) \d+:\d\d[ap]$/.test(line) && !line.includes("·"))).toBe(true);
   });
 
   it("leaves the day out when every game is on one ET date, and never says ET", async () => {
@@ -92,7 +93,7 @@ describe("kickoff times on Main rows", () => {
     await tab("Lineup");
     const lines = lineupLines();
     expect(lines.length).toBeGreaterThan(0);
-    expect(lines.every((line) => / · 4:25 PM$/.test(line) && !line.includes("ET"))).toBe(true);
+    expect(lines.every((line) => / 4:25p$/.test(line) && !line.includes("ET"))).toBe(true);
   });
 
   it("uses the short form on a phone", async () => {
@@ -100,7 +101,7 @@ describe("kickoff times on Main rows", () => {
     files["/api/nfl/main"] = withRows(main, sunday);
     await show();
     await tab("Players");
-    expect(secondLine("Players", QB.player)).toMatch(/ · 4:25p$/);
+    expect(secondLine("Players", QB.player)).toMatch(/ 4:25p$/);
   });
 
   it("shows no time or separator for a row without a kickoff", async () => {
@@ -108,23 +109,22 @@ describe("kickoff times on Main rows", () => {
     files["/api/nfl/main"] = withRows(main, ({ kickoff: _kickoff, ...row }) => row);
     await show();
     await tab("Players");
-    expect(secondLine("Players", QB.player)).not.toContain("·");
+    expect(secondLine("Players", QB.player)).not.toMatch(/·|\d:\d\d/);
   });
 
   it("marks Main's lineup table, so its second line and slot column can give the kickoff room", async () => {
     await show();
     await solved();
     expect(screen.getByRole("table", { name: "Built-in lineup" }).classList.contains("nfl-roster-main")).toBe(true);
-    fireEvent.change(screen.getByRole("combobox", { name: "Slate" }), { target: { value: showdownKey("BRZ@APX") } });
+    await chooseSlate(showdownKey("BRZ@APX"));
     await solved();
     expect(screen.getByRole("table", { name: "Built-in lineup" }).classList.contains("nfl-roster-main")).toBe(false);
   });
 
   it("puts the time after the opponent on a wide screen", async () => {
+    onWide();
     files["/api/nfl/main"] = withRows(main, sunday);
     await show();
-    await tab("Players");
-    const row = screen.getAllByTitle(QB.player)[0].closest("tr")!;
-    expect(within(row).getByText(/^(vs|@) \w+ · 4:25 PM$/)).toBeTruthy();
+    expect(secondLine("Players", QB.player)).toMatch(/(vs|@) \w+ 4:25p$/);
   });
 });

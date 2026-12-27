@@ -1,10 +1,6 @@
-import { formatNfl, opponentText, type NflPlayer } from "./nfl";
+import { opponentText, type NflPlayer } from "./nfl";
 import type { Player } from "./model";
 import { isEdited, spansDays, tipoffText } from "./nba";
-
-/** "$6.3K", from the file's full dollars. */
-export const salaryText = (salary: number) => (Number.isFinite(salary) ? formatNfl(salary, "money") : "");
-export const oneDecimal = (value: number | undefined) => (value !== undefined && Number.isFinite(value) ? value.toFixed(1) : "");
 
 /** "BRK vs CDR": the team and whom they play. */
 export const matchup = (row: NflPlayer) => [row.team, opponentText(row.opponent)].filter(Boolean).join(" ");

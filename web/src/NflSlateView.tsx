@@ -1,19 +1,24 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { CONTESTS } from "./contests";
+import { CONTESTS, slotNames } from "./contests";
 import type { LineupPick } from "./model";
 import { gameLabel, nflPool, showdownKey, type NflSlate } from "./nfl-lineup";
-import { LineupLayout, Loading, type Viewing } from "./LineupLayout";
+import { LineupLayout, markedIds, type Viewing } from "./LineupLayout";
+import { Say } from "./Say";
 import { ChangeRow } from "./Dock";
-import { copyLineup, downloadLineup } from "./lineup-export";
+import { ThemeFoot } from "./AppHeader";
+import { copyLineup, downloadLineup, NO_COPY } from "./lineup-export";
 import { NflRoster } from "./NflRoster";
 import { NflSlateDetails, type NflStamp } from "./NflSlateDetails";
 import { NflTable, NO_FILTERS, type NflFilters } from "./NflTable";
 import type { Tab } from "./OpenOn";
-import type { RowEditor } from "./NbaPlayer";
+import { Sides } from "./Sides";
+import { useOpenRow } from "./useOpenRow";
+import { useSolveView } from "./useSolveView";
 import { useBuiltIn } from "./useBuiltIn";
 import { useLineup, type PlayerActions } from "./useLineupSession";
 import { useLineupShortcuts } from "./useLineupShortcuts";
+import { usePriceChart } from "./usePriceChart";
 
 type Props = {
   slate: NflSlate;
@@ -21,10 +26,10 @@ type Props = {
   visible: boolean;
   /** Whether NFL is the sport on screen. */
   active: boolean;
-  phone: boolean;
+  /** Whether the lineup and players sit side by side. */
+  wide: boolean;
   tab: Tab;
   onTab: (tab: Tab) => void;
-  picker: React.ReactNode;
   stamp: NflStamp;
   example: boolean;
   /** Where the change bar goes. */
@@ -36,23 +41,25 @@ type Props = {
 const heldOf = (slate: NflSlate) => ({ slate, pool: slate.problem ? null : nflPool(slate) });
 
 /** One slate's lineup and players. It stays mounted once visited, so each keeps its own. */
-export function NflSlateView({ slate, visible, active, phone, tab, onTab, picker, stamp, example, dock, onChanged }: Props) {
+export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, example, dock, onChanged }: Props) {
   // Held, so a republished file with the same rows changes nothing here.
   const [held, setHeld] = useState(() => heldOf(slate));
   const [viewing, setViewing] = useState<Viewing>("builtin");
   const [filters, setFilters] = useState<NflFilters>(NO_FILTERS);
-  const [open, setOpen] = useState<string | null>(null);
-  const [message, setMessage] = useState("");
+  const { open, setOpen, editorOf } = useOpenRow(wide, onTab);
+  const [copied, setCopied] = useState(NO_COPY);
   const [detailsOpen, setDetailsOpen] = useState(false);
   /** Keys the players table, so a reset rebuilds its row order. */
   const [resets, setResets] = useState(0);
   // New rows drop everything that was about the old ones; search, filters and sort stay.
   if (held.slate.version !== slate.version) {
     setHeld(heldOf(slate));
-    setViewing("builtin"); setOpen(null); setMessage("");
+    // A team belongs to the rows it was picked from, as on the NBA page.
+    setFilters({ ...filters, team: "All" });
+    setViewing("builtin"); setOpen(null); setCopied(NO_COPY);
   }
   // Leaving a slate closes what was open in it.
-  if (!visible && (open !== null || message !== "")) { setOpen(null); setMessage(""); }
+  if (!visible && (open !== null || copied !== NO_COPY)) { setOpen(null); setCopied(NO_COPY); }
 
   const rootRef = useRef<HTMLDivElement>(null);
   const searchRef = useRef<HTMLInputElement>(null);
@@ -71,7 +78,7 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, picker
   shown.current = { visible, active };
   const session = useLineup(held.pool, builtIn.picks, {
     onSolved: () => {
-      setViewing("mine"); setOpen(null); setMessage("");
+      setViewing("mine"); setOpen(null); setCopied(NO_COPY);
       if (!shown.current.visible) return;
       onTab("lineup");
       if (shown.current.active) document.documentElement.scrollTop = 0;
@@ -79,12 +86,15 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, picker
     },
   });
   const { mine, comparison, changeBar, solving, hasChanges, cancel } = session;
+  const solveView = useSolveView(session, tab, (place) => { setViewing(place.viewing); if (shown.current.visible) onTab(place.tab); });
+  /** Where focus goes when the control in use is about to disappear. A wide screen has no page tabs. */
+  const home = wide ? '[aria-label="Lineup shown"] [aria-pressed="true"]' : '[aria-label="NFL view"] [aria-pressed="true"]';
   const changed = hasChanges || mine !== null;
   useEffect(() => { onChanged(changed); }, [changed]);
   useEffect(() => () => onChanged(false), []);
 
   // A message was about the pool as it was.
-  const edit = <A extends unknown[]>(action: (...args: A) => void) => (...args: A) => { setMessage(""); action(...args); };
+  const edit = <A extends unknown[]>(action: (...args: A) => void) => (...args: A) => { setCopied(NO_COPY); action(...args); };
   const actions: PlayerActions = {
     project: edit(session.actions.project),
     lock: edit(session.actions.lock),
@@ -92,55 +102,83 @@ export function NflSlateView({ slate, visible, active, phone, tab, onTab, picker
     captain: edit(session.actions.captain),
     undo: edit((id: string) => { focusNext.current = '[data-focus="lock"]'; session.actions.undo(id); }),
   };
-  const editor: RowEditor = { open, onOpen: setOpen, actions };
   const reset = () => {
+    solveView.reset();
     session.reset();
-    setMessage(""); setViewing("builtin"); setResets((count) => count + 1);
-    focusNext.current = '[aria-label="NFL view"] [aria-pressed="true"]';
+    setCopied(NO_COPY); setResets((count) => count + 1);
+    focusNext.current = home;
   };
-  const solve = () => { setMessage(""); if (held.pool) session.optimize(); };
+  const solve = () => {
+    if (!held.pool) return;
+    setCopied(NO_COPY); setOpen(null);
+    solveView.start({ tab, viewing });
+    document.documentElement.scrollTop = 0;
+    session.optimize();
+  };
 
   useLineupShortcuts({
     enabled: visible && active,
     onSearch: () => {
-      if (tab === "players") searchRef.current?.focus();
+      if (wide || tab === "players") searchRef.current?.focus();
       else { focusNext.current = "search"; onTab("players"); }
     },
     onSolve: () => { if (solving) cancel(); else solve(); },
   });
 
+  const inMine = viewing === "mine" && mine !== null;
+  const lineupIds = markedIds(viewing, mine, session.builtIn, wide || tab === "lineup");
+  // A slate no lineup can be built from still has players to chart.
+  const published = useMemo(() => new Map(held.slate.players.map((player) => [player.id, player])), [held.slate]);
+  const { chart, leftOut, above } = usePriceChart({
+    players: held.pool ? session.players : held.slate.players, source: held.pool ? session.source : published,
+    lineup: lineupIds, byPosition: held.slate.contest === "nfl-main", solving, editable: held.pool !== null,
+    rootRef, wide, tab, onTab: (next) => { onTab(next); setCopied(NO_COPY); }, onOpen: setOpen,
+    onClearFilters: () => setFilters({ ...NO_FILTERS, sort: filters.sort }),
+  });
+
   if (!visible) return null;
 
-  const inMine = viewing === "mine" && mine !== null;
   const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : inMine ? `Your lineup is ready. ${comparison}` : "";
   const exportName = (picksMine: boolean) => `${picksMine ? "my" : "recommended"}-nfl-${(held.slate.contest === "nfl-showdown" ? gameLabel(held.slate.key.slice(showdownKey("").length)) : held.slate.label).replace(/[^A-Za-z0-9]+/g, "-")}-lineup.csv`;
-  const alone = phone && <div className="nfl-bar alone">{picker}</div>;
-  const noBuiltIn = builtIn.building ? <Loading text="Building the best lineup…" /> : <div className="nba-mine-empty">
-    <strong role="status">{builtIn.failure}</strong>
-    {builtIn.retry && <button type="button" className="nba-wide" onClick={builtIn.retry}>Try again</button>}
-    <button type="button" className="nba-wide" onClick={() => onTab("players")}>Choose players</button>
-  </div>;
+  const seePlayers = () => onTab("players");
+  const choosePlayers = !wide && <button type="button" onClick={seePlayers}>Choose players</button>;
+  const noBuiltIn = builtIn.failure && (builtIn.retry
+    ? <Say bare title="The lineup couldn't be built" body={builtIn.failure}>
+      <button type="button" className="say-main" onClick={builtIn.retry}>Try again</button>{choosePlayers}
+    </Say>
+    : <Say bare title="A lineup can't be built" body={builtIn.failure}>{choosePlayers}</Say>);
+  const details = <NflSlateDetails leftOut={leftOut} slate={held.slate} stamp={stamp} example={example} open={detailsOpen} onToggle={setDetailsOpen} />;
+
+  const players = () => <NflTable key={resets} slate={held.slate} session={held.pool && session} wide={wide}
+    lineupIds={lineupIds} chart={chart} above={above}
+    lineupLabel={inMine ? "In your lineup" : "In built-in lineup"}
+    filters={filters} onFilters={setFilters} editor={editorOf("players", actions)} searchRef={searchRef} />;
+  const lineup = () => held.slate.problem
+    ? <div className="lineup-page">{!wide && chart()}
+      <Say bare title="A lineup can't be built" body={held.slate.problem}>{!wide && <button type="button" className="say-main" onClick={seePlayers}>See players</button>}</Say>
+      <div className="line-foot">{details}<ThemeFoot /></div>
+    </div>
+    : <LineupLayout session={session} viewing={viewing} slots={slotNames(CONTESTS[held.slate.contest])}
+      onViewing={(next) => { solveView.forget(); setViewing(next); setOpen(null); setCopied(NO_COPY); }}
+      onReset={changeBar || solving ? null : reset}
+      salaryCap={CONTESTS[held.slate.contest].cap} noBuiltIn={noBuiltIn}
+      building={builtIn.building} failed={builtIn.failure !== ""}
+      roster={(picks: LineupPick[]) => <NflRoster slate={held.slate} picks={picks} session={session} mine={viewing === "mine"} editor={editorOf("lineup", actions)} />}
+      onCopy={async (picks) => {
+        const said = await copyLineup(picks, viewing === "mine");
+        setCopied(said);
+        return said.ok;
+      }}
+      onExport={(picks) => downloadLineup(picks, exportName(viewing === "mine"))}
+      copied={copied}
+      chart={wide ? null : chart()}
+      onChoosePlayers={wide ? null : seePlayers}
+      details={details} />;
 
   return <div ref={rootRef}>
     <p className="sr-only" role="status">{announcement}</p>
-    {tab === "players"
-      ? <>{alone}<NflTable key={resets} slate={held.slate} session={held.pool && session} phone={phone}
-        lineupIds={new Set((inMine ? mine : session.builtIn).map(({ player }) => player.id))}
-        lineupLabel={inMine ? "In your lineup" : "In built-in lineup"}
-        filters={filters} onFilters={setFilters} editor={editor} searchRef={searchRef} /></>
-      : held.slate.problem
-        ? <>{alone}<div className="nba-mine-empty"><strong role="status">{held.slate.problem}</strong>
-          <button type="button" className="nba-wide" onClick={() => onTab("players")}>See players</button></div></>
-        : <LineupLayout session={session} viewing={viewing} phone={phone} picker={picker}
-          onViewing={(next) => { setViewing(next); setOpen(null); setMessage(""); }}
-          onReset={changeBar || solving ? null : reset}
-          salaryCap={CONTESTS[held.slate.contest].cap} noBuiltIn={noBuiltIn}
-          roster={(picks: LineupPick[]) => <NflRoster slate={held.slate} picks={picks} session={session} mine={viewing === "mine"} phone={phone} editor={editor} />}
-          onCopy={(picks) => void copyLineup(picks, viewing === "mine").then(setMessage)}
-          onExport={(picks) => downloadLineup(picks, exportName(viewing === "mine"))}
-          status={<p className="nba-status" role="status">{message}</p>}
-          onChoosePlayers={() => onTab("players")}
-          details={<NflSlateDetails slate={held.slate} stamp={stamp} example={example} open={detailsOpen} onToggle={setDetailsOpen} />} />}
+    {wide ? <Sides left={lineup()} right={players()} /> : tab === "players" ? players() : lineup()}
+    {!wide && tab === "players" && <ThemeFoot />}
     {active && dock && createPortal(<ChangeRow session={session} onReset={reset} onOptimize={solve} />, dock)}
   </div>;
 }

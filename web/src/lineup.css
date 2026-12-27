@@ -1,0 +1,152 @@
+/* The lineup page, both sports: the tabs with totals, the salary panel, the rows and what follows them. */
+.lineup-page{line-height:1.3}
+.lineup-page button{-webkit-tap-highlight-color:transparent}
+
+/* Tabs, joined to the panel below */
+.duo{display:grid;grid-template-columns:1fr 1fr;padding:0 14px}
+.duo :is(button,.duo-tab){display:flex;align-items:baseline;gap:7px;height:52px;padding:12px 13px 0;border:0;border-radius:13px 13px 0 0;background:none;color:var(--muted-text);font-size:13px;font-weight:560;text-align:left;white-space:nowrap}
+.duo :is(button[aria-pressed="true"],.duo-on){background:var(--surface);color:var(--text)}
+.duo-total{display:flex;flex:1;align-items:baseline;gap:7px;min-width:0}
+.duo b{font-size:25px;font-weight:640;letter-spacing:-.04em;line-height:1;color:var(--muted-text)}
+.duo button[aria-pressed="true"] b{color:var(--text)}
+.duo-delta{margin-left:auto;color:var(--muted-text);font-size:12.5px;font-weight:620}
+.duo-none{margin-left:-7px;color:var(--subtle-text);font-size:12.5px;font-weight:450}
+/* An unseen total keeps "not built yet" on the same line as a tab that has one. */
+.duo-total:has(.duo-none):before{content:"0";width:0;visibility:hidden;font-size:25px;line-height:1}
+
+/* Salary, Copy and CSV */
+.meta{display:flex;align-items:center;height:40px;margin:0 14px;padding:0 6px 0 14px;border-radius:0 13px 0 0;background:var(--surface);color:var(--muted-text);font-size:13px}
+.viewing-mine .meta{border-radius:13px 0 0 0}
+.meta-salary{margin-right:auto}
+.meta b{color:var(--text);font-weight:600}
+.meta button{position:relative;z-index:1;height:42px;min-width:40px;padding:0 9px;border:0;background:none;color:var(--text);font-weight:600}
+.meta .meta-copy{display:grid;place-items:center}
+.meta-copy span{grid-area:1/1}
+.lineup-page>.nba-status:not(:empty){margin:0 14px;padding:6px 0 0}
+
+/* Rows */
+.lt,.lt thead,.lt tbody{display:block;width:100%;border-collapse:collapse}
+.lt{--lt-columns:36px minmax(0,1fr) 47px 45px 50px}
+.lt-no-own{--lt-columns:36px minmax(0,1fr) 54px 56px}
+.lt tr{display:grid;grid-template-columns:var(--lt-columns);column-gap:7px;align-items:center;padding:0 14px}
+.lt th,.lt td{display:block;min-width:0;padding:0;text-align:right;white-space:nowrap}
+.lt .lt-cols{height:31px}
+.lt th{color:var(--subtle-text);font-size:11.5px;font-weight:500;line-height:1.2}
+.lt th:nth-child(-n+2){text-align:left}
+.lt th small{display:block;font-size:11px}
+.lt tr[data-pos="PG"],.lt tr[data-pos="SG"]{--c:var(--pos-g)}
+.lt tr[data-pos="SF"],.lt tr[data-pos="PF"]{--c:var(--pos-f)}
+.lt tr[data-pos="C"]{--c:var(--pos-c)}
+.lt tr[data-pos="QB"]{--c:var(--pos-qb)}
+.lt tr[data-pos="RB"]{--c:var(--pos-rb)}
+.lt tr[data-pos="WR"]{--c:var(--pos-wr)}
+.lt tr[data-pos="TE"]{--c:var(--pos-te)}
+.lt tr[data-pos="DST"]{--c:var(--pos-dst)}
+.lt tr[data-pos="K"]{--c:var(--pos-k)}
+.lt .lt-row{position:relative;height:47px;cursor:pointer}
+.lt-row:after{content:"";position:absolute;left:57px;right:14px;bottom:0;height:1px;background:var(--hairline)}
+.lt-slot span{display:grid;place-items:center;height:21px;border:1.25px solid color-mix(in srgb,var(--c) 70%,transparent);border-radius:6px;color:var(--c);font-size:11px;font-weight:660;letter-spacing:.01em;text-align:center}
+.lt .lt-who{text-align:left}
+.lt-name{display:block;width:100%;min-width:0;padding:0;border:0;background:none;text-align:left}
+/* The whole row is the button's target and carries its focus ring. */
+.lt-name:after{content:"";position:absolute;inset:0}
+.sheet-view .lt-name:focus-visible{outline:none}
+.lt-name:focus-visible:after{outline:2px solid var(--accent-color);outline-offset:-2px}
+.lt-first{display:flex;align-items:center;gap:5px;font-size:15px;font-weight:580;letter-spacing:-.012em;line-height:1.25}
+.lt-first .sheet-name{min-width:0;font-weight:inherit}
+.lt-first em{flex:none;color:var(--accent-color);font-size:11px;font-style:normal;font-weight:620}
+.lt-mark{display:grid;flex:none}
+.lt .lt-sub{display:flex;align-items:center;gap:6px;color:var(--subtle-text);font-size:12px;line-height:1.35}
+.lt-sub .nba-tip{white-space:pre}
+/* A narrow phone: less space between the pieces. A long line runs on beside the short figure next to it. */
+/* A weekday pushes a two-position player's badge into the salary column here. */
+@media(max-width:384px){.lt .lt-sub{gap:4px;white-space:nowrap}.lt-sub .nba-day{display:none}}
+.lt-sub .nba-top{margin:0;padding:0 5px;border:0;background:var(--surface-raised);font-weight:660;line-height:15px}
+.lt-sub .nba-top[data-all="true"]{background:var(--text)}
+.lt .lt-num{font-size:14px}
+.lt td small{display:block;color:var(--subtle-text);font-size:12px}
+.lt .lt-proj{font-size:19px;font-weight:620;letter-spacing:-.035em;line-height:1.12}
+.lt .lt-proj small{font-weight:400;letter-spacing:0}
+.lt-edited{text-decoration:underline dotted 1.5px var(--accent-color);text-underline-offset:3px}
+.lt-excluded .sheet-name{color:var(--subtle-text);text-decoration:line-through}
+.lt .lt-excluded :is(.lt-num,.lt-proj){color:var(--subtle-text)}
+.lt .lt-cpt{height:62px}
+.lt-cpt .lt-slot span{height:25px;border-color:transparent;background:var(--c);color:var(--page)}
+.lt-cpt .lt-first{font-size:18px;font-weight:640}
+.lt .lt-cpt .lt-proj{font-size:25px}
+.lt-range{position:absolute;left:57px;right:14px;bottom:-1px;z-index:1;height:3px;pointer-events:none}
+.lt-range i{position:absolute;top:0;height:3px;border-radius:3px;background:color-mix(in srgb,var(--c) 52%,var(--page))}
+.lt-range u{position:absolute;top:-1px;width:3px;height:5px;border-radius:2px;background:var(--text)}
+
+/* The open row and its panel */
+.lt .lt-open,.lt .lt-panel{margin:0 6px;background:var(--surface)}
+.lt .lt-open{padding:0 8px;border-radius:13px 13px 0 0}
+.lt-open:after,.lt-open .lt-range{display:none}
+.lt .lt-panel{display:block;padding:2px 8px 10px;border-radius:0 0 13px 13px}
+.lt .lt-panel td{text-align:left;white-space:normal}
+
+/* Mine before it is built */
+.lineup-empty{padding:44px 30px;text-align:center}
+.lineup-empty h2{margin:0 0 6px;font-size:20px;font-weight:640;letter-spacing:-.025em}
+.lineup-empty p{max-width:270px;margin:0 auto 18px;color:var(--muted-text);line-height:1.45}
+.lineup-empty button{height:44px;padding:0 20px;border:0;border-radius:12px;background:var(--surface-raised);font-weight:640}
+
+/* Reset and who is out */
+.outr{display:flex;align-items:center;gap:12px;min-height:44px;margin:4px 14px 0}
+.outr p{flex:1;margin:0;color:var(--muted-text);font-size:13px}
+.outr b{color:var(--text);font-weight:600}
+.outr button{height:44px;min-width:40px;padding:0 4px;border:0;background:none;color:var(--accent-color);font-size:13px;font-weight:600}
+
+/* Slate details, with the theme switch on its line */
+.line-foot{position:relative;margin-top:14px}
+.outr+.line-foot{margin-top:0}
+.line-foot .theme-foot{position:absolute;top:0;right:14px;padding:0;pointer-events:none}
+.nba-details{margin:0 14px}
+.nba-details summary{display:flex;align-items:center;gap:5px;height:44px;color:var(--muted-text);font-size:13px;font-weight:560;cursor:pointer;list-style:none}
+.nba-details summary::-webkit-details-marker{display:none}
+.nba-details[open] summary svg{transform:rotate(180deg)}
+.nba-details[open]{padding-bottom:24px}
+.nba-details dl{display:grid;grid-template-columns:auto 1fr;gap:9px 16px;margin:0;font-size:13px}
+.nba-details dl div{display:contents}
+.nba-details dt{color:var(--subtle-text)}
+.nba-details dd{margin:0;text-align:right}
+.nba-details dd.nba-advice{grid-column:1/-1;margin-top:-6px;color:var(--muted-text);text-align:left}
+.nba-details h3{margin:22px 0 10px;font-size:13px;font-weight:600}
+.nba-details ul{display:grid;gap:9px;margin:0;padding:0;color:var(--muted-text);font-size:13px;list-style:none}
+.nba-details li{display:grid;grid-template-columns:40px 1fr;align-items:center;gap:10px}
+.nba-details li>:first-child{justify-self:start}
+.nba-details .key-note{margin:9px 0 0;color:var(--muted-text);font-size:13px}
+.nba-details li .nba-top{margin:0;border:0;background:var(--surface-raised);line-height:16px}
+.key-dot{width:11.2px;height:11.2px;margin-left:2.4px;border-radius:50%}
+.key-dot.lineup-nba{background:var(--pos-g)}
+.key-dot.lineup-nfl{background:var(--pos-rb)}
+.key-dot.other{width:6.8px;height:6.8px;margin-left:4.6px;background:var(--subtle-text)}
+.key-line{width:34px;border-top:2px dotted var(--subtle-text)}
+.key-range{--c:var(--pos-rb);position:relative;left:0;right:0;bottom:0;width:36px}
+.key-range i{left:0;width:100%}
+.key-range u{left:14px}
+.nba-open-on{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-top:18px;font-size:13px}
+.nba-open-on .seg{padding:3px;border-radius:11px;background:var(--surface)}
+.nba-open-on .seg button{height:40px;min-height:40px;padding:0;font-size:13.5px}
+.nba-open-on .seg span{height:40px;padding:0 12px;border-radius:8px}
+.nba-open-on .seg button[aria-pressed="true"] span{background:var(--surface-raised);box-shadow:none}
+.nba-details .nba-status{margin:0}
+.nba-import{width:100%;height:44px;margin-top:16px;border:0;border-radius:12px;background:var(--surface);font-weight:600}
+.nba-quiet{display:block;height:44px;margin:0 auto;padding:0 4px;border:0;background:none;color:var(--muted-text);font-weight:620}
+
+/* A tablet keeps the phone's page in a centred column; a wide screen puts it where the lineup column goes. */
+@media(min-width:701px){.lineup-page{max-width:640px;margin:0 auto}}
+@media(min-width:1100px){
+.lineup-page{max-width:468px;margin:0}
+.duo{padding:0}
+.duo :is(button,.duo-tab){height:62px;padding-top:15px}
+.duo b{font-size:31px}
+.meta{height:46px;margin:0;padding:0 8px 0 14px;border-radius:0 13px 13px 13px}
+.viewing-mine .meta{border-radius:13px 0 13px 13px}
+.lineup-page>.nba-status:not(:empty){margin:0}
+.outr{margin:4px 0 0}
+.line-foot .theme-foot{display:none}
+.nba-details{margin:0}
+.lt-row:not(.lt-open):hover{border-radius:9px;background:color-mix(in oklch,var(--surface) 55%,transparent)}
+}
+@container (min-width:400px){.lt tr{column-gap:9px}}

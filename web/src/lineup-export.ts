@@ -3,13 +3,18 @@ import { clipboardText, csvText } from "./nba";
 
 const CLIPBOARD_BLOCKED = "Clipboard access was blocked. Use Export CSV to save the lineup.";
 
+/** How a copy went, and what to say about it. */
+export type CopyResult = { ok: boolean; message: string };
+/** Before any copy, and after what was said has gone stale. */
+export const NO_COPY: CopyResult = { ok: false, message: "" };
+
 /** Copies the lineup and says what happened. */
-export async function copyLineup(picks: LineupPick[], mine: boolean): Promise<string> {
+export async function copyLineup(picks: LineupPick[], mine: boolean): Promise<CopyResult> {
   try {
     await navigator.clipboard.writeText(clipboardText(picks));
-    return mine ? "Copied your lineup (Mine)." : "Copied the built-in lineup.";
+    return { ok: true, message: mine ? "Copied your lineup (Mine)." : "Copied the built-in lineup." };
   } catch {
-    return CLIPBOARD_BLOCKED;
+    return { ok: false, message: CLIPBOARD_BLOCKED };
   }
 }
 

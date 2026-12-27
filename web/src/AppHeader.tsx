@@ -1,5 +1,6 @@
-import { Activity, Moon, Sun } from "lucide-react";
-import "./app-header.css";
+import { createContext, useContext, useState } from "react";
+import { createPortal } from "react-dom";
+import "./page-header.css";
 
 /** A set of exclusive choices drawn as one track, the selected one raised. */
 export function Segmented<T extends string>({ label, options, value, onChange }: {
@@ -10,15 +11,44 @@ export function Segmented<T extends string>({ label, options, value, onChange }:
   ))}</div>;
 }
 
-/** The header every page shares; `children` sits between the wordmark and the theme button. */
-export function AppHeader({ theme, onThemeChange, children }: { theme: "light" | "dark"; onThemeChange: () => void; children?: React.ReactNode }) {
-  return <header className="app-header"><div className="app-header-inner">
-    <a className="app-brand" href="#top" aria-label="Slate dashboard">
-      <span className="app-mark"><Activity size={18} strokeWidth={2.4} /></span><span className="app-word">slate<i /></span>
-    </a>
+export type Sport = "nba" | "nfl";
+const SPORTS: [Sport, string][] = [["nba", "NBA"], ["nfl", "NFL"]];
+
+/** The parts of the header that belong to the sport on screen. */
+type Slot = "tabs" | "line";
+type Header = { theme: "light" | "dark"; onThemeChange: () => void; slots: Partial<Record<Slot, HTMLElement>> };
+const HeaderContext = createContext<Header | null>(null);
+
+/** Puts the on-screen view's children in the header; a view rendered on its own, as in tests, keeps them where they are. */
+export function InHeader({ slot, active, children }: { slot: Slot; active: boolean; children: React.ReactNode }) {
+  const header = useContext(HeaderContext);
+  if (!header) return <>{children}</>;
+  const target = header.slots[slot];
+  return active && target ? createPortal(children, target) : null;
+}
+
+/** The theme switch at the bottom of a narrow page; wide ones have it in the header. */
+export function ThemeFoot() {
+  const header = useContext(HeaderContext);
+  if (!header) return null;
+  return <div className="theme-foot"><button type="button" onClick={header.onThemeChange}>{header.theme === "dark" ? "Light" : "Dark"} mode</button></div>;
+}
+
+/** The heading that switches sport, with a place for that sport's tabs and slate line. */
+export function AppHeader({ sport, onSportChange, theme, onThemeChange, children }: {
+  sport: Sport; onSportChange: (sport: Sport) => void; theme: "light" | "dark"; onThemeChange: () => void; children: React.ReactNode;
+}) {
+  const [tabs, setTabs] = useState<HTMLDivElement | null>(null);
+  const [line, setLine] = useState<HTMLDivElement | null>(null);
+  return <HeaderContext.Provider value={{ theme, onThemeChange, slots: { tabs: tabs ?? undefined, line: line ?? undefined } }}>
+    <header className="page-head">
+      <h1>{SPORTS.map(([value, label]) => <button key={value} type="button" aria-pressed={sport === value} onClick={() => onSportChange(value)}>{label}</button>)}</h1>
+      <div className="page-tabs" ref={setTabs} />
+      <div className="page-line" ref={setLine} />
+      <button className="page-theme" type="button" onClick={onThemeChange} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
+        <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><circle cx="12" cy="12" r="8.5" /><path d="M12 3.5v17a8.5 8.5 0 0 0 0-17z" fill="currentColor" /></svg>
+      </button>
+    </header>
     {children}
-    <button className="app-theme" type="button" onClick={onThemeChange} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
-      {theme === "dark" ? <Sun size={20} /> : <Moon size={20} />}
-    </button>
-  </div></header>;
+  </HeaderContext.Provider>;
 }

@@ -2,16 +2,16 @@ import { useSyncExternalStore } from "react";
 
 export type Sort<Key extends string = string> = { key: Key; direction: "asc" | "desc" };
 
-const PHONE = "(max-width: 700px)";
-const phoneQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(PHONE) : null);
-function watchPhone(changed: () => void): () => void {
-  const query = phoneQuery();
+const WIDE = "(min-width: 1100px)";
+const wideQuery = () => (typeof window.matchMedia === "function" ? window.matchMedia(WIDE) : null);
+function watchWide(changed: () => void): () => void {
+  const query = wideQuery();
   query?.addEventListener("change", changed);
   return () => query?.removeEventListener("change", changed);
 }
-const isPhone = () => phoneQuery()?.matches ?? false;
-/** Whether the page is as narrow as a phone, which changes the columns and not only their styling. */
-export const usePhone = () => useSyncExternalStore(watchPhone, isPhone);
+const isWide = () => wideQuery()?.matches ?? false;
+/** Whether the lineup and players sit side by side. Narrower pages, phones and tablets alike, give each a tab. */
+export const useWide = () => useSyncExternalStore(watchWide, isWide);
 
 /** Names sort A to Z first; numbers highest first. */
 export const firstDirection = (key: string): Sort["direction"] => (["player", "name", "team", "position", "opponent"].includes(key) ? "asc" : "desc");
@@ -33,13 +33,13 @@ export function PlayerName({ name, shorten = true }: { name: string; shorten?: b
 }
 
 /** A column heading that sorts. A second key names the value stacked beneath the first. */
-export function SortHeader<Key extends string>({ keys, label, labels, short, sub, sort, onSort, className }: {
-  keys: Key[]; label: string; labels: Record<Key, string>; short?: string; sub?: string; sort: Sort<Key>; onSort: (keys: Key[]) => void; className?: string;
+export function SortHeader<Key extends string>({ keys, label, labels, short, sub, sort, onSort }: {
+  keys: Key[]; label: string; labels: Record<Key, string>; short?: string; sub?: string; sort: Sort<Key>; onSort: (keys: Key[]) => void;
 }) {
   const active = keys.includes(sort.key);
   const onTop = sort.key === keys[0];
   const arrow = <span aria-hidden="true">{sort.direction === "asc" ? " ↑" : " ↓"}</span>;
-  return <th scope="col" className={className} aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}>
+  return <th role="columnheader" scope="col" aria-sort={active ? (sort.direction === "asc" ? "ascending" : "descending") : "none"}>
     <button type="button" aria-label={label} aria-description={active && !onTop ? `Sorted by ${labels[sort.key]}` : undefined} onClick={() => onSort(keys)}>
       <span className={onTop ? "sheet-sorted" : undefined}>{short ?? label}{onTop && arrow}</span>
       {sub && <small className={active && !onTop ? "sheet-sorted" : undefined}>{sub}{active && !onTop && arrow}</small>}

@@ -2,11 +2,11 @@
 
 The browser shows one complete saved slate snapshot as JSON. It fetches the
 published one from `/api/snapshot` (`docs/deploy-dashboard.md`). Until that
-request ends, the page shows its title and tabs and, after 300 ms, "Loading the
+request ends, the page shows its title (with the tabs, below 1100 px) and, after 300 ms, "Loading the
 latest lineup…"; there is no lineup, player list, Copy, Import or change bar. A
 loaded snapshot opens with its saved edits on the chosen opening tab. If none is
 published (404), or the request or validation fails, the page says which and
-offers Import snapshot and Show example data, plus Retry after a failure. The
+offers Import snapshot and Show example data, plus Try again after a failure. The
 example appears only when asked for, except on the local dev server, which shows
 it when nothing is published. A snapshot can also be
 imported from a local file. Both go through the same validation. The dashboard
@@ -232,7 +232,10 @@ Data is newer only if it is later **and** different, so a run or fetch that repu
 
 NBA has two tabs. **Lineup** (the default) switches between **Built-in**, the published recommendation, and **Mine**,
 the browser solve. **Players** is the whole pool. Tapping a player on either opens projection, Lock, Exclude and Undo
-changes. The change bar counts what has not been solved yet and offers Optimize and Reset. "Open NBA on" in Slate
+changes. The change bar counts what has not been solved yet and offers Optimize and Reset. Optimize switches to Mine:
+a lineup already there stays on screen while solving, otherwise a loading skeleton appears after 300 ms, and Cancel or
+a failure returns to the tab you were on. From 1100 px there are no tabs: the lineup is on the left, the chart and the
+player table on the right, and the chart names the lineup's players where there is room. "Open NBA on" in Slate
 details remembers the opening tab in this browser. Mine is not saved: a reload opens on Built-in with the saved edits
 pending, and a new snapshot drops it.
 
@@ -241,6 +244,6 @@ alone. Built-in's players never change. A green check marks players in the lineu
 badge ("4/5") is left out, with its key, when the snapshot has none. The pipeline's lineups do not change with browser
 edits.
 
-On a phone, Lineup puts projected points, salary used, Copy and CSV (Export CSV) on one row and the badge's key below the
-table. Stale data, and a source time ahead of the clock, show a warning under the title. Aging data shows only its age
+Each lineup's projected total is on its Built-in or Mine tab; the row under the tabs has salary used and left, Copy and
+CSV (Export CSV). The key to the table's marks is in Slate details. Stale data, and a source time ahead of the clock, show a warning under the title. Aging data shows only its age
 there; the advice is in Slate details under the source's update time.

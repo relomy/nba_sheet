@@ -1,4 +1,5 @@
 import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
+import { checkAnswer, refusal, requestFailure, type FailureReason } from "./load-failure";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
 
 /** What `/api/snapshot` yielded: a snapshot, nothing uploaded yet (404), a failure, or (dev server only) the example. */
@@ -6,11 +7,11 @@ export type PublishedSnapshot =
   | { status: "loaded"; snapshot: SlateSnapshot }
   | { status: "example"; snapshot: SlateSnapshot }
   | { status: "unpublished" }
-  | { status: "failed"; notice: string };
+  | { status: "failed"; reason: FailureReason };
 
-function failed(cause: unknown, notice: string): PublishedSnapshot {
+function failed(cause: unknown, reason: FailureReason): PublishedSnapshot {
   console.error("SNAPSHOT_LOAD_FAILED", cause);
-  return { status: "failed", notice };
+  return { status: "failed", reason };
 }
 
 /** Only the dev server shows the example unasked: the deployed build drops this branch. */
@@ -19,22 +20,20 @@ function devExample(): PublishedSnapshot {
   return { status: "example", snapshot: parseSnapshot(syntheticExample) };
 }
 
-const UNREACHABLE = "Couldn't load the latest snapshot.";
-
 export async function fetchSnapshot(timeoutMs = 10_000): Promise<PublishedSnapshot> {
   let body: unknown;
   try {
     // A hung request must not leave the page loading for ever.
     const response = await fetch("/api/snapshot", { signal: AbortSignal.timeout(timeoutMs) });
     if (response.status === 404) return devExample();
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    checkAnswer(response);
     body = await response.json();
   } catch (caught) {
-    return failed(caught, UNREACHABLE);
+    return failed(caught, requestFailure(caught));
   }
   try {
     return { status: "loaded", snapshot: parseSnapshot(body) };
   } catch (caught) {
-    return failed(caught, caught instanceof Error ? `${UNREACHABLE} ${caught.message}` : UNREACHABLE);
+    return failed(caught, refusal(caught));
   }
 }

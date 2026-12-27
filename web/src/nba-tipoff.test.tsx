@@ -1,7 +1,7 @@
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import example from "../fixtures/synthetic-example-snapshot.json";
-import { onPhone, resetPage, startApp, tab } from "./nba-test-helpers";
+import { onPhone, onWide, resetPage, startApp, tab } from "./nba-test-helpers";
 import { spansDays, tipoffText } from "./nba";
 import { parseSnapshot } from "./snapshot";
 
@@ -52,9 +52,13 @@ describe("tip-off times on the NBA rows", () => {
   it("shows the time after the team on both tabs", async () => {
     const reaves = example.players.find((player) => player.name === "Austin Reaves")!;
     await startApp(withTip("Austin Reaves", TIP));
-    expect(secondLine("Austin Reaves", "Built-in lineup")).toBe(`SG/PG ${reaves.team} · 7:30 PM 5/5`);
-    await tab("Players");
-    expect(secondLine("Austin Reaves", "Players")).toBe(`SG/PG ${reaves.team} · 7:30 PM`);
+    expect(secondLine("Austin Reaves", "Built-in lineup")).toBe(`SG/PG ${reaves.team} 7:30p 5/5`);
+    cleanup();
+    resetPage();
+    onWide();
+    await startApp(withTip("Austin Reaves", TIP));
+    // Beside the lineup the badge has a column of its own.
+    expect(secondLine("Austin Reaves", "Players")).toBe(`SG/PG ${reaves.team} 7:30p`);
   });
 
   it("shows no time or separator for a player without a tip-off", async () => {
@@ -64,16 +68,16 @@ describe("tip-off times on the NBA rows", () => {
 
   it("names the day on every row when the slate spans two ET dates", async () => {
     await startApp(withTip("Austin Reaves", "2000-01-02T00:30:00Z"));
-    expect(secondLine("Austin Reaves", "Built-in lineup")).toContain("· Sat 7:30 PM");
-    expect(secondLine("Cam Thomas", "Built-in lineup")).toMatch(/· Fri 7:00 PM 4\/5$/);
+    expect(secondLine("Austin Reaves", "Built-in lineup")).toContain(" Sat 7:30p ");
+    expect(secondLine("Cam Thomas", "Built-in lineup")).toMatch(/ Fri 7:00p 4\/5$/);
   });
 
-  it("uses the short form on a phone, before the top-lineups badge", async () => {
+  it("uses the short form on the lineup, and on a phone's players, before the top-lineups badge", async () => {
     onPhone();
     await startApp(withTip("Austin Reaves", TIP));
-    expect(secondLine("Austin Reaves", "Built-in lineup")).toContain("· 7:30p");
+    expect(secondLine("Austin Reaves", "Built-in lineup")).toContain(" 7:30p 5/5");
     await tab("Players");
-    expect(secondLine("Austin Reaves", "Players")).toContain("· 7:30p");
+    expect(secondLine("Austin Reaves", "Players")).toContain(" 7:30p 5/5");
   });
 });
 
@@ -84,18 +88,16 @@ const withTipOnly = (name: string, tipoff: string) => {
 };
 
 describe("a second line that does not fit", () => {
-  it("keeps the tip-off in one piece and lets the line wrap before the badge", async () => {
+  it("keeps the tip-off in one piece beside the lineup", async () => {
+    onWide();
     await startApp(withTipOnly("Austin Reaves", TIP));
-    await tab("Players");
     const small = within(screen.getByRole("table", { name: "Players" })).getByRole("button", { name: "Edit Austin Reaves" }).closest("tr")!.querySelector("small")!;
-    expect(small.classList.contains("nba-sub")).toBe(true);
-    expect(small.querySelector(".nba-tip")!.textContent).toBe(" · 7:30 PM");
+    expect(small.querySelector(".nba-tip")!.textContent).toBe(" 7:30p");
   });
 
-  it("does the same on the lineup, where an Excluded tag can take the badge's place", async () => {
+  it("keeps the tip-off in one piece on the lineup too", async () => {
     await startApp(withTipOnly("Austin Reaves", TIP));
     const small = within(screen.getByRole("table", { name: "Built-in lineup" })).getByRole("button", { name: "Edit Austin Reaves" }).closest("tr")!.querySelector("small")!;
-    expect(small.classList.contains("nba-sub")).toBe(true);
-    expect(small.querySelector(".nba-tip")!.textContent).toBe(" · 7:30 PM");
+    expect(small.querySelector(".nba-tip")!.textContent).toBe(" 7:30p");
   });
 });

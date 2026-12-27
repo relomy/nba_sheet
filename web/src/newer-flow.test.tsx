@@ -1,9 +1,10 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { chosenSlate, slateButton } from "./slate-menu-test-helpers";
 import example from "../fixtures/synthetic-example-snapshot.json";
 import main from "../fixtures/synthetic-nfl-small-main.json";
 import showdown from "../fixtures/synthetic-nfl-small-showdown.json";
-import { changeBar, click, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
+import { changeBar, click, onWide, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
 
 const published = { ...example, snapshotId: "published-slate" };
 const [first, ...others] = published.players;
@@ -43,7 +44,7 @@ async function returnToTab() {
 }
 const nflTab = (name: string) => act(async () => { fireEvent.click(within(screen.getByRole("group", { name: "NFL view" })).getByRole("button", { name })); });
 const openNfl = async () => { await click("NFL"); await settle(); await nflTab("Players"); fetchMock.mockClear(); };
-const slate = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Slate" }).value;
+const slate = () => chosenSlate();
 const notice = () => screen.queryByRole("group", { name: "Newer data" })?.textContent ?? "";
 const announced = (text: string) => screen.getAllByRole("status").some((status) => status.textContent === text);
 const importFile = async (value: unknown) => {
@@ -60,7 +61,7 @@ describe("newer NBA data", () => {
     const focused = document.activeElement;
     await returnToTab();
 
-    expect(notice()).toBe("Newer lineup availableLoad");
+    expect(notice()).toBe("Newer lineupLoad");
     expect(announced("Newer lineup available")).toBe(true);
     expect(document.activeElement).toBe(focused);
     expect(screen.queryByText("Newer metric")).toBeNull();
@@ -210,7 +211,7 @@ describe("newer NFL data", () => {
     routes["/api/nfl/main"] = newerMain;
     await returnToTab();
 
-    expect(notice()).toBe("Newer projections availableLoad");
+    expect(notice()).toBe("Newer projectionsLoad");
     expect(screen.getByText("Sample Quarterback")).toBeDefined();
 
     await click("Load");
@@ -226,13 +227,28 @@ describe("newer NFL data", () => {
     expect(document.activeElement).toBe(within(screen.getByRole("group", { name: "NFL view" })).getByRole("button", { name: "Players" }));
   });
 
+  it("sends focus to the slate button, not to NBA's hidden tabs, when the newer file allows no lineup", async () => {
+    onWide();
+    await start();
+    await click("NFL");
+    await settle();
+    // A player listed twice: the slate has players but no lineup, so no Built-in and Mine tabs.
+    routes["/api/nfl/main"] = { ...main, time: "2030-01-01T00:00:00+00:00", players: [...main.players, main.players[0]] };
+    await returnToTab();
+
+    await click("Load");
+
+    expect(screen.getByRole("heading", { name: "A lineup can't be built" })).toBeDefined();
+    expect(document.activeElement).toBe(slateButton());
+  });
+
   it("says when only the other source is newer, and keeps the chosen one on Load", async () => {
     await start();
     await openNfl();
     routes["/api/nfl/showdown"] = newerShowdown;
     await returnToTab();
 
-    expect(notice()).toBe("Newer projections availableShowdown onlyLoad");
+    expect(notice()).toBe("Newer projectionsShowdown onlyLoad");
     await click("Load");
 
     expect(slate()).toBe("main");
@@ -285,7 +301,7 @@ describe("switching sports", () => {
     await switchTo("NFL");
 
     expect(asked()).toEqual(["/api/snapshot", "/api/nfl/main", "/api/nfl/mini", "/api/nfl/showdown"]);
-    expect(notice()).toContain("Newer projections available");
+    expect(notice()).toContain("Newer projections");
   });
 
   it("checks NBA when it comes on screen after a return on NFL", async () => {
@@ -298,6 +314,6 @@ describe("switching sports", () => {
     await switchTo("NBA");
 
     expect(asked()).toEqual(["/api/nfl/main", "/api/nfl/mini", "/api/nfl/showdown", "/api/snapshot"]);
-    expect(notice()).toContain("Newer lineup available");
+    expect(notice()).toContain("Newer lineup");
   });
 });

@@ -1,3 +1,4 @@
+import { checkAnswer, refusal, requestFailure, type FailureReason } from "./load-failure";
 import { NFL_ROUTES, parseNflFile, type NflFile, type NflSource } from "./nfl";
 
 /** What an NFL route yielded: a file, nothing uploaded yet (404), a failure, or (dev server only) example data. */
@@ -5,11 +6,11 @@ export type PublishedNfl =
   | { status: "loaded"; file: NflFile }
   | { status: "example"; file: NflFile }
   | { status: "unpublished" }
-  | { status: "failed"; notice: string };
+  | { status: "failed"; reason: FailureReason };
 
-function failed(cause: unknown, notice: string): PublishedNfl {
+function failed(cause: unknown, reason: FailureReason): PublishedNfl {
   console.error("NFL_LOAD_FAILED", cause);
-  return { status: "failed", notice };
+  return { status: "failed", reason };
 }
 
 /** The example data exists only on the dev server: the deployed build drops this branch and the fixtures with it. */
@@ -29,14 +30,14 @@ export async function fetchNfl(source: NflSource, timeoutMs = 10_000): Promise<P
   try {
     const response = await fetch(NFL_ROUTES[source], { signal: AbortSignal.timeout(timeoutMs) });
     if (response.status === 404) return await devExample(source);
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    checkAnswer(response);
     body = await response.json();
   } catch (caught) {
-    return failed(caught, "Couldn't load the NFL projections.");
+    return failed(caught, requestFailure(caught));
   }
   try {
     return { status: "loaded", file: parseNflFile(body, source) };
   } catch (caught) {
-    return failed(caught, caught instanceof Error ? caught.message : "Could not read the NFL projections.");
+    return failed(caught, refusal(caught));
   }
 }

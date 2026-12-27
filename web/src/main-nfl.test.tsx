@@ -44,13 +44,25 @@ describe("the NBA / NFL switch", () => {
     expect(screen.getByRole("button", { name: "Excluded" })).toBeDefined();
   });
 
+  it("describes each lineup tab with its own total while both sports are mounted", async () => {
+    localStorage.clear();
+    await start(() => Response.json(main));
+    await click("NFL");
+    await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
+    await click("NBA");
+
+    const builtIn = screen.getByRole("button", { name: "Built-in" });
+    const described = document.getElementById(builtIn.getAttribute("aria-describedby")!)!;
+    expect(builtIn.contains(described)).toBe(true);
+  });
+
   it("leaves the NBA view alone when NFL fails to load", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});
     await start(() => new Response("", { status: 503 }));
 
     await click("NFL");
     await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); });
-    expect(screen.getByRole("alert").textContent).toBe("Couldn't load the NFL projections.");
+    expect(screen.getByRole("alert").textContent).toContain("Couldn't load the projections");
     await click("NBA");
 
     expect(screen.getByText("Example data")).toBeDefined();

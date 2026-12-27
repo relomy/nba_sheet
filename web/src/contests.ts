@@ -63,6 +63,9 @@ export const CONTESTS: Record<ContestId, Contest> = {
 
 export const rosterSize = (contest: Contest) => contest.slots.reduce((sum, slot) => sum + slot.count, 0);
 
+/** Each place in a lineup, by its slot's name, in order. */
+export const slotNames = (contest: Contest) => contest.slots.flatMap((slot) => Array<Slot>(slot.count).fill(slot.id));
+
 /** The salary and projection a player brings to a slot; undefined when they have none for it. */
 export const slotValue = (player: Player, slot: ContestSlot): { salary: number; projection: number } | undefined =>
   slot.captain ? player.captainValue : player;
