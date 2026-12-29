@@ -67,7 +67,6 @@ def _notify(
             send_notifications=True,
             lineup_notification_delta_threshold=0.0,
             discord_components_v2=discord_components_v2,
-            spreadsheet_id="SHEET",
         ),
         etr_last_updated=FIXED_NOW - timedelta(minutes=1),
         flabs_last_updated=None,
@@ -85,10 +84,10 @@ def _components(sender: RecordingSender) -> list[dict]:
     return sender.components[0][0]["components"]
 
 
-SHEET_BUTTON = {
+DASHBOARD_BUTTON = {
     "type": 1,
     "components": [
-        {"type": 2, "style": 5, "label": "Open Sheet", "url": "https://docs.google.com/spreadsheets/d/SHEET"}
+        {"type": 2, "style": 5, "label": "Open Dashboard", "url": "https://nba-sheet-dashboard.relomy.workers.dev/"}
     ],
 }
 
@@ -126,7 +125,7 @@ def test_move_chain_out_list_contains_only_the_player_who_left_the_opto() -> Non
                     {"type": 10, "content": table},
                     {"type": 14, "divider": True, "spacing": 1},
                     {"type": 10, "content": ledger},
-                    SHEET_BUTTON,
+                    DASHBOARD_BUTTON,
                 ],
             }
         ]
@@ -157,7 +156,7 @@ def test_multi_swap_lists_names_and_attaches_available_explanation() -> None:
         },
         {"type": 14, "divider": True, "spacing": 1},
         {"type": 10, "content": "```diff\n+ IN  Barrett · Gray\n- OUT Ellis · Fox\n```"},
-        SHEET_BUTTON,
+        DASHBOARD_BUTTON,
     ]
 
 
@@ -177,7 +176,7 @@ def test_move_only_retry_has_neutral_moves_without_empty_swap_groups() -> None:
         },
         {"type": 14, "divider": True, "spacing": 1},
         {"type": 10, "content": "```diff\n↻ MOVE Bee SG → PG\n       Ace PG → SG\n```"},
-        SHEET_BUTTON,
+        DASHBOARD_BUTTON,
     ]
 
 
@@ -192,7 +191,7 @@ def test_projection_only_retry_has_no_separator_or_ledger() -> None:
         {"type": 10, "content": f"## 42.0 ▲ +2.0\n**ETR Opto**\n-# data updated <t:{ETR_TS}:R>"},
         {"type": 10, "content": "-# Why: Ace +2.0"},
         {"type": 10, "content": "```diff\n  POS PLAYER  TM  SAL  PTS\n  PG  Ace     MIN 5.0 42.0\n```"},
-        SHEET_BUTTON,
+        DASHBOARD_BUTTON,
     ]
 
 

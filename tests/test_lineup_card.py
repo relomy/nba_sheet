@@ -8,6 +8,7 @@ import pytest
 
 from tests.lineup_card_helpers import (
     AVERAGED,
+    DASHBOARD_BUTTON,
     ETR,
     ETR_TS,
     FL_TS,
@@ -17,7 +18,6 @@ from tests.lineup_card_helpers import (
     OLD_PAIR,
     PAIR_TABLE,
     RED,
-    SHEET_BUTTON,
     card_entry,
     notify,
     stored_state,
@@ -48,30 +48,7 @@ def test_one_player_swap_is_sent_as_a_green_card() -> None:
                     {"type": 10, "content": PAIR_TABLE},
                     {"type": 14, "divider": True, "spacing": 1},
                     {"type": 10, "content": "```diff\n+ IN  Cee\n- OUT Bee\n```"},
-                    SHEET_BUTTON,
-                ],
-            }
-        ]
-    ]
-
-
-def test_card_without_a_spreadsheet_id_has_no_sheet_button() -> None:
-    sender = RecordingSender()
-    store = InMemoryNotificationStateStore({ETR: stored_state(OLD_PAIR, projections={})})
-
-    notify(sender, store, {ETR: NEW_PAIR}, spreadsheet_id="")
-
-    assert sender.components == [
-        [
-            {
-                "type": 17,
-                "accent_color": GREEN,
-                "components": [
-                    {"type": 10, "content": f"## 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"},
-                    {"type": 10, "content": "-# Why: re-optimized (no projection moves among swaps)"},
-                    {"type": 10, "content": PAIR_TABLE},
-                    {"type": 14, "divider": True, "spacing": 1},
-                    {"type": 10, "content": "```diff\n+ IN  Cee\n- OUT Bee\n```"},
+                    DASHBOARD_BUTTON,
                 ],
             }
         ]
@@ -80,7 +57,7 @@ def test_card_without_a_spreadsheet_id_has_no_sheet_button() -> None:
 
 def _card(accent: int, *components: dict) -> list[list[dict]]:
     """What the sender records for one card sent: a payload holding one container."""
-    return [[{"type": 17, "accent_color": accent, "components": [*components, SHEET_BUTTON]}]]
+    return [[{"type": 17, "accent_color": accent, "components": [*components, DASHBOARD_BUTTON]}]]
 
 
 def test_multi_swap_drop_with_moves_is_a_red_card() -> None:

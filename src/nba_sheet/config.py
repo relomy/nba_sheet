@@ -17,7 +17,6 @@ _NOTIFICATION_SETTING_KEYS = (
     "notify_lineups",
     "lineup_notification_delta_threshold",
     "discord_components_v2",
-    "spreadsheet_id",
 )
 _TOPN_SETTING_KEYS = {
     "enabled": "topn_structure_notification_enabled",

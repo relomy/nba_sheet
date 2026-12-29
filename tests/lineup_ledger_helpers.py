@@ -95,7 +95,6 @@ def notify(
             send_notifications=True,
             lineup_notification_delta_threshold=0.0,
             discord_components_v2=cards,
-            spreadsheet_id="SHEET",
             topn=TopNNotificationSettings(stabilization_runs=1),
         ),
         etr_last_updated=FIXED_NOW - timedelta(minutes=1),

@@ -508,7 +508,6 @@ def test_setup_services_and_config_includes_top_lineup_settings(monkeypatch):
     assert setup_data.config.notification_settings == NotificationSettings(
         send_notifications=True,
         notify_lineups={},
-        spreadsheet_id="sheet",
         topn=TopNNotificationSettings(
             enabled=False,
             cooldown_minutes=42,

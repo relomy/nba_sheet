@@ -56,7 +56,6 @@ def _run(
             notification_settings=quiet_notification_settings(
                 notify_lineups={FL: True, AVERAGED: True},
                 send_notifications=True,
-                spreadsheet_id="sheet-id",
                 topn=TopNNotificationSettings(enabled=False),
             ),
         ),

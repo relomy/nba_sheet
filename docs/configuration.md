@@ -8,8 +8,8 @@ Resolution precedence is: `env var > config.json > default`.
 
 The optional notification settings (`send_notifications`, `notify_lineups`,
 `discord_components_v2`, `lineup_notification_delta_threshold` and the `topn_structure_*` keys)
-state their defaults once, as field defaults; `config.py` resolves each key and packs them, with
-`spreadsheet_id`, into one value that setup and the pipeline pass to the lineup notification run.
+state their defaults once, as field defaults; `config.py` resolves each key and packs them into
+one value that setup and the pipeline pass to the lineup notification run.
 (`services/notification_settings.py:NotificationSettings`, `config.py:notification_settings`)
 One exception: when `fetch_flabs_data` is `true` (the default), `send_notifications` takes its
 default from dfs-common's `resolve_nba_sheet_settings` instead; both defaults are `true`.
@@ -39,7 +39,7 @@ default from dfs-common's `resolve_nba_sheet_settings` instead; both defaults ar
 - `0.5` means suppress within `[-0.5, +0.5]`
 
 `discord_components_v2` sends lineup notifications as Discord Components V2 cards, with a
-button that opens the Sheet (`spreadsheet_id`), and Top-N structure notifications as a card too.
+button that opens the NBA dashboard, and Top-N structure notifications as a card too.
 When ETR's lineup notification and a Top-N update both send, they go as one message, ETR's card
 first. A card Discord rejects is re-sent as the plain text message. Set it to `false` to send plain text only. Environment override:
 `DISCORD_COMPONENTS_V2`.

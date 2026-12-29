@@ -33,10 +33,10 @@ FL_UPDATED = FIXED_NOW - timedelta(hours=2)
 ETR_TS = int(ETR_UPDATED.timestamp())
 FL_TS = int(FL_UPDATED.timestamp())
 
-SHEET_BUTTON = {
+DASHBOARD_BUTTON = {
     "type": 1,
     "components": [
-        {"type": 2, "style": 5, "label": "Open Sheet", "url": "https://docs.google.com/spreadsheets/d/SHEET"}
+        {"type": 2, "style": 5, "label": "Open Dashboard", "url": "https://nba-sheet-dashboard.relomy.workers.dev/"}
     ],
 }
 
@@ -68,7 +68,6 @@ def notify(
     discord_components_v2: bool = True,
     required_players: list[str] | None = None,
     ignored_players: list[str] | None = None,
-    spreadsheet_id: str = "SHEET",
 ) -> None:
     handle_notifications_and_changes(
         optimal_lineups,
@@ -81,7 +80,6 @@ def notify(
             send_notifications=True,
             lineup_notification_delta_threshold=threshold,
             discord_components_v2=discord_components_v2,
-            spreadsheet_id=spreadsheet_id,
         ),
         etr_last_updated=ETR_UPDATED,
         flabs_last_updated=FL_UPDATED,

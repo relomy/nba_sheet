@@ -49,7 +49,12 @@ ETR_CONTAINER = {
         {
             "type": 1,
             "components": [
-                {"type": 2, "style": 5, "label": "Open Sheet", "url": "https://docs.google.com/spreadsheets/d/SHEET"}
+                {
+                    "type": 2,
+                    "style": 5,
+                    "label": "Open Dashboard",
+                    "url": "https://nba-sheet-dashboard.relomy.workers.dev/",
+                }
             ],
         },
     ],
@@ -163,7 +168,6 @@ def _notify(
             notify_lineups={ETR: notify_etr, FL: True},
             send_notifications=True,
             discord_components_v2=discord_components_v2,
-            spreadsheet_id="SHEET",
             topn=TopNNotificationSettings(exposure_move_threshold=5.0, stabilization_runs=2),
         ),
         etr_last_updated=ETR_UPDATED,
