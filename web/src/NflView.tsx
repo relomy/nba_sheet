@@ -10,7 +10,7 @@ import { currentSlate, losesChanges, rememberedSlate, rememberSlate, slateKeys, 
 import { InHeader, Segmented, ThemeFoot } from "./AppHeader";
 import { NflSlatePicker } from "./NflSlatePicker";
 import { NflSlateView } from "./NflSlateView";
-import { hasNewer, type Freshness } from "./etr-freshness";
+import { hasNewer, nflFreshness } from "./etr-freshness";
 import type { EtrStatus } from "./etr-status";
 import { FreshnessLine } from "./Freshness";
 import type { NflStamp } from "./NflSlateDetails";
@@ -58,10 +58,8 @@ export function NflView({ active = true, etr }: { active?: boolean; etr?: EtrSta
   }), [visited, mainFile, miniFile, showdownFile]);
 
   /** A file's times with its source's checks; the made-up example has none. */
-  const freshOf = (stamp: NflStamp, name: NflSource, fileTime?: string): Freshness => ({
-    kind: stamp.timeKind === "etr_updated_at" ? "etr" : "fetched", time: stamp.time, fileTime,
-    check: results[name]?.status === "loaded" ? etr?.[name] : undefined,
-  });
+  const freshOf = (stamp: NflStamp, name: NflSource, fileTime?: string) =>
+    nflFreshness(stamp, results[name]?.status === "loaded" ? etr?.[name] : undefined, fileTime);
   const shown: NflShown = {};
   for (const name of SOURCES) {
     const held = results[name];

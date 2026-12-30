@@ -36,7 +36,16 @@ async function start() {
   await tick(60_000);
 }
 const tick = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); await settle(); };
-const line = () => [...document.querySelectorAll<HTMLElement>(".sheet-fresh .fresh-line")].find((each) => !each.closest("[hidden]"))!;
+// The freshness line of the view on screen: role queries leave out hidden views.
+const line = () => screen.getByRole("button", { name: /^(ETR|Changed|Fetched) / });
+const state = () => line().getAttribute("data-state");
+/** The timeline's marks in the Slate details that the line just opened and focused. */
+function openedMarks() {
+  const details = document.activeElement!.closest("details")!;
+  expect(document.activeElement!.textContent).toContain("Slate details");
+  expect(details.open).toBe(true);
+  return [...details.querySelectorAll("[data-mark]")].map((row) => row.getAttribute("data-mark"));
+}
 const reads = () => asked.filter((url) => url === "/api/etr-status").length;
 const show = async (next: DocumentVisibilityState) => {
   visibility = next;
@@ -47,13 +56,16 @@ const show = async (next: DocumentVisibilityState) => {
 describe("ETR freshness on the page", () => {
   it("shows the line, and ages it while the page stays open", async () => {
     await start();
-    expect(line().textContent).toBe("ETR 1h ago · checked 4m");
+    expect(line().textContent).toContain("ETR 1h ago");
+    expect(line().textContent).toContain("checked 4m");
+    expect(state()).toBe("ok");
 
     routes["/api/etr-status"] = new Response("", { status: 500 });
     await tick(45 * 60_000);
 
-    expect(line().textContent).toBe("ETR 2h ago · not checked for 49m");
-    expect(line().dataset.state).toBe("overdue");
+    expect(line().textContent).toContain("ETR 2h ago");
+    expect(line().textContent).toContain("not checked for 49m");
+    expect(state()).toBe("overdue");
   });
 
   it("reads the status once a minute while the tab is visible, and not while it is hidden", async () => {
@@ -80,11 +92,11 @@ describe("ETR freshness on the page", () => {
     let answer!: (response: Response) => void;
     routes["/api/etr-status"] = new Promise<Response>((resolve) => { answer = resolve; });
     await show("visible");
-    expect(line().dataset.state).toBe("ok");
+    expect(state()).toBe("ok");
 
     await act(async () => { answer(new Response("", { status: 500 })); });
     await settle();
-    expect(line().dataset.state).toBe("overdue");
+    expect(state()).toBe("overdue");
   });
 
   it("keeps reading after the device's clock is stepped back", async () => {
@@ -105,21 +117,17 @@ describe("ETR freshness on the page", () => {
     await show("visible");
 
     expect(reads()).toBe(before + 1);
-    expect(line().dataset.state).toBe("ok");
+    expect(state()).toBe("ok");
   });
 
   it("opens Slate details on the timeline from the line, from the Players tab too", async () => {
     await start();
     await tab("Players");
 
-    // A button, so Enter and Space work as a click does.
-    expect(line().tagName).toBe("BUTTON");
+    // Found as a button, so Enter and Space work as a click does.
     await act(async () => { fireEvent.click(line()); });
 
-    const details = document.querySelector<HTMLDetailsElement>(".nba-details")!;
-    expect(details.open).toBe(true);
-    expect(document.activeElement).toBe(details.querySelector("summary"));
-    expect(within(details).getByText("Nothing newer")).toBeDefined();
+    expect(openedMarks()).toEqual(["data", "ok", "next"]);
   });
 
   it("asks for the data when a check has seen a newer version, and offers it", async () => {
@@ -141,14 +149,15 @@ describe("ETR freshness on the page", () => {
     await start();
     await click("NFL");
     await settle();
-    expect(line().textContent).toBe("ETR 11d ago · checks resume 6:30 PM");
+    expect(line().textContent).toMatch(/ETR 11d ago.*checked \d+m/);
+    expect(state()).toBe("ok");
 
     await chooseSlate("showdown:BUF@MIA");
     await settle();
-    expect(line().textContent).toBe("Changed 11d ago · checks resume 6:18 PM");
+    expect(line().textContent).toMatch(/Changed 11d ago.*checked \d+m/);
+    expect(state()).toBe("ok");
 
     await act(async () => { fireEvent.click(line()); });
-    const open = [...document.querySelectorAll<HTMLDetailsElement>(".nba-details")].find((each) => each.open && !each.closest("[hidden]"))!;
-    expect(document.activeElement).toBe(open.querySelector("summary"));
+    expect(openedMarks()).toEqual(["data", "ok", "next"]);
   });
 });

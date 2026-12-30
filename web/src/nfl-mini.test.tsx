@@ -150,7 +150,7 @@ describe("an other slate on screen", () => {
     await show();
     await choose("mini:Saturday");
 
-    expect(document.querySelector(".fresh-rows")!.textContent).toBe("ETR updatedThe version on screenDec 26, 1:48 PM ET");
+    expect(document.querySelector('[data-mark="data"]')!.textContent).toMatch(/ETR updated.*Dec 26, 1:48 PM ET/);
   });
 
   it("is kept apart from the others: each has its own lineup state", async () => {

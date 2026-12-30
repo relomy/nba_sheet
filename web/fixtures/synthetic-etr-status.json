@@ -3,6 +3,8 @@
     "nextCheckAt": "2026-12-29T23:10:00+00:00", "writtenAt": "2026-12-29T23:05:00+00:00", "overdueAt": "2026-12-29T23:25:00+00:00", "changedAt": null},
   "main": {"checkedAt": "2026-12-29T23:05:00+00:00", "updatedAt": "2026-12-18T00:36:57+00:00", "lastResult": "ok", "checks": "closed",
     "nextCheckAt": "2026-12-29T23:30:00+00:00", "writtenAt": "2026-12-29T23:05:00+00:00", "overdueAt": "2026-12-29T23:25:00+00:00", "changedAt": null},
+  "mini": {"checkedAt": "2026-12-29T20:05:00+00:00", "updatedAt": "2026-12-29T19:55:00+00:00", "lastResult": "ok", "checks": "closed",
+    "nextCheckAt": "2026-12-30T00:30:00+00:00", "writtenAt": "2026-12-29T23:05:00+00:00", "overdueAt": "2026-12-29T23:25:00+00:00", "changedAt": null},
   "showdown": {"checkedAt": "2026-12-29T22:48:00+00:00", "updatedAt": null, "lastResult": "ok", "checks": "closed",
     "nextCheckAt": "2026-12-29T23:18:00+00:00", "writtenAt": "2026-12-29T23:05:00+00:00", "overdueAt": "2026-12-29T23:25:00+00:00", "changedAt": "2026-12-29T20:08:00+00:00"}
 }}

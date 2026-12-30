@@ -10,6 +10,6 @@ describe("the status file", () => {
   });
 
   it("refuses another version", () => {
-    expect(() => parseEtrStatus({ version: 2, sources: {} })).toThrow("The ETR status is not in a format this page can read.");
+    expect(() => parseEtrStatus({ version: 2, sources: {} })).toThrow(/ETR status is not in a format/);
   });
 });

@@ -443,7 +443,7 @@ describe("remembering and saving", () => {
     const updatedAt = new Date(Date.now() - hours * 3_600_000 - 60_000 * Math.sign(hours)).toISOString();
     await startApp({ ...example, snapshotId: "saved-aged", source: { ...example.source, updatedAt } });
 
-    expect(document.querySelector(".sheet-fresh .fresh-line")!.textContent).toContain(label);
+    expect(screen.getByRole("button", { name: /^(ETR|updated) / }).textContent).toContain(label);
     expect(screen.queryByText("Example data")).toBeNull();
     if (warning) expect(screen.getByText(warning, { selector: ".strip span" })).toBeDefined();
     else expect(document.querySelector(".strip")).toBeNull();
@@ -453,7 +453,7 @@ describe("remembering and saving", () => {
     const updatedAt = new Date(Date.now() - 20 * 3_600_000).toISOString();
     await startApp({ ...example, snapshotId: "saved-aging", source: { ...example.source, updatedAt } });
 
-    const line = document.querySelector(".sheet-fresh .fresh-line")!;
+    const line = screen.getByRole("button", { name: /^(ETR|updated) / });
     expect(line.textContent).toContain("20h ago");
     expect(line.getAttribute("data-state")).toBe("unknown");
     expect(document.querySelector(".strip")).toBeNull();

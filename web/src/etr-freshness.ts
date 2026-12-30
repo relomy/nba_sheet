@@ -1,5 +1,6 @@
 import type { EtrCheck } from "./etr-status";
 import { eastern } from "./nba";
+import type { NflStamp } from "./NflSlateDetails";
 
 /** The data on screen and, when the pipeline reports them, its checks. */
 export type Freshness = {
@@ -9,6 +10,8 @@ export type Freshness = {
   /** The time the checks are compared with, where it isn't `time`: a Mini slate has its own list's time. */
   fileTime?: string;
   check?: EtrCheck;
+  /** NFL is checked a few times a day, so its "closed" is the ordinary gap between checks, not quiet hours. */
+  sparse?: boolean;
 };
 
 /**
@@ -72,6 +75,11 @@ export function nbaFreshness({ name, updatedAt }: { name: string; updatedAt: str
   return name === "ETR" ? { kind: "etr", time: updatedAt, check } : { kind: "other", time: updatedAt };
 }
 
+/** A file of NFL data as the line reads it. `fileTime`: see `Freshness`. */
+export function nflFreshness({ time, timeKind }: NflStamp, check?: EtrCheck, fileTime?: string): Freshness {
+  return { kind: timeKind === "etr_updated_at" ? "etr" : "fetched", time, fileTime, check, sparse: true };
+}
+
 /** The time of the newest data the last check saw; null when it can't tell. */
 const latestSeen = ({ kind, check }: Freshness) => parsed((kind === "fetched" ? check?.changedAt : check?.updatedAt) ?? null);
 
@@ -89,7 +97,11 @@ function stateOf(source: Freshness, now: number): CheckState {
   if (due !== null && (check.heldAt ?? now) > due) return "overdue";
   if (check.checks === "paused" || check.lastResult === "failed") return "failing";
   if (hasNewer(source)) return "newer";
-  if (check.checks === "closed") return "closed";
+  if (check.checks === "closed") {
+    const next = parsed(check.nextCheckAt);
+    // A sparse source with its next check this week is up to date as far as anyone can be.
+    if (!source.sparse || next === null || daysFrom(now, next) > 6) return "closed";
+  }
   return latestSeen(source) === null ? "checked" : "ok";
 }
 

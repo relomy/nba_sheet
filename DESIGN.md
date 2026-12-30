@@ -26,8 +26,10 @@ every change against the widths and screenshots in
   checked: "ETR 2h ago · checked 3m". Tapping it opens Slate details on a
   timeline with the exact ET times.
 - Amber means a check is overdue or failing, never that the data is a few hours
-  old. Only a real status can produce it. A found newer version and the pause
-  between check windows are neutral.
+  old. Only a real status can produce it. A found newer version is neutral, and
+  so are NBA's quiet hours and NFL's off-season: "checks resume 12 PM".
+- NFL is checked a few times a day, so between checks its line reads as up to
+  date ("checked 3h") while the next check is within six days.
 - Claim nothing the status doesn't say: without one, show the data's time alone,
   and tick only a check known to have seen nothing newer.
 - Data over a day old still has its banner, which catches the wrong slate. Its
