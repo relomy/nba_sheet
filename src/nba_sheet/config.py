@@ -17,7 +17,7 @@ _NOTIFICATION_SETTING_KEYS = (
     "notify_lineups",
     "lineup_notification_delta_threshold",
     "discord_components_v2",
-    "spreadsheet_id",
+    "dashboard_url",
 )
 _TOPN_SETTING_KEYS = {
     "enabled": "topn_structure_notification_enabled",
@@ -124,6 +124,16 @@ def _resolve_discord_components_v2(config_data: dict[str, object]) -> bool:
         default=_DEFAULTS.discord_components_v2,
         parser=common_config.parse_bool,
     )
+
+
+def _resolve_dashboard_url(config_data: dict[str, object]) -> str:
+    value = common_config.resolve_setting(
+        name="dashboard_url",
+        env_name="DASHBOARD_URL",
+        config=config_data,
+        default=_DEFAULTS.dashboard_url,
+    )
+    return str(value or "").strip()
 
 
 def _resolve_topn_structure_notification_cooldown_minutes(config_data: dict[str, object]) -> int:
@@ -297,6 +307,7 @@ def load_config() -> Config:
     merged["must_have_min_appearances"] = _resolve_must_have_min_appearances(config_data)
     merged["min_lineup_diff"] = _resolve_min_lineup_diff(config_data)
     merged["discord_components_v2"] = _resolve_discord_components_v2(config_data)
+    merged["dashboard_url"] = _resolve_dashboard_url(config_data)
     merged["topn_structure_notification_enabled"] = _resolve_topn_structure_notification_enabled(config_data)
     merged["topn_structure_notification_cooldown_minutes"] = _resolve_topn_structure_notification_cooldown_minutes(
         config_data

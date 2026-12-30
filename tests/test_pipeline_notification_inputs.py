@@ -6,13 +6,13 @@ from nba_sheet.pipeline import run_pipeline
 from tests.pipeline_helpers import DepsFactory
 
 
-def test_pipeline_passes_card_settings_to_notifications():
+def test_pipeline_passes_notification_settings_to_notifications():
     factory = DepsFactory()
 
     run_pipeline(factory.deps(), force_update=False, last_updated_file="last.json")
 
     settings = next(c for c in factory.rec.calls if c[0] == "notify")[2]["settings"]
-    assert (settings.discord_components_v2, settings.spreadsheet_id) == (True, "sheet-id")
+    assert settings is factory.settings
 
 
 def test_pipeline_passes_etr_and_fl_projection_tables_to_notifications():

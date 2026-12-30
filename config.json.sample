@@ -2,6 +2,7 @@
   "spreadsheet_id": "your-spreadsheet-id",
   "fetch_flabs_data": true,
   "send_notifications": true,
+  "dashboard_url": "https://dashboard.example.com/",
   "lineup_notification_delta_threshold": 0.0,
   "top_lineups_count": 5,
   "must_have_min_appearances": 4,

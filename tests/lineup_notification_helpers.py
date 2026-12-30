@@ -132,16 +132,16 @@ def quiet_notification_settings(
     send_notifications: bool = False,
     lineup_notification_delta_threshold: float = 0.0,
     discord_components_v2: bool = False,
-    spreadsheet_id: str = "",
+    dashboard_url: str = "",
     topn: TopNNotificationSettings | None = None,
 ) -> NotificationSettings:
-    """A test run's settings: sends off, text only and no Sheet button unless given; Top-N as configured."""
+    """A test run's settings: sends off, text only and no dashboard button unless given; Top-N as configured."""
     return NotificationSettings(
         send_notifications=send_notifications,
         notify_lineups=notify_lineups,
         lineup_notification_delta_threshold=lineup_notification_delta_threshold,
         discord_components_v2=discord_components_v2,
-        spreadsheet_id=spreadsheet_id,
+        dashboard_url=dashboard_url,
         topn=topn or TopNNotificationSettings(),
     )
 

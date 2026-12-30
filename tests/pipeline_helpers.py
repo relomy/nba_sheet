@@ -111,7 +111,6 @@ class DepsFactory:
             send_notifications=send_notifications,
             notify_lineups={"ETR DK Points": True},
             lineup_notification_delta_threshold=0.5,
-            spreadsheet_id="sheet-id",
         )
 
     def deps(self, allow_updates=True, **overrides):

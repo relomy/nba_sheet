@@ -13,6 +13,7 @@ from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import EtrTopNAnalysis, LineupEntry, LineupResult, MetricNotificationState, OptimalLineups
+from tests.lineup_card_helpers import DASHBOARD_BUTTON, DASHBOARD_URL
 from tests.lineup_notification_helpers import (
     FIXED_NOW,
     InMemoryNotificationStateStore,
@@ -46,12 +47,7 @@ ETR_CONTAINER = {
         {"type": 10, "content": PAIR_TABLE},
         {"type": 14, "divider": True, "spacing": 1},
         {"type": 10, "content": "```diff\n+ IN  Cee\n- OUT Bee\n```"},
-        {
-            "type": 1,
-            "components": [
-                {"type": 2, "style": 5, "label": "Open Sheet", "url": "https://docs.google.com/spreadsheets/d/SHEET"}
-            ],
-        },
+        DASHBOARD_BUTTON,
     ],
 }
 ETR_TEXT = (
@@ -163,7 +159,7 @@ def _notify(
             notify_lineups={ETR: notify_etr, FL: True},
             send_notifications=True,
             discord_components_v2=discord_components_v2,
-            spreadsheet_id="SHEET",
+            dashboard_url=DASHBOARD_URL,
             topn=TopNNotificationSettings(exposure_move_threshold=5.0, stabilization_runs=2),
         ),
         etr_last_updated=ETR_UPDATED,

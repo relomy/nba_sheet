@@ -23,8 +23,6 @@ _TEXT_DISPLAY = 10
 _SEPARATOR = 14
 _CONTAINER = 17
 
-SHEET_URL = "https://docs.google.com/spreadsheets/d/{spreadsheet_id}"
-
 
 @dataclass(frozen=True)
 class LineupPieces:
@@ -114,11 +112,11 @@ def _header(pieces: LineupPieces) -> dict:
     return _text(lines)
 
 
-def _sheet_button(sheet_url: str) -> list[dict]:
-    """The Sheet button, or none without a Sheet URL."""
-    if not sheet_url:
+def _dashboard_button(dashboard_url: str) -> list[dict]:
+    """The dashboard button, or none without a dashboard URL."""
+    if not dashboard_url:
         return []
-    button = {"type": _BUTTON, "style": _LINK_BUTTON_STYLE, "label": "Open Sheet", "url": sheet_url}
+    button = {"type": _BUTTON, "style": _LINK_BUTTON_STYLE, "label": "Open Dashboard", "url": dashboard_url}
     return [{"type": _ACTION_ROW, "components": [button]}]
 
 
@@ -139,16 +137,16 @@ def _body(pieces: LineupPieces) -> list[dict]:
     return body
 
 
-def build_lineup_card(pieces: LineupPieces, *, sheet_url: str) -> dict:
-    """The lineup container: accent, header, Why line, full lineup, ledger, then the Sheet button.
+def build_lineup_card(pieces: LineupPieces, *, dashboard_url: str) -> dict:
+    """The lineup container: accent, header, Why line, full lineup, ledger, then the dashboard button.
 
-    An empty ``sheet_url`` (no spreadsheet ID configured) leaves the button out.
+    An empty ``dashboard_url`` (not configured) leaves the button out.
     """
     return {
         "type": _CONTAINER,
         "accent_color": _accent(pieces),
-        "components": [_header(pieces), *_body(pieces), *_sheet_button(sheet_url)],
+        "components": [_header(pieces), *_body(pieces), *_dashboard_button(dashboard_url)],
     }
 
 
-__all__ = ["GREEN", "GREY", "RED", "SHEET_URL", "LineupPieces", "build_lineup_card"]
+__all__ = ["GREEN", "GREY", "RED", "LineupPieces", "build_lineup_card"]

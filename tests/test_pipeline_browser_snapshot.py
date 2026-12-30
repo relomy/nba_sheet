@@ -37,7 +37,7 @@ class _SheetFake:
 SETUP = PipelineSetup(
     config=run_config(
         notification_settings=quiet_notification_settings(
-            notify_lineups={}, spreadsheet_id="sheet-id", topn=TopNNotificationSettings(enabled=False)
+            notify_lineups={}, topn=TopNNotificationSettings(enabled=False)
         ),
     ),
     services=services(sheet=_SheetFake(), bot=object(), flabs_service=object()),

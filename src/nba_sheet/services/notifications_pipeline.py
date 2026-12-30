@@ -6,7 +6,6 @@ from datetime import datetime
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import topn_structure_notification_state as topn_notification_state
-from nba_sheet.services.lineup_card import SHEET_URL
 from nba_sheet.services.lineup_handler import NotificationStateStore, normalize_metric_state
 from nba_sheet.services.lineup_notification_run import LineupNotificationRun, TopNUpdate
 from nba_sheet.services.metrics import AVERAGED, ETR, FL, METRICS, default_notify_lineups
@@ -220,8 +219,8 @@ def handle_notifications_and_changes(
     stored state.
 
     With ``settings.discord_components_v2`` each lineup notification is sent as a card whose button
-    opens the Sheet ``settings.spreadsheet_id`` (no button when it is empty), falling back to its
-    stage 1 text; without it, only the text is sent.
+    opens ``settings.dashboard_url`` (no button when it is empty), falling back to its stage 1 text;
+    without it, only the text is sent.
     When ETR's notification and a Top-N card both send, they go as one message, ETR's card first.
     """
     logger = logging.getLogger(__name__)
@@ -231,7 +230,6 @@ def handle_notifications_and_changes(
 
     state = state_store.load()
     snapshots = _projection_snapshots(etr_dict, flabs_dict, combined_all_dict)
-    spreadsheet_id = settings.spreadsheet_id
     run = LineupNotificationRun(
         optimal_lineups=optimal_lineups,
         notify_lineups={**default_notify_lineups(), **settings.notify_lineups},
@@ -248,7 +246,7 @@ def handle_notifications_and_changes(
         bot=bot,
         logger=logger,
         discord_components_v2=settings.discord_components_v2,
-        sheet_url=SHEET_URL.format(spreadsheet_id=spreadsheet_id) if spreadsheet_id else "",
+        dashboard_url=settings.dashboard_url,
     )
 
     # Top-N is decided first, so ETR's lineup notification can carry it in the same message.

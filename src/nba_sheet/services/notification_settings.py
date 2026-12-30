@@ -33,7 +33,7 @@ class NotificationSettings:
     notify_lineups: NotifyLineups = field(default_factory=default_notify_lineups)
     lineup_notification_delta_threshold: float = 0.0
     discord_components_v2: bool = True
-    spreadsheet_id: str = ""
+    dashboard_url: str = ""
     topn: TopNNotificationSettings = field(default_factory=TopNNotificationSettings)
 
 

@@ -9,6 +9,7 @@ from dfs_common.discord import WebhookSender
 
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import LineupResult, ProjectionSnapshot, ProjectionTable
+from tests.lineup_card_helpers import DASHBOARD_BUTTON, DASHBOARD_URL
 from tests.lineup_notification_helpers import (
     FIXED_NOW,
     InMemoryNotificationStateStore,
@@ -21,12 +22,6 @@ from tests.lineup_notification_helpers import (
 )
 
 ETR = "ETR DK Points"
-SHEET_BUTTON = {
-    "type": 1,
-    "components": [
-        {"type": 2, "style": 5, "label": "Open Sheet", "url": "https://docs.google.com/spreadsheets/d/SHEET"}
-    ],
-}
 SWAP_TABLE = "```diff\n  POS PLAYER  TM  SAL  PTS\n+ PG  Eff     MIN 5.0 42.0\n\n- PG  Ace     MIN 5.0 40.0\n```"
 
 INCOMING_LEDGER = "```diff\n+ IN  Eff\n- OUT Ace\n```"
@@ -40,7 +35,7 @@ INCOMING_CARD = [
                 {"type": 10, "content": SWAP_TABLE},
                 {"type": 14, "divider": True, "spacing": 1},
                 {"type": 10, "content": INCOMING_LEDGER},
-                SHEET_BUTTON,
+                DASHBOARD_BUTTON,
             ],
         }
     ]
@@ -86,7 +81,7 @@ def _notify(
             send_notifications=True,
             lineup_notification_delta_threshold=0.0,
             discord_components_v2=cards,
-            spreadsheet_id="SHEET",
+            dashboard_url=DASHBOARD_URL,
         ),
         etr_dict=current,
         flabs_dict={},
@@ -131,7 +126,7 @@ def test_outgoing_player_deltas_are_absent_from_cards_and_text(points, minutes) 
                     {"type": 10, "content": SWAP_TABLE},
                     {"type": 14, "divider": True, "spacing": 1},
                     {"type": 10, "content": ledger},
-                    SHEET_BUTTON,
+                    DASHBOARD_BUTTON,
                 ],
             }
         ]
@@ -198,7 +193,7 @@ def test_move_chain_attributes_only_actual_departing_players_below_out() -> None
                     {"type": 10, "content": table},
                     {"type": 14, "divider": True, "spacing": 1},
                     {"type": 10, "content": ledger},
-                    SHEET_BUTTON,
+                    DASHBOARD_BUTTON,
                 ],
             }
         ]
@@ -250,7 +245,7 @@ def test_multiple_swaps_list_every_swap_without_player_deltas() -> None:
                     {"type": 10, "content": table},
                     {"type": 14, "divider": True, "spacing": 1},
                     {"type": 10, "content": ledger},
-                    SHEET_BUTTON,
+                    DASHBOARD_BUTTON,
                 ],
             }
         ]
@@ -304,7 +299,7 @@ def test_no_swap_retry_preserves_why_for_projection_changes_and_moves(cards: boo
                         {"type": 10, "content": table},
                         {"type": 14, "divider": True, "spacing": 1},
                         {"type": 10, "content": ledger},
-                        SHEET_BUTTON,
+                        DASHBOARD_BUTTON,
                     ],
                 }
             ]

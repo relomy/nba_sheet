@@ -82,7 +82,6 @@ def _notify(
             notify_lineups={"ETR DK Points": False},
             send_notifications=True,
             discord_components_v2=discord_components_v2,
-            spreadsheet_id="SHEET",
             topn=TopNNotificationSettings(exposure_move_threshold=5.0, stabilization_runs=2),
         ),
         etr_dict={},
