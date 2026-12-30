@@ -78,5 +78,5 @@ def test_reaching_the_time_limit_ends_the_upload_and_frees_the_locks(caplog):
             [], make_client=lambda settings: _HangingClient(), load_schedule=no_schedule, time_limit_seconds=1
         )
 
-    assert "UPLOAD_TIMEOUT" in caplog.text
+    assert "UPLOAD_TIMEOUT trigger=scheduled limit=1s" in caplog.messages
     assert not lock_is_held(WAITING) and not lock_is_held(RUNNING)

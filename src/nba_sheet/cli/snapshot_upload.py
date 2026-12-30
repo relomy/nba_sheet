@@ -69,8 +69,8 @@ def run_cli(
     except UploadCoalesced:
         logger.info("UPLOAD_COALESCED trigger=%s", trigger)
     except UploadTimedOut:
-        logger.error("UPLOAD_TIMEOUT trigger=%s limit=%ss", trigger, TIME_LIMIT_SECONDS)
-        raise TimeoutError(f"upload exceeded {TIME_LIMIT_SECONDS}s") from None
+        logger.error("UPLOAD_TIMEOUT trigger=%s limit=%ss", trigger, time_limit_seconds)
+        raise TimeoutError(f"upload exceeded {time_limit_seconds}s") from None
 
 
 def _upload_all(
