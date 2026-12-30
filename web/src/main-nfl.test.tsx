@@ -27,7 +27,7 @@ describe("the NBA / NFL switch", () => {
     const fetchMock = await start(() => Response.json(main));
 
     expect(screen.getByRole("button", { name: "NBA" }).getAttribute("aria-pressed")).toBe("true");
-    expect(fetchMock.mock.calls.map(([url]) => url)).toEqual(["/api/snapshot"]);
+    expect(fetchMock.mock.calls.map(([url]) => url).filter((url) => url !== "/api/etr-status")).toEqual(["/api/snapshot"]);
   });
 
   it("keeps NBA locks and exclusions while the user looks at NFL", async () => {

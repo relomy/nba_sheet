@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { NFL_LABELS, nflSlates, type NflPlayer } from "./nfl";
+import { NFL_LABELS, nflSlates, type NflPlayer, type NflSource } from "./nfl";
 import { CONTESTS, slotNames } from "./contests";
 import { LineupLoading, SkeletonLine, useSlow } from "./LineupSkeleton";
 import { failureText } from "./load-failure";
@@ -10,7 +10,11 @@ import { currentSlate, losesChanges, rememberedSlate, rememberSlate, slateKeys, 
 import { InHeader, Segmented, ThemeFoot } from "./AppHeader";
 import { NflSlatePicker } from "./NflSlatePicker";
 import { NflSlateView } from "./NflSlateView";
-import { stampText, type NflStamp } from "./NflSlateDetails";
+import { hasNewer, type Freshness } from "./etr-freshness";
+import type { EtrStatus } from "./etr-status";
+import { FreshnessLine } from "./Freshness";
+import type { NflStamp } from "./NflSlateDetails";
+import { useNow } from "./useNow";
 import { openingTab, TABS, type Tab } from "./OpenOn";
 import { Dock, NewerNotice } from "./Dock";
 import { newerNfl, useNewerData, type NflShown } from "./newer-data";
@@ -19,33 +23,14 @@ import { useWide } from "./table-parts";
 import "./nba.css";
 import "./nfl.css";
 
-/** How old the data is; "ETR" is ETR's own time, "Fetched" is ours. */
-function Age({ time, timeKind }: NflStamp) {
-  const hours = Math.max(0, (Date.now() - Date.parse(time)) / 3_600_000);
-  const age = hours < 1 ? `${Math.max(1, Math.floor(hours * 60))}m ago` : hours < 48 ? `${Math.floor(hours)}h ago` : `${Math.floor(hours / 24)}d ago`;
-  return <time dateTime={time} title={stampText(time)}>{timeKind === "etr_updated_at" ? "ETR" : "Fetched"} {age}</time>;
-}
-
 /** The slate's first kickoff, or that its one game has started. */
 function startOf(key: string, players: NflPlayer[], now: number): string {
   if (sourceOf(key) === "showdown" && gameStarted(key.slice(showdownKey("").length), players, now)) return "Started";
   return startText(slateStart(key, players), now, { tonight: true });
 }
 
-/** The time, read again every 20 seconds while the view is on screen so a kickoff shows within about a minute. */
-function useNow(active: boolean): number {
-  const [now, setNow] = useState(Date.now);
-  useEffect(() => {
-    if (!active) return;
-    setNow(Date.now());
-    const timer = setInterval(() => setNow(Date.now()), 20_000);
-    return () => clearInterval(timer);
-  }, [active]);
-  return now;
-}
-
 /** Loads and shows both NFL sources, independent of the NBA page around it. */
-export function NflView({ active = true }: { active?: boolean }) {
+export function NflView({ active = true, etr }: { active?: boolean; etr?: EtrStatus }) {
   const wide = useWide();
   const now = useNow(active);
   const { results, load, replace } = useNflFiles();
@@ -55,6 +40,8 @@ export function NflView({ active = true }: { active?: boolean }) {
   const [visited, setVisited] = useState<string[]>([]);
   /** The mounted slates with something newer data would lose. */
   const [changed, setChanged] = useState<ReadonlySet<string>>(new Set());
+  /** Whether the heading line has asked for Slate details. */
+  const [asked, setAsked] = useState(false);
   const [dock, setDock] = useState<HTMLDivElement | null>(null);
 
   const current = currentSlate(chosen, results, now, visited);
@@ -70,14 +57,20 @@ export function NflView({ active = true }: { active?: boolean }) {
     return held && slateKeys(held).includes(key) ? [nflSlate(held, key)] : [];
   }), [visited, mainFile, miniFile, showdownFile]);
 
+  /** A file's times with its source's checks; the made-up example has none. */
+  const freshOf = (stamp: NflStamp, name: NflSource, fileTime?: string): Freshness => ({
+    kind: stamp.timeKind === "etr_updated_at" ? "etr" : "fetched", time: stamp.time, fileTime,
+    check: results[name]?.status === "loaded" ? etr?.[name] : undefined,
+  });
   const shown: NflShown = {};
   for (const name of SOURCES) {
     const held = results[name];
     if (held?.status === "loaded") shown[name] = held.file;
     else if (held?.status === "unpublished") shown[name] = null;
   }
+  const behind = etr && SOURCES.some((name) => shown[name] && hasNewer(freshOf(shown[name], name))) ? etr : null;
   // Checked only while the source on screen is a published one.
-  const newer = useNewerData({ shown: active && result?.status === "loaded" ? shown : null, fetchLatest: latestNfl, pick: newerNfl });
+  const newer = useNewerData({ shown: active && result?.status === "loaded" ? shown : null, fetchLatest: latestNfl, pick: newerNfl, behind });
   const otherOnly = newer.offer && !newer.offer[source] ? SOURCES.find((name) => newer.offer![name]) : undefined;
   const detail = [
     otherOnly && `${NFL_LABELS[otherOnly]} only`,
@@ -134,7 +127,7 @@ export function NflView({ active = true }: { active?: boolean }) {
         <NflSlatePicker value={current} results={results} now={now} onChange={choose} onRetry={() => load("showdown")} triggerRef={slateButton} />
         {/* The example's times are made up, so its tag stands where the start and age would. */}
         {start === "Started" ? <span><strong>{start}</strong></span> : start && !example && <span>{start}</span>}
-        {example ? <><span className="data-tag" role="status">Example data</span><span>made-up players</span></> : file && <Age {...slateStamp(file, current)} />}
+        {example ? <><span className="data-tag" role="status">Example data</span><span>made-up players</span></> : file && <FreshnessLine source={freshOf(slateStamp(file, current), source, file.time)} onOpen={hasSlate ? () => setAsked(true) : undefined} />}
         {slow && <SkeletonLine width={150} />}
       </div>
     </InHeader>
@@ -155,7 +148,7 @@ export function NflView({ active = true }: { active?: boolean }) {
     {slates.map((slate) => {
       const held = fileOf(results[slate.source])!;
       return <NflSlateView key={slate.key} slate={slate} visible={slate.key === current} active={active} wide={wide} tab={tab} onTab={setTab}
-        stamp={slateStamp(held, slate.key)} example={results[slate.source]?.status === "example"} dock={dock}
+        fresh={freshOf(slateStamp(held, slate.key), slate.source, held.time)} asked={asked} onAsked={() => setAsked(false)} example={results[slate.source]?.status === "example"} dock={dock}
         onChanged={(value) => report(slate.key, value)} />;
     })}
     {!hasSlate && <ThemeFoot />}

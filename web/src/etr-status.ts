@@ -1,0 +1,82 @@
+import { useEffect, useState } from "react";
+import { checkAnswer } from "./load-failure";
+
+/** The pipeline's record of its ETR checks, from `/api/etr-status` (docs/browser-snapshot.md). */
+export type EtrSource = "nba" | "main" | "mini" | "showdown";
+
+export type EtrCheck = {
+  /** The last check that succeeded. */
+  checkedAt: string | null;
+  /** ETR's update time as the last successful check saw it; null for Showdown or when unknown. */
+  updatedAt: string | null;
+  lastResult: "ok" | "failed" | null;
+  checks: "running" | "paused" | "closed";
+  nextCheckAt: string | null;
+  overdueAt: string | null;
+  /** Showdown only: the last fetch with different content. */
+  changedAt: string | null;
+};
+
+export type EtrStatus = Partial<Record<EtrSource, EtrCheck>>;
+
+const SOURCES: EtrSource[] = ["nba", "main", "mini", "showdown"];
+const INTERVAL_MS = 60_000;
+
+const record = (value: unknown): value is Record<string, unknown> => Boolean(value && typeof value === "object" && !Array.isArray(value));
+const isTime = (value: unknown): value is string | null => value === null || (typeof value === "string" && !Number.isNaN(Date.parse(value)));
+
+/** An entry this page can't read is left out, as an absent one is: it claims nothing. */
+function parseCheck(value: unknown): EtrCheck | undefined {
+  if (!record(value)) return;
+  const { checkedAt, updatedAt = null, lastResult, checks, nextCheckAt, overdueAt, changedAt } = value;
+  if (!isTime(checkedAt) || !isTime(updatedAt) || !isTime(nextCheckAt) || !isTime(overdueAt) || !isTime(changedAt)) return;
+  if (lastResult !== "ok" && lastResult !== "failed" && lastResult !== null) return;
+  if (checks !== "running" && checks !== "paused" && checks !== "closed") return;
+  return { checkedAt, updatedAt, lastResult, checks, nextCheckAt, overdueAt, changedAt };
+}
+
+export function parseEtrStatus(value: unknown): EtrStatus {
+  if (!record(value) || value.version !== 1 || !record(value.sources)) throw new Error("The ETR status is not in a format this page can read.");
+  const sources = value.sources;
+  return Object.fromEntries(SOURCES.flatMap((name) => {
+    const check = parseCheck(sources[name]);
+    return check ? [[name, check]] : [];
+  }));
+}
+
+/**
+ * The status, read again about once a minute while the tab is visible. A read that fails, or finds nothing, keeps the
+ * last one, which then ages into overdue.
+ */
+export function useEtrStatus(): EtrStatus {
+  const [status, setStatus] = useState<EtrStatus>({});
+  useEffect(() => {
+    let stopped = false;
+    let pending = false;
+    let readAt = -Infinity;
+    const read = async () => {
+      // Half the interval, so a timer that fires a little early still reads.
+      if (document.visibilityState !== "visible" || pending || Date.now() - readAt < INTERVAL_MS / 2) return;
+      pending = true;
+      readAt = Date.now();
+      try {
+        const response = await fetch("/api/etr-status", { signal: AbortSignal.timeout(10_000) });
+        // Nothing has been uploaded yet.
+        if (response.status === 404) return;
+        checkAnswer(response);
+        const next = parseEtrStatus(await response.json());
+        if (!stopped) setStatus(next);
+      } catch (caught) {
+        console.error("ETR_STATUS_LOAD_FAILED", caught);
+      } finally {
+        pending = false;
+      }
+    };
+    void read();
+    const timer = setInterval(() => void read(), INTERVAL_MS);
+    const returned = () => void read();
+    document.addEventListener("visibilitychange", returned);
+    return () => { stopped = true; clearInterval(timer); document.removeEventListener("visibilitychange", returned); };
+  }, []);
+  return status;
+}

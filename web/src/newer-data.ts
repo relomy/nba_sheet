@@ -53,16 +53,18 @@ export function newerNfl(latest: NflFiles, shown: NflShown): Newer<NflFiles> | n
 }
 
 /**
- * Checks for newer data when the tab becomes visible again: at once for what is on screen, and for the rest when it
+ * Checks for newer data when the tab becomes visible again, or when told it is behind: at once for what is on screen, and for the rest when it
  * next comes on screen. It only reports what it found: showing it is the caller's choice, and the data it hands over
  * is the data the check fetched.
  */
-export function useNewerData<Shown, Latest, Data = Latest>({ shown, fetchLatest, pick, now = Date.now }: {
+export function useNewerData<Shown, Latest, Data = Latest>({ shown, fetchLatest, pick, behind, now = Date.now }: {
   /** The published data on screen; null while there is none to compare with, which also stops checking. */
   shown: Shown | null;
   /** What is published now, given what the last check found; null when that can't be told. */
   fetchLatest: (previous: Latest | null) => Promise<Latest | null>;
   pick: (latest: Latest, shown: Shown) => Newer<Data> | null;
+  /** Set while something says newer data exists; each new value asks for another check, at the same pace. */
+  behind?: object | null;
   now?: () => number;
 }): { offer: Data | null; dismiss: () => void; fetched: () => void } {
   const [latest, setLatest] = useState<Latest | null>(null);
@@ -90,6 +92,12 @@ export function useNewerData<Shown, Latest, Data = Latest>({ shown, fetchLatest,
     document.addEventListener("visibilitychange", returned);
     return () => document.removeEventListener("visibilitychange", returned);
   }, [check]);
+
+  useEffect(() => {
+    if (!behind) return;
+    due.current = true;
+    check();
+  }, [behind, check]);
 
   const onScreen = shown !== null;
   useEffect(() => { if (onScreen) check(); }, [onScreen, check]);

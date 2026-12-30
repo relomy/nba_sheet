@@ -1,21 +1,20 @@
-import { formatDate, formatDateTime, freshness } from "./nba";
+import type { Freshness } from "./etr-freshness";
+import { formatDate } from "./nba";
 import type { SlateSnapshot } from "./snapshot";
 import { SlateDetails } from "./SlateDetails";
 
-export function NbaSlateDetails({ snapshot, synthetic, imported, leftOut, open, onToggle, onImport, onClear }: {
-  snapshot: SlateSnapshot; synthetic: boolean; imported: boolean; leftOut: boolean; open: boolean; onToggle: (open: boolean) => void; onImport: () => void; onClear: () => void;
+export function NbaSlateDetails({ snapshot, synthetic, imported, leftOut, fresh, asked, onAsked, open, onToggle, onImport, onClear }: {
+  snapshot: SlateSnapshot; synthetic: boolean; imported: boolean; leftOut: boolean; fresh?: Freshness; asked: boolean; onAsked: () => void; open: boolean; onToggle: (open: boolean) => void; onImport: () => void; onClear: () => void;
 }) {
-  const age = synthetic ? null : freshness(snapshot.source.updatedAt, Date.now());
-  /** Aging data has no banner, so its advice sits with the update time it is about. */
-  const aging = age?.level === "warning" && !age.banner ? age.advice : null;
-  return <SlateDetails sport="NBA" top={snapshot.topLineups?.count} leftOut={leftOut} open={open} onToggle={onToggle}
+  return <SlateDetails sport="NBA" top={snapshot.topLineups?.count} leftOut={leftOut} fresh={fresh} asked={asked} onAsked={onAsked} open={open} onToggle={onToggle}
     facts={[
       ["Slate", synthetic ? snapshot.slate.contestType : `${snapshot.slate.contestType} · ${formatDate(snapshot.slate.date)}`],
       // A file's own name says which one was picked.
       ...(imported ? [["Slate name", snapshot.slate.name] as [string, string]] : []),
       ["Source", snapshot.source.name],
       ["Projection", snapshot.metric],
-      ["Last update", synthetic ? "Not available" : formatDateTime(snapshot.source.updatedAt), aging],
+      // Real data has these times in the timeline.
+      ...(synthetic ? [["Last update", "Not available"] as [string, string]] : []),
       ["Pool size", `${snapshot.players.length} players`],
     ]}>
     <button type="button" className="nba-import" onClick={onImport}>Import snapshot</button>

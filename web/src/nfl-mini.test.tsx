@@ -150,7 +150,7 @@ describe("an other slate on screen", () => {
     await show();
     await choose("mini:Saturday");
 
-    expect(document.querySelector(".sheet-fresh time")!.getAttribute("datetime")).toBe("2026-12-26T18:48:07+00:00");
+    expect(document.querySelector(".fresh-rows")!.textContent).toBe("ETR updatedThe version on screenDec 26, 1:48 PM ET");
   });
 
   it("is kept apart from the others: each has its own lineup state", async () => {

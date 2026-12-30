@@ -1,4 +1,7 @@
+import { useEffect, useRef } from "react";
 import { ChevronDown } from "lucide-react";
+import type { Freshness } from "./etr-freshness";
+import { FreshnessTimeline } from "./Freshness";
 import { OpenOn, type Sport } from "./OpenOn";
 
 /** What the dots, badges and bars mean; an entry shows only when its mark can. */
@@ -19,8 +22,13 @@ function ReadingKey({ sport, top, ranges, captains, leftOut }: { sport: Sport; t
 }
 
 /** The slate's facts, how to read the page, and the choices that are about the whole sport. */
-export function SlateDetails({ sport, facts, top, ranges, captains, leftOut, open, onToggle, children }: {
+export function SlateDetails({ sport, fresh, asked, onAsked, facts, top, ranges, captains, leftOut, open, onToggle, children }: {
   sport: Sport;
+  /** The data's times, drawn as a timeline; none for the made-up example. */
+  fresh?: Freshness;
+  /** The heading line asked for these details: bring them into view, then call `onAsked`. */
+  asked?: boolean;
+  onAsked?: () => void;
   /** Each term with its value, and advice that belongs beside it. */
   facts: [string, string, (string | null)?][];
   top?: number;
@@ -31,8 +39,16 @@ export function SlateDetails({ sport, facts, top, ranges, captains, leftOut, ope
   onToggle: (open: boolean) => void;
   children?: React.ReactNode;
 }) {
+  const summary = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!asked) return;
+    summary.current?.focus({ preventScroll: true });
+    summary.current?.scrollIntoView?.({ block: "start" });
+    onAsked?.();
+  }, [asked]);
   return <details className="nba-details" open={open} onToggle={(event) => onToggle(event.currentTarget.open)}>
-    <summary>Slate details<ChevronDown size={15} strokeWidth={2.6} aria-hidden="true" /></summary>
+    <summary ref={summary}>Slate details<ChevronDown size={15} strokeWidth={2.6} aria-hidden="true" /></summary>
+    {fresh && <FreshnessTimeline source={fresh} />}
     <dl>{facts.map(([term, value, advice]) => <div key={term}><dt>{term}</dt><dd>{value}</dd>{advice && <dd className="nba-advice">{advice}</dd>}</div>)}</dl>
     <ReadingKey sport={sport} top={top} ranges={ranges} captains={captains} leftOut={leftOut} />
     <OpenOn sport={sport} />

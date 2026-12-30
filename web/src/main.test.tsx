@@ -29,7 +29,9 @@ afterEach(() => {
 /** Starts the app with `/api/snapshot` left pending until the test answers it, each time it is asked. */
 async function startApp() {
   let resolve!: (response: Response) => void;
-  vi.stubGlobal("fetch", vi.fn(() => new Promise<Response>((done) => { resolve = done; })));
+  vi.stubGlobal("fetch", vi.fn((url: string) => (url === "/api/etr-status"
+    ? Promise.resolve(new Response("", { status: 404 }))
+    : new Promise<Response>((done) => { resolve = done; }))));
   await act(async () => { await import("./main"); });
   return (response: Response) => act(async () => {
     resolve(response);

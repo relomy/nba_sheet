@@ -20,6 +20,19 @@ every change against the widths and screenshots in
 - The price chart shows each projection against what that salary usually buys.
   It is an extra: every value on it is also in the rows.
 
+## Freshness
+
+- The heading line says both when the data was updated and when we last
+  checked: "ETR 2h ago · checked 3m". Tapping it opens Slate details on a
+  timeline with the exact ET times.
+- Amber means a check is overdue or failing, never that the data is a few hours
+  old. Only a real status can produce it. A found newer version and the pause
+  between check windows are neutral.
+- Claim nothing the status doesn't say: without one, show the data's time alone,
+  and tick only a check known to have seen nothing newer.
+- Data over a day old still has its banner, which catches the wrong slate.
+- The line wraps under the slate's name where the two don't fit.
+
 ## Colour
 
 - Positions have their own `--pos-*` tokens, apart from the accent and status

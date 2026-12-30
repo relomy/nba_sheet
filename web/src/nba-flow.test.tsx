@@ -436,26 +436,26 @@ describe("remembering and saving", () => {
   });
 
   it.each([
-    [2, "updated 2h ago", null],
-    [49, "2 days old", "This data is over a day old. Check the slate before you use it."],
+    [2, "2h ago", null],
+    [49, "2d ago", "This data is over a day old. Check the slate before you use it."],
     [-2, "age unknown", "The data's time is ahead of this device's clock, so its age can't be worked out."],
   ])("labels a source updated %i hours ago", async (hours, label, warning) => {
     const updatedAt = new Date(Date.now() - hours * 3_600_000 - 60_000 * Math.sign(hours)).toISOString();
     await startApp({ ...example, snapshotId: "saved-aged", source: { ...example.source, updatedAt } });
 
-    expect(screen.getByText(label)).toBeDefined();
+    expect(document.querySelector(".sheet-fresh .fresh-line")!.textContent).toContain(label);
     expect(screen.queryByText("Example data")).toBeNull();
     if (warning) expect(screen.getByText(warning, { selector: ".strip span" })).toBeDefined();
     else expect(document.querySelector(".strip")).toBeNull();
   });
 
-  it("keeps the advice about aging data beside its update time, with no banner", async () => {
+  it("says nothing alarming about data several hours old", async () => {
     const updatedAt = new Date(Date.now() - 20 * 3_600_000).toISOString();
     await startApp({ ...example, snapshotId: "saved-aging", source: { ...example.source, updatedAt } });
 
-    expect(screen.getByText("20h old")).toBeDefined();
+    const line = document.querySelector(".sheet-fresh .fresh-line")!;
+    expect(line.textContent).toContain("20h ago");
+    expect(line.getAttribute("data-state")).toBe("unknown");
     expect(document.querySelector(".strip")).toBeNull();
-    const advice = screen.getByText("The source timestamp is several hours old. Check for late news before relying on it.");
-    expect(advice.parentElement!.firstChild!.textContent).toBe("Last update");
   });
 });

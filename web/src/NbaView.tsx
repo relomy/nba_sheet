@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Clock } from "lucide-react";
 import { SLOTS, type LineupPick } from "./model";
-import { freshness, startText } from "./nba";
+import { oldDataWarning, type Freshness } from "./etr-freshness";
+import type { EtrCheck } from "./etr-status";
+import { FreshnessLine } from "./Freshness";
+import { startText } from "./nba";
 import { NbaLineup } from "./NbaLineup";
 import { NbaPlayers, NO_FILTERS, POSITIONS, type Filters } from "./NbaPlayers";
 import { NbaSlateDetails } from "./NbaSlateDetails";
@@ -38,11 +40,13 @@ type Props = {
   active: boolean;
   /** Whether the user picked this snapshot's file, which the heading says. */
   imported: boolean;
+  /** The pipeline's checks of the snapshot on screen; absent when it reports none. */
+  check?: EtrCheck;
   /** A newer published snapshot than the one on screen. */
   newer: { offered: boolean; onLoad: () => void; onDismiss: () => void };
 };
 
-export function NbaView({ snapshot, published, onRetry, onImport, onClear, onShowExample, error, onDismissError, active, imported, newer }: Props) {
+export function NbaView({ snapshot, published, onRetry, onImport, onClear, onShowExample, error, onDismissError, active, imported, check, newer }: Props) {
   const wide = useWide();
   const [tab, setTab] = useState<Tab>(() => openingTab("NBA"));
   const [viewing, setViewing] = useState<Viewing>("builtin");
@@ -50,6 +54,8 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   const { setOpen, editorOf } = useOpenRow(wide, setTab);
   const [copied, setCopied] = useState(NO_COPY);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  /** Whether the heading line has asked for Slate details, which then take focus. */
+  const [asked, setAsked] = useState(false);
   /** Keys the players table, so a reset rebuilds its row order. */
   const [resets, setResets] = useState(0);
   const [shown, setShown] = useState(snapshot);
@@ -115,6 +121,10 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     setTab(next); setOpen(null); setCopied(NO_COPY);
   };
 
+  const showDetails = () => {
+    showTab("lineup"); setDetailsOpen(true); setAsked(true);
+  };
+
   useLineupShortcuts({
     enabled: active && snapshot !== null,
     onSearch: () => {
@@ -138,7 +148,10 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" }); }, [error]);
 
   const synthetic = snapshot?.snapshotId.startsWith("synthetic-") ?? false;
-  const age = snapshot && !synthetic ? freshness(snapshot.source.updatedAt, Date.now(), { midLine: true }) : null;
+  const fresh: Freshness | undefined = snapshot && !synthetic
+    ? { kind: snapshot.source.name === "ETR" ? "etr" : "other", time: snapshot.source.updatedAt, check: snapshot.source.name === "ETR" ? check : undefined }
+    : undefined;
+  const warning = fresh && oldDataWarning(fresh.time, Date.now());
   const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : mine && viewing === "mine" ? `Your lineup is ready. ${comparison}` : "";
 
   const copy = async (picks: LineupPick[]) => {
@@ -155,7 +168,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   /** The sport's tabs and its line under the heading, which names the slate, its start and the data's age. */
   const header = (line: React.ReactNode, tabs = true) => <>
     {tabs && !wide && <InHeader slot="tabs" active={active}><Segmented label="NBA view" options={TABS} value={tab} onChange={showTab} /></InHeader>}
-    <InHeader slot="line" active={active}><p className="sheet-fresh">{line}</p></InHeader>
+    <InHeader slot="line" active={active}><div className="sheet-fresh">{line}</div></InHeader>
   </>;
 
   if (!snapshot && !published) return <section className="nba-view sheet-view" aria-label="NBA lineups">
@@ -201,7 +214,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     copied={copied}
     chart={wide ? null : chart()}
     onChoosePlayers={wide ? null : () => showTab("players")}
-    details={<NbaSlateDetails leftOut={leftOut} snapshot={snapshot} synthetic={synthetic} imported={imported} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />;
+    details={<NbaSlateDetails leftOut={leftOut} fresh={fresh} asked={asked} onAsked={() => setAsked(false)} snapshot={snapshot} synthetic={synthetic} imported={imported} open={detailsOpen} onToggle={setDetailsOpen} onImport={onImport} onClear={onClear} />} />;
 
   return <section className="nba-view sheet-view" aria-label="NBA lineups" ref={rootRef}>
     {header(<>
@@ -209,9 +222,9 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
       {imported && <span className="nba-imported">Imported</span>}
       {start && <span>Tips {start}</span>}
       {synthetic && <><span className="data-tag">Example data</span><span>not a live slate</span></>}
-      {age && <span data-level={age.level}>{age.level === "ok" ? age.text : <><Clock size={14} strokeWidth={2.4} aria-hidden="true" />{age.text}</>}</span>}
+      {fresh && <FreshnessLine source={fresh} onOpen={showDetails} />}
     </>)}
-    {age?.banner && <Notice tone={age.level === "danger" ? "bad" : "warn"}>{age.advice}</Notice>}
+    {warning && <Notice tone={warning.tone}>{warning.advice}</Notice>}
     {errorBox}
     <p className="sr-only" role="status">{announcement}</p>
     {wide ? <Sides left={lineup()} right={players()} /> : tab === "players" ? players() : lineup()}
