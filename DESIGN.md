@@ -20,6 +20,24 @@ every change against the widths and screenshots in
 - The price chart shows each projection against what that salary usually buys.
   It is an extra: every value on it is also in the rows.
 
+## Freshness
+
+- The heading line says both when the data was updated and when we last
+  checked: "ETR 2h ago · checked 3m". Tapping it opens Slate details on a
+  timeline with the exact ET times.
+- Amber means a check is overdue or failing, never that the data is a few hours
+  old. Only a real status can produce it. A found newer version is neutral, and
+  so are NBA's quiet hours and NFL's off-season: "checks resume 12 PM".
+- NFL is checked a few times a day, so between checks its line reads as up to
+  date ("checked 3h") while the next check is within six days.
+- Claim nothing the status doesn't say: without one, show the data's time alone,
+  and tick only a check known to have seen nothing newer.
+- Data over a day old still has its banner, which catches the wrong slate. Its
+  amber warning that the data's time is ahead of the device's clock is the one
+  amber here that needs no status.
+- On a phone the line has its own row under the slate's name, so nothing moves
+  when the state changes. Wider, it wraps only where the two don't fit.
+
 ## Colour
 
 - Positions have their own `--pos-*` tokens, apart from the accent and status

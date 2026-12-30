@@ -1,0 +1,27 @@
+/* The age on the heading line. A tall box in negative margins: a 44px target that leaves the line its height. */
+.fresh-line{display:flex;align-items:center;gap:6px;min-width:0}
+button.fresh-line{min-height:44px;margin-block:-5px;padding:0;border:0;background:none;color:inherit;font:inherit;text-align:left}
+.fresh-line svg{flex:none}
+/* Narrow: keep the whole target above the page, and clear the slate picker's own enlarged target when wrapped under it. */
+@media(max-width:1099px){.page-head .sheet-fresh{padding-bottom:5px}.page-head .sheet-fresh:has(.slate-button){row-gap:17px}}
+.fresh-line[data-state="ok"] svg{color:var(--success)}
+.fresh-line:is([data-state="failing"],[data-state="overdue"]),.sheet-fresh .fresh-line:is([data-state="failing"],[data-state="overdue"]) strong{color:var(--warning)}
+/* A phone gives the line its own row, so the page doesn't move when the state does. */
+@media(max-width:700px){
+.page-head .fresh-line{flex-basis:100%}
+/* Under the slate picker the two targets meet, so the text sits high in its own to close the visible gap. */
+.page-head .sheet-fresh:has(.slate-button) button.fresh-line{align-items:flex-start;padding-top:7px}
+}
+/* The timeline in Slate details. */
+.fresh-rows{margin:0;padding:12px 0 4px;font-size:13px;list-style:none}
+.nba-details .fresh-rows li{position:relative;display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 0 14px 22px}
+.nba-details .fresh-rows li:before{content:"";position:absolute;left:3px;top:5px;width:8px;height:8px;border-radius:50%;background:var(--muted-text)}
+.nba-details .fresh-rows li:not(:last-child):after{content:"";position:absolute;left:6.5px;top:17px;bottom:-1px;width:1px;background:var(--border)}
+.nba-details .fresh-rows li:last-child{padding-bottom:4px}
+.nba-details .fresh-rows li[data-mark="ok"]:before{background:var(--success)}
+.nba-details .fresh-rows li[data-mark="warn"]:before{background:var(--warning)}
+.nba-details .fresh-rows li[data-mark="next"]:before{box-sizing:border-box;border:1.5px solid var(--faint-heading);background:none}
+.nba-details .fresh-rows small{display:block;color:var(--subtle-text);font-size:12.5px}
+.nba-details .fresh-rows li>span{flex:none;color:var(--muted-text)}
+@media(min-width:1100px){button.fresh-line{margin-block:-9px}}
+.fresh-rows+dl{padding-top:8px;border-top:1px solid var(--border)}

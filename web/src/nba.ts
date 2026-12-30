@@ -116,25 +116,9 @@ export function sortPlayers(players: Player[], key: SortKey, direction: "asc" | 
   });
 }
 
-const HOUR = 3_600_000;
-const eastern = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...options, timeZone: "America/New_York" });
+export const eastern = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...options, timeZone: "America/New_York" });
 
 export const formatDate = (value: string) => eastern({ dateStyle: "medium" }).format(new Date(value));
-export const formatDateTime = (value: string) => `${eastern({ dateStyle: "medium", timeStyle: "short" }).format(new Date(value))} ET`;
-
-/** How old the source is, how loudly to say so, and what to do about it. `banner` puts the advice under the title. */
-export function freshness(updatedAt: string, now: number, { midLine = false } = {}): { text: string; level: "ok" | "warning" | "danger"; advice: string; banner?: true } {
-  const hours = (now - Date.parse(updatedAt)) / HOUR;
-  if (hours < -0.1) return { text: "age unknown", level: "warning", advice: "The data's time is ahead of this device's clock, so its age can't be worked out.", banner: true };
-  if (hours > 24) {
-    const days = Math.floor(hours / 24);
-    return { text: `${days} ${days === 1 ? "day" : "days"} old`, level: "danger", advice: "This data is over a day old. Check the slate before you use it.", banner: true };
-  }
-  if (hours > 6) return { text: `${Math.round(hours)}h old`, level: "warning", advice: "The source timestamp is several hours old. Check for late news before relying on it." };
-  const age = hours >= 1 ? `${Math.floor(hours)}h` : `${Math.max(1, Math.floor(hours * 60))}m`;
-  const text = `${midLine ? "updated" : "Updated"} ${age} ago`;
-  return { text, level: "ok", advice: "The source timestamp is recent. Confirm player availability before making decisions." };
-}
 
 const ET = { timeZone: "America/New_York" } as const;
 const etDay = new Intl.DateTimeFormat("en-CA", { ...ET, year: "numeric", month: "2-digit", day: "2-digit" });

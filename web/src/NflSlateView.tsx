@@ -9,7 +9,8 @@ import { ChangeRow } from "./Dock";
 import { ThemeFoot } from "./AppHeader";
 import { copyLineup, downloadLineup, NO_COPY } from "./lineup-export";
 import { NflRoster } from "./NflRoster";
-import { NflSlateDetails, type NflStamp } from "./NflSlateDetails";
+import { NflSlateDetails } from "./NflSlateDetails";
+import type { Freshness } from "./etr-freshness";
 import { NflTable, NO_FILTERS, type NflFilters } from "./NflTable";
 import type { Tab } from "./OpenOn";
 import { Sides } from "./Sides";
@@ -30,7 +31,10 @@ type Props = {
   wide: boolean;
   tab: Tab;
   onTab: (tab: Tab) => void;
-  stamp: NflStamp;
+  fresh: Freshness;
+  /** The heading line asked for Slate details. */
+  asked: boolean;
+  onAsked: () => void;
   example: boolean;
   /** Where the change bar goes. */
   dock: HTMLElement | null;
@@ -41,7 +45,7 @@ type Props = {
 const heldOf = (slate: NflSlate) => ({ slate, pool: slate.problem ? null : nflPool(slate) });
 
 /** One slate's lineup and players. It stays mounted once visited, so each keeps its own. */
-export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, example, dock, onChanged }: Props) {
+export function NflSlateView({ slate, visible, active, wide, tab, onTab, fresh, asked, onAsked, example, dock, onChanged }: Props) {
   // Held, so a republished file with the same rows changes nothing here.
   const [held, setHeld] = useState(() => heldOf(slate));
   const [viewing, setViewing] = useState<Viewing>("builtin");
@@ -136,6 +140,14 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
     onClearFilters: () => setFilters({ ...NO_FILTERS, sort: filters.sort }),
   });
 
+  const showDetails = visible && asked;
+  // Slate details are with the lineup, which a narrow page may not be showing.
+  useEffect(() => {
+    if (!showDetails) return;
+    setDetailsOpen(true);
+    onTab("lineup");
+  }, [showDetails]);
+
   if (!visible) return null;
 
   const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : inMine ? `Your lineup is ready. ${comparison}` : "";
@@ -147,7 +159,7 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, stamp, 
       <button type="button" className="say-main" onClick={builtIn.retry}>Try again</button>{choosePlayers}
     </Say>
     : <Say bare title="A lineup can't be built" body={builtIn.failure}>{choosePlayers}</Say>);
-  const details = <NflSlateDetails leftOut={leftOut} slate={held.slate} stamp={stamp} example={example} open={detailsOpen} onToggle={setDetailsOpen} />;
+  const details = <NflSlateDetails leftOut={leftOut} slate={held.slate} fresh={fresh} asked={asked && (wide || tab === "lineup")} onAsked={onAsked} example={example} open={detailsOpen} onToggle={setDetailsOpen} />;
 
   const players = () => <NflTable key={resets} slate={held.slate} session={held.pool && session} wide={wide}
     lineupIds={lineupIds} chart={chart} above={above}

@@ -55,7 +55,7 @@ describe("the page heading", () => {
 
   it("has the slate, start time and data age on the line below", async () => {
     await start();
-    expect(line()).toBe("ClassicTips 7:00 PMupdated 12m ago");
+    expect(line()).toMatch(/Classic.*Tips 7:00 PM.*ETR 12m ago/);
 
     await click("NFL");
 

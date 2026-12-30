@@ -51,7 +51,9 @@ The first state that applies wins:
 2. **Failing:** `checks` is `"paused"`, or `lastResult` is `"failed"`.
 3. **Newer version found:** `updatedAt` (Showdown: `changedAt`) is later than the loaded file's time: NBA
    `source.updatedAt`, NFL `time`.
-4. **Closed:** `checks` is `"closed"`. Show `nextCheckAt`; when it is `null`, "checks resume next game day".
+4. **Closed:** `checks` is `"closed"`. Show `nextCheckAt`; when it is `null`, "checks resume next game day". NFL is
+   checked only a few times a day, so `main`, `mini` and `showdown` are closed between checks: with `nextCheckAt`
+   within the next six ET calendar days they read as up to date, and are closed only when it is further off or `null`.
 5. **Up to date.**
 
 Showdown has no ETR update time: its "Changed" time is the earlier of `changedAt` and the file's `time`, since the

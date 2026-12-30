@@ -81,10 +81,11 @@ describe("checking when the tab returns", () => {
     vi.spyOn(document, "visibilityState", "get").mockReturnValue(state);
     document.dispatchEvent(new Event("visibilitychange"));
   });
-  let clock = 0;
-  beforeEach(() => { clock = 0; });
+  // Only `Date` moves, as after a sleep that stopped `performance.now()`.
+  beforeEach(() => { vi.useFakeTimers({ toFake: ["Date"] }); vi.setSystemTime(0); });
+  afterEach(() => { vi.useRealTimers(); });
   const start = (fetchLatest: () => Promise<number | null>, initial: number | null = 1) => renderHook(
-    ({ shown }) => useNewerData({ shown, fetchLatest, now: () => clock, pick: (latest: number, held: number) => (latest > held ? { data: latest, versions: [String(latest)] } : null) }),
+    ({ shown }) => useNewerData({ shown, fetchLatest, pick: (latest: number, held: number) => (latest > held ? { data: latest, versions: [String(latest)] } : null) }),
     { initialProps: { shown: initial } });
 
   it("offers what a check found, at most once a minute, and only when the tab is visible", async () => {
@@ -95,10 +96,10 @@ describe("checking when the tab returns", () => {
     expect(fetchLatest).not.toHaveBeenCalled();
     await returnToTab();
     expect(result.current.offer).toBe(2);
-    clock = CHECK_INTERVAL_MS - 1;
+    vi.setSystemTime(CHECK_INTERVAL_MS - 1);
     await returnToTab();
     expect(fetchLatest).toHaveBeenCalledTimes(1);
-    clock = CHECK_INTERVAL_MS;
+    vi.setSystemTime(CHECK_INTERVAL_MS);
     await returnToTab();
     expect(fetchLatest).toHaveBeenCalledTimes(2);
   });
@@ -118,7 +119,7 @@ describe("checking when the tab returns", () => {
     await returnToTab();
 
     answer = null;
-    clock = CHECK_INTERVAL_MS;
+    vi.setSystemTime(CHECK_INTERVAL_MS);
     await returnToTab();
 
     expect(result.current.offer).toBe(2);
@@ -130,12 +131,12 @@ describe("checking when the tab returns", () => {
     await returnToTab();
 
     act(() => result.current.dismiss());
-    clock = CHECK_INTERVAL_MS;
+    vi.setSystemTime(CHECK_INTERVAL_MS);
     await returnToTab();
     expect(result.current.offer).toBeNull();
 
     answer = 3;
-    clock = 2 * CHECK_INTERVAL_MS;
+    vi.setSystemTime(2 * CHECK_INTERVAL_MS);
     await returnToTab();
     expect(result.current.offer).toBe(3);
   });
@@ -152,7 +153,7 @@ describe("checking when the tab returns", () => {
     await returnToTab();
     await act(async () => rerender({ shown: 1 }));
     expect(fetchLatest).toHaveBeenCalledTimes(1);
-    clock = CHECK_INTERVAL_MS;
+    vi.setSystemTime(CHECK_INTERVAL_MS);
     await leaveAndShow();
     expect(fetchLatest).toHaveBeenCalledTimes(1);
 
@@ -170,7 +171,7 @@ describe("checking when the tab returns", () => {
 
     await returnToTab();
     rerender({ shown: null });
-    clock = CHECK_INTERVAL_MS - 1;
+    vi.setSystemTime(CHECK_INTERVAL_MS - 1);
     await act(async () => rerender({ shown: 1 }));
 
     expect(fetchLatest).toHaveBeenCalledTimes(1);
@@ -185,5 +186,27 @@ describe("checking when the tab returns", () => {
     await act(async () => answer(2));
 
     expect(result.current.offer).toBeNull();
+  });
+});
+
+describe("checking while something says newer data exists", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("asks at once, then about once a minute whatever the device's clock does, until it no longer does", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "performance"] });
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const fetchLatest = vi.fn(async () => null);
+    const { rerender } = renderHook(({ recheck }) => useNewerData({ shown: 1, fetchLatest, pick: () => null, recheck }), { initialProps: { recheck: true } });
+    const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    expect(fetchLatest).toHaveBeenCalledTimes(1);
+    await pass(CHECK_INTERVAL_MS);
+    expect(fetchLatest).toHaveBeenCalledTimes(2);
+    vi.setSystemTime(Date.now() - 3 * 60 * 60_000);
+    await pass(CHECK_INTERVAL_MS);
+    expect(fetchLatest).toHaveBeenCalledTimes(3);
+    rerender({ recheck: false });
+    await pass(5 * CHECK_INTERVAL_MS);
+    expect(fetchLatest).toHaveBeenCalledTimes(3);
   });
 });

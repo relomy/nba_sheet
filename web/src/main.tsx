@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { NbaView } from "./NbaView";
 import { NflView } from "./NflView";
 import { AppHeader, rememberedSport, rememberSport, type Sport } from "./AppHeader";
+import { hasNewer, nbaFreshness } from "./etr-freshness";
+import { useEtrStatus } from "./etr-status";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
 import { newerSnapshot, useNewerData } from "./newer-data";
 import { refusal } from "./load-failure";
@@ -33,6 +35,7 @@ function App({ openOn, firstRequest }: { openOn: Sport; firstRequest: Promise<Pu
   /** How the last request ended; null while it is pending. */
   const [published, setPublished] = useState<PublishedSnapshot | null>(null);
   const [snapshot, setSnapshot] = useState<SlateSnapshot | null>(null);
+  const etr = useEtrStatus();
   const [view, setView] = useState(openOn);
   const [nflOpened, setNflOpened] = useState(openOn === "nfl");
   const [error, setError] = useState("");
@@ -63,6 +66,7 @@ function App({ openOn, firstRequest }: { openOn: Sport; firstRequest: Promise<Pu
     shown: view === "nba" && published?.status === "loaded" && published.snapshot === snapshot ? snapshot : null,
     fetchLatest: latestSnapshot,
     pick: newerSnapshot,
+    recheck: view === "nba" && snapshot !== null && hasNewer(nbaFreshness(snapshot.source, etr.nba)),
   });
   const loadNewer = () => {
     if (!newer.offer) return;
@@ -132,9 +136,11 @@ function App({ openOn, firstRequest }: { openOn: Sport; firstRequest: Promise<Pu
     <AppHeader sport={view} onSportChange={openSport}
       theme={theme} onThemeChange={() => setTheme((value) => value === "dark" ? "light" : "dark")}>
       <div className="page-wrap">
-        {nflOpened && <div hidden={view !== "nfl"}><NflView active={view === "nfl"} /></div>}
+        {nflOpened && <div hidden={view !== "nfl"}><NflView active={view === "nfl"} etr={etr} /></div>}
         <div hidden={view !== "nba"}>
-          {request && <NbaView snapshot={snapshot} published={published} onRetry={retry} active={view === "nba"} imported={snapshot !== null && snapshot === fromFile} error={error} onDismissError={() => setError("")}
+          {request && <NbaView snapshot={snapshot} published={published} onRetry={retry} active={view === "nba"} imported={snapshot !== null && snapshot === fromFile}
+            // The checks are of the published data, not of a file the user picked.
+            check={published?.status === "loaded" && published.snapshot === snapshot ? etr.nba : undefined} error={error} onDismissError={() => setError("")}
             newer={{ offered: newer.offer !== null, onLoad: loadNewer, onDismiss: newer.dismiss }}
             onImport={() => fileRef.current?.click()}
             onClear={clearSnapshot} onShowExample={() => loadSnapshot(syntheticExample)} />}

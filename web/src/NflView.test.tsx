@@ -80,13 +80,14 @@ describe("the NFL view with uploaded data", () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-18T02:40:00+00:00"));
     await show();
     const fresh = () => document.querySelector(".sheet-fresh")!.textContent;
+    const stamp = () => [...document.querySelectorAll('[data-mark="data"]')].find((row) => !row.closest("[hidden]"))!.textContent;
     expect(fresh()).toMatch(/ETR 2h ago$/);
-    expect(document.querySelector(".sheet-fresh time")!.getAttribute("title")).toBe("Dec 17, 2026, 7:36 PM ET");
+    expect(stamp()).toMatch(/ETR updated.*7:36 PM ET/);
 
     await game("BUF@MIA");
 
     expect(fresh()).toMatch(/Fetched 2h ago$/);
-    expect(document.querySelector(".sheet-fresh time")!.getAttribute("title")).toBe("Dec 17, 2026, 7:02 PM ET");
+    expect(stamp()).toMatch(/Fetched.*7:02 PM ET/);
   });
 
   it("sorts a column when its header is clicked, blanks last", async () => {

@@ -34,7 +34,8 @@ const fetchMock = vi.fn(async (url: string) => {
 
 async function start() {
   await startApp(routes["/api/snapshot"]);
-  vi.stubGlobal("fetch", fetchMock);
+  // The status is read on its own schedule; what these tests count is the data.
+  vi.stubGlobal("fetch", async (url: string) => (url === "/api/etr-status" ? new Response("", { status: 404 }) : fetchMock(url)));
   fetchMock.mockClear();
 }
 async function returnToTab() {
