@@ -82,16 +82,38 @@ def nfl_state(tmp_path: Path):
     return etr_nfl.NflState(tmp_path / "etr.json", str(tmp_path / "etr.lock"))
 
 
+# Runtime paths the autouse fixtures above leave at their repo-root defaults.
+_LIVE_PATH_VARIABLES = (
+    "ALIAS_FILE",
+    "BROWSER_SNAPSHOT_FILE",
+    "CONFIG_FILE",
+    "ETR_COOKIE_FILE",
+    "ETR_DATA_FILE",
+    "FLABS_COOKIE_FILE",
+    "FLABS_CSV_CACHE_FILE",
+    "LAST_UPDATED_FILE",
+    "LINEUPS_FILE",
+    "LOG_DIR",
+    "NFL_SCHEDULE_FILE",
+    "RUN_RESULTS_FILE",
+    "SCHEDULE_CACHE_DIR",
+    "SERVICE_ACCOUNT_FILE",
+    "TOPN_NOTIFICATION_STATE_FILE",
+    "UNMATCHED_FILE",
+    "UPLOAD_LOCK_DIR",
+)
+
+
 @pytest.fixture
 def hermetic_entry_point(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> Iterator[None]:
-    """Keep a developer's .env and the real log handlers out of the snapshot uploader entry point."""
+    """Keep a developer's .env, log handlers and runtime files out of the snapshot uploader entry point."""
     from nba_sheet.cli import snapshot_upload
     from tests.snapshot_upload_helpers import SETTINGS
 
     monkeypatch.setattr(snapshot_upload, "load_dotenv", lambda: None)
     monkeypatch.setattr(snapshot_upload, "configure_logging", lambda: None)
-    monkeypatch.setenv("NBA_SHEET_RUN_RESULTS_FILE", str(tmp_path / "no_run_results.json"))
-    monkeypatch.setenv("NBA_SHEET_UPLOAD_LOCK_DIR", str(tmp_path / "locks"))
+    for variable in _LIVE_PATH_VARIABLES:
+        monkeypatch.setenv(f"NBA_SHEET_{variable}", str(tmp_path / "unset" / variable.lower()))
     for name, value in SETTINGS.items():
         monkeypatch.setenv(name, value)
     with clock_lock.fixed_clock(clock_lock.FIXED_NOW):
