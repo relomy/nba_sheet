@@ -68,9 +68,9 @@ Its `changes` job matches the changed paths, and two jobs run from that:
   `src/nba_sheet/services/implementations/optimizer.py`,
   `tests/optimizer_drift/**`, `tests/conftest.py` or the workflow file changes.
   It skips `dfs-common`, so `tests/conftest.py` must not import it at load time.
-- `web-tests` runs `npm test` and `npm run build` when anything under `web/` or a
-  root package, TypeScript, Vite, Vitest, Wrangler or HTML entry file changes,
-  and also when `changes` fails.
+- `web-tests` runs `npm test` and `npm run build` when anything under `web/`, a
+  root package, TypeScript, Vite, Vitest, Wrangler or HTML entry file, or the
+  workflow file changes, and also when `changes` fails.
 
 `web-tests` is fit to be a required check: it reports on every pull request.
 Keep it that way by leaving the workflow without an `on.pull_request.paths`

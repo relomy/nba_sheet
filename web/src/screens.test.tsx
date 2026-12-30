@@ -119,6 +119,7 @@ describe("NFL without a built-in lineup", () => {
     expect(message("status")).toContain("The optimizer stopped unexpectedly.");
     expect(screen.getByRole("button", { name: "Built-in" }).textContent).toContain("not built");
     expect(screen.queryByRole("button", { name: "Export CSV" })).toBeNull();
+    expect(screen.queryByText(/slots to fill/)).toBeNull();
     expect(screen.getByRole("button", { name: "Choose players" })).toBeDefined();
 
     await click("Try again");

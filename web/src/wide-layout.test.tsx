@@ -109,8 +109,11 @@ describe("side by side", () => {
     expect(skeletonTables()).toHaveLength(2);
     // The search, team and positions keep their row, unseen, so nothing moves when the data arrives.
     expect(screen.queryByRole("searchbox")).toBeNull();
-    expect(getComputedStyle(screen.getByRole("searchbox", { hidden: true })).visibility).toBe("hidden");
-    expect(screen.getAllByRole<HTMLButtonElement>("button", { hidden: true }).filter((button) => button.disabled)).toHaveLength(6);
+    const chips = screen.getAllByRole<HTMLButtonElement>("button", { hidden: true }).filter((button) => button.disabled);
+    expect(chips).toHaveLength(6);
+    for (const control of [screen.getByRole("searchbox", { hidden: true }), screen.getByRole("combobox", { hidden: true }), ...chips]) {
+      expect(getComputedStyle(control).visibility).toBe("hidden");
+    }
   });
 
   it("names every player in full, never by initial", async () => {

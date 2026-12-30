@@ -192,6 +192,9 @@ describe("a solve that finishes late", () => {
   });
 });
 
+/** Everything the page's status regions say, the data warnings among them. */
+const statusText = () => screen.queryAllByRole("status").map((status) => status.textContent).join("");
+
 describe("importing a snapshot", () => {
   it("goes to the top and says what arrived", async () => {
     await startApp();
@@ -446,7 +449,7 @@ describe("remembering and saving", () => {
     expect(screen.getByRole("button", { name: /^(ETR|updated) / }).textContent).toContain(label);
     expect(screen.queryByText("Example data")).toBeNull();
     if (warning) expect(screen.getByText(warning, { selector: '[role="status"]' })).toBeDefined();
-    else expect(screen.queryByText(/hours old|day old|can't be worked out/)).toBeNull();
+    else expect(statusText()).toBe("");
   });
 
   it("says nothing alarming about data several hours old", async () => {
@@ -456,6 +459,6 @@ describe("remembering and saving", () => {
     const line = screen.getByRole("button", { name: /^(ETR|updated) / });
     expect(line.textContent).toContain("20h ago");
     expect(line.getAttribute("data-state")).toBe("unknown");
-    expect(screen.queryByText(/day old|can't be worked out/)).toBeNull();
+    expect(statusText()).toBe("");
   });
 });

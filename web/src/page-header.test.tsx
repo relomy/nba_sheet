@@ -38,6 +38,8 @@ const click = async (name: string | RegExp) => { await act(async () => { fireEve
 const sport = (name: string) => within(screen.getByRole("heading", { level: 1 })).getByRole("button", { name });
 /** The header's text: the sport switch, the tabs and the line about the slate and its data. */
 const header = () => screen.getByRole("banner").textContent;
+/** The red, green and blue of a "#rrggbb" colour added up: less is darker. */
+const brightness = (colour: string) => [1, 3, 5].reduce((sum, at) => sum + parseInt(colour.slice(at, at + 2), 16), 0);
 
 describe("the page heading", () => {
   it("is NBA NFL, switches sport, says which is on and names the tab after it", async () => {
@@ -67,16 +69,14 @@ describe("the page heading", () => {
     localStorage.setItem("baseline-theme", "dark");
     await start();
     const bar = () => document.querySelector('meta[name="theme-color"]')!.getAttribute("content");
-    const dark = bar();
-    expect(dark).toMatch(/^#/);
+    const dark = bar()!;
 
     await click("Light mode");
 
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(localStorage.getItem("baseline-theme")).toBe("light");
-    const light = bar();
-    expect(light).toMatch(/^#/);
-    expect(light).not.toBe(dark);
+    const light = bar()!;
+    expect(brightness(dark)).toBeLessThan(brightness(light));
 
     await click("Switch to dark theme");
     expect(bar()).toBe(dark);

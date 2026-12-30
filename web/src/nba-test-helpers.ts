@@ -68,8 +68,11 @@ export function onWide() {
 /** The tables standing in for data on its way, which screen readers don't get. */
 export const skeletonTables = () => screen.queryAllByRole("table", { hidden: true }).filter((table) => table.getAttribute("aria-hidden") === "true");
 /** The first cell of each row of the first of them: a lineup's slot names. */
-export const skeletonSlots = (table = skeletonTables()[0]) => (table ? within(table).getAllByRole("row", { hidden: true }).slice(1)
-  .map((row) => within(row).getAllByRole("cell", { hidden: true })[0]!.textContent) : []);
+export const skeletonSlots = () => {
+  const [table] = skeletonTables();
+  return table ? within(table).getAllByRole("row", { hidden: true }).slice(1)
+    .map((row) => within(row).getAllByRole("cell", { hidden: true })[0]!.textContent) : [];
+};
 /** The heading of an empty Mine: the only second-level heading a lineup page with a file has. */
 export const emptyMine = () => screen.queryByRole("heading", { level: 2 });
 /** The visible note that a lineup is being built, not the announcements beside it. */

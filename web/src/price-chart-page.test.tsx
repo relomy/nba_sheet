@@ -137,6 +137,7 @@ describe("a large pool on the chart", () => {
     expect(chart()!.querySelectorAll("[data-dot]")).toHaveLength(120);
     const [usualSize, usualOpacity] = look("Regular0");
     const lit = look(id(lineupPlayer));
+    expect(lit[0]).toBeGreaterThan(usualSize);
 
     cleanup();
     resetPage();
