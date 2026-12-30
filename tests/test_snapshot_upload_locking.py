@@ -22,7 +22,7 @@ def _run(client, *argv):
 
 
 def _is_held(name):
-    lock = upload_lock._lock(name, blocking=False)
+    lock = upload_lock._try_acquire(name)
     if lock is None:
         return True
     lock.close()
@@ -32,7 +32,7 @@ def _is_held(name):
 def test_a_second_upload_waits_for_the_first_then_uploads_the_newest_files(caplog):
     caplog.set_level(logging.INFO)
     config.etr_status_path().write_bytes(b"old")
-    running = upload_lock._lock(RUNNING, blocking=True)
+    running = upload_lock._acquire(RUNNING)
     seen_waiting = []
 
     def finish_first_upload():
@@ -41,7 +41,6 @@ def test_a_second_upload_waits_for_the_first_then_uploads_the_newest_files(caplo
             time.sleep(0.01)
         seen_waiting.append(_is_held(WAITING))
         config.etr_status_path().write_bytes(b"new")  # saved while the second upload waits
-        assert running is not None
         running.close()
 
     thread = threading.Thread(target=finish_first_upload)
@@ -60,7 +59,7 @@ def test_a_second_upload_waits_for_the_first_then_uploads_the_newest_files(caplo
 def test_a_third_upload_exits_without_uploading_and_counts_as_success(caplog):
     caplog.set_level(logging.INFO)
     config.etr_status_path().write_bytes(b"data")
-    waiting = upload_lock._lock(WAITING, blocking=False)
+    waiting = upload_lock._try_acquire(WAITING)
     client = FakeClient()
 
     _run(client, "--requested")

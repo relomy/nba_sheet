@@ -26,13 +26,28 @@ class UploadCoalesced(Exception):
     """Another upload is already waiting, so this request has nothing to add."""
 
 
-def _lock(name: str, *, blocking: bool) -> IO[bytes] | None:
-    """The open, locked lock file, or None when it is not blocking and already held. Closing it releases the lock."""
+def _open(name: str) -> IO[bytes]:
     directory = app_config.upload_lock_dir_path()
     directory.mkdir(parents=True, exist_ok=True)
-    handle = (directory / name).open("ab")
+    return (directory / name).open("ab")
+
+
+def _acquire(name: str) -> IO[bytes]:
+    """The open lock file, once its lock is held; waits as long as it takes. Closing it releases the lock."""
+    handle = _open(name)
     try:
-        fcntl.flock(handle, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+        fcntl.flock(handle, fcntl.LOCK_EX)
+    except BaseException:
+        handle.close()
+        raise
+    return handle
+
+
+def _try_acquire(name: str) -> IO[bytes] | None:
+    """The open lock file with its lock held, or None when another process already holds it."""
+    handle = _open(name)
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except BlockingIOError:
         handle.close()
         return None
@@ -62,16 +77,14 @@ def time_limit(seconds: int) -> Generator[None]:
 def upload_slot(seconds: int = TIME_LIMIT_SECONDS) -> Generator[None]:
     """Hold the running lock for the block, within the time limit; raise ``UploadCoalesced`` if one is already waiting."""
     with time_limit(seconds):
-        waiting = _lock("snapshot_upload.waiting.lock", blocking=False)
+        waiting = _try_acquire("snapshot_upload.waiting.lock")
         if waiting is None:
             raise UploadCoalesced
-        running = None
         try:
-            running = _lock("snapshot_upload.running.lock", blocking=True)
+            running = _acquire("snapshot_upload.running.lock")
         finally:
             waiting.close()  # only after the running lock is held (or the wait has ended)
         try:
             yield
         finally:
-            if running is not None:
-                running.close()
+            running.close()
