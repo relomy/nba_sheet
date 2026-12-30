@@ -65,7 +65,7 @@ Its `changes` job matches the changed paths, and two jobs run from that:
 
 - `optimizer-drift` runs the drift test when `web/src/solver.ts`,
   `web/src/model.ts`, `web/src/contests.ts`,
-  `src/nba_sheet/services/implementations/optimizer.py`,
+  `src/nba_sheet/services/implementations/optimizer.py`, `optimizer_positions.py`,
   `tests/optimizer_drift/**`, `tests/conftest.py` or the workflow file changes.
   It skips `dfs-common`, so `tests/conftest.py` must not import it at load time.
 - `web-tests` runs `npm test` and `npm run build` when anything under `web/`, a

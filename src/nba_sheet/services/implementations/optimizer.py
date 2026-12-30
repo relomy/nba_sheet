@@ -5,7 +5,7 @@ from typing import cast
 
 import pulp as pl
 
-from nba_sheet.services.implementations.optimizer_positions import PositionConstraintsMixin
+from nba_sheet.services.implementations.optimizer_positions import assign_slots, eligible_slots, slot_limits
 from nba_sheet.services.projections.parsing import parse_metric, parse_salary_int_required
 from nba_sheet.services.types import LineupResult
 
@@ -20,6 +20,9 @@ CLASSIC_SLOTS = ("PG", "SG", "SF", "PF", "C", "G", "F", "UTIL")
 # points, where double-precision summation noise is around 1e-13 and HiGHS's feasibility tolerance
 # is 1e-7, so solver noise stays below the tolerance and a real score gap stays above it.
 SCORE_TIE_TOLERANCE = 1e-6
+# Tied lineups are found one solve each. Past this many, the lowest-ID rule walks the players
+# instead, which costs at most one solve per player however many lineups tie.
+MAX_ENUMERATED_TIES = 20
 
 
 @dataclass(frozen=True)
@@ -35,23 +38,12 @@ class DiversityRow:
 Refinement = Callable[[dict], None]
 
 
-def _objective_slot_allowed(dk_position: str, pos: str) -> bool:
-    """Whether a player with this DK position may fill slot `pos` in the objective."""
-    own = dk_position.split("/")
-    return (
-        pos in own  # Original position
-        or (pos == "G" and any(p in ["PG", "SG"] for p in own))
-        or (pos == "F" and any(p in ["SF", "PF"] for p in own))
-        or pos == "UTIL"  # Include UTIL as an additional option for any player
-    )
-
-
 def _is_selected(var: pl.LpVariable) -> bool:
     """Whether a binary variable is 1; HiGHS may report 0.9999999999999997 rather than exactly 1."""
     return (var.value() or 0) > 0.5
 
 
-class Optimizer(PositionConstraintsMixin):
+class Optimizer:
     """Take a dictionary of players and solve for the optimal lineup."""
 
     def __init__(
@@ -143,40 +135,40 @@ class Optimizer(PositionConstraintsMixin):
         selected_players = self.create_decision_variables()
         self.define_objective(selected_players)
         self.define_budget_constraint(selected_players)
-        self.define_player_count_constraint(selected_players)
-        self.define_position_constraints(selected_players)
+        self.define_slot_constraints(selected_players)
         self.define_required_players_constraint(selected_players)
         for row in diversity_rows:
             self.prob += (
-                sum(self._player_selected_expression(selected_players, player) for player in row.names)
-                <= row.max_overlap,
+                self._selected_count(selected_players, row.names) <= row.max_overlap,
                 row.label,
             )
         if refinement:
             refinement(selected_players)
         return selected_players
 
-    def _scored_terms(self, selected_players):
-        """(player, variable) pairs the objective counts: salaried players with a positive metric."""
-        for player in self.players:
-            data = self.players[player]
-            if not self._is_candidate(data):
-                continue
-            for pos in data["DK Position"].split("/") + ["UTIL", "G", "F"]:
-                if _objective_slot_allowed(data["DK Position"], pos) and (player, pos) in selected_players:
-                    yield player, selected_players[(player, pos)]
+    def _is_candidate(self, player: str) -> bool:
+        """Whether a player can appear in a lineup: salaried with a positive scoring metric.
+
+        The browser solver's `buildLp` applies the same rule (its salary is always present, and
+        excluded players are dropped here by `ignored_players`).
+        """
+        data = self.players[player]
+        return bool(data["DK Salary"]) and parse_metric(data.get(self.scoring_metric, 0)) > 0
+
+    def _metric(self, player: str) -> float:
+        return parse_metric(self.players[player][self.scoring_metric])
+
+    def _salary(self, player: str) -> int:
+        return parse_salary_int_required(self.players[player]["DK Salary"])
 
     def _score_expression(self, selected_players):
-        return sum(
-            parse_metric(self.players[player][self.scoring_metric]) * var
-            for player, var in self._scored_terms(selected_players)
-        )
+        return pl.lpSum(self._metric(p) * var for p, var in selected_players.items() if self._is_candidate(p))
 
     def _salary_expression(self, selected_players):
-        return sum(
-            parse_salary_int_required(self.players[player]["DK Salary"]) * var
-            for player, var in self._scored_terms(selected_players)
-        )
+        return pl.lpSum(self._salary(p) * var for p, var in selected_players.items() if self._is_candidate(p))
+
+    def _selected_count(self, selected_players, players):
+        return pl.lpSum(selected_players[player] for player in players if player in selected_players)
 
     def _solve_with(
         self,
@@ -212,7 +204,7 @@ class Optimizer(PositionConstraintsMixin):
     def _solve_tie_broken(self, diversity_rows: list[DiversityRow], *, log_non_optimal: bool) -> LineupResult | None:
         """Best score, then highest total salary, then the lineup holding the lowest player IDs.
 
-        Each stage is a separate solve that pins the earlier stages' result, so the score
+        Each stage solves separately and keeps the earlier stages' result, so the score
         objective is never perturbed by the tie-breaks. A stage that fails keeps the lineup
         from the stage before it.
         """
@@ -230,38 +222,67 @@ class Optimizer(PositionConstraintsMixin):
 
         # The best-score lineup satisfies the pinned score, so this stage is feasible.
         best = self._solve_with(diversity_rows, maximize_salary, feasible_by_construction=True) or best
-        salary_floor = best["Total Salary"]
-
-        def pin_salary(selected_players):
-            pin_score(selected_players)
-            self.prob += (self._salary_expression(selected_players) >= salary_floor, "Salary tie floor")
-
-        return self._prefer_lowest_player_ids(best, diversity_rows, pin_salary)
-
-    def _lineup_score(self, lineup: LineupResult) -> float:
-        return sum(parse_metric(self.players[entry["Name"]][self.scoring_metric]) for entry in lineup["Lineup"])
+        return self._prefer_lowest_player_ids(best, diversity_rows, pin_score, score_floor)
 
     def _prefer_lowest_player_ids(
-        self, best: LineupResult, diversity_rows: list[DiversityRow], pin_ties: Refinement
+        self, best: LineupResult, diversity_rows: list[DiversityRow], pin_score: Refinement, score_floor: float
     ) -> LineupResult:
         """Among lineups tied on score and salary, keep the one holding the lowest player IDs.
+
+        Asks for the next best lineup at `best`'s salary until the score drops below the floor,
+        and falls back to walking the players when too many tie to list.
+        """
+        salary_floor = best["Total Salary"]
+
+        def floor_salary(selected_players):
+            self.prob += (self._salary_expression(selected_players) >= salary_floor, "Salary tie floor")
+
+        tied = [best]
+        while len(tied) <= MAX_ENUMERATED_TIES:
+            other = self._next_best(tied, diversity_rows, floor_salary)
+            if other is None or self._lineup_score(other) < score_floor:
+                return min(tied, key=self._player_ids)
+            tied.append(other)
+
+        def pin_ties(selected_players):
+            pin_score(selected_players)
+            floor_salary(selected_players)
+
+        return self._walk_player_ids(min(tied, key=self._player_ids), diversity_rows, pin_ties)
+
+    def _lineup_score(self, lineup: LineupResult) -> float:
+        return sum(self._metric(entry["Name"]) for entry in lineup["Lineup"])
+
+    def _player_ids(self, lineup: LineupResult) -> list[str]:
+        """A lineup's player IDs, lowest first: the lineup that sorts first holds the lowest IDs."""
+        return sorted(str(entry["Name"]) for entry in lineup["Lineup"])
+
+    def _next_best(
+        self, found: list[LineupResult], diversity_rows: list[DiversityRow], floor_salary: Refinement
+    ) -> LineupResult | None:
+        """The best-scoring lineup at or above the salary floor that is not one of `found`."""
+
+        def exclude_found(selected_players):
+            floor_salary(selected_players)
+            for index, lineup in enumerate(found):
+                names = self._player_ids(lineup)
+                self.prob += (
+                    self._selected_count(selected_players, names) <= len(names) - 1,
+                    f"Other tied lineup {index}",
+                )
+
+        return self._solve_with(diversity_rows, exclude_found)
+
+    def _walk_player_ids(
+        self, best: LineupResult, diversity_rows: list[DiversityRow], pin_ties: Refinement
+    ) -> LineupResult:
+        """The same choice as `_prefer_lowest_player_ids`, at one solve per player at most.
 
         Walks players in ID order, keeping each one that some tied lineup can still include.
         Player IDs compare as strings by code point; for ASCII/BMP IDs that is the same order as
         the browser solver's UTF-16 comparison.
         """
         names = {player["Name"] for player in best["Lineup"]}
-
-        def exclude_current_lineup(selected_players):
-            pin_ties(selected_players)
-            self.prob += (
-                sum(self._player_selected_expression(selected_players, player) for player in names) <= len(names) - 1,
-                "Other tied lineup",
-            )
-
-        if self._solve_with(diversity_rows, exclude_current_lineup) is None:
-            return best
-
         kept: list[str] = []
         for player in sorted(self.players, key=str):
             if len(kept) == len(names):
@@ -269,16 +290,13 @@ class Optimizer(PositionConstraintsMixin):
             if player in names:
                 kept.append(player)
                 continue
-            if not self._is_candidate(self.players[player]):
+            if not self._is_candidate(player):
                 continue
 
             def require_players(selected_players, required=(*kept, player)):
                 pin_ties(selected_players)
-                for required_player in required:
-                    self.prob += (
-                        self._player_selected_expression(selected_players, required_player) >= 1,
-                        f"Keep {required_player}",
-                    )
+                for index, required_player in enumerate(required):
+                    self.prob += (self._selected_count(selected_players, [required_player]) >= 1, f"Keep {index}")
 
             alternative = self._solve_with(diversity_rows, require_players)
             if alternative is not None:
@@ -289,41 +307,35 @@ class Optimizer(PositionConstraintsMixin):
 
     # Helper methods
     def create_decision_variables(self):
-        selected_players = {}
-        for player, player_data in self.players.items():
-            # Skip players without a salary
-            if not player_data["DK Salary"]:
-                continue
+        """One binary variable per player who could be in the lineup.
 
-            # Create decision variable for each eligible position
-            roster_positions = player_data["DK Position"].split("/")
-            for pos in roster_positions:
-                selected_players[(player, pos)] = self.prob.add_variable(f"{player}_{pos}", 0, 1, pl.LpInteger)
-
-            # Create additional decision variables for G and F if applicable
-            if "PG" in roster_positions or "SG" in roster_positions:
-                selected_players[(player, "G")] = self.prob.add_variable(f"{player}_G", 0, 1, pl.LpInteger)
-            if "SF" in roster_positions or "PF" in roster_positions:
-                selected_players[(player, "F")] = self.prob.add_variable(f"{player}_F", 0, 1, pl.LpInteger)
-
-            # Create a decision variable for UTIL position
-            selected_players[(player, "UTIL")] = self.prob.add_variable(f"{player}_UTIL", 0, 1, pl.LpInteger)
-        return selected_players
+        A required player with a salary but no positive metric gets one too: they fill no slot
+        and are not reported, but their salary counts against the cap.
+        """
+        return {
+            player: self.prob.add_variable(f"player_{index}", 0, 1, pl.LpInteger)
+            for index, (player, data) in enumerate(self.players.items())
+            if data["DK Salary"] and (self._is_candidate(player) or player in self.required_players)
+        }
 
     def define_required_players_constraint(self, selected_players):
         """Ensure that required players are included in the lineup."""
-        for player in self.required_players:
+        for index, player in enumerate(self.required_players):
             self.prob += (
-                self._player_selected_expression(selected_players, player) >= 1,
-                f"Required player {player} must be in the lineup",
+                self._selected_count(selected_players, [player]) >= 1,
+                f"Required player {index}",
             )
 
-    def _player_selected_expression(self, selected_players, player):
-        return sum(
-            selected_players[(player, pos)]
-            for pos in self.players[player]["DK Position"].split("/") + ["UTIL", "G", "F"]
-            if (player, pos) in selected_players
-        )
+    def define_slot_constraints(self, selected_players):
+        """Fill every slot: the right number of candidates, seatable in the slots."""
+        eligible = {p: self._eligible_slots(p) for p in selected_players if self._is_candidate(p)}
+        total = sum(self.positions_constraints.values())
+        self.prob += (self._selected_count(selected_players, eligible) == total, "Roster size")
+        for index, (players, limit) in enumerate(slot_limits(eligible, self.positions_constraints)):
+            self.prob += (self._selected_count(selected_players, players) <= limit, f"Slot limit {index}")
+
+    def _eligible_slots(self, player: str) -> frozenset[str]:
+        return eligible_slots(self.players[player]["DK Position"])
 
     def _diversity_row(self, lineup, min_lineup_diff, lineup_index) -> DiversityRow:
         lineup_player_names = frozenset(player["Name"] for player in lineup["Lineup"])
@@ -331,49 +343,17 @@ class Optimizer(PositionConstraintsMixin):
         return DiversityRow(lineup_player_names, max_overlap, f"Top lineup diversity {lineup_index + 1}")
 
     def define_budget_constraint(self, selected_players):
-        budget = SALARY_CAP
-        total_salary = sum(
-            parse_salary_int_required(self.players[player]["DK Salary"]) * selected_players[(player, pos)]
-            for player in self.players
-            if self.players[player]["DK Salary"]  # Only include players with a salary
-            for pos in self.players[player]["DK Position"].split("/") + ["UTIL", "G", "F"]
-            if (player, pos) in selected_players  # Only include if decision variable exists
-        )
-        # Apply the budget constraint
-        self.prob += (total_salary <= budget, "Budget Constraint")
-
-    def define_player_count_constraint(self, selected_players):
-        for player in self.players:
-            if not self.players[player]["DK Salary"]:
-                continue  # Skip players without a salary
-            # Ensure each player fills only one slot (primary, G, F, or UTIL)
-            self.prob += (
-                sum(
-                    selected_players[(player, pos)]
-                    for pos in self.players[player]["DK Position"].split("/") + ["UTIL", "G", "F"]
-                    if (player, pos) in selected_players  # Only include if decision variable exists
-                )
-                <= 1,
-                f"Only one position for player {player}",
-            )
+        total_salary = pl.lpSum(self._salary(p) * var for p, var in selected_players.items())
+        self.prob += (total_salary <= SALARY_CAP, "Budget Constraint")
 
     def define_objective(self, selected_players):
         # Use the selected scoring metric for optimization, ignoring players with a zero metric
-        self.prob += (
-            sum(
-                parse_metric(self.players[player][self.scoring_metric]) * selected_players[(player, pos)]
-                for player in self.players
-                if self.players[player]["DK Salary"]  # Only include players with a salary
-                and parse_metric(self.players[player][self.scoring_metric]) > 0  # Only include if metric > 0
-                for pos in self.players[player]["DK Position"].split("/") + ["UTIL", "G", "F"]
-                if _objective_slot_allowed(self.players[player]["DK Position"], pos)
-                and (player, pos) in selected_players  # Ensure decision variable exists
-            ),
-            "Total Points",
-        )
+        self.prob += (self._score_expression(selected_players), "Total Points")
 
     def solve_problem(self):
-        self.solve_stats = self.prob.solve(pl.HiGHS(msg=False))
+        # No relative gap: HiGHS's default (1e-4) may stop 0.027 points short at 270 points,
+        # and the tie-break needs the true next best lineup.
+        self.solve_stats = self.prob.solve(pl.HiGHS(msg=False, gapRel=0))
 
     def _log_non_optimal(self, as_error: bool, expect_infeasible: bool) -> None:
         status = self.solve_stats.status
@@ -381,6 +361,21 @@ class Optimizer(PositionConstraintsMixin):
             self.logger.error("Optimization did not find an optimal solution.")
         elif not (expect_infeasible and status == pl.LpSolveStatus.Infeasible):
             self.logger.debug("Optimization solve status=%s", status.name)
+
+    def _lineup_entry(self, player: str, slot: str) -> dict:
+        player_data = self.players[player]
+        try:
+            minutes = float(player_data.get("Minutes", 0.0))
+        except (TypeError, ValueError):
+            minutes = 0.0
+        return {
+            "Name": player,
+            "Position": slot,
+            "Team": player_data.get("Team", ""),
+            "Salary": self._salary(player),
+            self.scoring_metric: self._metric(player),  # Use scoring metric as key
+            "Minutes": minutes,
+        }
 
     def extract_optimal_lineup(
         self, selected_players, *, log_non_optimal: bool = True, expect_infeasible: bool = False
@@ -390,29 +385,17 @@ class Optimizer(PositionConstraintsMixin):
             total_points = 0
             total_salary = 0
 
-            for (player, pos), var in selected_players.items():
-                if _is_selected(var):
-                    player_data = self.players[player]
-                    raw_minutes = player_data.get("Minutes", 0.0)
-                    try:
-                        minutes = float(raw_minutes)
-                    except (TypeError, ValueError):
-                        minutes = 0.0
-                    # Only include player if scoring metric > 0
-                    metric_value = parse_metric(player_data.get(self.scoring_metric, 0))
-                    if metric_value > 0:
-                        optimal_players.append(
-                            {
-                                "Name": player,
-                                "Position": pos,
-                                "Team": player_data.get("Team", ""),
-                                "Salary": parse_salary_int_required(player_data["DK Salary"]),
-                                self.scoring_metric: metric_value,  # Use scoring metric as key
-                                "Minutes": minutes,
-                            }
-                        )
-                        total_points += metric_value
-                        total_salary += parse_salary_int_required(player_data["DK Salary"])
+            picked = {
+                player: self._eligible_slots(player)
+                for player, var in selected_players.items()
+                if _is_selected(var) and self._is_candidate(player)
+            }
+            slots = assign_slots(picked, self.positions_constraints)
+            for player in picked:
+                entry = self._lineup_entry(player, slots[player])
+                optimal_players.append(entry)
+                total_points += self._metric(player)
+                total_salary += self._salary(player)
             # The scoring metric names the keys at runtime, which a TypedDict literal cannot express.
             return cast(
                 LineupResult,
