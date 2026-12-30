@@ -6,6 +6,15 @@ import type { Player } from "./model";
 import { solveLineup } from "./solver";
 
 const highs = await loadHighs();
+// One solve of the example pool can take 300 ms, and a test file asks for the same ones again and again.
+// HiGHS answers a model the same way every time, so each distinct one is solved once per file.
+const solved = new Map<string, ReturnType<typeof highs.solve>>();
+function solveModel(lp: string, options: Parameters<typeof highs.solve>[1]) {
+  const key = JSON.stringify(options) + lp;
+  const output = solved.get(key) ?? highs.solve(lp, options);
+  solved.set(key, output);
+  return output;
+}
 
 /** Stands in for the solver worker, running the repo's solver when the test says so. */
 export class SolvingWorker {
@@ -22,7 +31,7 @@ export class SolvingWorker {
   finish() {
     const { players, requestId, contest: id = "nba" } = this.input!;
     const contest = CONTESTS[id];
-    const outcome = solveLineup(players, (lp) => highs.solve(lp, { output_flag: false, presolve: "on", ...contest.highs }), console.warn, contest);
+    const outcome = solveLineup(players, (lp) => solveModel(lp, { output_flag: false, presolve: "on", ...contest.highs }), console.warn, contest);
     act(() => this.onmessage?.({ data: { requestId, ...outcome } } as MessageEvent));
   }
 }
