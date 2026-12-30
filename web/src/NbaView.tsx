@@ -42,11 +42,13 @@ type Props = {
   imported: boolean;
   /** The pipeline's checks of the snapshot on screen; absent when it reports none. */
   check?: EtrCheck;
-  /** A newer published snapshot than the one on screen. */
-  newer: { offered: boolean; onLoad: () => void; onDismiss: () => void };
+  /** ETR's time for the data on screen, when it is later than the snapshot's own. */
+  updatedAt?: string;
+  /** A newer published snapshot than the one on screen: `held` is its time, also once the notice is dismissed. */
+  newer: { offered: boolean; held?: string; heldAt?: number; loads: number; onLoad: () => void; onDismiss: () => void };
 };
 
-export function NbaView({ snapshot, published, onRetry, onImport, onClear, onShowExample, error, onDismissError, active, imported, check, newer }: Props) {
+export function NbaView({ snapshot, published, onRetry, onImport, onClear, onShowExample, error, onDismissError, active, imported, check, updatedAt, newer }: Props) {
   const wide = useWide();
   const [tab, setTab] = useState<Tab>(() => openingTab("NBA"));
   const [viewing, setViewing] = useState<Viewing>("builtin");
@@ -148,7 +150,15 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" }); }, [error]);
 
   const synthetic = snapshot?.snapshotId.startsWith("synthetic-") ?? false;
-  const fresh = snapshot && !synthetic ? nbaFreshness(snapshot.source, check) : undefined;
+  /** The notice's buttons, and the timeline's Load, disappear with the offer. */
+  const leaveNotice = () => { focusNext.current = home; };
+  const loadNewer = () => { leaveNotice(); newer.onLoad(); };
+
+  const fresh = snapshot && !synthetic ? {
+    ...nbaFreshness({ ...snapshot.source, updatedAt: updatedAt ?? snapshot.source.updatedAt }, check),
+    held: newer.held ? { time: newer.held, name: "lineup", load: loadNewer } : undefined,
+    dataHeldAt: newer.heldAt,
+  } : undefined;
   const warning = fresh && oldDataWarning(fresh.time, Date.now());
   const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : mine && viewing === "mine" ? `Your lineup is ready. ${comparison}` : "";
 
@@ -159,9 +169,6 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   };
 
   const errorBox = error && <div ref={errorRef}><Notice tone="bad" role="alert" onDismiss={onDismissError}>{error}</Notice></div>;
-
-  /** The notice's buttons disappear with it. */
-  const leaveNotice = () => { focusNext.current = home; };
 
   /** The sport's tabs and its line under the heading, which names the slate, its start and the data's age. */
   const header = (line: React.ReactNode, tabs = true) => <>
@@ -230,8 +237,8 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     {active && <Dock>
       <NewerNotice offered={newer.offered} title="Newer lineup"
         detail={session.hasChanges || mine ? "Your changes won't carry over" : undefined}
-        loadedText="Loaded the newer lineup." dismissLabel="Dismiss newer lineup notice"
-        onLoad={() => { leaveNotice(); newer.onLoad(); }}
+        loads={newer.loads} loadedText="Loaded the newer lineup." dismissLabel="Dismiss newer lineup notice"
+        onLoad={loadNewer}
         onDismiss={() => { leaveNotice(); newer.onDismiss(); }} />
       <ChangeRow session={session} onReset={reset} onOptimize={solve} />
     </Dock>}

@@ -134,7 +134,7 @@ describe("ETR freshness on the page", () => {
     await start();
     routes["/api/etr-status"] = { version: 1, sources: { nba: { ...fixture.sources.nba, updatedAt: "2026-12-29T23:00:00+00:00" } } };
     await tick(60_000);
-    expect(line().textContent).toContain("newer version found");
+    expect(state()).toBe("waiting");
     expect(screen.queryByRole("group", { name: "Newer data" })).toBeNull();
 
     routes["/api/snapshot"] = { ...snapshot, metric: "Newer metric", players: snapshot.players.map((player, index) => (index ? player : { ...player, minutes: 1 })), source: { ...snapshot.source, updatedAt: "2026-12-29T23:00:00Z" } };

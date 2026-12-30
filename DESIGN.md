@@ -25,9 +25,13 @@ every change against the widths and screenshots in
 - The heading line says both when the data was updated and when we last
   checked: "ETR 2h ago · checked 3m". Tapping it opens Slate details on a
   timeline with the exact ET times.
-- Amber means a check is overdue or failing, never that the data is a few hours
-  old. Only a real status can produce it. A found newer version is neutral, and
-  so are NBA's quiet hours and NFL's off-season: "checks resume 12 PM".
+- Amber means a check is overdue or failing, or an update is delayed, never that
+  the data is a few hours old. Only a real status can produce it. NBA's quiet
+  hours and NFL's off-season are neutral: "checks resume 12 PM".
+- Newer data says whether to wait, act or worry: "update on the way" (neutral),
+  "update ready" (accent) or "update delayed" (amber). Anything newer that can
+  be loaded reads as ready, with a Load in Slate details. Nothing loads by
+  itself: a lineup must not change while someone reads or copies it.
 - NFL is checked a few times a day, so between checks its line reads as up to
   date ("checked 3h") while the next check is within six days.
 - Claim nothing the status doesn't say: without one, show the data's time alone,

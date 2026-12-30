@@ -49,8 +49,10 @@ The first state that applies wins:
 
 1. **Overdue:** now is later than `overdueAt`.
 2. **Failing:** `checks` is `"paused"`, or `lastResult` is `"failed"`.
-3. **Newer version found:** `updatedAt` (Showdown: `changedAt`) is later than the loaded file's time: NBA
-   `source.updatedAt`, NFL `time`.
+3. **Update:** the page holds newer data ("update ready", even when the status has seen newer still), or `updatedAt`
+   (Showdown: `changedAt`) is later than the loaded file's time (NBA `source.updatedAt`, NFL `time`) and the page holds
+   nothing newer to load ("update on the way", and "update delayed" once the page has seen that version for 30
+   minutes).
 4. **Closed:** `checks` is `"closed"`. Show `nextCheckAt`; when it is `null`, "checks resume next game day". NFL is
    checked only a few times a day, so `main`, `mini` and `showdown` are closed between checks: with `nextCheckAt`
    within the next six ET calendar days they read as up to date, and are closed only when it is further off or `null`.
@@ -59,7 +61,16 @@ The first state that applies wins:
 Showdown has no ETR update time: its "Changed" time is the earlier of `changedAt` and the file's `time`, since the
 file's can be later than the last real change.
 
-Do not add a grace period to `nextCheckAt`: `overdueAt` already has one.
+Do not add a grace period to `nextCheckAt`: `overdueAt` already has one. A due time that has passed reads "any
+minute" until the entry is overdue.
+
+The status has no time for when a version was found, so the 30 minutes run from when this page first read it: ETR's
+own update can be hours older than the day's first check. Data published again with the same content is not an
+update: the page takes on its time without a notice. A lineup solved again on the same ETR time is offered as an
+"Updated lineup" ("Updated projections"), not as new from ETR.
+
+A newer NFL file can drop the slate on screen or change only other slates. Nothing is then on the way for that slate,
+up to that file's time.
 
 ## Overdue
 
@@ -74,7 +85,7 @@ that silently never happens goes overdue too.
 - NBA `nextCheckAt` is `null` after the last tip until midnight Eastern, and on a day with no games: tomorrow's
   schedule is not looked up for this.
 - NBA is reported when it is checked, which can be before the run finishes, and the published snapshot can follow up
-  to one upload cycle later. Until then the browser sees a newer version that it cannot load yet.
+  to one upload cycle later. Until then the browser says an update is on the way.
 - An NFL attempt that raises counts as failed, also when its publication failed (a Sheet write, for example) or the
   error came before ETR was contacted.
 - A block or rate-limit page at the NBA sign-in counts as a failed check for that run.

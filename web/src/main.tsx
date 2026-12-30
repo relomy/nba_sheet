@@ -6,7 +6,7 @@ import { AppHeader, rememberedSport, rememberSport, type Sport } from "./AppHead
 import { hasNewer, nbaFreshness } from "./etr-freshness";
 import { useEtrStatus } from "./etr-status";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
-import { newerSnapshot, useNewerData } from "./newer-data";
+import { newerSnapshot, republishedSnapshot, useNewerData } from "./newer-data";
 import { refusal } from "./load-failure";
 import { fetchSnapshot, type PublishedSnapshot } from "./snapshot-loader";
 import syntheticExample from "../fixtures/synthetic-example-snapshot.json";
@@ -61,17 +61,26 @@ function App({ openOn, firstRequest }: { openOn: Sport; firstRequest: Promise<Pu
     return () => { ignore = true; };
   }, [request, showSnapshot]);
 
+  /** A later time the same numbers were published under. The snapshot itself stays, and the edits made to it. */
+  const [retimed, setRetimed] = useState<{ of: SlateSnapshot; updatedAt: string }>();
+  const source = snapshot && (retimed?.of === snapshot ? { ...snapshot.source, updatedAt: retimed.updatedAt } : snapshot.source);
+
   // Only the published snapshot is checked: the user chose an import or the example.
   const newer = useNewerData({
-    shown: view === "nba" && published?.status === "loaded" && published.snapshot === snapshot ? snapshot : null,
+    shown: view === "nba" && published?.status === "loaded" && published.snapshot === snapshot ? { ...snapshot, source: source! } : null,
     fetchLatest: latestSnapshot,
     pick: newerSnapshot,
-    recheck: view === "nba" && snapshot !== null && hasNewer(nbaFreshness(snapshot.source, etr.nba)),
+    recheck: view === "nba" && source !== null && hasNewer(nbaFreshness(source, etr.nba)),
+    onLatest: (latest, shown) => {
+      const updatedAt = republishedSnapshot(latest, shown);
+      if (updatedAt) setRetimed({ of: snapshot!, updatedAt });
+    },
   });
   const loadNewer = () => {
-    if (!newer.offer) return;
-    setPublished({ status: "loaded", snapshot: newer.offer });
-    showSnapshot(newer.offer);
+    const next = newer.take();
+    if (!next) return;
+    setPublished({ status: "loaded", snapshot: next });
+    showSnapshot(next);
     setImported("");
     document.documentElement.scrollTop = 0;
   };
@@ -141,7 +150,7 @@ function App({ openOn, firstRequest }: { openOn: Sport; firstRequest: Promise<Pu
           {request && <NbaView snapshot={snapshot} published={published} onRetry={retry} active={view === "nba"} imported={snapshot !== null && snapshot === fromFile}
             // The checks are of the published data, not of a file the user picked.
             check={published?.status === "loaded" && published.snapshot === snapshot ? etr.nba : undefined} error={error} onDismissError={() => setError("")}
-            newer={{ offered: newer.offer !== null, onLoad: loadNewer, onDismiss: newer.dismiss }}
+            updatedAt={source?.updatedAt} newer={{ offered: newer.offer !== null, held: newer.held?.source.updatedAt, heldAt: newer.heldAt, loads: newer.loads, onLoad: loadNewer, onDismiss: newer.dismiss }}
             onImport={() => fileRef.current?.click()}
             onClear={clearSnapshot} onShowExample={() => loadSnapshot(syntheticExample)} />}
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={importFile} />

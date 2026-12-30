@@ -35,14 +35,14 @@ describe("the freshness line and timeline", () => {
     expect(read({}, Date.parse(nba.overdueAt!)).state).toBe("ok");
   });
 
-  it.each([{ checks: "paused" as const }, { lastResult: "failed" as const }])("is failing with %o, ahead of a newer version", (change) => {
+  it.each([{ checks: "paused" as const }, { lastResult: "failed" as const }])("is failing with %o, ahead of a newer update", (change) => {
     const reading = read({ ...change, updatedAt: "2026-12-29T22:00:00Z" });
     expect(line(reading)).toEqual(["failing", "ETR 1h ago", "not checked for 3m"]);
     expect(rows(reading)[1]).toEqual(["warn", "6:05 PM ET"]);
   });
 
   it("says a later ETR update was found, comparing instants rather than text", () => {
-    expect(line(read({ updatedAt: "2026-12-29T22:00:00+00:00", checks: "closed" }))).toEqual(["newer", "ETR 1h ago", "newer version found"]);
+    expect(line(read({ updatedAt: "2026-12-29T22:00:00+00:00", checks: "closed" }))).toEqual(["waiting", "ETR 1h ago", "update on the way"]);
     expect(read({ updatedAt: "2026-12-29T16:12:00-05:00" }).state).toBe("ok");
     expect(read({ updatedAt: "2026-12-29T20:00:00+00:00" }).state).toBe("ok");
   });
@@ -109,11 +109,11 @@ describe("the freshness line and timeline", () => {
       expect(nfl({ nextCheckAt: null }).detail).toBe("checks resume next game day");
     });
 
-    it("still puts overdue, failing and a newer version first", () => {
+    it("still puts overdue, failing and a newer update first", () => {
       expect(nfl({}, Date.parse("2026-12-29T23:26:00Z")).state).toBe("overdue");
       expect(nfl({ lastResult: "failed" }).state).toBe("failing");
       const later = new Date(Date.parse(time) + 60_000).toISOString();
-      expect(nfl({ updatedAt: later, changedAt: later }).state).toBe("newer");
+      expect(nfl({ updatedAt: later, changedAt: later }).state).toBe("waiting");
     });
   });
 
@@ -132,12 +132,91 @@ describe("the freshness line and timeline", () => {
   ])("labels Showdown by %s", (_case, time, changedAt, age) => {
     const reading = readFreshness({ kind: "fetched", time, check: { ...nba, updatedAt: null, changedAt } }, NOW);
     expect(reading.age).toBe(age);
-    expect(reading.state).toBe(changedAt && changedAt > time ? "newer" : changedAt ? "ok" : "checked");
+    expect(reading.state).toBe(changedAt && changedAt > time ? "waiting" : changedAt ? "ok" : "checked");
   });
 
   it("dates a time from another day", () => {
     expect(read(undefined, NOW, { time: "2026-12-28T21:12:00Z" }).rows[0]!.value).toBe("Mon 4:12 PM ET");
     expect(read(undefined, NOW, { time: "2026-12-01T21:12:00Z" }).rows[0]!.value).toBe("Dec 1, 4:12 PM ET");
+  });
+});
+
+describe("newer data than what is on screen", () => {
+  const newer = { updatedAt: "2026-12-29T22:00:00Z" };
+  const held = { time: newer.updatedAt, name: "lineup", load: () => {} };
+  const seen = (minutes: number) => ({ ...newer, seenAt: NOW - minutes * 60_000 });
+  const titles = (reading: ReturnType<typeof read>) => reading.rows.map(({ title }) => title);
+
+  it("is on the way until the page holds it, newest row first", () => {
+    const reading = read(seen(29));
+    expect(line(reading)).toEqual(["waiting", "ETR 1h ago", "update on the way"]);
+    expect(titles(reading)).toEqual(["New from ETR", "On screen", "Last checked", "Next check"]);
+    expect(reading.rows[0]).toMatchObject({ value: "5:00 PM ET", load: undefined });
+    expect(reading.rows[0]!.note).toContain("no refresh needed");
+  });
+
+  it("is delayed, and amber, after 30 minutes unpublished, however old ETR's own time is", () => {
+    const reading = read(seen(30));
+    expect(line(reading)).toEqual(["delayed", "ETR 1h ago", "update delayed"]);
+    expect(reading.rows[0]!.mark).toBe("warn");
+    expect(read(seen(0)).state).toBe("waiting");
+  });
+
+  it.each([["the status", { check: { heldAt: NOW - 60_000 } }], ["the data", { source: { dataHeldAt: NOW - 60_000 } }]])(
+    "isn't judged delayed before %s has been read again after a return", (_case, { check, source }: { check?: Partial<EtrCheck>; source?: Partial<Freshness> }) => {
+      expect(read({ ...seen(30), ...check }, NOW, source).state).toBe("waiting");
+    });
+
+  it("is ready once held, offering it, even when it had been delayed", () => {
+    const reading = read(seen(45), NOW, { held });
+    expect(line(reading)).toEqual(["ready", "ETR 1h ago", "update ready"]);
+    expect(reading.rows[0]!.load!.label).toBe("Load the newer lineup");
+  });
+
+  const older = { ...held, time: "2026-12-29T21:30:00Z" };
+
+  it.each([["waiting", 1], ["delayed", 45]])("offers the held version though the check saw a newer one, instead of %s", (_state, minutes) => {
+    const reading = read(seen(minutes), NOW, { held: older });
+    expect(reading.state).toBe("ready");
+    expect(reading.rows[0]).toMatchObject({ title: "New from ETR", value: "4:30 PM ET" });
+    expect(reading.rows[0]!.load).toBeDefined();
+  });
+
+  it.each([["failing", { lastResult: "failed" as const }], ["overdue", { overdueAt: "2026-12-29T23:00:00Z" }]])(
+    "shows the held version's time beside Load while %s", (state, check) => {
+      const reading = read({ ...newer, ...check }, NOW, { held: older });
+      expect(reading.state).toBe(state);
+      expect(reading.rows[0]!.value).toBe("4:30 PM ET");
+    });
+
+  it.each(["lineup", "projections"])("doesn't call a %s rebuilt on the same ETR time new from ETR", (name) => {
+    const reading = read({}, NOW, { held: { ...held, name, time: "2026-12-29T21:12:00Z" } });
+    expect(titles(reading)[0]).toBe(`Updated ${name}`);
+  });
+
+  it("is ready when the page holds newer data the status hasn't caught up with, or there is no status", () => {
+    expect(read({}, NOW, { held }).state).toBe("ready");
+    const bare = read(undefined, NOW, { held });
+    expect(line(bare)).toEqual(["ready", "ETR 1h ago", "update ready"]);
+    expect(titles(bare)).toEqual(["New from ETR", "On screen"]);
+  });
+
+  it("leaves failing and overdue first, naming newer data only when it can be loaded", () => {
+    expect(titles(read({ ...newer, lastResult: "failed" }))).not.toContain("New from ETR");
+    const reading = read({ ...newer, lastResult: "failed" }, NOW, { held });
+    expect(reading.state).toBe("failing");
+    expect(reading.rows[0]!.load).toBeDefined();
+  });
+
+  it("words Showdown's row as a change, not an ETR update", () => {
+    const reading = readFreshness({ kind: "fetched", time: "2026-12-29T20:08:00Z", check: { ...nba, updatedAt: null, changedAt: "2026-12-29T22:00:00Z" } }, NOW);
+    expect(titles(reading)[0]).toBe("Changed again");
+  });
+
+  it("says a due check may come any minute until it is overdue", () => {
+    const next = (now: number) => read({}, now).rows.at(-1)!.value;
+    expect(next(Date.parse(nba.nextCheckAt!) + 60_000)).toBe("any minute");
+    expect(next(Date.parse(nba.overdueAt!) + 60_000)).toBe("was due 6:10 PM ET");
   });
 });
 
