@@ -201,7 +201,7 @@ describe("each slate's own lineup", () => {
     await settle();
 
     const notice = () => screen.getByRole("group", { name: "Newer data" }).textContent;
-    expect(notice()).toBe("Newer projectionsShowdown only. Your changes won't carry overLoad");
+    expect(notice()).toContain("Showdown only. Your changes won't carry over");
     await click("Load");
     await slate(GAME);
     expect(changes()).toBe("");

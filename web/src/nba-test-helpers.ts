@@ -65,6 +65,19 @@ export function onWide() {
   return { narrow: () => set(false), widen: () => set(true) };
 }
 
+/** The tables standing in for data on its way, which screen readers don't get. */
+export const skeletonTables = () => screen.queryAllByRole("table", { hidden: true }).filter((table) => table.getAttribute("aria-hidden") === "true");
+/** The first cell of each row of the first of them: a lineup's slot names. */
+export const skeletonSlots = () => {
+  const [table] = skeletonTables();
+  return table ? within(table).getAllByRole("row", { hidden: true }).slice(1)
+    .map((row) => within(row).getAllByRole("cell", { hidden: true })[0]!.textContent) : [];
+};
+/** The heading of an empty Mine: the only second-level heading a lineup page with a file has. */
+export const emptyMine = () => screen.queryByRole("heading", { level: 2 });
+/** The visible note that a lineup is being built, not the announcements beside it. */
+export const buildingNote = () => screen.queryByText(/your lineup…$/i, { ignore: '[role="status"]' });
+
 export const click = (name: string | RegExp) => act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
 /** "Lineup" and "Players" also name choices in slate details, so a tab is picked from its own switch. */
 export const tab = (name: "Lineup" | "Players") => act(async () => { fireEvent.click(within(screen.getByRole("group", { name: "NBA view" })).getByRole("button", { name })); });

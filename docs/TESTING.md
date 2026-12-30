@@ -60,17 +60,21 @@ npm ci
 uv run pytest -m optimizer_drift tests/optimizer_drift
 ```
 
-`.github/workflows/node-checks.yml` (ubuntu only, not a required check) runs
-two path-filtered jobs on pull requests:
+`.github/workflows/node-checks.yml` (ubuntu only) starts on every pull request.
+Its `changes` job matches the changed paths, and two jobs run from that:
 
 - `optimizer-drift` runs the drift test when `web/src/solver.ts`,
   `web/src/model.ts`, `web/src/contests.ts`,
   `src/nba_sheet/services/implementations/optimizer.py`,
   `tests/optimizer_drift/**`, `tests/conftest.py` or the workflow file changes.
   It skips `dfs-common`, so `tests/conftest.py` must not import it at load time.
-- `web-tests` runs `npm test` and `npm run build` when anything under `web/` changes.
+- `web-tests` runs `npm test` and `npm run build` when anything under `web/`, a
+  root package, TypeScript, Vite, Vitest, Wrangler or HTML entry file, or the
+  workflow file changes, and also when `changes` fails.
 
-Keep the workflow's `on.pull_request.paths` the union of the job filters.
+`web-tests` is fit to be a required check: it reports on every pull request.
+Keep it that way by leaving the workflow without an `on.pull_request.paths`
+filter; a required check from a skipped workflow stays pending.
 
 Software factory runs install the web app (`npm ci` in setup) and run `npm test`
 and `npx tsc -b` as checks, so a web change is checked there as well. The drift

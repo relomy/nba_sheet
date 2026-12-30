@@ -53,6 +53,7 @@ const importFile = async (value: unknown) => {
   await act(async () => { fireEvent.change(document.querySelector('input[type="file"]')!, { target: { files: [file] } }); });
 };
 const WARNING = "Your changes won't carry over";
+const SHOWDOWN_ONLY = "Showdown only";
 const editJokic = async () => { await tab("Players"); await click("Edit Nikola Jokic"); await type(projection("Nikola Jokic"), "70"); };
 
 describe("newer NBA data", () => {
@@ -62,7 +63,8 @@ describe("newer NBA data", () => {
     const focused = document.activeElement;
     await returnToTab();
 
-    expect(notice()).toBe("Newer lineupLoad");
+    expect(notice()).toContain("Newer lineup");
+    expect(notice()).not.toContain(WARNING);
     expect(announced("Newer lineup available")).toBe(true);
     expect(document.activeElement).toBe(focused);
     expect(screen.queryByText("Newer metric")).toBeNull();
@@ -212,7 +214,9 @@ describe("newer NFL data", () => {
     routes["/api/nfl/main"] = newerMain;
     await returnToTab();
 
-    expect(notice()).toBe("Newer projectionsLoad");
+    expect(notice()).toContain("Newer projections");
+    expect(notice()).not.toContain(WARNING);
+    expect(notice()).not.toContain(SHOWDOWN_ONLY);
     expect(screen.getByText("Sample Quarterback")).toBeDefined();
 
     await click("Load");
@@ -249,7 +253,8 @@ describe("newer NFL data", () => {
     routes["/api/nfl/showdown"] = newerShowdown;
     await returnToTab();
 
-    expect(notice()).toBe("Newer projectionsShowdown onlyLoad");
+    expect(notice()).toContain(SHOWDOWN_ONLY);
+    expect(notice()).not.toContain(WARNING);
     await click("Load");
 
     expect(slate()).toBe("main");
@@ -303,6 +308,8 @@ describe("switching sports", () => {
 
     expect(asked()).toEqual(["/api/snapshot", "/api/nfl/main", "/api/nfl/mini", "/api/nfl/showdown"]);
     expect(notice()).toContain("Newer projections");
+    expect(notice()).not.toContain(WARNING);
+    expect(notice()).not.toContain(SHOWDOWN_ONLY);
   });
 
   it("checks NBA when it comes on screen after a return on NFL", async () => {

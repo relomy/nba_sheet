@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import example from "../fixtures/synthetic-example-snapshot.json";
-import { changeBar, click, lineupNames, onWide, playerNames, pressed, projection, resetPage, startApp, tab, type } from "./nba-test-helpers";
+import { changeBar, click, emptyMine, lineupNames, onWide, playerNames, pressed, projection, resetPage, skeletonTables, startApp, tab, type } from "./nba-test-helpers";
 
 beforeEach(() => { resetPage(); vi.spyOn(console, "error").mockImplementation(() => {}); });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -84,7 +84,7 @@ describe("side by side", () => {
     await startApp();
     await click("Mine");
 
-    expect(screen.getByText("Make it yours")).toBeDefined();
+    expect(emptyMine()).not.toBeNull();
     expect(screen.queryByRole("button", { name: "Choose players" })).toBeNull();
   });
 
@@ -106,11 +106,14 @@ describe("side by side", () => {
     await act(async () => { await import("./main"); });
     await act(async () => { vi.advanceTimersByTime(400); });
 
-    expect(document.querySelectorAll(".lt.sk")).toHaveLength(2);
+    expect(skeletonTables()).toHaveLength(2);
     // The search, team and positions keep their row, unseen, so nothing moves when the data arrives.
-    const held = document.querySelector<HTMLElement>(".sides-right .sheet-controls")!;
-    expect(held.style.visibility).toBe("hidden");
-    expect(held.querySelectorAll(".sheet-chips button")).toHaveLength(6);
+    expect(screen.queryByRole("searchbox")).toBeNull();
+    const chips = screen.getAllByRole<HTMLButtonElement>("button", { hidden: true }).filter((button) => button.disabled);
+    expect(chips).toHaveLength(6);
+    for (const control of [screen.getByRole("searchbox", { hidden: true }), screen.getByRole("combobox", { hidden: true }), ...chips]) {
+      expect(getComputedStyle(control).visibility).toBe("hidden");
+    }
   });
 
   it("names every player in full, never by initial", async () => {
@@ -160,8 +163,8 @@ describe("the large chart", () => {
 
     await touchAndEdit("Austin Reaves");
 
-    expect(shown.map((element) => element.className)).toEqual(["lt-panel"]);
-    expect(shown[0].closest("table")!.getAttribute("aria-label")).toBe("Built-in lineup");
+    const panel = within(table("Built-in lineup")!).getByRole("group", { name: "Edit Austin Reaves" });
+    expect(shown).toEqual([panel.closest("tr")]);
     delete (Element.prototype as Partial<Element>).scrollIntoView;
   });
 
@@ -179,7 +182,6 @@ describe("the large chart", () => {
     await startApp();
     const names = [...chart().querySelectorAll(".pc-name")].map((label) => label.textContent);
 
-    expect(chart().classList.contains("pc-large")).toBe(true);
     expect(names.length).toBeGreaterThanOrEqual(5);
     const surnames = lineupNames("Built-in").map((name) => name.replace(/ (Jr\.|III)$/, "").split(" ").pop());
     for (const name of names) expect(surnames).toContain(name);

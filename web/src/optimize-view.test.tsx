@@ -1,6 +1,6 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { click, lineupNames, onWide, pressed, resetPage, SolvingWorker, startApp, tab } from "./nba-test-helpers";
+import { buildingNote, click, emptyMine, lineupNames, onWide, pressed, resetPage, skeletonSlots, skeletonTables, SolvingWorker, startApp, tab } from "./nba-test-helpers";
 
 beforeEach(() => { resetPage(); vi.spyOn(console, "error").mockImplementation(() => {}); });
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); vi.useRealTimers(); });
@@ -12,7 +12,7 @@ const locked = async () => {
   await click("Lock");
 };
 const fail = () => act(async () => { SolvingWorker.last!.onerror?.({ message: "boom" } as ErrorEvent); });
-const skeleton = () => document.querySelector(".lt.sk");
+const skeleton = () => skeletonTables()[0];
 
 describe("pressing Optimize", () => {
   it("shows Mine's slots at once, and greys in the rows only when the solve is slow", async () => {
@@ -23,13 +23,13 @@ describe("pressing Optimize", () => {
 
     expect(pressed("NBA view")).toBe("Lineup");
     expect(pressed("Lineup shown")).toBe("Mine");
-    expect([...skeleton()!.querySelectorAll(".lt-slot")].map((cell) => cell.textContent)).toEqual(["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]);
+    expect(skeletonSlots()).toEqual(["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]);
     expect(skeleton()!.classList.contains("sk-held")).toBe(true);
-    expect(screen.queryByText("Building your lineup…")).toBeNull();
-    expect(screen.queryByText("Make it yours")).toBeNull();
+    expect(buildingNote()).toBeNull();
+    expect(emptyMine()).toBeNull();
     await act(async () => { vi.advanceTimersByTime(300); });
     expect(skeleton()!.classList.contains("sk-held")).toBe(false);
-    expect(screen.getByText("Building your lineup…")).toBeDefined();
+    expect(buildingNote()).not.toBeNull();
   });
 
   it("keeps Mine's lineup on screen while solving it again", async () => {
