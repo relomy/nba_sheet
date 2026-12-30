@@ -33,6 +33,16 @@ Assert exact externally meaningful outputs: notification text, stored values,
 sheet rows, and important log messages. A truthiness check such as
 `assert sender.messages` is weaker than asserting the expected messages.
 
+Web tests (`web/`) must survive a restyle or a reworded label:
+
+- Assert behaviour, state and data, and find elements by role and accessible
+  name.
+- Match exact copy only when the words carry the meaning: a warning, a failure's
+  reason, a state. Then match that sentence, not the text joined around it.
+- Don't assert class names, colours, sizes or DOM nesting. Where a style is the
+  behaviour (a control that must be hidden), assert its effect, such as the
+  computed visibility.
+
 ## Surface failures
 
 A failed side effect raises, or returns a result its caller must handle. Flag

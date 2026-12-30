@@ -1,23 +1,10 @@
 name: Node checks
 
-# Path-filtered and not a required check: a skipped required workflow stays pending
-# and would block merges. Keep `on.pull_request.paths` the union of the job filters
-# in the `changes` step below.
+# No `paths` filter: `web-tests` can be a required check, and a required check from a
+# workflow that was skipped stays pending and blocks the merge. The `changes` job
+# filters by path instead; a job skipped by its `if` reports success.
 on:
   pull_request:
-    paths:
-      - "web/**"
-      - "package.json"
-      - "package-lock.json"
-      - "vite.config.ts"
-      - "vitest.config.ts"
-      - "tsconfig.json"
-      - "wrangler.jsonc"
-      - "index.html"
-      - "src/nba_sheet/services/implementations/optimizer.py"
-      - "tests/optimizer_drift/**"
-      - "tests/conftest.py"
-      - ".github/workflows/node-checks.yml"
 
 jobs:
   changes:
@@ -82,7 +69,9 @@ jobs:
 
   web-tests:
     needs: changes
-    if: needs.changes.outputs.web == 'true'
+    # Skips only when `changes` says no web file changed. If `changes` fails, the
+    # tests run: a skipped job would report success to a required check.
+    if: ${{ !cancelled() && needs.changes.outputs.web != 'false' }}
     runs-on: ubuntu-latest
     permissions:
       contents: read
