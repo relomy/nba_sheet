@@ -64,6 +64,7 @@ Do not add a grace period to `nextCheckAt`: `overdueAt` already has one.
 ## Overdue
 
 The cron runs the pipeline at least every 5 minutes all day and refreshes every entry it reports, closed or not.
+A run that solves lineups also rewrites the NFL entries before the solve, since its NFL step comes after it.
 `overdueAt` is 20 minutes after the earlier of `writtenAt` and `nextCheckAt`, which covers a slow browser fetch and the
 upload after it. A due time that passes with no attempt, while checks are running, stays in `nextCheckAt`, so a check
 that silently never happens goes overdue too.

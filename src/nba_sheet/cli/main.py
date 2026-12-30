@@ -17,7 +17,7 @@ from nba_sheet.services.data_fetch import (
     fetch_flabs_data,
     get_schedule_data,
 )
-from nba_sheet.services.etr_nfl import publish_nfl_projections
+from nba_sheet.services.etr_nfl import publish_nfl_projections, report_nfl_status
 from nba_sheet.services.file_handler import write_last_updated
 from nba_sheet.services.final_outputs import write_final_outputs
 from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore
@@ -81,6 +81,7 @@ def main(force_update: bool = False) -> None:
         topn_notification_state_store=JsonFileTopNNotificationStateStore(app_config.topn_notification_state_path()),
         clock=partial(clock.now, UTC),
         write_nfl_projections=publish_nfl_projections,
+        report_nfl_status=report_nfl_status,
     )
 
     run_pipeline(
