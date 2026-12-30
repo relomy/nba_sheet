@@ -173,10 +173,25 @@ describe("newer data than what is on screen", () => {
     expect(reading.rows[0]!.load!.label).toBe("Load the newer lineup");
   });
 
-  it("is still on the way when the held data is older than what the check saw", () => {
-    const reading = read(seen(1), NOW, { held: { ...held, time: "2026-12-29T21:30:00Z" } });
-    expect(reading.state).toBe("waiting");
-    expect(reading.rows[0]!.load).toBeUndefined();
+  const older = { ...held, time: "2026-12-29T21:30:00Z" };
+
+  it.each([["waiting", 1], ["delayed", 45]])("offers the held version though the check saw a newer one, instead of %s", (_state, minutes) => {
+    const reading = read(seen(minutes), NOW, { held: older });
+    expect(reading.state).toBe("ready");
+    expect(reading.rows[0]).toMatchObject({ title: "New from ETR", value: "4:30 PM ET" });
+    expect(reading.rows[0]!.load).toBeDefined();
+  });
+
+  it.each([["failing", { lastResult: "failed" as const }], ["overdue", { overdueAt: "2026-12-29T23:00:00Z" }]])(
+    "shows the held version's time beside Load while %s", (state, check) => {
+      const reading = read({ ...newer, ...check }, NOW, { held: older });
+      expect(reading.state).toBe(state);
+      expect(reading.rows[0]!.value).toBe("4:30 PM ET");
+    });
+
+  it.each(["lineup", "projections"])("doesn't call a %s rebuilt on the same ETR time new from ETR", (name) => {
+    const reading = read({}, NOW, { held: { ...held, name, time: "2026-12-29T21:12:00Z" } });
+    expect(titles(reading)[0]).toBe(`Updated ${name}`);
   });
 
   it("is ready when the page holds newer data the status hasn't caught up with, or there is no status", () => {

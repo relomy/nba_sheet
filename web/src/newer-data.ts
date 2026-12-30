@@ -19,7 +19,10 @@ const snapshotContent = ({ slate, players, recommendation, topLineups }: SlateSn
   topLineups && [topLineups.count, rows([...topLineups.appearances])],
 ]);
 // A Mini row's list time is not content: ETR can save a list again with the same numbers.
-const nflContent = (file: NflFile) => JSON.stringify(rows(file.players.map(({ updated_at: _updated, ...row }) => row)));
+const playersContent = (players: NflFile["players"]) => JSON.stringify(rows(players.map(({ updated_at: _updated, ...row }) => row)));
+const nflContent = (file: NflFile) => playersContent(file.players);
+/** Whether two lots of NFL rows show the same. */
+export const sameNflRows = (one: NflFile["players"], other: NflFile["players"]) => playersContent(one) === playersContent(other);
 
 /**
  * Newer means later and different: a pipeline run or a fetch can publish the same data under a later time, and

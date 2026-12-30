@@ -11,10 +11,12 @@ export type Freshness = {
   fileTime?: string;
   check?: EtrCheck;
   /**
-   * Newer data the page has fetched for what is on screen. `time` is compared with the checks, as `fileTime` is,
+   * Newer data the page has fetched for what is on screen. `time` is that data's own, as `time` above is this one's;
    * `name` names the Load button and `load` puts the data on screen.
    */
   held?: { time: string; name: string; load: () => void };
+  /** The time of a newer file the page holds that has nothing for what is on screen: nothing to wait for up to then. */
+  coveredTo?: string;
   /** As `EtrCheck.heldAt`, for the reads of the data itself. */
   dataHeldAt?: number;
   /** NFL is checked a few times a day, so its "closed" is the ordinary gap between checks, not quiet hours. */
@@ -22,8 +24,8 @@ export type Freshness = {
 };
 
 /**
- * `overdue`, `failing` and `delayed` are amber. `ready` is newer data the page holds; `waiting` and `delayed` are
- * newer data a check saw that it can't load yet. `checked` is a check that can't tell; `unknown` claims nothing about
+ * `overdue`, `failing` and `delayed` are amber. `ready` is newer data the page holds, whether or not a check has seen
+ * newer still; `waiting` and `delayed` are newer data a check saw that the page can't load yet. `checked` is a check that can't tell; `unknown` claims nothing about
  * checks.
  */
 export type CheckState = "unknown" | "ok" | "checked" | "closed" | "waiting" | "ready" | "delayed" | "failing" | "overdue";
@@ -102,12 +104,8 @@ const latestSeen = ({ kind, check }: Freshness) => parsed((kind === "fetched" ? 
 /** Whether a successful check has seen data newer than what is on screen. */
 export function hasNewer(source: Freshness): boolean {
   const latest = latestSeen(source);
-  return Boolean(source.check?.checkedAt) && latest !== null && latest > Date.parse(source.fileTime ?? source.time);
+  return Boolean(source.check?.checkedAt) && latest !== null && latest > Date.parse(source.coveredTo ?? source.fileTime ?? source.time);
 }
-
-/** Whether what the page holds is all the newer data the last check saw. */
-const isReady = (source: Freshness): boolean =>
-  source.held !== undefined && !(hasNewer(source) && latestSeen(source)! > Date.parse(source.held.time));
 
 /** Whether newer data a check saw has stayed unpublished too long, judged as of the last fresh reads. */
 function isDelayed({ check, dataHeldAt }: Freshness, now: number): boolean {
@@ -117,7 +115,7 @@ function isDelayed({ check, dataHeldAt }: Freshness, now: number): boolean {
 
 function stateOf(source: Freshness, now: number): CheckState {
   const { check } = source;
-  const ready = isReady(source);
+  const ready = source.held !== undefined;
   // A check this far in the future means the device's clock is behind, so nothing about checks can be judged.
   if (!check || check.checkedAt === null || Date.parse(check.checkedAt) - now > 5 * MINUTE) return ready ? "ready" : "unknown";
   const due = parsed(check.overdueAt);
@@ -151,18 +149,18 @@ const DETAILS: Partial<Record<CheckState, string>> = { waiting: "update on the w
 /** The row for newer data than what is on screen; none when nothing newer can be promised or loaded. */
 function newerRow(source: Freshness, state: CheckState, judged: boolean, now: number): TimelineRow | undefined {
   const { kind, held } = source;
-  const amber = state === "failing" || state === "overdue";
   // Failing or overdue, only data already here is worth naming: nothing says more is coming.
-  if (!(state === "waiting" || state === "delayed" || state === "ready" || (amber && held))) return;
-  const seen = judged && hasNewer(source) ? latestSeen(source) : null;
-  const named = kind === "fetched" && seen !== null ? "changed" : kind;
-  const load = held && (state === "ready" || amber) ? { label: `Load the newer ${held.name}`, run: held.load } : undefined;
+  if (!(state === "waiting" || state === "delayed" || held)) return;
+  const named = kind === "fetched" && judged && hasNewer(source) ? "changed" : kind;
+  // Data can be published again on the same ETR time, with a lineup solved anew: ETR has nothing new then.
+  const rebuilt = held !== undefined && Date.parse(held.time) <= Date.parse(source.time);
   return {
     mark: state === "delayed" ? "warn" : "new",
-    title: NEWER_TITLES[named],
-    note: load ? "Ready to load." : NEWER_NOTES[state],
-    value: exact(seen ?? Date.parse(held!.time), now),
-    load,
+    title: rebuilt ? `Updated ${held.name}` : NEWER_TITLES[named],
+    note: held ? "Ready to load." : NEWER_NOTES[state],
+    // Beside a Load, the time of what it loads, though a check may have seen newer still.
+    value: exact(held ? Date.parse(held.time) : latestSeen(source)!, now),
+    load: held && { label: `Load the newer ${held.name}`, run: held.load },
   };
 }
 

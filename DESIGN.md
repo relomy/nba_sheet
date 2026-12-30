@@ -29,9 +29,9 @@ every change against the widths and screenshots in
   the data is a few hours old. Only a real status can produce it. NBA's quiet
   hours and NFL's off-season are neutral: "checks resume 12 PM".
 - Newer data says whether to wait, act or worry: "update on the way" (neutral),
-  "update ready" (accent) or "update delayed" (amber). Slate details can load a
-  ready update, and nothing loads by itself: a lineup must not change while
-  someone reads or copies it.
+  "update ready" (accent) or "update delayed" (amber). Anything newer that can
+  be loaded reads as ready, with a Load in Slate details. Nothing loads by
+  itself: a lineup must not change while someone reads or copies it.
 - NFL is checked a few times a day, so between checks its line reads as up to
   date ("checked 3h") while the next check is within six days.
 - Claim nothing the status doesn't say: without one, show the data's time alone,

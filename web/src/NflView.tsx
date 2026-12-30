@@ -17,7 +17,7 @@ import type { NflStamp } from "./NflSlateDetails";
 import { useNow } from "./useNow";
 import { openingTab, TABS, type Tab } from "./OpenOn";
 import { Dock, NewerNotice } from "./Dock";
-import { newerNfl, republishedNfl, useNewerData, type NflShown } from "./newer-data";
+import { newerNfl, republishedNfl, sameNflRows, useNewerData, type NflShown } from "./newer-data";
 import { fileOf, latestNfl, SOURCES, useNflFiles } from "./useNflFiles";
 import { useWide } from "./table-parts";
 import "./nba.css";
@@ -103,13 +103,16 @@ export function NflView({ active = true, etr }: { active?: boolean; etr?: EtrSta
     focusTabs();
     document.documentElement.scrollTop = 0;
   };
-  /** A slate's line: its own time and checks, and any newer file the page holds that has it. */
+  /** A slate's line: its own time and checks, and what any newer file the page holds changes in it. */
   const lineFor = (file: NflFile, key: string) => {
     const name = sourceOf(key);
     const held = newer.held?.[name];
+    // A newer file can drop this slate, or change only others.
+    const brings = held && slateKeys(held).includes(key) && !sameNflRows(nflSlate(held, key).rows, nflSlate(file, key).rows);
     return {
       ...freshOf(slateStamp(file, key), name, file.time),
-      held: held && slateKeys(held).includes(key) ? { time: held.time, name: "projections", load: loadNewer } : undefined,
+      held: brings ? { time: slateStamp(held, key).time, name: "projections", load: loadNewer } : undefined,
+      coveredTo: brings ? undefined : held?.time,
       dataHeldAt: newer.heldAt,
     };
   };

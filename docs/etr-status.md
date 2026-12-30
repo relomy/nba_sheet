@@ -49,9 +49,10 @@ The first state that applies wins:
 
 1. **Overdue:** now is later than `overdueAt`.
 2. **Failing:** `checks` is `"paused"`, or `lastResult` is `"failed"`.
-3. **Update:** the page holds newer data ("update ready"), or `updatedAt` (Showdown: `changedAt`) is later than the
-   loaded file's time (NBA `source.updatedAt`, NFL `time`) and it can't load that yet ("update on the way", and
-   "update delayed" once the page has seen that version for 30 minutes).
+3. **Update:** the page holds newer data ("update ready", even when the status has seen newer still), or `updatedAt`
+   (Showdown: `changedAt`) is later than the loaded file's time (NBA `source.updatedAt`, NFL `time`) and the page holds
+   nothing newer to load ("update on the way", and "update delayed" once the page has seen that version for 30
+   minutes).
 4. **Closed:** `checks` is `"closed"`. Show `nextCheckAt`; when it is `null`, "checks resume next game day". NFL is
    checked only a few times a day, so `main`, `mini` and `showdown` are closed between checks: with `nextCheckAt`
    within the next six ET calendar days they read as up to date, and are closed only when it is further off or `null`.
@@ -65,7 +66,11 @@ minute" until the entry is overdue.
 
 The status has no time for when a version was found, so the 30 minutes run from when this page first read it: ETR's
 own update can be hours older than the day's first check. Data published again with the same content is not an
-update: the page takes on its time without a notice.
+update: the page takes on its time without a notice. A lineup solved again on the same ETR time is offered as an
+"Updated lineup" ("Updated projections"), not as new from ETR.
+
+A newer NFL file can drop the slate on screen or change only other slates. Nothing is then on the way for that slate,
+up to that file's time.
 
 ## Overdue
 
