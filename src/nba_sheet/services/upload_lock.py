@@ -74,17 +74,23 @@ def time_limit(seconds: int) -> Generator[None]:
 
 
 @contextmanager
+def hold_slot() -> Generator[None]:
+    """Hold the running lock for the block; raise ``UploadCoalesced`` if one upload is already waiting."""
+    waiting = _try_acquire("snapshot_upload.waiting.lock")
+    if waiting is None:
+        raise UploadCoalesced
+    try:
+        running = _acquire("snapshot_upload.running.lock")
+    finally:
+        waiting.close()  # only after the running lock is held (or the wait has ended)
+    try:
+        yield
+    finally:
+        running.close()
+
+
+@contextmanager
 def upload_slot(seconds: int = TIME_LIMIT_SECONDS) -> Generator[None]:
-    """Hold the running lock for the block, within the time limit; raise ``UploadCoalesced`` if one is already waiting."""
-    with time_limit(seconds):
-        waiting = _try_acquire("snapshot_upload.waiting.lock")
-        if waiting is None:
-            raise UploadCoalesced
-        try:
-            running = _acquire("snapshot_upload.running.lock")
-        finally:
-            waiting.close()  # only after the running lock is held (or the wait has ended)
-        try:
-            yield
-        finally:
-            running.close()
+    """``hold_slot`` within the time limit, which counts any wait."""
+    with time_limit(seconds), hold_slot():
+        yield
