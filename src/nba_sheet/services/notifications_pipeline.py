@@ -219,7 +219,8 @@ def handle_notifications_and_changes(
     stored state.
 
     With ``settings.discord_components_v2`` each lineup notification is sent as a card whose button
-    opens the dashboard, falling back to its stage 1 text; without it, only the text is sent.
+    opens ``settings.dashboard_url`` (no button when it is empty), falling back to its stage 1 text;
+    without it, only the text is sent.
     When ETR's notification and a Top-N card both send, they go as one message, ETR's card first.
     """
     logger = logging.getLogger(__name__)
@@ -245,6 +246,7 @@ def handle_notifications_and_changes(
         bot=bot,
         logger=logger,
         discord_components_v2=settings.discord_components_v2,
+        dashboard_url=settings.dashboard_url,
     )
 
     # Top-N is decided first, so ETR's lineup notification can carry it in the same message.

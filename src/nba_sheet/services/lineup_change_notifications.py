@@ -330,6 +330,7 @@ def render_lineup_notification(
     flabs_last_updated: datetime | None,
     flabs_status: str,
     now: datetime,
+    dashboard_url: str,
     debug_note: str | None = None,
 ) -> LineupNotification:
     """Render ``change`` once into its card and its stage 1 text; ``debug_note`` heads both.
@@ -340,7 +341,9 @@ def render_lineup_notification(
         required_players, ignored_players, constraint_conflicts, etr_last_updated, flabs_last_updated, flabs_status, now
     )
     pieces = _build_pieces(change, context, debug_note)
-    return LineupNotification(text=_lineup_text(pieces), container=build_lineup_card(pieces))
+    return LineupNotification(
+        text=_lineup_text(pieces), container=build_lineup_card(pieces, dashboard_url=dashboard_url)
+    )
 
 
 def generate_compact_change_notifications(

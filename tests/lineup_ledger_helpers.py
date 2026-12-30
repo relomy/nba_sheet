@@ -16,6 +16,7 @@ from nba_sheet.services import topn_structure_notification_state as topn_state
 from nba_sheet.services.notification_settings import TopNNotificationSettings
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import EtrTopNAnalysis, LineupResult
+from tests.lineup_card_helpers import DASHBOARD_URL
 from tests.lineup_notification_helpers import (
     FIXED_NOW,
     InMemoryNotificationStateStore,
@@ -95,6 +96,7 @@ def notify(
             send_notifications=True,
             lineup_notification_delta_threshold=0.0,
             discord_components_v2=cards,
+            dashboard_url=DASHBOARD_URL,
             topn=TopNNotificationSettings(stabilization_runs=1),
         ),
         etr_last_updated=FIXED_NOW - timedelta(minutes=1),

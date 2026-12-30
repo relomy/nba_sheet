@@ -23,8 +23,6 @@ _TEXT_DISPLAY = 10
 _SEPARATOR = 14
 _CONTAINER = 17
 
-DASHBOARD_URL = "https://nba-sheet-dashboard.relomy.workers.dev/"
-
 
 @dataclass(frozen=True)
 class LineupPieces:
@@ -114,9 +112,12 @@ def _header(pieces: LineupPieces) -> dict:
     return _text(lines)
 
 
-def _dashboard_button() -> dict:
-    button = {"type": _BUTTON, "style": _LINK_BUTTON_STYLE, "label": "Open Dashboard", "url": DASHBOARD_URL}
-    return {"type": _ACTION_ROW, "components": [button]}
+def _dashboard_button(dashboard_url: str) -> list[dict]:
+    """The dashboard button, or none without a dashboard URL."""
+    if not dashboard_url:
+        return []
+    button = {"type": _BUTTON, "style": _LINK_BUTTON_STYLE, "label": "Open Dashboard", "url": dashboard_url}
+    return [{"type": _ACTION_ROW, "components": [button]}]
 
 
 def _body(pieces: LineupPieces) -> list[dict]:
@@ -136,13 +137,16 @@ def _body(pieces: LineupPieces) -> list[dict]:
     return body
 
 
-def build_lineup_card(pieces: LineupPieces) -> dict:
-    """The lineup container: accent, header, Why line, full lineup, ledger, then the dashboard button."""
+def build_lineup_card(pieces: LineupPieces, *, dashboard_url: str) -> dict:
+    """The lineup container: accent, header, Why line, full lineup, ledger, then the dashboard button.
+
+    An empty ``dashboard_url`` (not configured) leaves the button out.
+    """
     return {
         "type": _CONTAINER,
         "accent_color": _accent(pieces),
-        "components": [_header(pieces), *_body(pieces), _dashboard_button()],
+        "components": [_header(pieces), *_body(pieces), *_dashboard_button(dashboard_url)],
     }
 
 
-__all__ = ["DASHBOARD_URL", "GREEN", "GREY", "RED", "LineupPieces", "build_lineup_card"]
+__all__ = ["GREEN", "GREY", "RED", "LineupPieces", "build_lineup_card"]

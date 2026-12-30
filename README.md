@@ -78,6 +78,7 @@ Common lineup/notification controls:
 - `fetch_flabs_data`
 - `send_notifications`
 - `discord_components_v2`
+- `dashboard_url`
 - `lineup_notification_delta_threshold`
 - `top_lineups_count`
 - `must_have_min_appearances`

@@ -12,6 +12,7 @@ from dfs_common.discord import WebhookSender
 from nba_sheet.services import lineup_notification_rendering as rendering
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import LineupEntry, LineupResult, OptimalLineups
+from tests.lineup_card_helpers import DASHBOARD_BUTTON, DASHBOARD_URL
 from tests.lineup_notification_helpers import (
     FIXED_NOW,
     InMemoryNotificationStateStore,
@@ -67,6 +68,7 @@ def _notify(
             send_notifications=True,
             lineup_notification_delta_threshold=0.0,
             discord_components_v2=discord_components_v2,
+            dashboard_url=DASHBOARD_URL,
         ),
         etr_last_updated=FIXED_NOW - timedelta(minutes=1),
         flabs_last_updated=None,
@@ -82,14 +84,6 @@ def _notify(
 def _components(sender: RecordingSender) -> list[dict]:
     assert len(sender.components) == 1
     return sender.components[0][0]["components"]
-
-
-DASHBOARD_BUTTON = {
-    "type": 1,
-    "components": [
-        {"type": 2, "style": 5, "label": "Open Dashboard", "url": "https://nba-sheet-dashboard.relomy.workers.dev/"}
-    ],
-}
 
 
 def test_move_chain_out_list_contains_only_the_player_who_left_the_opto() -> None:

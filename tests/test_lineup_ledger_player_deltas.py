@@ -9,6 +9,7 @@ from dfs_common.discord import WebhookSender
 
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.types import LineupResult, ProjectionSnapshot, ProjectionTable
+from tests.lineup_card_helpers import DASHBOARD_BUTTON, DASHBOARD_URL
 from tests.lineup_notification_helpers import (
     FIXED_NOW,
     InMemoryNotificationStateStore,
@@ -21,12 +22,6 @@ from tests.lineup_notification_helpers import (
 )
 
 ETR = "ETR DK Points"
-DASHBOARD_BUTTON = {
-    "type": 1,
-    "components": [
-        {"type": 2, "style": 5, "label": "Open Dashboard", "url": "https://nba-sheet-dashboard.relomy.workers.dev/"}
-    ],
-}
 SWAP_TABLE = "```diff\n  POS PLAYER  TM  SAL  PTS\n+ PG  Eff     MIN 5.0 42.0\n\n- PG  Ace     MIN 5.0 40.0\n```"
 
 INCOMING_LEDGER = "```diff\n+ IN  Eff\n- OUT Ace\n```"
@@ -86,6 +81,7 @@ def _notify(
             send_notifications=True,
             lineup_notification_delta_threshold=0.0,
             discord_components_v2=cards,
+            dashboard_url=DASHBOARD_URL,
         ),
         etr_dict=current,
         flabs_dict={},

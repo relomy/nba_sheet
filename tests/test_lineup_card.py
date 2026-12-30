@@ -55,6 +55,29 @@ def test_one_player_swap_is_sent_as_a_green_card() -> None:
     ]
 
 
+def test_card_without_a_dashboard_url_has_no_button() -> None:
+    sender = RecordingSender()
+    store = InMemoryNotificationStateStore({ETR: stored_state(OLD_PAIR, projections={})})
+
+    notify(sender, store, {ETR: NEW_PAIR}, dashboard_url="")
+
+    assert sender.components == [
+        [
+            {
+                "type": 17,
+                "accent_color": GREEN,
+                "components": [
+                    {"type": 10, "content": f"## 102.0 ▲ +2.0\n**ETR Opto** · 1 swap\n-# data updated <t:{ETR_TS}:R>"},
+                    {"type": 10, "content": "-# Why: re-optimized (no projection moves among swaps)"},
+                    {"type": 10, "content": PAIR_TABLE},
+                    {"type": 14, "divider": True, "spacing": 1},
+                    {"type": 10, "content": "```diff\n+ IN  Cee\n- OUT Bee\n```"},
+                ],
+            }
+        ]
+    ]
+
+
 def _card(accent: int, *components: dict) -> list[list[dict]]:
     """What the sender records for one card sent: a payload holding one container."""
     return [[{"type": 17, "accent_color": accent, "components": [*components, DASHBOARD_BUTTON]}]]

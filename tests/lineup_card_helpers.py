@@ -33,11 +33,10 @@ FL_UPDATED = FIXED_NOW - timedelta(hours=2)
 ETR_TS = int(ETR_UPDATED.timestamp())
 FL_TS = int(FL_UPDATED.timestamp())
 
+DASHBOARD_URL = "https://dashboard.example.com/"
 DASHBOARD_BUTTON = {
     "type": 1,
-    "components": [
-        {"type": 2, "style": 5, "label": "Open Dashboard", "url": "https://nba-sheet-dashboard.relomy.workers.dev/"}
-    ],
+    "components": [{"type": 2, "style": 5, "label": "Open Dashboard", "url": DASHBOARD_URL}],
 }
 
 
@@ -68,6 +67,7 @@ def notify(
     discord_components_v2: bool = True,
     required_players: list[str] | None = None,
     ignored_players: list[str] | None = None,
+    dashboard_url: str = DASHBOARD_URL,
 ) -> None:
     handle_notifications_and_changes(
         optimal_lineups,
@@ -80,6 +80,7 @@ def notify(
             send_notifications=True,
             lineup_notification_delta_threshold=threshold,
             discord_components_v2=discord_components_v2,
+            dashboard_url=dashboard_url,
         ),
         etr_last_updated=ETR_UPDATED,
         flabs_last_updated=FL_UPDATED,

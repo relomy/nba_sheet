@@ -39,6 +39,7 @@ class LineupNotificationRun:
     bot: WebhookSender
     logger: logging.Logger
     discord_components_v2: bool
+    dashboard_url: str
 
     def notifications_enabled(self, metric: str) -> bool:
         return bool(self.send_notifications and self.notify_lineups[metric])
@@ -53,5 +54,6 @@ class LineupNotificationRun:
             flabs_last_updated=self.flabs_last_updated,
             flabs_status=self.flabs_status,
             now=self.now,
+            dashboard_url=self.dashboard_url,
             debug_note=debug_note,
         )
