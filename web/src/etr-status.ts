@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { checkAnswer } from "./load-failure";
 import { stopwatch } from "./stopwatch";
 
@@ -18,6 +18,8 @@ export type EtrCheck = {
   changedAt: string | null;
   /** Set by the page, not the file: the tab is just back, so judge overdue as of when it was hidden. */
   heldAt?: number;
+  /** Set by the page, not the file: when it first saw this version (`updatedAt`, Showdown `changedAt`). */
+  seenAt?: number;
 };
 
 export type EtrStatus = Partial<Record<EtrSource, EtrCheck>>;
@@ -55,6 +57,8 @@ export function parseEtrStatus(value: unknown): EtrStatus {
 export function useEtrStatus(): EtrStatus {
   const [status, setStatus] = useState<EtrStatus>({});
   const [heldAt, setHeldAt] = useState<number>();
+  /** When each source's versions were first read. */
+  const firstSeen = useRef(new Map<string, number>());
   useEffect(() => {
     let stopped = false;
     let pending = false;
@@ -70,6 +74,13 @@ export function useEtrStatus(): EtrStatus {
         if (response.status === 404) return;
         checkAnswer(response);
         const next = parseEtrStatus(await response.json());
+        for (const [name, check] of Object.entries(next)) {
+          const version = check.updatedAt ?? check.changedAt;
+          if (version === null) continue;
+          const key = `${name} ${Date.parse(version)}`;
+          check.seenAt = firstSeen.current.get(key) ?? Date.now();
+          firstSeen.current.set(key, check.seenAt);
+        }
         if (!stopped) setStatus(next);
       } catch (caught) {
         console.error("ETR_STATUS_LOAD_FAILED", caught);

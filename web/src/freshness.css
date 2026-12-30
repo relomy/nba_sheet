@@ -5,7 +5,8 @@ button.fresh-line{min-height:44px;margin-block:-5px;padding:0;border:0;backgroun
 /* Narrow: keep the whole target above the page, and clear the slate picker's own enlarged target when wrapped under it. */
 @media(max-width:1099px){.page-head .sheet-fresh{padding-bottom:5px}.page-head .sheet-fresh:has(.slate-button){row-gap:17px}}
 .fresh-line[data-state="ok"] svg{color:var(--success)}
-.fresh-line:is([data-state="failing"],[data-state="overdue"]),.sheet-fresh .fresh-line:is([data-state="failing"],[data-state="overdue"]) strong{color:var(--warning)}
+.fresh-line:is([data-state="failing"],[data-state="overdue"],[data-state="delayed"]),.sheet-fresh .fresh-line:is([data-state="failing"],[data-state="overdue"],[data-state="delayed"]) strong{color:var(--warning)}
+.fresh-line[data-state="ready"],.sheet-fresh .fresh-line[data-state="ready"] strong{color:var(--accent-color)}
 /* A phone gives the line its own row, so the page doesn't move when the state does. */
 @media(max-width:700px){
 .page-head .fresh-line{flex-basis:100%}
@@ -20,6 +21,8 @@ button.fresh-line{min-height:44px;margin-block:-5px;padding:0;border:0;backgroun
 .nba-details .fresh-rows li:last-child{padding-bottom:4px}
 .nba-details .fresh-rows li[data-mark="ok"]:before{background:var(--success)}
 .nba-details .fresh-rows li[data-mark="warn"]:before{background:var(--warning)}
+.nba-details .fresh-rows li[data-mark="new"]:before{background:var(--accent-color)}
+.fresh-load{display:block;min-height:40px;min-width:88px;margin-top:8px;padding:0 16px;border:0;border-radius:10px;background:var(--accent-color);color:var(--page);font:inherit;font-weight:600}
 .nba-details .fresh-rows li[data-mark="next"]:before{box-sizing:border-box;border:1.5px solid var(--faint-heading);background:none}
 .nba-details .fresh-rows small{display:block;color:var(--subtle-text);font-size:12.5px}
 .nba-details .fresh-rows li>span{flex:none;color:var(--muted-text)}

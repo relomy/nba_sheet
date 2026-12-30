@@ -30,6 +30,8 @@ type NoticeProps = {
   title: string;
   /** A quieter second line. */
   detail?: string;
+  /** How often newer data has been loaded, from here or elsewhere. */
+  loads: number;
   /** Announced once the newer data is on screen. */
   loadedText: string;
   dismissLabel: string;
@@ -38,14 +40,15 @@ type NoticeProps = {
 };
 
 /** Offers newer data. It stays mounted while there is nothing to offer, so screen readers hear it arrive. */
-export function NewerNotice({ offered, title, detail, loadedText, dismissLabel, onLoad, onDismiss }: NoticeProps) {
-  const [loaded, setLoaded] = useState(false);
-  if (offered && loaded) setLoaded(false);
+export function NewerNotice({ offered, title, detail, loads, loadedText, dismissLabel, onLoad, onDismiss }: NoticeProps) {
+  const [seen, setSeen] = useState(loads);
+  if (offered && seen !== loads) setSeen(loads);
+  const loaded = loads !== seen;
   return <>
     <p className="sr-only" role="status">{offered ? [`${title} available`, detail].filter(Boolean).join(". ") : loaded ? loadedText : ""}</p>
     {offered && <div className="dock-row dock-newer" role="group" aria-label="Newer data">
       <b className="dock-text">{title}{detail && <small>{detail}</small>}</b>
-      <button type="button" className="dock-soft" onClick={() => { setLoaded(true); onLoad(); }}>Load</button>
+      <button type="button" className="dock-soft" onClick={onLoad}>Load</button>
       <button type="button" className="dock-dismiss" aria-label={dismissLabel} onClick={onDismiss}><X size={18} strokeWidth={2.4} aria-hidden="true" /></button>
     </div>}
   </>;

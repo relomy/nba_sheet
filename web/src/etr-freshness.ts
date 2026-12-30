@@ -10,17 +10,31 @@ export type Freshness = {
   /** The time the checks are compared with, where it isn't `time`: a Mini slate has its own list's time. */
   fileTime?: string;
   check?: EtrCheck;
+  /**
+   * Newer data the page has fetched for what is on screen. `time` is compared with the checks, as `fileTime` is,
+   * `name` names the Load button and `load` puts the data on screen.
+   */
+  held?: { time: string; name: string; load: () => void };
+  /** As `EtrCheck.heldAt`, for the reads of the data itself. */
+  dataHeldAt?: number;
   /** NFL is checked a few times a day, so its "closed" is the ordinary gap between checks, not quiet hours. */
   sparse?: boolean;
 };
 
 /**
- * `overdue` and `failing` are amber; `newer` is a check that saw data the screen doesn't have; `checked` is a check
- * that can't tell; `unknown` claims nothing about checks.
+ * `overdue`, `failing` and `delayed` are amber. `ready` is newer data the page holds; `waiting` and `delayed` are
+ * newer data a check saw that it can't load yet. `checked` is a check that can't tell; `unknown` claims nothing about
+ * checks.
  */
-export type CheckState = "unknown" | "ok" | "checked" | "closed" | "newer" | "failing" | "overdue";
+export type CheckState = "unknown" | "ok" | "checked" | "closed" | "waiting" | "ready" | "delayed" | "failing" | "overdue";
 
-export type TimelineRow = { mark: "data" | "ok" | "warn" | "next"; title: string; note?: string; value: string };
+export type TimelineRow = {
+  mark: "data" | "ok" | "warn" | "next" | "new";
+  title: string;
+  note?: string;
+  value: string;
+  load?: { label: string; run: () => void };
+};
 
 export type FreshnessReading = {
   state: CheckState;
@@ -33,6 +47,8 @@ export type FreshnessReading = {
 
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
+/** How long newer data may take to be published before the page says so. */
+const DELAYED_AFTER = 30 * MINUTE;
 
 const dayOf = eastern({ year: "numeric", month: "numeric", day: "numeric" });
 const weekday = eastern({ weekday: "short" });
@@ -89,14 +105,26 @@ export function hasNewer(source: Freshness): boolean {
   return Boolean(source.check?.checkedAt) && latest !== null && latest > Date.parse(source.fileTime ?? source.time);
 }
 
+/** Whether what the page holds is all the newer data the last check saw. */
+const isReady = (source: Freshness): boolean =>
+  source.held !== undefined && !(hasNewer(source) && latestSeen(source)! > Date.parse(source.held.time));
+
+/** Whether newer data a check saw has stayed unpublished too long, judged as of the last fresh reads. */
+function isDelayed({ check, dataHeldAt }: Freshness, now: number): boolean {
+  const asOf = Math.min(now, check!.heldAt ?? now, dataHeldAt ?? now);
+  return check!.seenAt !== undefined && asOf - check!.seenAt >= DELAYED_AFTER;
+}
+
 function stateOf(source: Freshness, now: number): CheckState {
   const { check } = source;
+  const ready = isReady(source);
   // A check this far in the future means the device's clock is behind, so nothing about checks can be judged.
-  if (!check || check.checkedAt === null || Date.parse(check.checkedAt) - now > 5 * MINUTE) return "unknown";
+  if (!check || check.checkedAt === null || Date.parse(check.checkedAt) - now > 5 * MINUTE) return ready ? "ready" : "unknown";
   const due = parsed(check.overdueAt);
   if (due !== null && (check.heldAt ?? now) > due) return "overdue";
   if (check.checks === "paused" || check.lastResult === "failed") return "failing";
-  if (hasNewer(source)) return "newer";
+  if (ready) return "ready";
+  if (hasNewer(source)) return isDelayed(source, now) ? "delayed" : "waiting";
   if (check.checks === "closed") {
     const next = parsed(check.nextCheckAt);
     // A sparse source with its next check this week is up to date as far as anyone can be.
@@ -107,24 +135,54 @@ function stateOf(source: Freshness, now: number): CheckState {
 
 const TITLES = { etr: "ETR updated", changed: "Changed", fetched: "Fetched", other: "Updated" };
 const NAMES = { etr: "ETR", changed: "Changed", fetched: "Fetched", other: "updated" };
+// Showdown has no ETR update time, only when its content changed or when it was fetched.
+const NEWER_TITLES = { etr: "New from ETR", changed: "Changed again", fetched: "Fetched again", other: "Updated again" };
 const NOTES: Partial<Record<CheckState, string>> = {
   ok: "Nothing newer",
-  newer: "Found a newer version",
   failing: "Later checks failed. ETR may have a newer version.",
   overdue: "No check since. ETR may have a newer version.",
 };
+const NEWER_NOTES: Partial<Record<CheckState, string>> = {
+  waiting: "On the way. You'll be able to load it here, no refresh needed.",
+  delayed: "Taking longer than usual. You'll be able to load it here, no refresh needed.",
+};
+const DETAILS: Partial<Record<CheckState, string>> = { waiting: "update on the way", ready: "update ready", delayed: "update delayed" };
+
+/** The row for newer data than what is on screen; none when nothing newer can be promised or loaded. */
+function newerRow(source: Freshness, state: CheckState, judged: boolean, now: number): TimelineRow | undefined {
+  const { kind, held } = source;
+  const amber = state === "failing" || state === "overdue";
+  // Failing or overdue, only data already here is worth naming: nothing says more is coming.
+  if (!(state === "waiting" || state === "delayed" || state === "ready" || (amber && held))) return;
+  const seen = judged && hasNewer(source) ? latestSeen(source) : null;
+  const named = kind === "fetched" && seen !== null ? "changed" : kind;
+  const load = held && (state === "ready" || amber) ? { label: `Load the newer ${held.name}`, run: held.load } : undefined;
+  return {
+    mark: state === "delayed" ? "warn" : "new",
+    title: NEWER_TITLES[named],
+    note: load ? "Ready to load." : NEWER_NOTES[state],
+    value: exact(seen ?? Date.parse(held!.time), now),
+    load,
+  };
+}
 
 export function readFreshness(source: Freshness, now: number): FreshnessReading {
   const { kind, time, check } = source;
   const state = stateOf(source, now);
+  // Nothing about checks can be read from a status that can't be judged.
+  const judged = Boolean(check?.checkedAt) && Date.parse(check!.checkedAt!) - now <= 5 * MINUTE;
   // A fetched file can be rebuilt from unchanged content, so the earlier time is when it last changed.
-  const changedAt = kind === "fetched" && state !== "unknown" ? parsed(check!.changedAt) : null;
+  const changedAt = kind === "fetched" && judged ? parsed(check!.changedAt) : null;
   const named = changedAt === null ? kind : "changed";
   const at = changedAt === null ? Date.parse(time) : Math.min(changedAt, Date.parse(time));
   // Six minutes of difference between clocks is ordinary.
   const age = `${NAMES[named]} ${now - at < -6 * MINUTE ? "age unknown" : `${span(now - at)} ago`}`;
-  const rows: TimelineRow[] = [{ mark: "data", title: TITLES[named], note: "The version on screen", value: exact(at, now) }];
-  if (state === "unknown") return { state, age, detail: "", rows };
+  const newer = newerRow(source, state, judged, now);
+  const onScreen: TimelineRow = newer
+    ? { mark: "data", title: "On screen", value: exact(at, now) }
+    : { mark: "data", title: TITLES[named], note: "The version on screen", value: exact(at, now) };
+  const rows = newer ? [newer, onScreen] : [onScreen];
+  if (!judged) return { state, age, detail: DETAILS[state] ?? "", rows };
 
   const checked = Date.parse(check!.checkedAt!);
   const next = parsed(check!.nextCheckAt);
@@ -132,15 +190,16 @@ export function readFreshness(source: Freshness, now: number): FreshnessReading 
   // Closed can follow a check that couldn't tell; only one that saw nothing newer earns the green mark and its note.
   const outcome = state === "closed" && latestSeen(source) !== null ? "ok" : state;
   const detail = amber ? `not checked for ${span(now - checked)}`
-    : state === "newer" ? "newer version found"
     : state === "closed" ? `checks resume ${next === null ? "next game day" : resumeAt(next, now)}`
-    : `checked ${span(now - checked)}`;
+    : DETAILS[state] ?? `checked ${span(now - checked)}`;
   rows.push(
     { mark: amber ? "warn" : outcome === "ok" ? "ok" : "data", title: "Last checked", note: NOTES[outcome], value: exact(checked, now) },
     {
       mark: "next", title: state === "failing" ? "Next try" : "Next check",
       value: next === null ? (state === "closed" ? "next game day" : "not known")
-        : next < now ? `was due ${exact(next, now)}` : `about ${exact(next, now)}`,
+        : next >= now ? `about ${exact(next, now)}`
+        // Checks usually run on time and haven't been uploaded yet; only an overdue one was missed.
+        : state === "overdue" ? `was due ${exact(next, now)}` : "any minute",
     },
   );
   return { state, age, detail, rows };

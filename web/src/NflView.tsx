@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { NFL_LABELS, nflSlates, type NflPlayer, type NflSource } from "./nfl";
+import { NFL_LABELS, nflSlates, type NflFile, type NflPlayer, type NflSource } from "./nfl";
 import { CONTESTS, slotNames } from "./contests";
 import { LineupLoading, SkeletonLine, useSlow } from "./LineupSkeleton";
 import { failureText } from "./load-failure";
@@ -17,7 +17,7 @@ import type { NflStamp } from "./NflSlateDetails";
 import { useNow } from "./useNow";
 import { openingTab, TABS, type Tab } from "./OpenOn";
 import { Dock, NewerNotice } from "./Dock";
-import { newerNfl, useNewerData, type NflShown } from "./newer-data";
+import { newerNfl, republishedNfl, useNewerData, type NflShown } from "./newer-data";
 import { fileOf, latestNfl, SOURCES, useNflFiles } from "./useNflFiles";
 import { useWide } from "./table-parts";
 import "./nba.css";
@@ -68,7 +68,11 @@ export function NflView({ active = true, etr }: { active?: boolean; etr?: EtrSta
   }
   const recheck = SOURCES.some((name) => shown[name] && hasNewer(freshOf(shown[name], name)));
   // Checked only while the source on screen is a published one.
-  const newer = useNewerData({ shown: active && result?.status === "loaded" ? shown : null, fetchLatest: latestNfl, pick: newerNfl, recheck });
+  const newer = useNewerData({
+    shown: active && result?.status === "loaded" ? shown : null, fetchLatest: latestNfl, pick: newerNfl, recheck,
+    // Taken on quietly: the slates keep their edits, since their rows are the same.
+    onLatest: (latest, current) => { const same = republishedNfl(latest, current); if (same) replace(same); },
+  });
   const otherOnly = newer.offer && !newer.offer[source] ? SOURCES.find((name) => newer.offer![name]) : undefined;
   const detail = [
     otherOnly && `${NFL_LABELS[otherOnly]} only`,
@@ -94,9 +98,20 @@ export function NflView({ active = true, etr }: { active?: boolean; etr?: EtrSta
     rememberSlate(key);
   };
   const loadNewer = () => {
-    if (newer.offer) replace(newer.offer);
+    const files = newer.take();
+    if (files) replace(files);
     focusTabs();
     document.documentElement.scrollTop = 0;
+  };
+  /** A slate's line: its own time and checks, and any newer file the page holds that has it. */
+  const lineFor = (file: NflFile, key: string) => {
+    const name = sourceOf(key);
+    const held = newer.held?.[name];
+    return {
+      ...freshOf(slateStamp(file, key), name, file.time),
+      held: held && slateKeys(held).includes(key) ? { time: held.time, name: "projections", load: loadNewer } : undefined,
+      dataHeldAt: newer.heldAt,
+    };
   };
   const report = useCallback((id: string, value: boolean) => setChanged((ids) => {
     if (ids.has(id) === value) return ids;
@@ -125,7 +140,7 @@ export function NflView({ active = true, etr }: { active?: boolean; etr?: EtrSta
         <NflSlatePicker value={current} results={results} now={now} onChange={choose} onRetry={() => load("showdown")} triggerRef={slateButton} />
         {/* The example's times are made up, so its tag stands where the start and age would. */}
         {start === "Started" ? <span><strong>{start}</strong></span> : start && !example && <span>{start}</span>}
-        {example ? <><span className="data-tag" role="status">Example data</span><span>made-up players</span></> : file && <FreshnessLine source={freshOf(slateStamp(file, current), source, file.time)} onOpen={hasSlate ? () => setAsked(true) : undefined} />}
+        {example ? <><span className="data-tag" role="status">Example data</span><span>made-up players</span></> : file && <FreshnessLine source={lineFor(file, current)} onOpen={hasSlate ? () => setAsked(true) : undefined} />}
         {slow && <SkeletonLine width={150} />}
       </div>
     </InHeader>
@@ -146,14 +161,14 @@ export function NflView({ active = true, etr }: { active?: boolean; etr?: EtrSta
     {slates.map((slate) => {
       const held = fileOf(results[slate.source])!;
       return <NflSlateView key={slate.key} slate={slate} visible={slate.key === current} active={active} wide={wide} tab={tab} onTab={setTab}
-        fresh={freshOf(slateStamp(held, slate.key), slate.source, held.time)} asked={asked} onAsked={() => setAsked(false)} example={results[slate.source]?.status === "example"} dock={dock}
+        fresh={lineFor(held, slate.key)} asked={asked} onAsked={() => setAsked(false)} example={results[slate.source]?.status === "example"} dock={dock}
         onChanged={(value) => report(slate.key, value)} />;
     })}
     {!hasSlate && <ThemeFoot />}
     {active && <Dock>
       <NewerNotice offered={newer.offer !== null} title="Newer projections"
         detail={detail || undefined}
-        loadedText="Loaded the newer projections." dismissLabel="Dismiss newer projections notice"
+        loads={newer.loads} loadedText="Loaded the newer projections." dismissLabel="Dismiss newer projections notice"
         onLoad={loadNewer} onDismiss={() => { focusTabs(); newer.dismiss(); }} />
       <div ref={setDock} className="dock-slot" />
     </Dock>}
