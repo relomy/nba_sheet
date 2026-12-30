@@ -33,6 +33,7 @@ from nba_sheet.services.projections_pipeline import (
 from nba_sheet.services.run_results import save_run_results
 from nba_sheet.services.run_setup import check_update_conditions, setup_services_and_config
 from nba_sheet.services.topn_structure_notification_state import JsonFileTopNNotificationStateStore
+from nba_sheet.services.upload_request import request_upload
 
 __all__ = ["WebhookSender", "main", "parse_arguments", "run_cli"]
 
@@ -82,6 +83,7 @@ def main(force_update: bool = False) -> None:
         clock=partial(clock.now, UTC),
         write_nfl_projections=publish_nfl_projections,
         report_nfl_status=report_nfl_status,
+        request_upload=request_upload,
     )
 
     run_pipeline(

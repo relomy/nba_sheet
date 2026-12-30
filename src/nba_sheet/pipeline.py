@@ -82,6 +82,10 @@ def _skip_nfl_projections(_services: Services, _now: datetime) -> None:
     return None
 
 
+def _skip_upload_request() -> None:
+    return None
+
+
 def _skip_nfl_status(_services: Services) -> None:
     return None
 
@@ -133,6 +137,7 @@ class PipelineDeps(NamedTuple):
     clock: Now  # the entry point's clock; run_pipeline reads it once and passes the value down
     write_nfl_projections: Callable[[Services, datetime], None] = _skip_nfl_projections
     report_nfl_status: Callable[[Services], None] = _skip_nfl_status  # never raises, never contacts ETR
+    request_upload: Callable[[], None] = _skip_upload_request  # starts the uploader in the background, never waits
 
 
 def _etr_timestamp_to_save(
@@ -157,9 +162,11 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     should_run, check = deps.check_update_conditions(config, services, now)
     if not should_run:
         _write_nfl_projections(deps, services, now)
+        _request_upload(deps)
         return
     # The NFL step runs after the solve, which can take long enough for its status entries to go overdue.
     deps.report_nfl_status(services)
+    _request_upload(deps)  # the statuses are saved; the dashboard shows a new version is being worked on
 
     data_dict, etr_all_dict, etr_data_available, last_updated_on_etr = deps.fetch_etr_data(
         check,
@@ -292,7 +299,17 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             captured_at=now,
         ),
     )
+    _request_upload(deps)
     _write_nfl_projections(deps, services, now)
+    _request_upload(deps)
+
+
+def _request_upload(deps: PipelineDeps) -> None:
+    """Best-effort: an upload problem must never change the run."""
+    try:
+        deps.request_upload()
+    except Exception:
+        logging.getLogger(__name__).exception("UPLOAD_REQUEST_FAILED")
 
 
 def _write_nfl_projections(deps: PipelineDeps, services: Services, now: datetime) -> None:

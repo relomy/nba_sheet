@@ -53,9 +53,14 @@ etr_sign_ins.lock
 etr_login_debug.png
 etr_browser_profile/
 
-# ETR runtime lock files (left in the repo root by the running app)
+# Runtime lock files (left in the repo root by the running app)
 /cookies_*.lock
 /etr_*.lock
+/snapshot_upload.*.lock
+
+# Temporary files of the atomic writes, left when a process is killed mid-write
+*.tmp
+.cookies*.pkl.*
 .claude/
 !web/fixtures/synthetic-nfl-main.json
 !web/fixtures/synthetic-nfl-mini.json
