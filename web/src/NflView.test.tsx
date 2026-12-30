@@ -18,14 +18,14 @@ beforeEach(() => {
 const routes = (answers: Record<string, () => Response>) => vi.stubGlobal("fetch", vi.fn(async (url: string) => answers[url]()));
 const show = async () => { render(<NflView />); await act(async () => { await new Promise((resolve) => setTimeout(resolve, 20)); }); };
 const players = () => within(screen.getByRole("table", { name: "Players" }));
-const names = () => players().getAllByRole("row").slice(1).map((row) => (row.querySelector(".sheet-name-full") ?? row.querySelector(".sheet-name"))!.textContent);
+const names = () => players().getAllByRole("row").slice(1).map((row) => row.querySelector("[title]")!.getAttribute("title"));
 /** Each column heading's accessible name. */
 const headings = () => players().getAllByRole("columnheader").map((header) => {
   const [button, other] = header.querySelectorAll("button");
   return button && !other ? button.getAttribute("aria-label") : header.textContent;
 });
 const rowOf = (player: string) => players().getAllByTitle(player)[0].closest("tr")!;
-const secondLine = (player: string) => rowOf(player).querySelector(".lt-sub")!.textContent;
+const secondLine = (player: string) => rowOf(player).querySelector("small")!.textContent;
 const range = (player: string) => within(rowOf(player)).queryByRole("img", { name: /^Floor/ })?.getAttribute("aria-label");
 const cellOf = (player: string, heading: string) => within(rowOf(player)).getAllByRole("cell")[headings().indexOf(heading)];
 const header = (name: string) => screen.getByRole("button", { name }).closest("th")!;
@@ -72,21 +72,20 @@ describe("the NFL view with uploaded data", () => {
     cleanup();
     onPhone();
     await show();
-    expect(rowOf("Zed Receiver").querySelector(".lt-sub")!.textContent).toBe("WR DEN @ KC");
+    expect(secondLine("Zed Receiver")).toBe("WR DEN @ KC");
     expect(screen.queryByText(/vs @/)).toBeNull();
   });
 
   it("shows the age and exact time, telling ETR's time from when we fetched it", async () => {
     vi.spyOn(Date, "now").mockReturnValue(Date.parse("2026-12-18T02:40:00+00:00"));
     await show();
-    const fresh = () => document.querySelector(".sheet-fresh")!.textContent;
     const stamp = () => [...document.querySelectorAll('[data-mark="data"]')].find((row) => !row.closest("[hidden]"))!.textContent;
-    expect(fresh()).toMatch(/ETR 2h ago$/);
+    expect(screen.getByRole("button", { name: /^ETR 2h ago/ })).toBeDefined();
     expect(stamp()).toMatch(/ETR updated.*7:36 PM ET/);
 
     await game("BUF@MIA");
 
-    expect(fresh()).toMatch(/Fetched 2h ago$/);
+    expect(screen.getByRole("button", { name: /^Fetched 2h ago/ })).toBeDefined();
     expect(stamp()).toMatch(/Fetched.*7:02 PM ET/);
   });
 
@@ -239,12 +238,12 @@ describe("the NFL view on a phone", () => {
   it("shortens a name on screen and keeps the full name for assistive technology", async () => {
     await show();
 
-    const cell = rowOf("Bartholomew Montgomery-Featherstonehaugh III").querySelector(".lt-who")!;
+    const full = "Bartholomew Montgomery-Featherstonehaugh III";
+    const name = within(rowOf(full)).getByTitle(full);
 
-    expect(cell.querySelector(".sheet-name-short")!.textContent).toBe("B. Montgomery-Featherstonehaugh III");
-    expect(cell.querySelector(".sheet-name-short")!.getAttribute("aria-hidden")).toBe("true");
-    expect(cell.querySelector(".sheet-name-full")!.hasAttribute("aria-hidden")).toBe(false);
-    expect(cell.querySelector("small")!.textContent).toBe("WR DEN vs KC");
+    expect(name.querySelector('[aria-hidden="true"]')!.textContent).toBe("B. Montgomery-Featherstonehaugh III");
+    expect(within(name).getByText(full).closest('[aria-hidden="true"]')).toBeNull();
+    expect(secondLine(full)).toBe("WR DEN vs KC");
   });
 });
 
@@ -276,7 +275,7 @@ describe("the NFL view without data", () => {
     routes({ "/api/nfl/main": () => new Response("", { status: 500 }), "/api/nfl/showdown": () => Response.json(showdown) });
 
     await show();
-    expect(screen.getByRole("alert").textContent).toContain("Couldn't load the projections");
+    expect(screen.getByRole("alert").textContent).toContain("Something went wrong on the server.");
     await game("BUF@MIA");
 
     expect(screen.getByText("Made Up Runner")).toBeDefined();

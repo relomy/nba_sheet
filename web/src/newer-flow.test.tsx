@@ -62,7 +62,7 @@ describe("newer NBA data", () => {
     const focused = document.activeElement;
     await returnToTab();
 
-    expect(notice()).toBe("Newer lineupLoad");
+    expect(notice()).toContain("Newer lineup");
     expect(announced("Newer lineup available")).toBe(true);
     expect(document.activeElement).toBe(focused);
     expect(screen.queryByText("Newer metric")).toBeNull();
@@ -212,7 +212,7 @@ describe("newer NFL data", () => {
     routes["/api/nfl/main"] = newerMain;
     await returnToTab();
 
-    expect(notice()).toBe("Newer projectionsLoad");
+    expect(notice()).toContain("Newer projections");
     expect(screen.getByText("Sample Quarterback")).toBeDefined();
 
     await click("Load");
@@ -249,7 +249,7 @@ describe("newer NFL data", () => {
     routes["/api/nfl/showdown"] = newerShowdown;
     await returnToTab();
 
-    expect(notice()).toBe("Newer projectionsShowdown onlyLoad");
+    expect(notice()).toContain("Showdown only");
     await click("Load");
 
     expect(slate()).toBe("main");

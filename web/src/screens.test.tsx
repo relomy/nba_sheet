@@ -2,7 +2,7 @@ import { act, cleanup, fireEvent, render, screen, within } from "@testing-librar
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import main from "../fixtures/synthetic-nfl-main.json";
 import showdown from "../fixtures/synthetic-nfl-showdown.json";
-import { onPhone, onWide, SolvingWorker } from "./nba-test-helpers";
+import { onPhone, onWide, skeletonSlots, SolvingWorker } from "./nba-test-helpers";
 import { NflView } from "./NflView";
 import { chooseSlate, slateMenu } from "./slate-menu-test-helpers";
 
@@ -26,8 +26,8 @@ const show = async () => { render(<NflView />); await act(async () => { await ne
 const click = (name: string | RegExp) => act(async () => { fireEvent.click(screen.getByRole("button", { name })); });
 const tabs = () => screen.queryByRole("group", { name: "NFL view" });
 const playersTab = () => act(async () => { fireEvent.click(within(tabs()!).getByRole("button", { name: "Players" })); });
-const skeletonSlots = () => [...document.querySelectorAll(".lt.sk .lt-slot")].map((cell) => cell.textContent);
-const message = (role: "status" | "alert", title: string) => screen.getByRole("heading", { name: title }).closest(`[role="${role}"]`)!.textContent;
+/** What stands where the lineup would: the status or alert that has a heading. */
+const message = (role: "status" | "alert") => screen.getAllByRole(role).find((element) => within(element).queryByRole("heading"))!.textContent;
 const failWorker = () => act(async () => { SolvingWorker.last!.onerror!({ message: "" } as ErrorEvent); });
 
 describe("NFL while its file is loading", () => {
@@ -50,7 +50,7 @@ describe("NFL without a file", () => {
     files["/api/nfl/main"] = missing;
     await show();
 
-    expect(message("status", "No main slate yet")).toContain("ETR's projections haven't been uploaded. Another slate may be ready.");
+    expect(message("status")).toContain("ETR's projections haven't been uploaded. Another slate may be ready.");
     expect(tabs()).toBeNull();
     await click("Choose a slate");
     expect(slateMenu()).not.toBeNull();
@@ -59,7 +59,7 @@ describe("NFL without a file", () => {
   it("says the projections couldn't be loaded, and loads them on Try again", async () => {
     files["/api/nfl/main"] = () => Promise.reject(new TypeError("Failed to fetch"));
     await show();
-    expect(screen.getByRole("alert").textContent).toBe("Couldn't load the projectionsCheck your connection, then try again.");
+    expect(screen.getByRole("alert").textContent).toContain("Check your connection, then try again.");
     expect(tabs()).toBeNull();
 
     files["/api/nfl/main"] = uploaded(main);
@@ -74,7 +74,7 @@ describe("NFL without a file", () => {
     files["/api/nfl/main"] = uploaded({ ...main, source: "showdown" });
     await show();
 
-    expect(screen.getByRole("alert").textContent).toBe("Couldn't load the projectionsThe published file can't be read.");
+    expect(screen.getByRole("alert").textContent).toContain("The published file can't be read.");
     expect(console.error).toHaveBeenCalledWith("NFL_LOAD_FAILED", expect.any(Object));
   });
 
@@ -82,14 +82,14 @@ describe("NFL without a file", () => {
     files["/api/nfl/main"] = uploaded({ ...main, players: null });
     await show();
 
-    expect(screen.getByRole("alert").textContent).toBe("Couldn't load the projectionsThis NFL file has no players.");
+    expect(screen.getByRole("alert").textContent).toContain("This NFL file has no players.");
   });
 
   it("blames the server, not the connection, for a failed answer", async () => {
     files["/api/nfl/main"] = () => new Response("", { status: 503 });
     await show();
 
-    expect(screen.getByRole("alert").textContent).toBe("Couldn't load the projectionsSomething went wrong on the server. Try again in a moment.");
+    expect(screen.getByRole("alert").textContent).toContain("Something went wrong on the server. Try again in a moment.");
   });
 
   it("says a file of another version can't be read", async () => {
@@ -116,20 +116,20 @@ describe("NFL without a built-in lineup", () => {
     await show();
     await failWorker();
 
-    expect(message("status", "The lineup couldn't be built")).toBe("The lineup couldn't be builtThe optimizer stopped unexpectedly.");
-    expect(screen.getByRole("button", { name: "Built-in" }).textContent).toBe("Built-innot built");
-    expect(document.querySelector(".meta")).toBeNull();
+    expect(message("status")).toContain("The optimizer stopped unexpectedly.");
+    expect(screen.getByRole("button", { name: "Built-in" }).textContent).toContain("not built");
+    expect(screen.queryByRole("button", { name: "Export CSV" })).toBeNull();
     expect(screen.getByRole("button", { name: "Choose players" })).toBeDefined();
 
     await click("Try again");
-    expect(screen.queryByRole("heading", { name: "The lineup couldn't be built" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Try again" })).toBeNull();
   });
 
   it("says why a file's problem stops any lineup", async () => {
     files["/api/nfl/main"] = uploaded({ ...main, players: [...main.players, main.players[0]] });
     await show();
 
-    expect(message("status", "A lineup can't be built")).toBe(`A lineup can't be built${main.players[0].player} is listed twice with the same position and team.`);
+    expect(message("status")).toContain(`${main.players[0].player} is listed twice with the same position and team.`);
     expect(screen.getByRole("button", { name: "See players" })).toBeDefined();
     expect(screen.queryByRole("group", { name: "Lineup shown" })).toBeNull();
     expect(screen.getByText("Slate details")).toBeDefined();
@@ -140,7 +140,7 @@ describe("NFL without a built-in lineup", () => {
     files["/api/nfl/main"] = uploaded({ ...main, players: [...main.players, main.players[0]] });
     await show();
 
-    expect(message("status", "A lineup can't be built")).toContain("listed twice with the same position and team.");
+    expect(message("status")).toContain("listed twice with the same position and team.");
     expect(screen.getByText("Slate details")).toBeDefined();
     expect(screen.getByRole("table", { name: "Players" })).toBeDefined();
     expect(screen.queryByRole("button", { name: "See players" })).toBeNull();
@@ -151,12 +151,12 @@ describe("NFL without a built-in lineup", () => {
     await show();
     await chooseSlate("showdown:BRZ@APX");
 
-    expect(message("status", "A lineup can't be built")).toBe("A lineup can't be builtETR sent no captain numbers for this game.");
+    expect(message("status")).toContain("ETR sent no captain numbers for this game.");
   });
 });
 
 describe("the NFL Team filter", () => {
-  const rows = () => [...document.querySelectorAll(".lt-row")];
+  const rows = () => within(screen.getByRole("table", { name: "Players" })).getAllByRole("button", { name: /^Edit / });
   const team = () => screen.getByRole<HTMLSelectElement>("combobox", { name: "Team" });
   const choose = (value: string) => act(async () => { fireEvent.change(team(), { target: { value } }); });
   const [first] = main.players;

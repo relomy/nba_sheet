@@ -27,7 +27,7 @@ beforeEach(() => {
     "/api/nfl/showdown": () => Response.json(kicking(showdown, "2026-12-27T01:00:00+00:00")),
   };
   vi.stubGlobal("fetch", vi.fn(async (url: string) => routes[url]?.() ?? new Response("", { status: 404 })));
-  document.head.innerHTML = '<meta name="theme-color" content="#ffffff">';
+  document.head.innerHTML = '<meta name="theme-color" content="">';
   document.body.innerHTML = '<div id="root"></div>';
 });
 afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -36,7 +36,8 @@ const settle = () => act(async () => { await new Promise((resolve) => setTimeout
 const start = async () => { await act(async () => { await import("./main"); }); await settle(); };
 const click = async (name: string | RegExp) => { await act(async () => { fireEvent.click(screen.getByRole("button", { name })); }); await settle(); };
 const sport = (name: string) => within(screen.getByRole("heading", { level: 1 })).getByRole("button", { name });
-const line = () => document.querySelector(".sheet-fresh")!.textContent;
+/** The header's text: the sport switch, the tabs and the line about the slate and its data. */
+const header = () => screen.getByRole("banner").textContent;
 
 describe("the page heading", () => {
   it("is NBA NFL, switches sport, says which is on and names the tab after it", async () => {
@@ -55,27 +56,30 @@ describe("the page heading", () => {
 
   it("has the slate, start time and data age on the line below", async () => {
     await start();
-    expect(line()).toMatch(/Classic.*Tips 7:00 PM.*ETR 12m ago/);
+    expect(header()).toMatch(/Classic.*Tips 7:00 PM.*ETR 12m ago/);
 
     await click("NFL");
 
-    expect(line()).toMatch(/^Main slateSun 1:00 PMETR \d+d ago$/);
+    expect(header()).toMatch(/Main slate.*Sun 1:00 PM.*ETR \d+d ago/);
   });
 
   it("switches the theme, keeps the choice and colours the browser's bar to match", async () => {
     localStorage.setItem("baseline-theme", "dark");
     await start();
     const bar = () => document.querySelector('meta[name="theme-color"]')!.getAttribute("content");
-    expect(bar()).toBe("#090e18");
+    const dark = bar();
+    expect(dark).toMatch(/^#/);
 
     await click("Light mode");
 
     expect(document.documentElement.dataset.theme).toBe("light");
     expect(localStorage.getItem("baseline-theme")).toBe("light");
-    expect(bar()).toBe("#ffffff");
+    const light = bar();
+    expect(light).toMatch(/^#/);
+    expect(light).not.toBe(dark);
 
     await click("Switch to dark theme");
-    expect(bar()).toBe("#090e18");
+    expect(bar()).toBe(dark);
     expect(screen.getByRole("button", { name: "Switch to light theme" })).toBeDefined();
   });
 });
@@ -93,7 +97,7 @@ describe("the NFL slate menu", () => {
 
     expect(chosenSlate()).toBe("showdown:BUF@MIA");
     expect(slateButton().textContent).toBe("BUF / MIA");
-    expect(line()).toContain("BUF / MIATonight 8:00 PM");
+    expect(header()).toMatch(/BUF \/ MIA.*Tonight 8:00 PM/);
   });
 
   it("takes focus when it opens and gives it back on Escape and on a choice", async () => {

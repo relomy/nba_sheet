@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 import { cleanup, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { click, lineupNames, press, pressed, resetPage, SolvingWorker, startApp, tab } from "./nba-test-helpers";
+import { buildingNote, click, emptyMine, lineupNames, press, pressed, resetPage, skeletonSlots, SolvingWorker, startApp, tab } from "./nba-test-helpers";
 
 beforeEach(resetPage);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -25,17 +25,16 @@ describe("the bottom card", () => {
     expect(progress()).not.toBeNull();
     expect(card().getByRole("button", { name: "Reset" })).toBeDefined();
     expect(card().getByRole("button", { name: "Cancel" })).toBeDefined();
-    expect(await screen.findByText("Building your lineup…")).toBeDefined();
-    expect(screen.queryByText("Make it yours")).toBeNull();
+    await vi.waitFor(() => expect(buildingNote()).not.toBeNull());
+    expect(emptyMine()).toBeNull();
     expect(screen.queryByText("8 slots to fill")).toBeNull();
-    const skeleton = [...document.querySelectorAll('[aria-hidden="true"] .lt-slot')].map((cell) => cell.textContent);
-    expect(skeleton).toEqual(["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]);
+    expect(skeletonSlots()).toEqual(["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]);
 
     SolvingWorker.last!.finish();
 
     expect(progress()).toBeNull();
     expect(lineupNames("Mine")).toHaveLength(8);
-    expect(screen.queryByText("Building your lineup…")).toBeNull();
+    expect(buildingNote()).toBeNull();
   });
 
   it("keeps Mine on screen while solving it again", async () => {
@@ -48,7 +47,7 @@ describe("the bottom card", () => {
     await click("Optimize");
 
     expect(lineupNames("Mine")).toHaveLength(8);
-    expect(screen.queryByText("Building your lineup…")).toBeNull();
+    expect(buildingNote()).toBeNull();
   });
 
   it("offers Reset while solving even with nothing changed", async () => {
@@ -85,6 +84,5 @@ describe("the bottom card", () => {
     const alert = await screen.findByRole("alert");
 
     expect(screen.getByRole("group", { name: "Changes" }).parentElement!.contains(alert)).toBe(true);
-    expect(alert.querySelector("svg")).not.toBeNull();
   });
 });

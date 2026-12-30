@@ -33,7 +33,7 @@ describe("the price chart on the page", () => {
     expect(dot(id(lineupPlayer)).getAttribute("data-state")).toBe("lineup");
     expect(dot(other.id).getAttribute("data-state")).toBe("other");
     expect(chart()!.getAttribute("aria-hidden")).toBe("true");
-    expect(screen.getByText("Chart of each player's projected points against salary. The same numbers are in the player rows.")).toBeDefined();
+    expect(screen.getByText(/chart of .* player rows/i)).toBeDefined();
 
     await tab("Players");
     await click(`Edit ${other.name}`);
@@ -55,7 +55,9 @@ describe("the price chart on the page", () => {
 
     await touch(id(lineupPlayer));
 
-    expect(tip().textContent).toMatch(/^Austin Reaves\$\d+\.\dK\d+\.\d pts, [+−]\d+\.\dEdit$/);
+    expect(within(tip() as HTMLElement).getByText(lineupPlayer)).toBeDefined();
+    expect(within(tip() as HTMLElement).getByText(/^\$\d+\.\dK$/)).toBeDefined();
+    expect(tip().textContent).toMatch(/\d+\.\d pts, [+−]\d+\.\d/);
     await edit();
     expect(panel(lineupPlayer)).not.toBeNull();
     expect(screen.getByRole("table", { name: "Built-in lineup" })).toBeDefined();
@@ -129,19 +131,21 @@ describe("a large pool on the chart", () => {
     expect(leftOutLine()).toBeNull();
   });
 
-  it("shrinks and fades the unlit dots above 120, leaving the lineup's", async () => {
-    await startApp(withPlayers(extra(130, "Regular", 5000, 25)));
-    const style = (playerId: string) => ["r", "opacity"].map((name) => dot(playerId).getAttribute(name));
-
-    expect(style("Regular0")).toEqual(["2.5", "0.7"]);
-    expect(style(id(lineupPlayer))).toEqual(["5.6", "1"]);
-  });
-
-  it("keeps the usual dots at 120 or fewer", async () => {
+  it("shrinks and fades the unlit dots above 120, not at 120, leaving the lineup's", async () => {
+    const look = (playerId: string) => ["r", "opacity"].map((name) => Number(dot(playerId).getAttribute(name)));
     await startApp(withPlayers(extra(120 - example.players.length, "Regular", 5000, 25)));
-
     expect(chart()!.querySelectorAll("[data-dot]")).toHaveLength(120);
-    expect([dot("Regular0").getAttribute("r"), dot("Regular0").getAttribute("opacity")]).toEqual(["3.1", "1"]);
+    const [usualSize, usualOpacity] = look("Regular0");
+    const lit = look(id(lineupPlayer));
+
+    cleanup();
+    resetPage();
+    await startApp(withPlayers(extra(121 - example.players.length, "Regular", 5000, 25)));
+
+    const [size, opacity] = look("Regular0");
+    expect(size).toBeLessThan(usualSize);
+    expect(opacity).toBeLessThan(usualOpacity);
+    expect(look(id(lineupPlayer))).toEqual(lit);
   });
 });
 

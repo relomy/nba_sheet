@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import example from "../fixtures/synthetic-example-snapshot.json";
-import { changeBar, click, lineupNames, lineupTab, onPhone, onWide, playerNames, points, press, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
+import { changeBar, click, emptyMine, lineupNames, lineupTab, onPhone, onWide, playerNames, points, press, pressed, projection, resetPage, SolvingWorker, startApp, tab, type } from "./nba-test-helpers";
 
 beforeEach(resetPage);
 afterEach(() => { cleanup(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
@@ -24,7 +24,7 @@ describe("the NBA lineup flow", () => {
     expect(changeBar()).toBe("");
     expect(screen.getByText("Example data")).toBeDefined();
     await click("Mine");
-    expect(screen.getByText("Make it yours")).toBeDefined();
+    expect(emptyMine()).not.toBeNull();
     await click("Choose players");
     expect(pressed("NBA view")).toBe("Players");
   });
@@ -66,7 +66,7 @@ describe("the NBA lineup flow", () => {
     expect(changeBar()).toBe("");
     expect(points()).toBe("254.3");
     await click("Mine");
-    expect(screen.getByText("Make it yours")).toBeDefined();
+    expect(emptyMine()).not.toBeNull();
   });
 
   it("says when every change has been undone, offering only Reset", async () => {
@@ -174,7 +174,7 @@ describe("a solve that finishes late", () => {
     stale.finish();
     await click("Mine");
 
-    expect(screen.getByText("Make it yours")).toBeDefined();
+    expect(emptyMine()).not.toBeNull();
   });
 
   it("does not scroll the NFL page", async () => {
@@ -445,8 +445,8 @@ describe("remembering and saving", () => {
 
     expect(screen.getByRole("button", { name: /^(ETR|updated) / }).textContent).toContain(label);
     expect(screen.queryByText("Example data")).toBeNull();
-    if (warning) expect(screen.getByText(warning, { selector: ".strip span" })).toBeDefined();
-    else expect(document.querySelector(".strip")).toBeNull();
+    if (warning) expect(screen.getByText(warning, { selector: '[role="status"]' })).toBeDefined();
+    else expect(screen.queryByText(/hours old|day old|can't be worked out/)).toBeNull();
   });
 
   it("says nothing alarming about data several hours old", async () => {
@@ -456,6 +456,6 @@ describe("remembering and saving", () => {
     const line = screen.getByRole("button", { name: /^(ETR|updated) / });
     expect(line.textContent).toContain("20h ago");
     expect(line.getAttribute("data-state")).toBe("unknown");
-    expect(document.querySelector(".strip")).toBeNull();
+    expect(screen.queryByText(/day old|can't be worked out/)).toBeNull();
   });
 });
