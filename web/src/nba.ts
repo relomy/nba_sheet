@@ -116,7 +116,7 @@ export function sortPlayers(players: Player[], key: SortKey, direction: "asc" | 
   });
 }
 
-const eastern = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...options, timeZone: "America/New_York" });
+export const eastern = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...options, timeZone: "America/New_York" });
 
 export const formatDate = (value: string) => eastern({ dateStyle: "medium" }).format(new Date(value));
 

@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { NbaView } from "./NbaView";
 import { NflView } from "./NflView";
 import { AppHeader, rememberedSport, rememberSport, type Sport } from "./AppHeader";
-import { hasNewer } from "./etr-freshness";
+import { hasNewer, nbaFreshness } from "./etr-freshness";
 import { useEtrStatus } from "./etr-status";
 import { parseSnapshot, type SlateSnapshot } from "./snapshot";
 import { newerSnapshot, useNewerData } from "./newer-data";
@@ -66,7 +66,7 @@ function App({ openOn, firstRequest }: { openOn: Sport; firstRequest: Promise<Pu
     shown: view === "nba" && published?.status === "loaded" && published.snapshot === snapshot ? snapshot : null,
     fetchLatest: latestSnapshot,
     pick: newerSnapshot,
-    behind: view === "nba" && snapshot?.source.name === "ETR" && hasNewer({ kind: "etr", time: snapshot.source.updatedAt, check: etr.nba }) ? etr : null,
+    recheck: view === "nba" && snapshot !== null && hasNewer(nbaFreshness(snapshot.source, etr.nba)),
   });
   const loadNewer = () => {
     if (!newer.offer) return;

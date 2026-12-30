@@ -60,3 +60,4 @@ etr_browser_profile/
 !web/fixtures/synthetic-nfl-main.json
 !web/fixtures/synthetic-nfl-mini.json
 !web/fixtures/synthetic-nfl-showdown.json
+!web/fixtures/synthetic-etr-status.json

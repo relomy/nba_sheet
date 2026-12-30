@@ -187,3 +187,25 @@ describe("checking when the tab returns", () => {
     expect(result.current.offer).toBeNull();
   });
 });
+
+describe("checking while something says newer data exists", () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  it("asks at once, then about once a minute whatever the device's clock does, until it no longer does", async () => {
+    vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "performance"] });
+    vi.spyOn(document, "visibilityState", "get").mockReturnValue("visible");
+    const fetchLatest = vi.fn(async () => null);
+    const { rerender } = renderHook(({ recheck }) => useNewerData({ shown: 1, fetchLatest, pick: () => null, recheck }), { initialProps: { recheck: true } });
+    const pass = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    expect(fetchLatest).toHaveBeenCalledTimes(1);
+    await pass(CHECK_INTERVAL_MS);
+    expect(fetchLatest).toHaveBeenCalledTimes(2);
+    vi.setSystemTime(Date.now() - 3 * 60 * 60_000);
+    await pass(CHECK_INTERVAL_MS);
+    expect(fetchLatest).toHaveBeenCalledTimes(3);
+    rerender({ recheck: false });
+    await pass(5 * CHECK_INTERVAL_MS);
+    expect(fetchLatest).toHaveBeenCalledTimes(3);
+  });
+});

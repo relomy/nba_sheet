@@ -6,6 +6,12 @@ button.fresh-line{min-height:44px;margin-block:-5px;padding:0;border:0;backgroun
 @media(max-width:1099px){.page-head .sheet-fresh{padding-bottom:5px}.page-head .sheet-fresh:has(.slate-button){row-gap:17px}}
 .fresh-line[data-state="ok"] svg{color:var(--success)}
 .fresh-line:is([data-state="failing"],[data-state="overdue"]),.sheet-fresh .fresh-line:is([data-state="failing"],[data-state="overdue"]) strong{color:var(--warning)}
+/* A phone gives the line its own row, so the page doesn't move when the state does. */
+@media(max-width:700px){
+.page-head .fresh-line{flex-basis:100%}
+/* Under the slate picker the two targets meet, so the text sits high in its own to close the visible gap. */
+.page-head .sheet-fresh:has(.slate-button) button.fresh-line{align-items:flex-start;padding-top:7px}
+}
 /* The timeline in Slate details. */
 .fresh-rows{margin:0;padding:12px 0 4px;font-size:13px;list-style:none}
 .nba-details .fresh-rows li{position:relative;display:flex;align-items:baseline;justify-content:space-between;gap:10px;padding:0 0 14px 22px}

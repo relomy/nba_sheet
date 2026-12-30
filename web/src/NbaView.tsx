@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { SLOTS, type LineupPick } from "./model";
-import { oldDataWarning, type Freshness } from "./etr-freshness";
+import { nbaFreshness, oldDataWarning } from "./etr-freshness";
 import type { EtrCheck } from "./etr-status";
 import { FreshnessLine } from "./Freshness";
 import { startText } from "./nba";
@@ -148,9 +148,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
   useEffect(() => { if (error) errorRef.current?.scrollIntoView?.({ block: "nearest" }); }, [error]);
 
   const synthetic = snapshot?.snapshotId.startsWith("synthetic-") ?? false;
-  const fresh: Freshness | undefined = snapshot && !synthetic
-    ? { kind: snapshot.source.name === "ETR" ? "etr" : "other", time: snapshot.source.updatedAt, check: snapshot.source.name === "ETR" ? check : undefined }
-    : undefined;
+  const fresh = snapshot && !synthetic ? nbaFreshness(snapshot.source, check) : undefined;
   const warning = fresh && oldDataWarning(fresh.time, Date.now());
   const announcement = solving ? "Optimizing your lineup…" : changeBar ? changeBar.text : mine && viewing === "mine" ? `Your lineup is ready. ${comparison}` : "";
 

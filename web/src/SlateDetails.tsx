@@ -29,8 +29,8 @@ export function SlateDetails({ sport, fresh, asked, onAsked, facts, top, ranges,
   /** The heading line asked for these details: bring them into view, then call `onAsked`. */
   asked?: boolean;
   onAsked?: () => void;
-  /** Each term with its value, and advice that belongs beside it. */
-  facts: [string, string, (string | null)?][];
+  /** Each term with its value. */
+  facts: [string, string][];
   top?: number;
   ranges?: boolean;
   captains?: boolean;
@@ -49,7 +49,7 @@ export function SlateDetails({ sport, fresh, asked, onAsked, facts, top, ranges,
   return <details className="nba-details" open={open} onToggle={(event) => onToggle(event.currentTarget.open)}>
     <summary ref={summary}>Slate details<ChevronDown size={15} strokeWidth={2.6} aria-hidden="true" /></summary>
     {fresh && <FreshnessTimeline source={fresh} />}
-    <dl>{facts.map(([term, value, advice]) => <div key={term}><dt>{term}</dt><dd>{value}</dd>{advice && <dd className="nba-advice">{advice}</dd>}</div>)}</dl>
+    <dl>{facts.map(([term, value]) => <div key={term}><dt>{term}</dt><dd>{value}</dd></div>)}</dl>
     <ReadingKey sport={sport} top={top} ranges={ranges} captains={captains} leftOut={leftOut} />
     <OpenOn sport={sport} />
     {children}

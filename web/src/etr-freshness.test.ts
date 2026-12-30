@@ -59,11 +59,31 @@ describe("the freshness line and timeline", () => {
     expect(readFreshness(source, NOW).age).toBe("ETR 5h ago");
   });
 
+  it.each([
+    ["a check that saw nothing newer", "2026-12-29T21:12:00Z", "ok", "Nothing newer"],
+    ["a check that couldn't tell", null, "data", undefined],
+  ])("marks a closed window after %s", (_case, updatedAt, mark, note) => {
+    expect(read({ checks: "closed", updatedAt }).rows[1]).toMatchObject({ mark, note });
+  });
+
   it("says when checks resume between windows", () => {
     const closed = (nextCheckAt: string | null) => read({ checks: "closed", nextCheckAt, overdueAt: null }).detail;
-    expect(closed("2026-12-30T17:00:00Z")).toBe("checks resume 12 PM");
-    expect(closed("2027-01-02T17:30:00Z")).toBe("checks resume Sat 12:30 PM");
+    expect(closed("2026-12-29T23:00:00Z")).toBe("checks resume 6 PM");
+    // Tomorrow is named even when it is under a day off.
+    expect(closed("2026-12-30T23:00:00Z")).toBe("checks resume Wed 6 PM");
+    expect(closed("2027-01-04T17:30:00Z")).toBe("checks resume Mon 12:30 PM");
+    expect(closed("2027-01-05T17:00:00Z")).toBe("checks resume Jan 5");
     expect(closed(null)).toBe("checks resume next game day");
+    const next = (nextCheckAt: string) => read({ checks: "closed", nextCheckAt, overdueAt: null }).rows[2]!.value;
+    expect(next("2027-01-04T17:30:00Z")).toBe("about Mon 12:30 PM ET");
+    expect(next("2027-01-05T17:00:00Z")).toBe("about Jan 5, 12:00 PM ET");
+  });
+
+  it("claims nothing about checks when this device's clock is well behind them", () => {
+    const at = (behind: number) => read({}, Date.parse(nba.checkedAt!) - behind * 60_000);
+    expect(line(at(180))).toEqual(["unknown", "ETR age unknown", ""]);
+    expect(at(180).rows).toHaveLength(1);
+    expect(at(5).state).toBe("ok");
   });
 
   it.each([
@@ -88,12 +108,5 @@ describe("the old data warning", () => {
     expect(oldDataWarning("2026-12-29T00:00:00Z", NOW)).toBeNull();
     expect(oldDataWarning("2026-12-28T00:00:00Z", NOW)?.tone).toBe("bad");
     expect(oldDataWarning("2026-12-30T00:00:00Z", NOW)?.tone).toBe("warn");
-  });
-});
-
-describe("the status file", () => {
-  it("leaves out an entry it can't read and refuses another version", () => {
-    expect(Object.keys(parseEtrStatus({ version: 1, sources: { nba: { ...nba, checks: "sometimes" }, main: nba, mini: {} } }))).toEqual(["main"]);
-    expect(() => parseEtrStatus({ version: 2, sources: {} })).toThrow();
   });
 });

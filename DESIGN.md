@@ -30,8 +30,11 @@ every change against the widths and screenshots in
   between check windows are neutral.
 - Claim nothing the status doesn't say: without one, show the data's time alone,
   and tick only a check known to have seen nothing newer.
-- Data over a day old still has its banner, which catches the wrong slate.
-- The line wraps under the slate's name where the two don't fit.
+- Data over a day old still has its banner, which catches the wrong slate. Its
+  amber warning that the data's time is ahead of the device's clock is the one
+  amber here that needs no status.
+- On a phone the line has its own row under the slate's name, so nothing moves
+  when the state changes. Wider, it wraps only where the two don't fit.
 
 ## Colour
 

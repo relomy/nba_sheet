@@ -68,9 +68,9 @@ export function NflView({ active = true, etr }: { active?: boolean; etr?: EtrSta
     if (held?.status === "loaded") shown[name] = held.file;
     else if (held?.status === "unpublished") shown[name] = null;
   }
-  const behind = etr && SOURCES.some((name) => shown[name] && hasNewer(freshOf(shown[name], name))) ? etr : null;
+  const recheck = SOURCES.some((name) => shown[name] && hasNewer(freshOf(shown[name], name)));
   // Checked only while the source on screen is a published one.
-  const newer = useNewerData({ shown: active && result?.status === "loaded" ? shown : null, fetchLatest: latestNfl, pick: newerNfl, behind });
+  const newer = useNewerData({ shown: active && result?.status === "loaded" ? shown : null, fetchLatest: latestNfl, pick: newerNfl, recheck });
   const otherOnly = newer.offer && !newer.offer[source] ? SOURCES.find((name) => newer.offer![name]) : undefined;
   const detail = [
     otherOnly && `${NFL_LABELS[otherOnly]} only`,

@@ -1,7 +1,7 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { checkAnswer } from "./load-failure";
 
-/** The pipeline's record of its ETR checks, from `/api/etr-status` (docs/browser-snapshot.md). */
+/** The pipeline's record of its ETR checks, from `/api/etr-status` (docs/etr-status.md). */
 export type EtrSource = "nba" | "main" | "mini" | "showdown";
 
 export type EtrCheck = {
@@ -15,6 +15,8 @@ export type EtrCheck = {
   overdueAt: string | null;
   /** Showdown only: the last fetch with different content. */
   changedAt: string | null;
+  /** Set by the page, not the file: the tab is just back, so judge overdue as of when it was hidden. */
+  heldAt?: number;
 };
 
 export type EtrStatus = Partial<Record<EtrSource, EtrCheck>>;
@@ -46,19 +48,22 @@ export function parseEtrStatus(value: unknown): EtrStatus {
 
 /**
  * The status, read again about once a minute while the tab is visible. A read that fails, or finds nothing, keeps the
- * last one, which then ages into overdue.
+ * last one, which then ages into overdue. Until the first read after the tab comes back settles, each entry carries
+ * when it was hidden.
  */
 export function useEtrStatus(): EtrStatus {
   const [status, setStatus] = useState<EtrStatus>({});
+  const [heldAt, setHeldAt] = useState<number>();
   useEffect(() => {
     let stopped = false;
     let pending = false;
     let readAt = -Infinity;
     const read = async () => {
       // Half the interval, so a timer that fires a little early still reads.
-      if (document.visibilityState !== "visible" || pending || Date.now() - readAt < INTERVAL_MS / 2) return;
+      if (document.visibilityState !== "visible" || pending || performance.now() - readAt < INTERVAL_MS / 2) return;
       pending = true;
-      readAt = Date.now();
+      // Not the wall clock, which can be stepped back and would then stop the reads.
+      readAt = performance.now();
       try {
         const response = await fetch("/api/etr-status", { signal: AbortSignal.timeout(10_000) });
         // Nothing has been uploaded yet.
@@ -70,13 +75,20 @@ export function useEtrStatus(): EtrStatus {
         console.error("ETR_STATUS_LOAD_FAILED", caught);
       } finally {
         pending = false;
+        if (!stopped && document.visibilityState === "visible") setHeldAt(undefined);
       }
     };
     void read();
     const timer = setInterval(() => void read(), INTERVAL_MS);
-    const returned = () => void read();
+    const returned = () => {
+      if (document.visibilityState !== "visible") return setHeldAt((held) => held ?? Date.now());
+      void read();
+      // No read was needed: what is held is current.
+      if (!pending) setHeldAt(undefined);
+    };
     document.addEventListener("visibilitychange", returned);
     return () => { stopped = true; clearInterval(timer); document.removeEventListener("visibilitychange", returned); };
   }, []);
-  return status;
+  return useMemo(() => heldAt === undefined ? status
+    : Object.fromEntries(Object.entries(status).map(([name, check]) => [name, { ...check, heldAt }])), [status, heldAt]);
 }

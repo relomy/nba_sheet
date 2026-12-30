@@ -1,4 +1,5 @@
 import type { EtrCheck } from "./etr-status";
+import { eastern } from "./nba";
 
 /** The data on screen and, when the pipeline reports them, its checks. */
 export type Freshness = {
@@ -30,7 +31,6 @@ export type FreshnessReading = {
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
-const eastern = (options: Intl.DateTimeFormatOptions) => new Intl.DateTimeFormat("en-US", { ...options, timeZone: "America/New_York" });
 const dayOf = eastern({ year: "numeric", month: "numeric", day: "numeric" });
 const weekday = eastern({ weekday: "short" });
 const monthDay = eastern({ month: "short", day: "numeric" });
@@ -41,19 +41,36 @@ const span = (ms: number) => {
   return ms < 48 * HOUR ? `${Math.floor(ms / HOUR)}h` : `${Math.floor(ms / (24 * HOUR))}d`;
 };
 
-/** "4:12 PM ET", with the day when it isn't today's. */
+/** ET calendar days from `now`'s to `at`'s. */
+function daysFrom(now: number, at: number): number {
+  const number = (time: number) => {
+    const [month, day, year] = dayOf.format(time).split("/").map(Number);
+    return Date.UTC(year!, month! - 1, day) / (24 * HOUR);
+  };
+  return number(at) - number(now);
+}
+
+/** "4:12 PM ET", with the day when it isn't today's: the weekday within six days, else the date. */
 function exact(at: number, now: number): string {
-  const day = dayOf.format(at) === dayOf.format(now) ? "" : Math.abs(now - at) < 6 * 24 * HOUR ? `${weekday.format(at)} ` : `${monthDay.format(at)}, `;
+  const days = Math.abs(daysFrom(now, at));
+  const day = days === 0 ? "" : days <= 6 ? `${weekday.format(at)} ` : `${monthDay.format(at)}, `;
   return `${day}${clock.format(at)} ET`;
 }
 
-/** "12 PM", "12:30 PM", or "Sun 12 PM" when that is more than a day off. */
+/** "12 PM" or "12:30 PM" today, "Thu 6 PM" within six days, "Sep 9" beyond. */
 function resumeAt(at: number, now: number): string {
+  const days = daysFrom(now, at);
+  if (days > 6) return monthDay.format(at);
   const time = clock.format(at).replace(":00", "");
-  return at - now > 24 * HOUR ? `${weekday.format(at)} ${time}` : time;
+  return days > 0 ? `${weekday.format(at)} ${time}` : time;
 }
 
 const parsed = (time: string | null) => (time === null ? null : Date.parse(time));
+
+/** NBA's data as the line reads it: only ETR's snapshots have checks. */
+export function nbaFreshness({ name, updatedAt }: { name: string; updatedAt: string }, check?: EtrCheck): Freshness {
+  return name === "ETR" ? { kind: "etr", time: updatedAt, check } : { kind: "other", time: updatedAt };
+}
 
 /** The time of the newest data the last check saw; null when it can't tell. */
 const latestSeen = ({ kind, check }: Freshness) => parsed((kind === "fetched" ? check?.changedAt : check?.updatedAt) ?? null);
@@ -66,9 +83,10 @@ export function hasNewer(source: Freshness): boolean {
 
 function stateOf(source: Freshness, now: number): CheckState {
   const { check } = source;
-  if (!check || check.checkedAt === null) return "unknown";
+  // A check this far in the future means the device's clock is behind, so nothing about checks can be judged.
+  if (!check || check.checkedAt === null || Date.parse(check.checkedAt) - now > 5 * MINUTE) return "unknown";
   const due = parsed(check.overdueAt);
-  if (due !== null && now > due) return "overdue";
+  if (due !== null && (check.heldAt ?? now) > due) return "overdue";
   if (check.checks === "paused" || check.lastResult === "failed") return "failing";
   if (hasNewer(source)) return "newer";
   if (check.checks === "closed") return "closed";
@@ -99,12 +117,14 @@ export function readFreshness(source: Freshness, now: number): FreshnessReading 
   const checked = Date.parse(check!.checkedAt!);
   const next = parsed(check!.nextCheckAt);
   const amber = state === "failing" || state === "overdue";
+  // Closed can follow a check that couldn't tell; only one that saw nothing newer earns the green mark and its note.
+  const outcome = state === "closed" && latestSeen(source) !== null ? "ok" : state;
   const detail = amber ? `not checked for ${span(now - checked)}`
     : state === "newer" ? "newer version found"
     : state === "closed" ? `checks resume ${next === null ? "next game day" : resumeAt(next, now)}`
     : `checked ${span(now - checked)}`;
   rows.push(
-    { mark: amber ? "warn" : state === "newer" || state === "checked" ? "data" : "ok", title: "Last checked", note: NOTES[state], value: exact(checked, now) },
+    { mark: amber ? "warn" : outcome === "ok" ? "ok" : "data", title: "Last checked", note: NOTES[outcome], value: exact(checked, now) },
     {
       mark: "next", title: state === "failing" ? "Next try" : "Next check",
       value: next === null ? (state === "closed" ? "next game day" : "not known")

@@ -14,7 +14,7 @@ const asked: string[] = [];
 
 beforeEach(() => {
   resetPage();
-  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval"] });
+  vi.useFakeTimers({ toFake: ["Date", "setInterval", "clearInterval", "performance"] });
   vi.setSystemTime(Date.parse("2026-12-29T23:08:00Z"));
   visibility = "visible";
   vi.spyOn(document, "visibilityState", "get").mockImplementation(() => visibility);
@@ -29,6 +29,7 @@ async function start() {
   await startApp(snapshot);
   vi.stubGlobal("fetch", vi.fn(async (url: string) => {
     asked.push(url);
+    if (routes[url] instanceof Promise) return routes[url] as Promise<Response>;
     return routes[url] === undefined ? new Response("", { status: 404 }) : routes[url] instanceof Response ? (routes[url] as Response).clone() : Response.json(routes[url]);
   }));
   // The first read went out before these routes were in place.
@@ -37,6 +38,11 @@ async function start() {
 const tick = async (ms: number) => { await act(async () => { await vi.advanceTimersByTimeAsync(ms); }); await settle(); };
 const line = () => [...document.querySelectorAll<HTMLElement>(".sheet-fresh .fresh-line")].find((each) => !each.closest("[hidden]"))!;
 const reads = () => asked.filter((url) => url === "/api/etr-status").length;
+const show = async (next: DocumentVisibilityState) => {
+  visibility = next;
+  await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  await settle();
+};
 
 describe("ETR freshness on the page", () => {
   it("shows the line, and ages it while the page stays open", async () => {
@@ -56,14 +62,37 @@ describe("ETR freshness on the page", () => {
     await tick(60_000);
     expect(reads()).toBe(before + 1);
 
-    visibility = "hidden";
+    await show("hidden");
     await tick(5 * 60_000);
     expect(reads()).toBe(before + 1);
 
-    visibility = "visible";
-    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
-    await settle();
+    await show("visible");
     expect(reads()).toBe(before + 2);
+  });
+
+  it("does not turn amber on return until the first read back settles", async () => {
+    await start();
+    await show("hidden");
+    const shown = line().textContent;
+    await tick(60 * 60_000);
+    expect(line().textContent).toBe(shown);
+
+    let answer!: (response: Response) => void;
+    routes["/api/etr-status"] = new Promise<Response>((resolve) => { answer = resolve; });
+    await show("visible");
+    expect(line().dataset.state).toBe("ok");
+
+    await act(async () => { answer(new Response("", { status: 500 })); });
+    await settle();
+    expect(line().dataset.state).toBe("overdue");
+  });
+
+  it("keeps reading after the device's clock is stepped back", async () => {
+    await start();
+    const before = reads();
+    vi.setSystemTime(Date.now() - 3 * 60 * 60_000);
+    await tick(60_000);
+    expect(reads()).toBe(before + 1);
   });
 
   it("opens Slate details on the timeline from the line, from the Players tab too", async () => {
