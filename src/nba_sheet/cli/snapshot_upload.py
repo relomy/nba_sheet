@@ -31,6 +31,7 @@ from nba_sheet.services.snapshot_upload import (
     r2_client,
     upload_snapshot,
 )
+from nba_sheet.services.upload_lock import TIME_LIMIT_SECONDS, UploadCoalesced, UploadTimedOut, upload_slot
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +58,25 @@ def run_cli(
     """
     load_dotenv()
     configure_logging()
-    argparse.ArgumentParser(description=__doc__).parse_args(argv)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--requested", action="store_true", help="started by a pipeline run, not the schedule")
+    trigger = "requested" if parser.parse_args(argv).requested else "scheduled"
+    try:
+        with upload_slot():
+            logger.info("UPLOAD_STARTED trigger=%s", trigger)
+            _upload_all(make_client, build_nfl, load_schedule)
+    except UploadCoalesced:
+        logger.info("UPLOAD_COALESCED trigger=%s", trigger)
+    except UploadTimedOut:
+        logger.error("UPLOAD_TIMEOUT trigger=%s limit=%ss", trigger, TIME_LIMIT_SECONDS)
+        raise TimeoutError(f"upload exceeded {TIME_LIMIT_SECONDS}s") from None
+
+
+def _upload_all(
+    make_client: Callable[[R2Settings], ObjectStoreClient],
+    build_nfl: Callable[[NflSaved], str] | None,
+    load_schedule: Callable[[Path, datetime], Schedule | None],
+) -> None:
     errors: list[Exception] = []
     builder = _nfl_builder(build_nfl, load_schedule)
     snapshot = _Target(SNAPSHOT_KEY, app_config.browser_snapshot_path())

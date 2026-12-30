@@ -253,3 +253,16 @@ edits.
 Each lineup's projected total is on its Built-in or Mine tab; the row under the tabs has salary used and left, Copy and
 CSV (Export CSV). The key to the table's marks is in Slate details. Stale data, and a source time ahead of the clock, show a warning under the title. Aging data shows only its age
 there; the advice is in Slate details under the source's update time.
+
+## Requested uploads
+
+A pipeline run can ask for an upload as soon as it has something new (after the ETR check is recorded, after the run
+results are saved, and after the NFL step). `services/upload_request.py` starts `snapshot_upload.py --requested` as a
+detached process and never waits for it; a failed start is logged and swallowed.
+
+- Off unless `NBA_SHEET_REQUEST_UPLOADS` is `1`, `true`, `yes` or `on`. Only the production machine sets it.
+- The uploader locks itself, so scheduled and requested uploads follow one rule: `snapshot_upload.running.lock` and
+  `snapshot_upload.waiting.lock` in the repo root (`NBA_SHEET_UPLOAD_LOCK_DIR` overrides). One upload runs and one
+  waits; a further request logs `UPLOAD_COALESCED` and exits successfully. These are not the file the schedule locks.
+- An upload, wait included, ends after 120 s (`UPLOAD_TIMEOUT`) and releases its locks.
+- Each upload logs `UPLOAD_STARTED trigger=scheduled|requested`.

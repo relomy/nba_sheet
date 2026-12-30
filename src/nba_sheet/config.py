@@ -243,6 +243,11 @@ def nfl_schedule_cache_path() -> Path:
     return _path_from_env("NBA_SHEET_NFL_SCHEDULE_FILE", repo_file("nfl_schedule.csv"))
 
 
+def upload_lock_dir_path() -> Path:
+    """Where the uploader keeps its lock files; not the file the scheduled command locks."""
+    return _path_from_env("NBA_SHEET_UPLOAD_LOCK_DIR", repo_file("."))
+
+
 def logs_dir_path() -> Path:
     return _path_from_env("NBA_SHEET_LOG_DIR", repo_file("logs"))
 

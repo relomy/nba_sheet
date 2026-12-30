@@ -1,0 +1,77 @@
+"""Locks and a time limit for one upload, so requested and scheduled uploads never write the same files at once.
+
+At most one upload runs and one waits. The waiting upload gives up its place only once it holds the running lock and
+before it reads any file, so a further request can exit: the waiting upload will pick up the newest files.
+"""
+
+from __future__ import annotations
+
+import fcntl
+import signal
+from collections.abc import Generator
+from contextlib import contextmanager
+from types import FrameType
+from typing import IO
+
+from nba_sheet import config as app_config
+
+TIME_LIMIT_SECONDS = 120
+
+
+class UploadTimedOut(BaseException):
+    """Raised at the time limit. Not an ``Exception``, so a per-file ``except Exception`` cannot keep the upload going."""
+
+
+class UploadCoalesced(Exception):
+    """Another upload is already waiting, so this request has nothing to add."""
+
+
+def _lock(name: str, *, blocking: bool) -> IO[bytes] | None:
+    """The open, locked lock file, or None when it is not blocking and already held. Closing it releases the lock."""
+    directory = app_config.upload_lock_dir_path()
+    directory.mkdir(parents=True, exist_ok=True)
+    handle = (directory / name).open("ab")
+    try:
+        fcntl.flock(handle, fcntl.LOCK_EX | (0 if blocking else fcntl.LOCK_NB))
+    except BlockingIOError:
+        handle.close()
+        return None
+    except BaseException:
+        handle.close()
+        raise
+    return handle
+
+
+@contextmanager
+def time_limit(seconds: int) -> Generator[None]:
+    """End the block with ``UploadTimedOut`` after ``seconds``, any wait included."""
+
+    def expire(_signum: int, _frame: FrameType | None) -> None:
+        raise UploadTimedOut
+
+    previous = signal.signal(signal.SIGALRM, expire)
+    signal.alarm(seconds)
+    try:
+        yield
+    finally:
+        signal.alarm(0)
+        signal.signal(signal.SIGALRM, previous)
+
+
+@contextmanager
+def upload_slot(seconds: int = TIME_LIMIT_SECONDS) -> Generator[None]:
+    """Hold the running lock for the block, within the time limit; raise ``UploadCoalesced`` if one is already waiting."""
+    with time_limit(seconds):
+        waiting = _lock("snapshot_upload.waiting.lock", blocking=False)
+        if waiting is None:
+            raise UploadCoalesced
+        running = None
+        try:
+            running = _lock("snapshot_upload.running.lock", blocking=True)
+        finally:
+            waiting.close()  # only after the running lock is held (or the wait has ended)
+        try:
+            yield
+        finally:
+            if running is not None:
+                running.close()
