@@ -117,7 +117,7 @@ a valid Access token.
 ## Snapshot object
 
 The uploader (`docs/browser-snapshot.md#upload`) and the dashboard Worker share
-four private R2 objects in one bucket. The uploader owns the writes; the Worker only reads.
+five private R2 objects in one bucket. The uploader owns the writes; the Worker only reads.
 
 - **Bucket:** `nba-sheet-snapshot`, named in `wrangler.jsonc`; the uploader's
   `R2_BUCKET` must be the same. Create it (no jurisdiction) before the first
@@ -132,6 +132,7 @@ four private R2 objects in one bucket. The uploader owns the writes; the Worker 
   | `nfl_main.json` | `/api/nfl/main` |
   | `nfl_mini.json` | `/api/nfl/mini` |
   | `nfl_showdown.json` | `/api/nfl/showdown` |
+  | `etr_status.json` | `/api/etr-status` (`docs/etr-status.md`) |
 
   The NFL files are described in `docs/browser-snapshot.md#nfl-files`. On the deployed site an NFL 404 says that
   slate isn't there yet ("No main slate yet", "ETR's projections haven't been uploaded. Another slate may be ready."); only the local dev server (`docs/TESTING.md#ui-changes`) shows labelled example data.

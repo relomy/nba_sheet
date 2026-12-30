@@ -1,0 +1,77 @@
+# ETR status file
+
+`etr_status.json` tells a browser when each dataset was last checked against ETR, how the latest attempt went and
+when the next check is due, without the browser knowing the schedule. The pipeline writes it (`config.py:etr_status_path`),
+`snapshot_upload.py` uploads the local file on every run, whether or not anything changed (`docs/browser-snapshot.md#upload`),
+and the Worker serves it at `GET /api/etr-status` behind the same Access check as the data files
+(`docs/deploy-dashboard.md#snapshot-object`). Writing it never changes how often or when ETR is contacted, and a
+failed write (`ETR_STATUS_WRITE_FAILED`) or upload (`UPLOAD_FAILED`) stops nothing else. (`services/etr_status.py`)
+
+## Shape
+
+```json
+{
+  "version": 1,
+  "sources": {
+    "nba": {
+      "checkedAt": "2026-12-12T19:00:00+00:00",
+      "lastResult": "ok",
+      "updatedAt": "2026-12-12T17:30:12+00:00",
+      "checks": "running",
+      "nextCheckAt": "2026-12-12T19:05:00+00:00",
+      "writtenAt": "2026-12-12T19:00:00+00:00",
+      "overdueAt": "2026-12-12T19:20:00+00:00",
+      "changedAt": null
+    }
+  }
+}
+```
+
+`sources` holds `nba`, `main`, `mini` and `showdown`. Any of them may be absent until first reported, and the route
+answers 404 until the first upload. Times are ISO 8601 in UTC, or `null` when unknown; none is ever made up. Compare
+them as instants, not as strings.
+
+| Field | Meaning |
+| --- | --- |
+| `checkedAt` | The last successful check, including one that found nothing newer or no projections posted yet. A failed, skipped or cooldown-blocked attempt never moves it. |
+| `lastResult` | The latest attempt that reached a verdict: `"ok"`, `"failed"`, or `null` for none yet. A skip keeps it. |
+| `updatedAt` | ETR's own update time as of `checkedAt`. `null` for Showdown and when ETR's page gave none. |
+| `checks` | `"running"`: a check is due now or within the schedule. `"paused"`: the ETR cooldown is holding contact after a failure. `"closed"`: outside the check windows. |
+| `nextCheckAt` | When the next check is due; `null` when unknown. |
+| `writtenAt` | When the pipeline last reported this entry. |
+| `overdueAt` | Past this, the pipeline has stopped or a due check is not happening. |
+| `changedAt` | Showdown only: the fetch time of the last fetch whose content differed. `null` for the others. |
+
+## What the browser shows
+
+The first state that applies wins:
+
+1. **Overdue:** now is later than `overdueAt`.
+2. **Failing:** `checks` is `"paused"`, or `lastResult` is `"failed"`.
+3. **Newer version found:** `updatedAt` (Showdown: `changedAt`) is later than the loaded file's time: NBA
+   `source.updatedAt`, NFL `time`.
+4. **Closed:** `checks` is `"closed"`. Show `nextCheckAt`; when it is `null`, "checks resume next game day".
+5. **Up to date.**
+
+Showdown has no ETR update time: its "Changed" time is the earlier of `changedAt` and the file's `time`, since the
+file's can be later than the last real change.
+
+Do not add a grace period to `nextCheckAt`: `overdueAt` already has one.
+
+## Overdue
+
+The cron runs the pipeline at least every 5 minutes all day and refreshes every entry it reports, closed or not.
+`overdueAt` is 20 minutes after the earlier of `writtenAt` and `nextCheckAt`, which covers a slow browser fetch and the
+upload after it. A due time that passes with no attempt, while checks are running, stays in `nextCheckAt`, so a check
+that silently never happens goes overdue too.
+
+## Notes and limits
+
+- NBA `nextCheckAt` is `null` after the last tip until midnight Eastern, and on a day with no games: tomorrow's
+  schedule is not looked up for this.
+- NBA is reported when it is checked, which can be before the run finishes, and the published snapshot can follow up
+  to one upload cycle later. Until then the browser sees a newer version that it cannot load yet.
+- An NFL attempt whose publication fails (a Sheet write, for example) counts as failed.
+- If saving Main or Showdown rows for the dashboard fails (`NFL_SAVE_FAILED`), the status still says `ok` while the
+  data file is behind.
+- NFL `nextCheckAt` is the next window that has not been checked yet, looking past the off-season.

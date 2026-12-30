@@ -94,7 +94,7 @@ class _Attempt:
             return NotPublished()
         if category is not None and not self.lock_held:
             return Failed(category)
-        return LockHeld()
+        return LockHeld(not_published="browser" in self.not_published)
 
 
 class EtrProvider:

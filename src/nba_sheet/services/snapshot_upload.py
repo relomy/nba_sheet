@@ -12,6 +12,9 @@ SNAPSHOT_KEY = "browser_snapshot.json"
 # The Worker's /api/nfl/* routes read these keys too.
 NFL_KEYS = {"Main": "nfl_main.json", "Mini": "nfl_mini.json", "Showdown": "nfl_showdown.json"}
 
+# The Worker's /api/etr-status route reads this key (docs/etr-status.md).
+ETR_STATUS_KEY = "etr_status.json"
+
 logger = logging.getLogger(__name__)
 
 

@@ -23,6 +23,7 @@ from nba_sheet.services.nfl_dashboard import build_nfl_file, rebuild_nfl_file
 from nba_sheet.services.nfl_saved import NflSaved
 from nba_sheet.services.nfl_schedule import Schedule, load_schedule
 from nba_sheet.services.snapshot_upload import (
+    ETR_STATUS_KEY,
     NFL_KEYS,
     SNAPSHOT_KEY,
     ObjectStoreClient,
@@ -74,6 +75,8 @@ def run_cli(
         except Exception as error:
             logger.exception("NFL_FILE_FAILED source=%s", source)
             errors.append(error)
+    # Last, so the data it describes is already there. The pipeline writes it; nothing is built here.
+    targets.append(_Target(ETR_STATUS_KEY, app_config.etr_status_path()))
     errors += _upload(targets, make_client)
     if errors:
         raise errors[0]
@@ -95,11 +98,18 @@ def _present(targets: list[_Target]) -> list[_Target]:
     for target in targets:
         if target.built is not None or target.path.exists():
             present.append(target)
-        elif target.key == SNAPSHOT_KEY:
-            logger.info("SNAPSHOT_UPLOAD_SKIPPED reason=snapshot_missing path=%s", target.path)
         else:
-            logger.info("NFL_UPLOAD_SKIPPED reason=file_missing key=%s path=%s", target.key, target.path)
+            _log_missing(target)
     return present
+
+
+def _log_missing(target: _Target) -> None:
+    if target.key == SNAPSHOT_KEY:
+        logger.info("SNAPSHOT_UPLOAD_SKIPPED reason=snapshot_missing path=%s", target.path)
+    elif target.key == ETR_STATUS_KEY:
+        logger.info("ETR_STATUS_UPLOAD_SKIPPED reason=file_missing path=%s", target.path)
+    else:
+        logger.info("NFL_UPLOAD_SKIPPED reason=file_missing key=%s path=%s", target.key, target.path)
 
 
 def _upload(targets: list[_Target], make_client: Callable[[R2Settings], ObjectStoreClient]) -> list[Exception]:

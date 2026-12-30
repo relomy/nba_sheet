@@ -22,6 +22,7 @@ from nba_sheet.services.etr_cooldown import (
     EtrCooldown,
 )
 from nba_sheet.services.etr_outcome import EtrUpdate, Failed, NotAttempted, record_outcome, warn_unrecorded
+from nba_sheet.services.etr_status import EtrStatus
 from nba_sheet.services.file_handler import read_last_updated
 from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS, EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
@@ -151,6 +152,7 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
         etr_service=etr_service,
         etr_cooldown=etr_cooldown,
         etr_decision=etr_decision,
+        etr_status=EtrStatus(app_config.etr_status_path(), utc_now),
     )
     return PipelineSetup(config=run_config, services=services)
 
@@ -270,12 +272,18 @@ def fetch_etr_update(
     lock_path: str | None = None,
 ) -> EtrUpdate:
     """Contact ETR unless the cooldown forbids it; a skip keeps the previous timestamp."""
+
+    def skip(why: CooldownDecision) -> EtrUpdate:
+        update = _skip_etr_update(services, why, last_updated_etr, logger)
+        services.etr_status.nba(services.etr_cooldown, update)
+        return update
+
     decision = services.etr_decision
     if not decision.allowed:
-        return _skip_etr_update(services, decision, last_updated_etr, logger)
+        return skip(decision)
     lock, denied = _contact_lock(services.etr_cooldown, logger)
     if lock is None:
-        return _skip_etr_update(services, denied, last_updated_etr, logger)
+        return skip(denied)
     with lock:
         hold = services.etr_cooldown.independent_contact_hold()
         if hold is None:
@@ -289,7 +297,8 @@ def fetch_etr_update(
             etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr, now=now)
             record_outcome(services.etr_cooldown, etr_update.outcome, logger)
     if hold is not None:
-        return _skip_etr_update(services, hold, last_updated_etr, logger)
+        return skip(hold)
+    services.etr_status.nba(services.etr_cooldown, etr_update)
     send_etr_alerts(services.etr_cooldown, services.bot, logger)
     return etr_update
 

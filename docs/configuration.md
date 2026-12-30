@@ -90,6 +90,9 @@ files from them (defaults `nfl_main.json`, `nfl_mini.json` and `nfl_showdown.jso
 uploader caches the nflverse schedule it reads kickoff times from (default `nfl_schedule.csv`). Paths are absolute or relative to the repo root.
 (`docs/browser-snapshot.md#nfl-files`; `config.py:nfl_saved_path`, `config.py:nfl_dashboard_path`)
 
+`NBA_SHEET_ETR_STATUS_FILE` overrides where the pipeline writes the ETR status file the uploader publishes (default
+`etr_status.json` in the repo root, git-ignored). (`docs/etr-status.md`; `config.py:etr_status_path`)
+
 **Snapshot upload (R2)**
 
 `snapshot_upload.py` (`docs/browser-snapshot.md#upload`) reads these from the environment or

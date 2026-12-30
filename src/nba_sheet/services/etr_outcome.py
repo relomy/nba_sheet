@@ -38,6 +38,8 @@ class Failed:
 class LockHeld:
     """The browser fallback produced neither projections nor a failure, e.g. another run holds its lock."""
 
+    not_published: bool = False  # the browser did reach ETR's not-published page
+
 
 @dataclass(frozen=True)
 class NotAttempted:

@@ -4,6 +4,7 @@ from types import SimpleNamespace
 
 import pytest
 
+from nba_sheet import config
 from nba_sheet.cli import snapshot_upload
 from tests.snapshot_upload_helpers import SETTINGS, FakeClient, no_schedule
 
@@ -34,6 +35,27 @@ def test_every_run_puts_the_snapshot_bytes_to_the_fixed_key(snapshot_file):
         "ContentType": "application/json",
     }
     assert client.puts == [expected, expected]
+
+
+def test_every_run_uploads_the_etr_status_after_the_data_even_when_nothing_changed(snapshot_file):
+    config.etr_status_path().write_bytes(b'{"version": 1, "sources": {}}\n')
+    client = FakeClient()
+
+    for _ in range(2):
+        snapshot_upload.run_cli([], make_client=lambda settings: client, load_schedule=no_schedule)
+
+    assert [put["Key"] for put in client.puts] == ["browser_snapshot.json", "etr_status.json"] * 2
+    assert client.puts[-1]["Body"] == config.etr_status_path().read_bytes()
+
+
+def test_a_missing_etr_status_is_logged_and_the_snapshot_still_uploads(snapshot_file, caplog):
+    caplog.set_level(logging.INFO)
+    client = FakeClient()
+
+    snapshot_upload.run_cli([], make_client=lambda settings: client, load_schedule=no_schedule)
+
+    assert [put["Key"] for put in client.puts] == ["browser_snapshot.json"]
+    assert f"ETR_STATUS_UPLOAD_SKIPPED reason=file_missing path={config.etr_status_path()}" in caplog.messages
 
 
 def upload_messages(caplog):

@@ -58,16 +58,19 @@ def _page_facts(page: EtrPage, source: str) -> str:
     )
 
 
-def handle_unparsed_page(page: EtrPage, source: str, *, missing_dataset: bool) -> bool:
-    """Log why a page without DraftKings projections failed to parse; True when the fetch may end quietly."""
+def handle_unparsed_page(page: EtrPage, source: str, *, missing_dataset: bool) -> bool | None:
+    """Log why a page without DraftKings projections failed to parse; None when the parse error should raise.
+
+    Otherwise the fetch ends quietly: True when ETR says nothing is published yet, False when the cause is unknown.
+    """
     if EtrParser().is_not_published(page.text):
         logger.info(_page_facts(page, source))
         logger.info("ETR NFL %s projections are not published yet", source)
         return True
     if not missing_dataset:
-        return False
+        return None
     logger.info(_page_facts(page, source))
     if classify_etr_page(page.text) != EtrPageCategory.SIGN_IN_REQUIRED:
-        return False
+        return None
     logger.warning("ETR NFL %s fetch skipped: no DraftKings projections found, cause unknown", source)
-    return True
+    return False
