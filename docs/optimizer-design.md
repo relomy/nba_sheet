@@ -16,7 +16,7 @@ Controls remain keyboard reachable. For the dashboard's visual and layout rules,
 
 `src/nba_sheet/services/implementations/optimizer.py` builds binary player/slot variables. The standard roster has one each at PG, SG, SF, PF, C, G, F, and UTIL; a player can occupy at most one slot; total salary is at most $50,000; each slot is filled exactly; slot eligibility derives from `DK Position`; only players with positive selected metric can fill slots or contribute objective points. Required and ignored player inputs exist, but this first UI uses locks and excludes. The current code has no team or stack rules. Python permits zero-salary players and ignores non-positive point players in roster eligibility, so the browser model must preserve those details.
 
-The browser model uses one binary variable per player/slot pair (equivalent to Python's player/position assignment variables), exact slot sums, a per-player at-most-one sum, and a salary cap. The objective sums the effective projection for selected players. Tie-breaking is solver-dependent; parity is defined by feasibility and objective value, not exact player identity when optima tie.
+The browser model uses one binary variable per player/slot pair, exact slot sums, a per-player at-most-one sum, and a salary cap. Python picks players only, one binary variable each, with a row per set of slots limiting the players who fit nowhere else; that admits the same player sets, and Python seats them into slots after the solve (`optimizer_positions.py`). The objective sums the effective projection for selected players. Tie-breaking is solver-dependent; parity is defined by feasibility and objective value, not exact player identity when optima tie.
 
 ## Verification
 
