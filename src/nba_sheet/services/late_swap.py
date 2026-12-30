@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 from enum import StrEnum
 from typing import cast
 
-from nba_sheet.services.implementations.optimizer_positions import assign_slots
+from nba_sheet.services.implementations.optimizer_positions import assign_slots, eligible_slots
 
 FLEX_PRIORITY = ["UTIL", "G", "F", "PG", "SG", "SF", "PF", "C"]  # most → least flexible
 HARD_SLOTS = {"PG", "SG", "SF", "PF", "C"}
@@ -23,16 +23,6 @@ def _eligible_positions(eligible_str: str) -> list[str]:
     """
     parts = [p.strip().upper() for p in (eligible_str or "").split("/") if p.strip()]
     return [p for p in parts if p]
-
-
-def _can_fill(slot: str, primaries: list[str]) -> bool:
-    if slot in ("PG", "SG", "SF", "PF", "C"):
-        return slot in primaries
-    if slot == "G":
-        return any(p in ("PG", "SG") for p in primaries)
-    if slot == "F":
-        return any(p in ("SF", "PF") for p in primaries)
-    return slot == "UTIL"
 
 
 def _slots_multiset(lineup: Sequence[Mapping[str, object]]) -> list[str]:
@@ -115,9 +105,10 @@ def _can_all_be_seated(players: Sequence[int], fits: list[frozenset[str]], open_
     return len(assign_slots({str(i): fits[i] for i in players}, counts)) == len(players)
 
 
-def _fitting_slots(player: Mapping[str, object], slots: list[str]) -> frozenset[str]:
-    primaries = _primaries_for_player(player)
-    return frozenset(slot for slot in slots if _can_fill(slot, primaries))
+def _fitting_slots(player: Mapping[str, object]) -> frozenset[str]:
+    # A player with no listed eligibility falls back to their current slot, so it may say G or F;
+    # only a primary position opens a slot besides UTIL.
+    return eligible_slots("/".join(p for p in _primaries_for_player(player) if p in HARD_SLOTS))
 
 
 def _filling_order(slots: list[str]) -> list[str]:
@@ -142,14 +133,16 @@ def _choose_seating(
     """Each player's slot by index into `players`; short of them all when they cannot all be seated.
 
     UTIL, then G, then F, each take the latest starter who fits and leaves the others seatable;
-    then C, PF, SF, SG and PG, least flexible first, each take the earliest. Equal start times go
-    to whoever comes first in `players`. `slots` is ordered least to most flexible.
+    then C, PF, SF, SG and PG, least flexible first, each take the earliest. Among equal start times,
+    UTIL, G and F first take whoever fits fewer of G and F, which leaves those slots more choice;
+    remaining ties go to whoever comes first in `players`. `slots` is ordered least to most flexible.
     """
-    fits = [_fitting_slots(p, slots) for p in players]
+    fits = [_fitting_slots(p) for p in players]
     start_times = [_tipoff_key(p, team_tipoffs) for p in players]
-    # Both sorts are stable, so equal start times keep the order of `players`.
+    # Sorts are stable, so ties keep the order of the list being sorted.
     earliest = sorted(range(len(players)), key=start_times.__getitem__)
-    latest = sorted(range(len(players)), key=start_times.__getitem__, reverse=True)
+    fewest_flex_first = sorted(range(len(players)), key=lambda i: len(fits[i] & {"G", "F"}))
+    latest = sorted(fewest_flex_first, key=start_times.__getitem__, reverse=True)
     order_of_filling = _filling_order(slots)
 
     seating: dict[int, str] = {}
@@ -185,7 +178,7 @@ def rebalance_for_late_swap[P: Mapping[str, object]](
 
     try:
         debug_details, _log_position_changes = _late_swap_logging_flags(log_mode)
-        # By name, so that equal tipoffs are broken the same way whatever order the lineup came in.
+        # By name, so that the seating does not depend on the order the lineup came in.
         by_name = sorted(lineup, key=lambda p: str(p.get("Name", "")))
 
         # Determine target slots (same multiset as current lineup), least→most flexible

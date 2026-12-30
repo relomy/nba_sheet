@@ -86,7 +86,7 @@ def test_rebalance_for_late_swap_rejects_invalid_log_mode() -> None:
         rebalance_for_late_swap(lineup, team_tipoffs, log_mode="invalid")
 
 
-def test_rebalance_for_late_swap_returns_original_on_ineligible() -> None:
+def test_rebalance_for_late_swap_reads_an_empty_eligibility_as_the_current_slot() -> None:
     lineup = [
         {"Name": "Player A", "Team": "AAA", "Position": "PG", "Eligible": ""},
     ]
@@ -99,7 +99,7 @@ def test_rebalance_for_late_swap_empty_lineup() -> None:
     assert rebalance_for_late_swap([], {}) == []
 
 
-def test_rebalance_for_late_swap_infeasible_slot_returns_original() -> None:
+def test_rebalance_for_late_swap_infeasible_slot_returns_original(caplog) -> None:
     lineup = [
         {"Name": "Player A", "Team": "AAA", "Position": "PG", "Eligible": "PG"},
         {"Name": "Player B", "Team": "BBB", "Position": "SG", "Eligible": "PG"},
@@ -108,8 +108,36 @@ def test_rebalance_for_late_swap_infeasible_slot_returns_original() -> None:
         "AAA": datetime(2026, 1, 1, 18, 0, tzinfo=UTC),
         "BBB": datetime(2026, 1, 1, 19, 0, tzinfo=UTC),
     }
+    with caplog.at_level(logging.WARNING):
+        result = rebalance_for_late_swap(lineup, team_tipoffs)
+
+    assert result is lineup
+    assert [(r.name, r.levelname, r.getMessage()) for r in caplog.records] == [
+        (
+            "nba_sheet.services.late_swap",
+            "WARNING",
+            (
+                "Late-swap could not seat the lineup; returning original lineup. "
+                "Hint: ensure lineup rows include 'Eligible' or 'DK Position'/'YPosition'."
+            ),
+        )
+    ]
+
+
+def test_rebalance_for_late_swap_breaks_a_start_time_tie_so_g_keeps_a_late_starter() -> None:
+    lineup = [
+        {"Name": "A", "Team": "LATE", "Position": "UTIL", "Eligible": "PG"},
+        {"Name": "B", "Team": "LATE", "Position": "C", "Eligible": "C"},
+        {"Name": "E", "Team": "EARLY", "Position": "G", "Eligible": "PG/C"},
+    ]
+    team_tipoffs = {
+        "EARLY": datetime(2026, 1, 1, 18, 0, tzinfo=UTC),
+        "LATE": datetime(2026, 1, 1, 20, 0, tzinfo=UTC),
+    }
+
     result = rebalance_for_late_swap(lineup, team_tipoffs)
-    assert result == lineup
+
+    assert {p["Name"]: p["Position"] for p in result} == {"A": "G", "B": "UTIL", "E": "C"}
 
 
 def test_rebalance_for_late_swap_locks_tight_pg_slot() -> None:

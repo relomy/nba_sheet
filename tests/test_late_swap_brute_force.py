@@ -35,13 +35,14 @@ def _seatings(players: list[dict], slots: tuple[str, ...] = SLOTS) -> Iterator[d
 def _expected(players: list[dict]) -> dict[str, str]:
     """The seating with the latest starters in UTIL, then G, then F, and the earliest in C, PF, SF, SG, PG.
 
-    A player with no start time counts as early, and equal start times go to the lowest name.
+    A player with no start time counts as early. Among equal start times, UTIL, G and F prefer whoever fits
+    fewer of G and F; remaining ties go to the lowest name.
     """
 
     def start(player: dict) -> float:
         return TIPOFFS[player["Team"]].timestamp() if player["Team"] in TIPOFFS else 0.0
 
-    latest = {p["Name"]: (-start(p), p["Name"]) for p in players}
+    latest = {p["Name"]: (-start(p), _fits(p["Eligible"], "G") + _fits(p["Eligible"], "F"), p["Name"]) for p in players}
     earliest = {p["Name"]: (start(p), p["Name"]) for p in players}
     best = min(
         _seatings(players),
