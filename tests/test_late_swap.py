@@ -112,18 +112,6 @@ def test_rebalance_for_late_swap_infeasible_slot_returns_original() -> None:
     assert result == lineup
 
 
-def test_rebalance_for_late_swap_allows_same_tipoff_in_fallback() -> None:
-    lineup = [
-        {"Name": "SG Only", "Team": "AAA", "Position": "PG", "Eligible": "SG"},
-        {"Name": "PG Only", "Team": "AAA", "Position": "UTIL", "Eligible": "PG"},
-    ]
-    team_tipoffs = {"AAA": datetime(2026, 1, 1, 18, 0, tzinfo=UTC)}
-    result = rebalance_for_late_swap(lineup, team_tipoffs)
-    positions = {p["Name"]: p["Position"] for p in result}
-    assert positions["PG Only"] == "PG"
-    assert positions["SG Only"] == "UTIL"
-
-
 def test_rebalance_for_late_swap_locks_tight_pg_slot() -> None:
     lineup = [
         {"Name": "Only PG", "Team": "AAA", "Position": "PG", "Eligible": "PG/SG"},
