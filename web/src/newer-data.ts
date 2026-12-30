@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { NflFile, NflSource } from "./nfl";
 import type { SlateSnapshot } from "./snapshot";
+import { stopwatch } from "./stopwatch";
 
 /** The shortest time between two checks. */
 export const CHECK_INTERVAL_MS = 60_000;
@@ -57,7 +58,7 @@ export function newerNfl(latest: NflFiles, shown: NflShown): Newer<NflFiles> | n
  * next comes on screen. It only reports what it found: showing it is the caller's choice, and the data it hands over
  * is the data the check fetched.
  */
-export function useNewerData<Shown, Latest, Data = Latest>({ shown, fetchLatest, pick, recheck, now = () => performance.now() }: {
+export function useNewerData<Shown, Latest, Data = Latest>({ shown, fetchLatest, pick, recheck }: {
   /** The published data on screen; null while there is none to compare with, which also stops checking. */
   shown: Shown | null;
   /** What is published now, given what the last check found; null when that can't be told. */
@@ -65,21 +66,20 @@ export function useNewerData<Shown, Latest, Data = Latest>({ shown, fetchLatest,
   pick: (latest: Latest, shown: Shown) => Newer<Data> | null;
   /** Something says newer data exists than is on screen. */
   recheck?: boolean;
-  now?: () => number;
 }): { offer: Data | null; dismiss: () => void; fetched: () => void } {
   const [latest, setLatest] = useState<Latest | null>(null);
   const [dismissed, setDismissed] = useState<ReadonlySet<string>>(new Set());
-  const checkedAt = useRef(-Infinity);
+  const sinceCheck = useRef<() => number>(undefined);
   /** Whether the tab has been away since this data was last fetched or checked. */
   const due = useRef(false);
-  const current = useRef({ shown, fetchLatest, latest, now });
-  current.current = { shown, fetchLatest, latest, now };
+  const current = useRef({ shown, fetchLatest, latest });
+  current.current = { shown, fetchLatest, latest };
 
   const check = useCallback(() => {
-    const { shown, fetchLatest, latest, now } = current.current;
-    if (!due.current || document.visibilityState !== "visible" || shown === null || now() - checkedAt.current < CHECK_INTERVAL_MS) return;
+    const { shown, fetchLatest, latest } = current.current;
+    if (!due.current || document.visibilityState !== "visible" || shown === null || (sinceCheck.current && sinceCheck.current() < CHECK_INTERVAL_MS)) return;
     due.current = false;
-    checkedAt.current = now();
+    sinceCheck.current = stopwatch();
     void fetchLatest(latest).then((found) => { if (found !== null) setLatest(() => found); });
   }, []);
 

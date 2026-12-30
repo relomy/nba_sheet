@@ -95,6 +95,19 @@ describe("ETR freshness on the page", () => {
     expect(reads()).toBe(before + 1);
   });
 
+  it("reads again, without turning amber first, after a sleep that stopped performance.now()", async () => {
+    await start();
+    await show("hidden");
+    const before = reads();
+    vi.setSystemTime(Date.now() + 60 * 60_000);
+
+    routes["/api/etr-status"] = new Promise<Response>(() => {});
+    await show("visible");
+
+    expect(reads()).toBe(before + 1);
+    expect(line().dataset.state).toBe("ok");
+  });
+
   it("opens Slate details on the timeline from the line, from the Players tab too", async () => {
     await start();
     await tab("Players");
@@ -128,11 +141,11 @@ describe("ETR freshness on the page", () => {
     await start();
     await click("NFL");
     await settle();
-    expect(line().textContent).toMatch(/^ETR 11d ago · checked \dm$/);
+    expect(line().textContent).toBe("ETR 11d ago · checks resume 6:30 PM");
 
     await chooseSlate("showdown:BUF@MIA");
     await settle();
-    expect(line().textContent).toMatch(/^Changed 11d ago · checked \d+m$/);
+    expect(line().textContent).toBe("Changed 11d ago · checks resume 6:18 PM");
 
     await act(async () => { fireEvent.click(line()); });
     const open = [...document.querySelectorAll<HTMLDetailsElement>(".nba-details")].find((each) => each.open && !each.closest("[hidden]"))!;

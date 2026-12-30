@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from "react";
 import { checkAnswer } from "./load-failure";
+import { stopwatch } from "./stopwatch";
 
 /** The pipeline's record of its ETR checks, from `/api/etr-status` (docs/etr-status.md). */
 export type EtrSource = "nba" | "main" | "mini" | "showdown";
@@ -57,13 +58,12 @@ export function useEtrStatus(): EtrStatus {
   useEffect(() => {
     let stopped = false;
     let pending = false;
-    let readAt = -Infinity;
+    let sinceRead: (() => number) | undefined;
     const read = async () => {
       // Half the interval, so a timer that fires a little early still reads.
-      if (document.visibilityState !== "visible" || pending || performance.now() - readAt < INTERVAL_MS / 2) return;
+      if (document.visibilityState !== "visible" || pending || (sinceRead && sinceRead() < INTERVAL_MS / 2)) return;
       pending = true;
-      // Not the wall clock, which can be stepped back and would then stop the reads.
-      readAt = performance.now();
+      sinceRead = stopwatch();
       try {
         const response = await fetch("/api/etr-status", { signal: AbortSignal.timeout(10_000) });
         // Nothing has been uploaded yet.

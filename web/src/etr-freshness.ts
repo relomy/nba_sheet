@@ -62,7 +62,7 @@ function resumeAt(at: number, now: number): string {
   const days = daysFrom(now, at);
   if (days > 6) return monthDay.format(at);
   const time = clock.format(at).replace(":00", "");
-  return days > 0 ? `${weekday.format(at)} ${time}` : time;
+  return days !== 0 ? `${weekday.format(at)} ${time}` : time;
 }
 
 const parsed = (time: string | null) => (time === null ? null : Date.parse(time));

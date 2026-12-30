@@ -69,6 +69,7 @@ describe("the freshness line and timeline", () => {
   it("says when checks resume between windows", () => {
     const closed = (nextCheckAt: string | null) => read({ checks: "closed", nextCheckAt, overdueAt: null }).detail;
     expect(closed("2026-12-29T23:00:00Z")).toBe("checks resume 6 PM");
+    expect(closed("2026-12-28T23:00:00Z")).toBe("checks resume Mon 6 PM");
     // Tomorrow is named even when it is under a day off.
     expect(closed("2026-12-30T23:00:00Z")).toBe("checks resume Wed 6 PM");
     expect(closed("2027-01-04T17:30:00Z")).toBe("checks resume Mon 12:30 PM");
