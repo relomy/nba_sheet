@@ -69,6 +69,7 @@ def time_limit(seconds: int) -> Generator[None]:
     try:
         yield
     finally:
+        signal.signal(signal.SIGALRM, signal.SIG_IGN)  # the block is over: an alarm that fires now must do nothing
         signal.alarm(0)
         signal.signal(signal.SIGALRM, previous)
 

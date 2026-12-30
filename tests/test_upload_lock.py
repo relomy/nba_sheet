@@ -74,3 +74,20 @@ def test_the_time_limit_interrupts_a_blocked_call_and_restores_the_signal_handle
         threading.Event().wait(10)
 
     assert signal.getsignal(signal.SIGALRM) is before
+
+
+def test_an_alarm_that_fires_as_the_block_ends_neither_raises_nor_leaves_the_handler(monkeypatch):
+    before = signal.getsignal(signal.SIGALRM)
+    real_alarm = signal.alarm
+
+    def alarm_that_fires_just_before_it_is_cancelled(seconds):
+        if seconds == 0:
+            signal.raise_signal(signal.SIGALRM)
+        return real_alarm(seconds)
+
+    monkeypatch.setattr(signal, "alarm", alarm_that_fires_just_before_it_is_cancelled)
+
+    with time_limit(100):
+        pass
+
+    assert signal.getsignal(signal.SIGALRM) is before
