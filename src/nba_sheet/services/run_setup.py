@@ -226,7 +226,7 @@ def login_etr(
     terminal = _login_terminal_category(service)
     if terminal is not None:
         record_outcome(cooldown, Failed(terminal), logger)
-        return service, SignInBlocked(False, terminal, cooldown.peek().until)
+        return service, SignInBlocked(False, terminal, cooldown.next_contact().decision.until)
     warn_unrecorded(cooldown.record_login_failure(), "login outcome", logger)
     return service, decision
 

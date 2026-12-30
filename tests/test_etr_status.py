@@ -176,12 +176,13 @@ def test_a_block_at_sign_in_is_a_failed_check(pi, category):
     assert (pi.entry()["lastResult"], pi.time("checkedAt")) == ("failed", NOW)
 
 
+@pytest.mark.parametrize("sign_in_block", [None, "rate_limited"], ids=["signed in", "blocked sign-in"])
 @pytest.mark.parametrize("day", ["slate", "off-day", "schedule down"])
-def test_reporting_adds_no_schedule_lookup(pi, day):
+def test_reporting_adds_no_schedule_lookup(pi, day, sign_in_block):
     pi.schedule_down = day == "schedule down"
     pi.window = SLATE if day == "slate" else None
 
-    pi.run()
+    pi.run(sign_in_block=sign_in_block)
 
     assert pi.lookups == [NOW]
 
