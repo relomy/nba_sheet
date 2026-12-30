@@ -204,7 +204,7 @@ class Optimizer:
     def _solve_tie_broken(self, diversity_rows: list[DiversityRow], *, log_non_optimal: bool) -> LineupResult | None:
         """Best score, then highest total salary, then the lineup holding the lowest player IDs.
 
-        Each stage is a separate solve that pins the earlier stages' result, so the score
+        Each stage solves separately and keeps the earlier stages' result, so the score
         objective is never perturbed by the tie-breaks. A stage that fails keeps the lineup
         from the stage before it.
         """
