@@ -82,6 +82,10 @@ def _skip_nfl_projections(_services: Services, _now: datetime) -> None:
     return None
 
 
+def _skip_nfl_status(_services: Services) -> None:
+    return None
+
+
 class PipelineDeps(NamedTuple):
     """Callable bundle used to assemble pipeline behavior."""
 
@@ -128,6 +132,7 @@ class PipelineDeps(NamedTuple):
     topn_notification_state_store: TopNNotificationStateStore
     clock: Now  # the entry point's clock; run_pipeline reads it once and passes the value down
     write_nfl_projections: Callable[[Services, datetime], None] = _skip_nfl_projections
+    report_nfl_status: Callable[[Services], None] = _skip_nfl_status  # never raises, never contacts ETR
 
 
 def _etr_timestamp_to_save(
@@ -153,6 +158,8 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     if not should_run:
         _write_nfl_projections(deps, services, now)
         return
+    # The NFL step runs after the solve, which can take long enough for its status entries to go overdue.
+    deps.report_nfl_status(services)
 
     data_dict, etr_all_dict, etr_data_available, last_updated_on_etr = deps.fetch_etr_data(
         check,

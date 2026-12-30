@@ -300,6 +300,12 @@ def _unclaimed_window(eastern: datetime, state: NflState) -> tuple[str, str] | N
     )
 
 
+def report_nfl_status(services: Services, *, state: NflState | None = None) -> None:
+    """Rewrite the NFL status entries without checking anything, so a long lineup solve cannot make them overdue."""
+    state = state or NflState(config.etr_cooldown_path(), browser_login.LOCK_PATH)
+    services.etr_status.report_nfl(services.etr_cooldown, state, [])
+
+
 def publish_nfl_projections(services: Services, now: datetime, *, state: NflState | None = None) -> None:
     """Check the open window, if any, then report every NFL source's status, also after an error."""
     state = state or NflState(config.etr_cooldown_path(), browser_login.LOCK_PATH)
