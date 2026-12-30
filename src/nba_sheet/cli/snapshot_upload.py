@@ -51,6 +51,7 @@ def run_cli(
     make_client: Callable[[R2Settings], ObjectStoreClient] = r2_client,
     build_nfl: Callable[[NflSaved], str] | None = None,
     load_schedule: Callable[[Path, datetime], Schedule | None] = load_schedule,
+    time_limit_seconds: int = TIME_LIMIT_SECONDS,
 ) -> None:
     """Every file is built and uploaded even when another fails; the first error is then re-raised.
 
@@ -62,7 +63,7 @@ def run_cli(
     parser.add_argument("--requested", action="store_true", help="started by a pipeline run, not the schedule")
     trigger = "requested" if parser.parse_args(argv).requested else "scheduled"
     try:
-        with upload_slot():
+        with upload_slot(time_limit_seconds):
             logger.info("UPLOAD_STARTED trigger=%s", trigger)
             _upload_all(make_client, build_nfl, load_schedule)
     except UploadCoalesced:

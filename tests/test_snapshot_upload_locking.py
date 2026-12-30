@@ -63,14 +63,20 @@ def test_a_third_upload_exits_without_uploading_and_counts_as_success(caplog):
     waiting.close()
 
 
-def test_reaching_the_time_limit_ends_the_upload_and_frees_the_locks(monkeypatch, caplog):
-    real = upload_lock.upload_slot
-    monkeypatch.setattr(snapshot_upload, "upload_slot", lambda: real(1))
-    never = threading.Event()
-    monkeypatch.setattr(snapshot_upload, "rebuild_browser_snapshot", lambda *_: never.wait(10))
+class _HangingClient:
+    """A storage client whose upload never finishes."""
+
+    def put_object(self, **_kwargs):
+        threading.Event().wait(10)
+
+
+def test_reaching_the_time_limit_ends_the_upload_and_frees_the_locks(caplog):
+    config.etr_status_path().write_bytes(b"data")
 
     with pytest.raises(TimeoutError):
-        _run(FakeClient())
+        snapshot_upload.run_cli(
+            [], make_client=lambda settings: _HangingClient(), load_schedule=no_schedule, time_limit_seconds=1
+        )
 
     assert "UPLOAD_TIMEOUT" in caplog.text
     assert not lock_is_held(WAITING) and not lock_is_held(RUNNING)
