@@ -2,6 +2,8 @@
 
 import subprocess
 import sys
+import threading
+import types
 
 from nba_sheet import config
 from nba_sheet.services import upload_request
@@ -14,6 +16,7 @@ def _spy(monkeypatch, error=None):
         if error:
             raise error
         started.append((command, kwargs))
+        return types.SimpleNamespace(wait=lambda: 0)
 
     monkeypatch.setattr(subprocess, "Popen", popen)
     return started
@@ -48,3 +51,18 @@ def test_a_failed_start_is_logged_not_raised(monkeypatch, caplog):
     upload_request.request_upload()
 
     assert "UPLOAD_REQUEST_START_FAILED" in caplog.text
+
+
+def test_the_started_process_is_waited_for_in_the_background_so_it_leaves_no_zombie(monkeypatch):
+    monkeypatch.setenv("NBA_SHEET_REQUEST_UPLOADS", "1")
+    reaped = threading.Event()
+
+    class Child:
+        def wait(self):
+            reaped.set()
+
+    monkeypatch.setattr(subprocess, "Popen", lambda *_args, **_kwargs: Child())
+
+    upload_request.request_upload()
+
+    assert reaped.wait(10)

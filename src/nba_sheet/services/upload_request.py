@@ -6,6 +6,7 @@ import logging
 import os
 import subprocess
 import sys
+import threading
 
 from nba_sheet import config as app_config
 
@@ -23,7 +24,7 @@ def request_upload() -> None:
     if os.getenv(ENABLED_VARIABLE, "").strip().lower() not in _ON:
         return
     try:
-        subprocess.Popen(
+        child = subprocess.Popen(
             [sys.executable, str(app_config.repo_file("snapshot_upload.py")), "--requested"],
             cwd=app_config.repo_file("."),
             stdin=subprocess.DEVNULL,
@@ -34,3 +35,6 @@ def request_upload() -> None:
         )
     except Exception:
         logger.exception("UPLOAD_REQUEST_START_FAILED")
+        return
+    # Reap the child when it ends, so a long-lived scheduler keeps no zombie; this never delays the caller.
+    threading.Thread(target=child.wait, daemon=True).start()
