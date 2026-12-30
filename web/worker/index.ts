@@ -13,6 +13,7 @@ const OBJECT_KEYS: Record<string, string> = {
   "/api/nfl/main": "nfl_main.json",
   "/api/nfl/mini": "nfl_mini.json",
   "/api/nfl/showdown": "nfl_showdown.json",
+  "/api/etr-status": "etr_status.json",
 };
 
 type KeysFor = (teamDomain: string) => JWTVerifyGetKey;

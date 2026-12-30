@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from nba_sheet import config
-from nba_sheet.services import etr_nfl
+from nba_sheet.services import etr_nfl, etr_nfl_windows
 from nba_sheet.services.etr_cooldown import EtrCooldown
 from tests.etr_nfl_helpers import HTML, SHOWDOWN_HTML, mini_list, mini_row
 
@@ -30,7 +30,7 @@ def services_for(nfl_state, html, at):
 
 def claim_main_and_showdown(nfl_state, at):
     """The Main or Showdown window already open was attempted when it started; it comes before Mini's."""
-    opened = etr_nfl._scheduled_source(at)
+    opened = etr_nfl_windows._scheduled_source(at)
     if opened:
         nfl_state.claim_window(opened[1], opened[0])
 
@@ -211,14 +211,14 @@ def test_a_failed_mini_save_raises_and_keeps_the_last_saved_file(nfl_state):
 def test_a_mini_start_does_not_close_the_main_window_that_was_open(day, hour, minute, main_window):
     at = datetime(2026, 12, day, hour, minute, tzinfo=EASTERN)
 
-    assert etr_nfl._scheduled_source(at) == ("Main", main_window)
-    assert [source for source, _ in etr_nfl._open_windows(at)] == ["Main", "Mini"]
+    assert etr_nfl_windows._scheduled_source(at) == ("Main", main_window)
+    assert [source for source, _ in etr_nfl_windows.open_windows(at)] == ["Main", "Mini"]
 
 
 def test_open_windows_are_ordered_by_start_not_by_source_name(monkeypatch):
-    monkeypatch.setattr(etr_nfl, "_MAIN_WINDOWS", ((),) * 7)
+    monkeypatch.setattr(etr_nfl_windows, "_MAIN_WINDOWS", ((),) * 7)
 
-    assert [source for source, _ in etr_nfl._open_windows(SATURDAY)] == ["Showdown", "Mini"]
+    assert [source for source, _ in etr_nfl_windows.open_windows(SATURDAY)] == ["Showdown", "Mini"]
 
 
 def test_an_unknown_source_raises_before_the_page_is_requested():
@@ -234,8 +234,8 @@ def test_a_mini_window_closes_when_the_next_window_of_any_source_starts():
     before = datetime(2026, 12, 27, 12, 44, tzinfo=EASTERN)
     after = datetime(2026, 12, 27, 12, 45, tzinfo=EASTERN)
 
-    assert ("Mini", "2026-12-27T12:20:00-05:00") in etr_nfl._open_windows(before)
-    assert [source for source, _ in etr_nfl._open_windows(after)] == ["Main"]
+    assert ("Mini", "2026-12-27T12:20:00-05:00") in etr_nfl_windows.open_windows(before)
+    assert [source for source, _ in etr_nfl_windows.open_windows(after)] == ["Main"]
 
 
 def test_a_main_window_held_past_a_mini_start_is_still_fetched_and_mini_follows(nfl_state):

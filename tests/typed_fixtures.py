@@ -2,10 +2,14 @@ from __future__ import annotations
 
 from contextlib import nullcontext
 from datetime import UTC, datetime
+from functools import partial
 from typing import Any, cast
 
+from nba_sheet import clock, config
 from nba_sheet.services.etr_cooldown import CooldownDecision
+from nba_sheet.services.etr_next_contact import NextContact
 from nba_sheet.services.etr_outcome import Delivered, EtrUpdate, Failed
+from nba_sheet.services.etr_status import EtrStatus
 from nba_sheet.services.notification_settings import NotificationSettings
 from nba_sheet.services.opto_comparison import compare_optos
 from nba_sheet.services.pipeline_types import RunConfig, Services, UpdateCheck
@@ -58,6 +62,9 @@ class NullCooldown:
     def independent_contact_hold(self) -> None:
         return None
 
+    def next_contact(self) -> NextContact:
+        return NextContact(CooldownDecision(True), None, False)
+
     def record_success(self) -> bool:
         return True
 
@@ -84,6 +91,7 @@ def services(**overrides: Any) -> Services:
         "etr_service": None,
         "etr_cooldown": NullCooldown(),
         "etr_decision": CooldownDecision(True),
+        "etr_status": EtrStatus(config.etr_status_path(), partial(clock.now, UTC)),
     }
     return Services(**{**values, **overrides})
 

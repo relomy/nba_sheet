@@ -5,7 +5,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from nba_sheet.pipeline import run_pipeline
-from nba_sheet.services import etr_nfl
+from nba_sheet.services import etr_nfl, etr_nfl_windows
 from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.implementations.etr_service import EtrService
 from tests.etr_nfl_helpers import HTML, NOW, SHOWDOWN_HTML, SHOWDOWN_NOW, showdown_html, showdown_rows
@@ -106,7 +106,7 @@ def test_main_skip_reason_is_logged(nfl_state, caplog):
 
 
 def _showdown_starts(minutes):
-    opened = [etr_nfl._scheduled_source(minute) for minute in minutes]
+    opened = [etr_nfl_windows._scheduled_source(minute) for minute in minutes]
     keys = dict.fromkeys(window for source, window in filter(None, opened) if source == "Showdown")
     return [f"{datetime.fromisoformat(key):%H:%M}" for key in keys]
 
@@ -127,8 +127,8 @@ def test_showdown_windows_for_each_day_of_the_week(day, hours):
 @pytest.mark.parametrize("day", range(21, 28))
 def test_no_showdown_window_is_hidden_by_a_main_window(day):
     date = datetime(2026, 12, day, tzinfo=ZoneInfo("America/New_York"))
-    for scheduled in etr_nfl._SHOWDOWN_WINDOWS[date.weekday()]:
-        source = etr_nfl._scheduled_source(date.replace(hour=scheduled.hour, minute=scheduled.minute))
+    for scheduled in etr_nfl_windows._SHOWDOWN_WINDOWS[date.weekday()]:
+        source = etr_nfl_windows._scheduled_source(date.replace(hour=scheduled.hour, minute=scheduled.minute))
         assert source is not None
         assert source[0] == "Showdown"
 
@@ -178,7 +178,7 @@ def test_showdown_windows_follow_eastern_time_across_dst():
     eastern = ZoneInfo("America/New_York")
     # 19:30 EDT (UTC-4) and 19:30 EST (UTC-5) are both windows
     for when in (datetime(2026, 9, 10, 23, 31, tzinfo=UTC), datetime(2026, 12, 18, 0, 31, tzinfo=UTC)):
-        source = etr_nfl._scheduled_source(when.astimezone(eastern))
+        source = etr_nfl_windows._scheduled_source(when.astimezone(eastern))
         assert source is not None
         assert source[1][11:16] == "19:30"
 
@@ -252,7 +252,7 @@ def test_showdown_terminal_response_starts_shared_cooldown(nfl_state, status, bo
 
 def test_main_wins_when_both_sources_are_eligible(nfl_state, monkeypatch):
     saturday_main = NOW.replace(day=19, hour=10, minute=1)
-    monkeypatch.setattr(etr_nfl, "_SHOWDOWN_WINDOWS", ((),) * 5 + ((etr_nfl.time(10),), ()))
+    monkeypatch.setattr(etr_nfl_windows, "_SHOWDOWN_WINDOWS", ((),) * 5 + ((etr_nfl_windows.time(10),), ()))
     services = _showdown_services(nfl_state, HTML)
 
     etr_nfl.publish_nfl_projections(services, saturday_main, state=nfl_state)

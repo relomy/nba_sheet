@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any, cast
@@ -22,6 +23,7 @@ from nba_sheet.services.etr_cooldown import (
     EtrCooldown,
 )
 from nba_sheet.services.etr_outcome import EtrUpdate, Failed, NotAttempted, record_outcome, warn_unrecorded
+from nba_sheet.services.etr_status import EtrStatus
 from nba_sheet.services.file_handler import read_last_updated
 from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS, EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
@@ -151,6 +153,7 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
         etr_service=etr_service,
         etr_cooldown=etr_cooldown,
         etr_decision=etr_decision,
+        etr_status=EtrStatus(app_config.etr_status_path(), utc_now),
     )
     return PipelineSetup(config=run_config, services=services)
 
@@ -171,6 +174,18 @@ def _check_flabs_metadata(
     metadata = flabs_update.metadata
     logger.info(f"Metadata received: {metadata}")
     return metadata, cast(datetime, flabs_update.updated_at), flabs_update.changed
+
+
+@dataclass(frozen=True)
+class SignInBlocked(CooldownDecision):
+    """This run's sign-in drew a block page or a 429: the fetch is skipped, but the attempt failed."""
+
+
+def _reported(why: CooldownDecision, update: EtrUpdate) -> EtrUpdate:
+    """The skip as the status file should see it."""
+    if isinstance(why, SignInBlocked):
+        return replace(update, outcome=Failed(cast(str, why.category)))
+    return update
 
 
 def _try_login(service: EtrService, logger: logging.Logger) -> bool:
@@ -211,7 +226,7 @@ def login_etr(
     terminal = _login_terminal_category(service)
     if terminal is not None:
         record_outcome(cooldown, Failed(terminal), logger)
-        return service, CooldownDecision(False, terminal, cooldown.peek().until)
+        return service, SignInBlocked(False, terminal, cooldown.next_contact().decision.until)
     warn_unrecorded(cooldown.record_login_failure(), "login outcome", logger)
     return service, decision
 
@@ -270,12 +285,18 @@ def fetch_etr_update(
     lock_path: str | None = None,
 ) -> EtrUpdate:
     """Contact ETR unless the cooldown forbids it; a skip keeps the previous timestamp."""
+
+    def skip(why: CooldownDecision) -> EtrUpdate:
+        update = _skip_etr_update(services, why, last_updated_etr, logger)
+        services.etr_status.report_nba(services.etr_cooldown, _reported(why, update))
+        return update
+
     decision = services.etr_decision
     if not decision.allowed:
-        return _skip_etr_update(services, decision, last_updated_etr, logger)
+        return skip(decision)
     lock, denied = _contact_lock(services.etr_cooldown, logger)
     if lock is None:
-        return _skip_etr_update(services, denied, last_updated_etr, logger)
+        return skip(denied)
     with lock:
         hold = services.etr_cooldown.independent_contact_hold()
         if hold is None:
@@ -289,7 +310,8 @@ def fetch_etr_update(
             etr_update = etr_provider.check_update(previous_updated_at=last_updated_etr, now=now)
             record_outcome(services.etr_cooldown, etr_update.outcome, logger)
     if hold is not None:
-        return _skip_etr_update(services, hold, last_updated_etr, logger)
+        return skip(hold)
+    services.etr_status.report_nba(services.etr_cooldown, etr_update)
     send_etr_alerts(services.etr_cooldown, services.bot, logger)
     return etr_update
 

@@ -275,6 +275,11 @@ def etr_cooldown_path() -> Path:
     return _path_from_env("NBA_SHEET_ETR_COOLDOWN_FILE", repo_file("etr_cooldown.json"))
 
 
+def etr_status_path() -> Path:
+    """The ETR status file the pipeline writes and the uploader publishes (docs/etr-status.md)."""
+    return _path_from_env("NBA_SHEET_ETR_STATUS_FILE", repo_file("etr_status.json"))
+
+
 def etr_sign_ins_path() -> Path:
     return _path_from_env("NBA_SHEET_ETR_SIGN_INS_FILE", repo_file("etr_sign_ins.json"))
 

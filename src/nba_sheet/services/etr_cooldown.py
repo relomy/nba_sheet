@@ -11,6 +11,7 @@ from typing import IO, Any
 
 from nba_sheet.clock import Now
 from nba_sheet.services.etr_cooldown_state import STATE_VERSION, CooldownState
+from nba_sheet.services.etr_next_contact import NextContact
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.implementations.etr.browser_login import acquire_lock
 from nba_sheet.services.implementations.etr.classifier import TERMINAL_CATEGORIES, EtrPageCategory
@@ -315,10 +316,13 @@ class EtrCooldown:
         window, known = self._window(now)
         return self._decision(self._load(), now, window, known)
 
-    def contact_hold_active(self) -> bool:
-        """Check the persisted failure hold for independently scheduled NFL requests."""
+    def contact_hold_until(self) -> datetime | None:
+        """The end of the persisted failure hold, while it lasts: independently scheduled NFL requests wait for it."""
         until = self._load().do_not_contact_before
-        return until is not None and self._clock() < until
+        return until if until is not None and self._clock() < until else None
+
+    def contact_hold_active(self) -> bool:
+        return self.contact_hold_until() is not None
 
     def independent_contact_hold(self) -> CooldownDecision | None:
         """Return any active NFL hold."""
@@ -331,6 +335,19 @@ class EtrCooldown:
         if until is None or self._clock() >= until or state.last_category not in TERMINAL_CATEGORIES:
             return None
         return CooldownDecision(False, state.last_category, until)
+
+    def next_contact(self) -> NextContact:
+        """For the status file: unlike `peek`, reuses this run's schedule lookup."""
+        now = self._clock()
+        window, known = self._window(now)
+        state = self._load()
+        decision = self._decision(state, now, window, known)
+        hold = _stored_resume(state, now, window, known)
+        if decision.category in (AFTER_LAST_TIP, NBA_SCHEDULE):
+            at = decision.until
+        else:
+            at = _resume_after_release(state, now, window, known)
+        return NextContact(decision, at, hold is not None and now < hold)
 
     def contact_lock(self, *, wait_seconds: float = 0) -> IO[Any] | None:
         """Lock account contact and cooldown writes."""

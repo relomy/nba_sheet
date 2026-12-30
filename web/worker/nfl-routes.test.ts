@@ -9,6 +9,7 @@ const ROUTES = [
   ["/api/nfl/main", "nfl_main.json"],
   ["/api/nfl/mini", "nfl_mini.json"],
   ["/api/nfl/showdown", "nfl_showdown.json"],
+  ["/api/etr-status", "etr_status.json"],
 ] as const;
 
 let signingKey: CryptoKey;

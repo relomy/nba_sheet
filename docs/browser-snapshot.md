@@ -190,10 +190,11 @@ pipeline nor `the_scheduler.py` runs it. Each run first rebuilds the snapshot fr
 `run_results.json` (no ETR, FantasyLabs, Sheet, Discord or optimizer), so a deploy that changes the builder shows up on
 the next run with no new ETR data. It also builds the three [NFL files](#nfl-files). It then puts each local file's exact
 bytes to its R2 object (`browser_snapshot.json`, `nfl_main.json`, `nfl_mini.json`, `nfl_showdown.json`) as `application/json`,
-overwriting it, whether or not the file changed.
+overwriting it, whether or not the file changed. Last comes `etr_status.json` (`docs/etr-status.md`), which the
+pipeline writes and the uploader only copies; missing, it logs `ETR_STATUS_UPLOAD_SKIPPED reason=file_missing`.
 (`services/snapshot_upload.py:upload_snapshot`)
 
-It uploads whichever of the four files exist. A missing file is logged (`SNAPSHOT_UPLOAD_SKIPPED
+It uploads whichever of the four data files exist. A missing file is logged (`SNAPSHOT_UPLOAD_SKIPPED
 reason=snapshot_missing` for the snapshot, `NFL_UPLOAD_SKIPPED reason=file_missing` for an NFL file) and stops
 nothing else; with an `R2_*` setting unset or blank (`docs/configuration.md`) it logs
 `reason=r2_settings_unset`, uploads nothing and exits 0. A file that can't be built is logged

@@ -12,6 +12,7 @@ if TYPE_CHECKING:
 
     from nba_sheet.services.dfs_sheet_service import DfsSheetService
     from nba_sheet.services.etr_cooldown import EtrCooldown
+    from nba_sheet.services.etr_status import EtrStatus
     from nba_sheet.services.implementations.etr_service import EtrService
     from nba_sheet.services.implementations.flabs_service import FlabsService
     from nba_sheet.services.providers.models import ProviderFetchResult
@@ -47,6 +48,7 @@ class Services:
     etr_service: EtrService
     etr_cooldown: EtrCooldown
     etr_decision: CooldownDecision
+    etr_status: EtrStatus
 
 
 @dataclass(frozen=True)

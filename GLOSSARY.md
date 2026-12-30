@@ -61,6 +61,12 @@ The span from 60 min before the day's first tip until its last tip (Eastern slat
 **Pre-tip attempt**:
 The one ETR attempt per slate allowed in the 15 min before first tip, which overrides the minimum fetch interval and cooldowns for failures other than an account block or rate limit. A run that skips ETR because another browser login holds the lock does not use it up. Its marker is `pre_tip_attempt_slate` in `etr_cooldown.json`.
 
+**ETR check**:
+One attempt to learn whether ETR has newer projections for a dataset (NBA, or NFL Main, Mini or Showdown). It succeeds even when nothing is newer or nothing is posted yet; a skip is not a check. The status file (`docs/etr-status.md`) records it.
+
+**Check state**:
+Where a dataset's checks stand: **running** (due now or within the schedule), **paused** (the ETR cooldown holds contact after a failure) or **closed** (outside the check windows).
+
 **Alert marker**:
 A field in `etr_cooldown.json` that records an ETR Discord alert already sent (`alerted`, `stale_alerted_slate`, `failing_alerted_slate`), so each alert is sent once per slate. A recovery clears the markers, including a run whose projections came from the browser fallback (the cooldown stays).
 

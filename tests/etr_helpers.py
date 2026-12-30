@@ -13,6 +13,10 @@ PROJECTION_HTML = """
 T0 = datetime(2026, 12, 12, 12, 0, tzinfo=UTC)
 PREVIOUS = datetime(2026, 12, 11, 1, 34, tzinfo=UTC)
 SIGN_IN = "<html>wp-login</html>"
+# ETR's message-only page before the day's projections are posted.
+NOT_PUBLISHED = """
+<script>window.PROJECTION_DATASET_1 = JSON.parse(`{"rows":[{"message":"NBA DFS Projections will release at 12 PM EST"}]}`)</script>
+"""
 
 
 class StubEtrService:
