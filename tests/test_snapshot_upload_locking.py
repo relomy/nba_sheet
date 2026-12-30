@@ -1,6 +1,7 @@
 """Uploads share a running lock and one waiting place, and an upload ends at its time limit."""
 
 import logging
+import signal
 import threading
 import time
 
@@ -66,17 +67,39 @@ def test_a_third_upload_exits_without_uploading_and_counts_as_success(caplog):
 class _HangingClient:
     """A storage client whose upload never finishes."""
 
-    def put_object(self, **_kwargs):
+    def __init__(self):
+        self.attempted = []
+
+    def put_object(self, **kwargs):
+        self.attempted.append(kwargs["Key"])
         threading.Event().wait(10)
 
 
-def test_reaching_the_time_limit_ends_the_upload_and_frees_the_locks(caplog):
+def test_reaching_the_time_limit_ends_the_upload_and_frees_the_locks(monkeypatch, tmp_path, caplog):
+    snapshot = tmp_path / "snapshot.json"
+    snapshot.write_bytes(b"snapshot")
+    monkeypatch.setenv("NBA_SHEET_BROWSER_SNAPSHOT_FILE", str(snapshot))
     config.etr_status_path().write_bytes(b"data")
+    client = _HangingClient()
 
     with pytest.raises(TimeoutError):
         snapshot_upload.run_cli(
-            [], make_client=lambda settings: _HangingClient(), load_schedule=no_schedule, time_limit_seconds=1
+            [], make_client=lambda settings: client, load_schedule=no_schedule, time_limit_seconds=1
         )
 
+    assert client.attempted == ["browser_snapshot.json"]  # the limit ends the run, not just the file in hand
     assert "UPLOAD_TIMEOUT trigger=scheduled limit=1s" in caplog.messages
     assert not lock_is_held(WAITING) and not lock_is_held(RUNNING)
+
+
+def test_an_upload_is_limited_to_120_seconds_by_default():
+    config.etr_status_path().write_bytes(b"data")
+    remaining = []
+
+    class Client:
+        def put_object(self, **_kwargs):
+            remaining.append(signal.getitimer(signal.ITIMER_REAL)[0])
+
+    _run(Client())
+
+    assert len(remaining) == 1 and 110 < remaining[0] <= 120

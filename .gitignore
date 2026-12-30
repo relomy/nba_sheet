@@ -57,6 +57,10 @@ etr_browser_profile/
 /cookies_*.lock
 /etr_*.lock
 /snapshot_upload.*.lock
+
+# Temporary files of the atomic writes, left when a process is killed mid-write
+*.tmp
+.cookies*.pkl.*
 .claude/
 !web/fixtures/synthetic-nfl-main.json
 !web/fixtures/synthetic-nfl-mini.json

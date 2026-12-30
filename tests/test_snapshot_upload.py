@@ -1,11 +1,13 @@
 import logging
 import sys
+from datetime import UTC, datetime
 from types import SimpleNamespace
 
 import pytest
 
 from nba_sheet import config
 from nba_sheet.cli import snapshot_upload
+from nba_sheet.services.nfl_saved import save_nfl_rows
 from tests.snapshot_upload_helpers import SETTINGS, FakeClient, no_schedule
 
 pytestmark = pytest.mark.usefixtures("hermetic_entry_point")
@@ -56,6 +58,37 @@ def test_a_missing_etr_status_is_logged_and_the_snapshot_still_uploads(snapshot_
 
     assert [put["Key"] for put in client.puts] == ["browser_snapshot.json"]
     assert f"ETR_STATUS_UPLOAD_SKIPPED reason=file_missing path={config.etr_status_path()}" in caplog.messages
+
+
+def test_the_etr_status_is_read_before_the_files_are_built_so_it_is_never_newer_than_them(snapshot_file):
+    config.etr_status_path().write_bytes(b"before the build")
+    save_nfl_rows(config.nfl_saved_path("Main"), "Main", datetime(2026, 12, 18, tzinfo=UTC), [{"player": "x"}])
+    client = FakeClient()
+
+    def build_nfl_while_the_pipeline_saves(_saved):
+        config.etr_status_path().write_bytes(b"saved during the build")
+        return "{}\n"
+
+    snapshot_upload.run_cli(
+        [], make_client=lambda settings: client, build_nfl=build_nfl_while_the_pipeline_saves, load_schedule=no_schedule
+    )
+
+    assert [(put["Key"], put["Body"]) for put in client.puts] == [
+        ("browser_snapshot.json", SNAPSHOT_BYTES),
+        ("nfl_main.json", b"{}\n"),
+        ("etr_status.json", b"before the build"),
+    ]
+
+
+def test_an_unreadable_etr_status_fails_the_run_after_the_other_files_upload(snapshot_file, caplog):
+    config.etr_status_path().mkdir()
+    client = FakeClient()
+
+    with pytest.raises(IsADirectoryError):
+        snapshot_upload.run_cli([], make_client=lambda settings: client, load_schedule=no_schedule)
+
+    assert [put["Key"] for put in client.puts] == ["browser_snapshot.json"]
+    assert f"ETR_STATUS_READ_FAILED path={config.etr_status_path()}" in caplog.messages
 
 
 def upload_messages(caplog):

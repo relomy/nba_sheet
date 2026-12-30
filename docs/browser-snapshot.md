@@ -185,13 +185,17 @@ copy, and with none the files are built without kickoffs. A schedule failure nev
 
 ## Upload
 
-`snapshot_upload.py` is a standalone command with its own cron line; neither the
-pipeline nor `the_scheduler.py` runs it. Each run first rebuilds the snapshot from
+`snapshot_upload.py` has its own cron line. With `NBA_SHEET_REQUEST_UPLOADS` on, a pipeline run with something new
+also starts it, detached; its errors then go to `snapshot_upload.log` in the logs folder. One upload runs
+and one waits; a further one logs `UPLOAD_COALESCED` and exits 0. One still going after 120 seconds, the wait
+included, logs `UPLOAD_TIMEOUT` and fails. (`services/upload_lock.py`)
+
+Each run first rebuilds the snapshot from
 `run_results.json` (no ETR, FantasyLabs, Sheet, Discord or optimizer), so a deploy that changes the builder shows up on
 the next run with no new ETR data. It also builds the three [NFL files](#nfl-files). It then puts each local file's exact
 bytes to its R2 object (`browser_snapshot.json`, `nfl_main.json`, `nfl_mini.json`, `nfl_showdown.json`) as `application/json`,
 overwriting it, whether or not the file changed. Last comes `etr_status.json` (`docs/etr-status.md`), which the
-pipeline writes and the uploader only copies; missing, it logs `ETR_STATUS_UPLOAD_SKIPPED reason=file_missing`.
+pipeline writes and the uploader only copies, as read before any build so it is never newer than the files; missing, it logs `ETR_STATUS_UPLOAD_SKIPPED reason=file_missing`.
 (`services/snapshot_upload.py:upload_snapshot`)
 
 It uploads whichever of the four data files exist. A missing file is logged (`SNAPSHOT_UPLOAD_SKIPPED

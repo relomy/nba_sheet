@@ -93,6 +93,14 @@ uploader caches the nflverse schedule it reads kickoff times from (default `nfl_
 `NBA_SHEET_ETR_STATUS_FILE` overrides where the pipeline writes the ETR status file the uploader publishes (default
 `etr_status.json` in the repo root, git-ignored). (`docs/etr-status.md`; `config.py:etr_status_path`)
 
+`NBA_SHEET_REQUEST_UPLOADS` set to `1`, `true`, `yes` or `on` lets a pipeline run start a background upload as soon
+as it has something new (`docs/browser-snapshot.md#upload`). It is off by default.
+(`services/upload_request.py:request_upload`)
+
+`NBA_SHEET_UPLOAD_LOCK_DIR` overrides where the uploader keeps its two lock files,
+`snapshot_upload.running.lock` and `snapshot_upload.waiting.lock` (default: the repo root; absolute, or relative to
+it). Every upload of one checkout must use the same folder. (`config.py:upload_lock_dir_path`)
+
 **Snapshot upload (R2)**
 
 `snapshot_upload.py` (`docs/browser-snapshot.md#upload`) reads these from the environment or

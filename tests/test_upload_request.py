@@ -5,64 +5,125 @@ import sys
 import threading
 import types
 
+import pytest
+
 from nba_sheet import config
 from nba_sheet.services import upload_request
 
 
-def _spy(monkeypatch, error=None):
+@pytest.fixture(autouse=True)
+def logs(monkeypatch, tmp_path):
+    path = tmp_path / "logs"
+    monkeypatch.setenv("NBA_SHEET_LOG_DIR", str(path))
+    return path
+
+
+@pytest.fixture
+def enabled(monkeypatch):
+    monkeypatch.setenv("NBA_SHEET_REQUEST_UPLOADS", "1")
+
+
+def _fake_start(error=None, on_start=None):
     started = []
 
-    def popen(command, **kwargs):
+    def start(command, **kwargs):
         if error:
             raise error
+        if on_start:
+            on_start(kwargs)
         started.append((command, kwargs))
         return types.SimpleNamespace(wait=lambda: 0)
 
-    monkeypatch.setattr(subprocess, "Popen", popen)
-    return started
+    return start, started
 
 
-def test_off_by_default(monkeypatch):
-    monkeypatch.delenv("NBA_SHEET_REQUEST_UPLOADS", raising=False)
-    started = _spy(monkeypatch)
+@pytest.mark.parametrize("value", [None, "", "0", "false", "no"], ids=["unset", "empty", "0", "false", "no"])
+def test_off_unless_the_setting_is_on(monkeypatch, value):
+    if value is None:
+        monkeypatch.delenv("NBA_SHEET_REQUEST_UPLOADS", raising=False)
+    else:
+        monkeypatch.setenv("NBA_SHEET_REQUEST_UPLOADS", value)
+    start, started = _fake_start()
 
-    upload_request.request_upload()
+    upload_request.request_upload(start)
 
     assert started == []
 
 
-def test_on_starts_a_detached_requested_upload(monkeypatch):
-    monkeypatch.setenv("NBA_SHEET_REQUEST_UPLOADS", "1")
-    started = _spy(monkeypatch)
+@pytest.mark.usefixtures("enabled")
+def test_on_starts_a_detached_requested_upload():
+    start, started = _fake_start()
 
-    upload_request.request_upload()
+    upload_request.request_upload(start)
 
     ((command, kwargs),) = started
     assert command == [sys.executable, str(config.repo_file("snapshot_upload.py")), "--requested"]
     assert kwargs["start_new_session"] is True
     assert kwargs["close_fds"] is True
-    assert kwargs["stdout"] == kwargs["stderr"] == kwargs["stdin"] == subprocess.DEVNULL
+    assert kwargs["stdout"] == kwargs["stdin"] == subprocess.DEVNULL
 
 
-def test_a_failed_start_is_logged_not_raised(monkeypatch, caplog):
-    monkeypatch.setenv("NBA_SHEET_REQUEST_UPLOADS", "1")
-    _spy(monkeypatch, OSError("no memory"))
+@pytest.mark.usefixtures("enabled")
+def test_the_uploads_errors_are_appended_to_the_uploader_log(logs):
+    logs.mkdir()
+    (logs / "snapshot_upload.log").write_bytes(b"earlier\n")
 
-    upload_request.request_upload()
+    def child_fails(kwargs):
+        kwargs["stderr"].write(b"ImportError\n")
 
-    assert "UPLOAD_REQUEST_START_FAILED" in caplog.text
+    start, started = _fake_start(on_start=child_fails)
+
+    upload_request.request_upload(start)
+
+    ((_, kwargs),) = started
+    assert kwargs["stderr"].closed
+    assert (logs / "snapshot_upload.log").read_bytes() == b"earlier\nImportError\n"
 
 
-def test_the_started_process_is_waited_for_in_the_background_so_it_leaves_no_zombie(monkeypatch):
-    monkeypatch.setenv("NBA_SHEET_REQUEST_UPLOADS", "1")
-    reaped = threading.Event()
+@pytest.mark.usefixtures("enabled")
+def test_an_unopenable_log_is_logged_and_the_upload_still_starts(logs, caplog):
+    logs.write_bytes(b"a file where the folder should be")
+    start, started = _fake_start()
+
+    upload_request.request_upload(start)
+
+    ((_, kwargs),) = started
+    assert kwargs["stderr"] == subprocess.DEVNULL
+    assert "UPLOAD_REQUEST_LOG_UNAVAILABLE" in caplog.messages
+
+
+@pytest.mark.usefixtures("enabled")
+def test_a_failed_start_is_logged_not_raised(caplog):
+    start, _ = _fake_start(OSError("no memory"))
+
+    upload_request.request_upload(start)
+
+    assert "UPLOAD_REQUEST_START_FAILED" in caplog.messages
+
+
+@pytest.mark.usefixtures("enabled")
+def test_the_request_returns_before_the_child_ends_and_a_daemon_thread_reaps_it():
+    release = threading.Event()
+    waiting = threading.Event()
+    waiters = []
+    returned = threading.Event()
 
     class Child:
         def wait(self):
-            reaped.set()
+            waiters.append(threading.current_thread())
+            waiting.set()
+            release.wait(10)
 
-    monkeypatch.setattr(subprocess, "Popen", lambda *_args, **_kwargs: Child())
+    def request():
+        upload_request.request_upload(lambda *_args, **_kwargs: Child())
+        returned.set()
 
-    upload_request.request_upload()
-
-    assert reaped.wait(10)
+    caller = threading.Thread(target=request, daemon=True)
+    caller.start()
+    try:
+        assert returned.wait(5)
+        assert waiting.wait(5)
+        assert waiters[0].daemon
+    finally:
+        release.set()
+        caller.join(10)
