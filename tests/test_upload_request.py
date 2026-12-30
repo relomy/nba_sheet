@@ -1,7 +1,9 @@
 """The real request starts a detached uploader only when the setting is on, and a failed start is only logged."""
 
 import subprocess
+import sys
 
+from nba_sheet import config
 from nba_sheet.services import upload_request
 
 
@@ -33,8 +35,9 @@ def test_on_starts_a_detached_requested_upload(monkeypatch):
     upload_request.request_upload()
 
     ((command, kwargs),) = started
-    assert command[-2:] == [command[-2], "--requested"] and command[-2].endswith("snapshot_upload.py")
-    assert kwargs["start_new_session"] and kwargs["close_fds"]
+    assert command == [sys.executable, str(config.repo_file("snapshot_upload.py")), "--requested"]
+    assert kwargs["start_new_session"] is True
+    assert kwargs["close_fds"] is True
     assert kwargs["stdout"] == kwargs["stderr"] == kwargs["stdin"] == subprocess.DEVNULL
 
 
