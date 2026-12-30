@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import dataclass, replace
 from datetime import UTC, datetime
 from functools import partial
 from typing import Any, cast
@@ -175,6 +176,18 @@ def _check_flabs_metadata(
     return metadata, cast(datetime, flabs_update.updated_at), flabs_update.changed
 
 
+@dataclass(frozen=True)
+class SignInBlocked(CooldownDecision):
+    """This run's sign-in drew a block page or a 429: the fetch is skipped, but the attempt failed."""
+
+
+def _reported(why: CooldownDecision, update: EtrUpdate) -> EtrUpdate:
+    """The skip as the status file should see it."""
+    if isinstance(why, SignInBlocked):
+        return replace(update, outcome=Failed(cast(str, why.category)))
+    return update
+
+
 def _try_login(service: EtrService, logger: logging.Logger) -> bool:
     try:
         service.login()
@@ -213,7 +226,7 @@ def login_etr(
     terminal = _login_terminal_category(service)
     if terminal is not None:
         record_outcome(cooldown, Failed(terminal), logger)
-        return service, CooldownDecision(False, terminal, cooldown.peek().until)
+        return service, SignInBlocked(False, terminal, cooldown.peek().until)
     warn_unrecorded(cooldown.record_login_failure(), "login outcome", logger)
     return service, decision
 
@@ -275,7 +288,7 @@ def fetch_etr_update(
 
     def skip(why: CooldownDecision) -> EtrUpdate:
         update = _skip_etr_update(services, why, last_updated_etr, logger)
-        services.etr_status.nba(services.etr_cooldown, update)
+        services.etr_status.report_nba(services.etr_cooldown, _reported(why, update))
         return update
 
     decision = services.etr_decision
@@ -298,7 +311,7 @@ def fetch_etr_update(
             record_outcome(services.etr_cooldown, etr_update.outcome, logger)
     if hold is not None:
         return skip(hold)
-    services.etr_status.nba(services.etr_cooldown, etr_update)
+    services.etr_status.report_nba(services.etr_cooldown, etr_update)
     send_etr_alerts(services.etr_cooldown, services.bot, logger)
     return etr_update
 

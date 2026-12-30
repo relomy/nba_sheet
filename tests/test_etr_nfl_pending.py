@@ -102,7 +102,7 @@ def test_a_claimed_window_costs_nothing_on_later_runs(nfl_state, caplog, monkeyp
 
     etr_nfl.publish_nfl_projections(later, _at(8, 30), state=nfl_state)
 
-    assert [call[0] for call in later.mock_calls] == ["etr_status.nfl"]  # the status file is still refreshed
+    assert [call[0] for call in later.mock_calls] == ["etr_status.report_nfl"]  # the status file is still refreshed
     assert caplog.records == []
 
 

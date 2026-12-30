@@ -207,7 +207,7 @@ def test_login_429_records_one_hour_and_denies_projection_fetch(monkeypatch, tmp
         service_factory=lambda *_a, **_kw: service,
     )
 
-    assert decision == CooldownDecision(False, "rate_limited", T0 + timedelta(hours=1))
+    assert decision == setup_mod.SignInBlocked(False, "rate_limited", T0 + timedelta(hours=1))
     state = json.loads(path.read_text())
     assert state["failure_count"] == 1
     assert state["last_category"] == "rate_limited"

@@ -6,7 +6,6 @@ reads the ETR cooldown and never changes when ETR is contacted, and a failure he
 
 from __future__ import annotations
 
-import fcntl
 import json
 import logging
 from collections.abc import Generator
@@ -21,11 +20,13 @@ from nba_sheet.services.etr_cooldown import AFTER_LAST_TIP, NBA_SCHEDULE, EtrCoo
 from nba_sheet.services.etr_nfl_windows import EASTERN, is_nfl_season, open_windows, window_starts
 from nba_sheet.services.etr_outcome import Delivered, EtrOutcome, EtrUpdate, Failed, LockHeld, NotPublished
 from nba_sheet.services.file_handler import atomic_write_text
+from nba_sheet.services.implementations.etr.browser_login import acquire_lock
 
 if TYPE_CHECKING:
     from nba_sheet.services.etr_nfl_state import NflState
 
 STATUS_VERSION = 1
+LOCK_WAIT_SECONDS = 1.0  # a hung holder must not stall the projections run
 # The pipeline's cron runs at least every 5 minutes all day and the uploader every 5; this leaves room for a slow
 # browser fetch and for the upload after it.
 OVERDUE_AFTER = timedelta(minutes=20)
@@ -63,7 +64,7 @@ def _iso(value: datetime | None) -> str | None:
     return value.astimezone(UTC).isoformat() if value is not None else None
 
 
-def _time(value: object) -> datetime | None:
+def _parse_time(value: object) -> datetime | None:
     try:
         parsed = datetime.fromisoformat(str(value))
     except ValueError:
@@ -73,7 +74,7 @@ def _time(value: object) -> datetime | None:
 
 def _due(previous: dict[str, Any], report: _Report, now: datetime) -> datetime | None:
     """``nextCheckAt``: a due time that passed with no check since stays, so the browser sees the check is owed."""
-    owed = _time(previous.get("nextCheckAt"))
+    owed = _parse_time(previous.get("nextCheckAt"))
     if report.ok is None and report.checks == "running" and owed is not None and owed <= now:
         return owed
     return report.next_check_at
@@ -141,19 +142,19 @@ class EtrStatus:
         # A callable, not a value: a report is made after a fetch that can take minutes.
         self._clock = clock
 
-    def nba(self, cooldown: EtrCooldown, update: EtrUpdate) -> None:
+    def report_nba(self, cooldown: EtrCooldown, update: EtrUpdate) -> None:
         """Report NBA after a check or a skip."""
         with _never_raises():
             self._write({"nba": _nba_report(cooldown, update)}, self._clock())
 
-    def nfl(self, cooldown: EtrCooldown, state: NflState, checked: list[NflCheck]) -> None:
+    def report_nfl(self, cooldown: EtrCooldown, state: NflState, checked: list[NflCheck]) -> None:
         """Report every NFL source, with this run's attempt if it made one."""
         with _never_raises():
             now = self._clock()
             hold = cooldown.contact_hold_until()
-            checks = {check.source: check for check in checked}
+            by_source = {check.source: check for check in checked}
             reports: dict[str, _Report] = {
-                s.lower(): _nfl_report(s, now, state, hold, checks.get(s)) for s in _NFL_SOURCES
+                s.lower(): _nfl_report(s, now, state, hold, by_source.get(s)) for s in _NFL_SOURCES
             }
             self._write(reports, now)
 
@@ -170,8 +171,12 @@ class EtrStatus:
 
     def _write(self, reports: dict[str, _Report], now: datetime) -> None:
         self._path.parent.mkdir(parents=True, exist_ok=True)
-        with self._path.with_suffix(".lock").open("a") as lock:
-            fcntl.flock(lock, fcntl.LOCK_EX)  # overlapping cron runs must not lose each other's entries
+        # Overlapping cron runs must not lose each other's entries.
+        lock = acquire_lock(str(self._path.with_suffix(".lock")), wait_seconds=LOCK_WAIT_SECONDS)
+        if lock is None:
+            logger.error("ETR_STATUS_WRITE_SKIPPED reason=lock_held path=%s", self._path)
+            return
+        with lock:
             sources = self._read_sources()
             sources |= {name: _entry(sources.get(name, {}), report, now) for name, report in reports.items()}
             atomic_write_text(self._path, json.dumps({"version": STATUS_VERSION, "sources": sources}) + "\n")

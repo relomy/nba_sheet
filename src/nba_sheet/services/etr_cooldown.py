@@ -11,6 +11,7 @@ from typing import IO, Any
 
 from nba_sheet.clock import Now
 from nba_sheet.services.etr_cooldown_state import STATE_VERSION, CooldownState
+from nba_sheet.services.etr_next_contact import NextContact
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.implementations.etr.browser_login import acquire_lock
 from nba_sheet.services.implementations.etr.classifier import TERMINAL_CATEGORIES, EtrPageCategory
@@ -335,18 +336,18 @@ class EtrCooldown:
             return None
         return CooldownDecision(False, state.last_category, until)
 
-    def next_contact(self) -> tuple[CooldownDecision, datetime | None, bool]:
-        """`peek`, the earliest time contact is then allowed (None if unknown), and whether a failure hold is active."""
-        decision = self.peek()
+    def next_contact(self) -> NextContact:
+        """For the status file: unlike `peek`, reuses this run's schedule lookup."""
         now = self._clock()
         window, known = self._window(now)
         state = self._load()
+        decision = self._decision(state, now, window, known)
         hold = _stored_resume(state, now, window, known)
         if decision.category in (AFTER_LAST_TIP, NBA_SCHEDULE):
             at = decision.until
         else:
             at = _resume_after_release(state, now, window, known)
-        return decision, at, hold is not None and now < hold
+        return NextContact(decision, at, hold is not None and now < hold)
 
     def contact_lock(self, *, wait_seconds: float = 0) -> IO[Any] | None:
         """Lock account contact and cooldown writes."""

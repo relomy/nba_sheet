@@ -4,23 +4,28 @@ import json
 import logging
 from datetime import UTC, datetime, timedelta
 from types import SimpleNamespace
+from typing import TYPE_CHECKING, cast
 
 import pytest
 
 import nba_sheet.services.run_setup as setup_mod
 from nba_sheet.pipeline import run_pipeline
+from nba_sheet.services import etr_status
 from nba_sheet.services.browser_snapshot import BrowserSnapshotInputs, build_browser_snapshot
 from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.etr_nfl import publish_nfl_projections
 from nba_sheet.services.etr_status import EtrStatus
+from nba_sheet.services.implementations.etr.browser_login import acquire_lock
 from nba_sheet.services.pipeline_types import PipelineSetup
 from nba_sheet.services.providers import etr_provider
-from nba_sheet.services.slate_window import SlateWindow
+from nba_sheet.services.slate_window import ScheduleUnavailable, SlateWindow
 from tests.browser_snapshot_helpers import CAPTURED_AT, TIPOFFS, etr_opto, etr_table
-from tests.etr_helpers import PROJECTION_HTML, SIGN_IN, FakeClock
+from tests.etr_helpers import NOT_PUBLISHED, PROJECTION_HTML, SIGN_IN, FakeClock
 from tests.pipeline_helpers import DepsFactory
-from tests.test_etr_not_published import NOT_PUBLISHED
 from tests.typed_fixtures import run_config, services
+
+if TYPE_CHECKING:
+    from nba_sheet.services.implementations.etr_service import EtrService
 
 pytestmark = pytest.mark.usefixtures("frozen_now")
 
@@ -41,15 +46,24 @@ class _Pi:
         self.page = PAGE
         self.window: SlateWindow | None = SLATE
         self.lock_held = False
+        self.lookups: list[datetime] = []
+        self.schedule_down = False
         self.status_path = tmp_path / "etr_status.json"
         monkeypatch.setattr(etr_provider, "fetch_projections_html", lambda *_a, **_k: self.page)
         real_acquire = etr_provider.acquire_lock
         monkeypatch.setattr(etr_provider, "acquire_lock", lambda path: None if self.lock_held else real_acquire(path))
 
-    def services(self, *, logged_in=True):
-        cooldown = EtrCooldown(
-            self.tmp_path / "etr_cooldown.json", self.clock, lambda _now: self.window, nba_scheduling=True
-        )
+    def slate_window(self, now) -> SlateWindow | None:
+        self.lookups.append(now)
+        if self.schedule_down:
+            raise ScheduleUnavailable("down")
+        return self.window
+
+    def cooldown(self) -> EtrCooldown:
+        return EtrCooldown(self.tmp_path / "etr_cooldown.json", self.clock, self.slate_window, nba_scheduling=True)
+
+    def services(self, *, logged_in=True, sign_in_block=None):
+        cooldown = self.cooldown()
         etr = SimpleNamespace(
             username="u",
             password="p",
@@ -57,11 +71,24 @@ class _Pi:
             terminal_failure=None,
             get=lambda _url: SimpleNamespace(status_code=200, text=self.page, headers={}),
         )
+        decision = cooldown.begin()
+        if sign_in_block is not None:
+            refused = SimpleNamespace(**vars(etr) | {"is_logged_in": False, "login": lambda: None})
+            refused.terminal_failure = sign_in_block
+            etr, decision = setup_mod.login_etr(
+                "u",
+                "p",
+                logging.getLogger(__name__),
+                decision,
+                cooldown,
+                self.clock,
+                lambda *_a, **_k: cast("EtrService", refused),
+            )
         return services(
             etr_service=etr,
             flabs_disabled=True,
             etr_cooldown=cooldown,
-            etr_decision=cooldown.begin(),
+            etr_decision=decision,
             etr_status=EtrStatus(self.status_path, self.clock),
         )
 
@@ -130,7 +157,47 @@ def test_a_failure_moves_neither_the_check_nor_the_etr_time(pi):
     entry = pi.entry()
     assert (entry["lastResult"], entry["checks"]) == ("failed", "paused")
     assert (pi.time("checkedAt"), pi.time("updatedAt"), pi.time("writtenAt")) == (NOW, ETR_TIME, NOW + STEP)
-    assert pi.time("nextCheckAt") > pi.clock()
+    assert pi.time("nextCheckAt") == SLATE.first_tip - timedelta(minutes=15)  # the pre-tip attempt
+
+
+@pytest.mark.parametrize("category", ["account_blocked", "rate_limited"])
+def test_a_block_at_sign_in_is_a_failed_check(pi, category):
+    pi.run()
+    pi.clock.now += STEP
+
+    pi.run(sign_in_block=category)
+
+    assert (pi.entry()["lastResult"], pi.entry()["checks"]) == ("failed", "paused")
+    assert (pi.time("checkedAt"), pi.time("writtenAt")) == (NOW, NOW + STEP)
+
+    pi.clock.now += STEP
+    pi.run()  # held by the cooldown: a skip, which keeps the verdict
+
+    assert (pi.entry()["lastResult"], pi.time("checkedAt")) == ("failed", NOW)
+
+
+@pytest.mark.parametrize("day", ["slate", "off-day", "schedule down"])
+def test_reporting_adds_no_schedule_lookup(pi, day):
+    pi.schedule_down = day == "schedule down"
+    pi.window = SLATE if day == "slate" else None
+
+    pi.run()
+
+    assert pi.lookups == [NOW]
+
+
+def test_a_held_status_lock_skips_the_write(pi, caplog, monkeypatch):
+    monkeypatch.setattr(etr_status, "LOCK_WAIT_SECONDS", 0)
+    caplog.set_level(logging.ERROR)
+    held = acquire_lock(str(pi.status_path.with_suffix(".lock")))
+
+    should_run, _ = pi.run(previous=None)
+    assert held is not None
+    held.close()
+
+    assert should_run
+    assert not pi.status_path.exists()
+    assert f"ETR_STATUS_WRITE_SKIPPED reason=lock_held path={pi.status_path}" in caplog.messages
 
 
 def test_a_cooldown_skip_keeps_the_failure_and_the_last_check(pi):

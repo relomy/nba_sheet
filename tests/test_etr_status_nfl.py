@@ -13,9 +13,8 @@ from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.etr_status import EtrStatus
 from nba_sheet.services.nfl_dashboard import build_nfl_file
 from nba_sheet.services.nfl_saved import load_nfl_rows
-from tests.etr_helpers import FakeClock
+from tests.etr_helpers import NOT_PUBLISHED, FakeClock
 from tests.etr_nfl_helpers import HTML, NOW, SHOWDOWN_HTML, SHOWDOWN_NOW, mini_list, mini_row
-from tests.test_etr_not_published import NOT_PUBLISHED
 
 EASTERN = ZoneInfo("America/New_York")
 MINI_NOW = datetime(2026, 12, 26, 15, 31, tzinfo=EASTERN)
@@ -138,21 +137,27 @@ def test_a_cooldown_pauses_every_source_until_the_first_window_after_it(nfl):
 
     entry = pi.entry("main")
     assert (entry["checks"], entry["lastResult"], entry["checkedAt"]) == ("paused", None, None)
-    assert pi.time("main", "nextCheckAt") >= pi.cooldown.contact_hold_until()
+    assert pi.time("main", "nextCheckAt") == NOW.replace(hour=12)  # the hold ends at 11:00; the next window
 
 
 def test_off_season_stays_closed_until_september_and_keeps_being_written(nfl):
     summer = datetime(2026, 6, 1, 12, tzinfo=EASTERN)
     pi = nfl(summer)
 
+    first_windows = {
+        "main": datetime(2026, 9, 1, 10, tzinfo=EASTERN),
+        "mini": datetime(2026, 9, 5, 15, 30, tzinfo=EASTERN),
+        "showdown": datetime(2026, 9, 1, 11, tzinfo=EASTERN),
+    }
+
     for day in range(3):
         pi.clock.now = summer + timedelta(days=day)
         pi.run()
 
-        for name in ("main", "mini", "showdown"):
+        for name, first in first_windows.items():
             assert pi.entry(name)["checks"] == "closed"
             assert pi.time(name, "overdueAt") == pi.clock() + timedelta(minutes=20)
-            assert pi.time(name, "nextCheckAt").astimezone(EASTERN).month == 9
+            assert pi.time(name, "nextCheckAt") == first
 
 
 def test_an_open_window_that_is_never_checked_goes_overdue(nfl):

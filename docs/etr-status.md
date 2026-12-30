@@ -5,7 +5,8 @@ when the next check is due, without the browser knowing the schedule. The pipeli
 `snapshot_upload.py` uploads the local file on every run, whether or not anything changed (`docs/browser-snapshot.md#upload`),
 and the Worker serves it at `GET /api/etr-status` behind the same Access check as the data files
 (`docs/deploy-dashboard.md#snapshot-object`). Writing it never changes how often or when ETR is contacted, and a
-failed write (`ETR_STATUS_WRITE_FAILED`) or upload (`UPLOAD_FAILED`) stops nothing else. (`services/etr_status.py`)
+failed write (`ETR_STATUS_WRITE_FAILED`, or `ETR_STATUS_WRITE_SKIPPED` when another run holds the lock for a
+second) or upload (`UPLOAD_FAILED`) stops nothing else. (`services/etr_status.py`)
 
 ## Shape
 
@@ -71,7 +72,9 @@ that silently never happens goes overdue too.
   schedule is not looked up for this.
 - NBA is reported when it is checked, which can be before the run finishes, and the published snapshot can follow up
   to one upload cycle later. Until then the browser sees a newer version that it cannot load yet.
-- An NFL attempt whose publication fails (a Sheet write, for example) counts as failed.
+- An NFL attempt that raises counts as failed, also when its publication failed (a Sheet write, for example) or the
+  error came before ETR was contacted.
+- A block or rate-limit page at the NBA sign-in counts as a failed check for that run.
 - If saving Main or Showdown rows for the dashboard fails (`NFL_SAVE_FAILED`), the status still says `ok` while the
   data file is behind.
 - NFL `nextCheckAt` is the next window that has not been checked yet, looking past the off-season.

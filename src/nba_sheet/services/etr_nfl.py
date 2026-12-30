@@ -307,7 +307,7 @@ def publish_nfl_projections(services: Services, now: datetime, *, state: NflStat
     try:
         _publish_open_window(services, now, state, checked)
     finally:
-        services.etr_status.nfl(services.etr_cooldown, state, checked)
+        services.etr_status.report_nfl(services.etr_cooldown, state, checked)
 
 
 def _publish_open_window(services: Services, now: datetime, state: NflState, checked: list[NflCheck]) -> None:
