@@ -14,9 +14,12 @@ type Props = Omit<LineupLayoutProps, "session" | "roster" | "slots" | "sport"> &
   editor: RowEditor;
 };
 
+/** Whether the page and the shared image name each tip-off's day. */
+const poolSpansDays = (pool: ReadonlyMap<string, Player>) => spansDays([...pool.values()]);
+
 /** What an NBA lineup's shared image adds. Whether a time names its day is decided from the whole pool. */
 function nbaShare(pool: ReadonlyMap<string, Player>): ShareSport {
-  const days = spansDays([...pool.values()]);
+  const days = poolSpansDays(pool);
   return {
     name: "NBA",
     row: ({ player: { positions, team, tipoff, ownership } }) => ({
@@ -32,7 +35,7 @@ export function NbaLineup(props: Props) {
 /** What an NBA row shows beyond its player, the same on both lists. Columns are decided from the whole pool. */
 export function nbaRowParts(pool: ReadonlyMap<string, Player>, top?: TopLineups, chip = true) {
   const { minutes: showMinutes, ownership: showOwnership } = optionalColumns([...pool.values()]);
-  const days = spansDays([...pool.values()]);
+  const days = poolSpansDays(pool);
   return {
     ownHead: showOwnership ? "" : null,
     underHead: showMinutes ? "min" : "",
