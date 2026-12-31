@@ -104,14 +104,6 @@ def test_new_projections_with_no_etr_lineup_leave_the_old_one_unchecked(slate, o
     assert len(slate.check_messages()) == 1
 
 
-def test_a_run_with_no_etr_data_still_checks_the_saved_lineup(slate):
-    slate.morning_then(at(18, 50))
-
-    slate.run_without_etr_lineup({}, etr_data_available=False)
-
-    assert len(slate.check_messages()) == 1
-
-
 def test_a_failing_check_leaves_the_alert_and_the_state_as_they_would_be(slate, caplog):
     slate.morning_then(at(18, 50))
     slate.schedule_error = RuntimeError("boom")
@@ -124,16 +116,6 @@ def test_a_failing_check_leaves_the_alert_and_the_state_as_they_would_be(slate, 
     assert slate.check_messages() == []
     assert slate.names_in("current_lineup") == list(TWO_SWAPS)
     assert slate.names_in("last_notified_lineup") == list(TWO_SWAPS)
-
-
-def test_a_failing_check_of_the_saved_lineup_does_not_end_a_run_with_new_data(slate, caplog):
-    slate.morning_then(at(18, 50))
-    slate.schedule_error = RuntimeError("boom")
-
-    with caplog.at_level(logging.ERROR):
-        slate.run_without_etr_lineup({}, etr_data_available=False)
-
-    assert "LINEUP_CHECK_FAILED" in caplog.text
 
 
 def test_after_the_check_the_schedule_is_not_read_again_that_day(slate):

@@ -12,7 +12,8 @@ mentions, and only covers the ETR Metric. (`services/lineup_check.py`,
 - The slate's first game is the earliest tip-off among the teams in the lineup's ETR table. It
   can be later than the day's first game, which the **Slate window** and **Pre-tip attempt**
   still follow. (`services/slate_window.py:production_day_tipoffs`)
-- Runs with nothing new send it from the saved lineup, so it needs no new data.
+- Runs with nothing new, or with no ETR data, send it from the saved lineup, so it needs no new
+  data.
 - Nothing is sent after that game starts, on a day with no games, when the schedule cannot be
   read, or without an ETR lineup computed today.
 - A run that had ETR projections but got no ETR lineup from them (an infeasible solve) sends
@@ -27,10 +28,11 @@ Runs can overlap, so a lock file beside the state (`optimized_lineups.run.lock`)
 lineup unchecked while another run may be changing it. (`services/run_lock.py`)
 
 - Every run shares the lock from before its ETR check until its notifications are done.
-- A run with nothing new then takes it alone, without waiting, and only then loads the state.
-  While another run holds it, it sends and saves nothing; a later run checks.
+- A run with nothing new, or with no ETR data (after its notifications), then takes it alone,
+  without waiting, and only then loads the state. While another run holds it, it sends and saves
+  no check; a later run checks.
 - A run with new data is never skipped. It waits up to 60 seconds for a check that has the lock,
-  then goes on and sends no check itself.
+  then goes on and sends no check of a lineup it solves.
 - The OS drops the lock when a process ends, however it ends. If it cannot be taken at all, the
   error is logged as `LINEUP_RUN_LOCK_FAILED` and only the check is skipped.
 
@@ -68,8 +70,8 @@ A run with new data leaves some changes to the alert and sends no check; the nex
 - a change when no lineup has ever been posted;
 - an alert still owed from an earlier run, which re-sends.
 
-A run with nothing new does not re-send alerts, so it checks the saved lineup even while one is
-owed.
+A run with nothing new, or with no ETR data, does not re-send alerts, so it checks the saved
+lineup even while one is owed.
 
 The projections are too old to vouch for:
 

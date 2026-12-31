@@ -91,11 +91,11 @@ class Slate:
         """A run that computes a new ETR lineup of ``names``."""
         self._run({ETR.key: opto(ETR.key, [_entry(n, s) for n, s in zip(names, SLOTS, strict=True)])})
 
-    def run_without_etr_lineup(self, optimal: OptimalLineups, *, etr_data_available: bool = True) -> None:
-        """A run with new data whose solve gave no ETR lineup."""
-        self._run(optimal, etr_data_available=etr_data_available)
+    def run_without_etr_lineup(self, optimal: OptimalLineups) -> None:
+        """A run with new ETR data whose solve gave no ETR lineup."""
+        self._run(optimal)
 
-    def _run(self, optimal: OptimalLineups, *, etr_data_available: bool = True) -> None:
+    def _run(self, optimal: OptimalLineups) -> None:
         settings = self.check().settings
         run_pipeline(
             optimal,
@@ -106,7 +106,6 @@ class Slate:
             state_store=self.store,
             now=self.clock.now,
             etr_dict=_table(),
-            etr_data_available=etr_data_available,
             lineup_check=self.check(),
         )
 

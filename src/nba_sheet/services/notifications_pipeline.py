@@ -236,12 +236,12 @@ def handle_notifications_and_changes(
     When ETR's notification and a Top-N card both send, they go as one message, ETR's card first.
 
     ``lineup_check`` gets ETR's new lineup before its notification sends, which it replaces when the
-    check reports Swaps. With no ETR data this run it works from the saved lineup.
+    check reports Swaps. ETR data that gave no lineup sets the saved one aside.
     """
     logger = logging.getLogger(__name__)
     if not optimal_lineups:
         logger.warning("No optimal lineups generated; skipping lineup processing.")
-        _check_without_etr(lineup_check, optimal_lineups, state_store, etr_data_available)
+        _set_aside_unsolved(lineup_check, optimal_lineups, state_store, etr_data_available)
         return
 
     state = state_store.load()
@@ -281,7 +281,7 @@ def handle_notifications_and_changes(
     topn_sent_with_etr = _process_metrics(
         run, state, state_store, topn_state_store, snapshots, topn, topn_decision, _etr_check(lineup_check, etr_dict)
     )
-    _check_without_etr(lineup_check, optimal_lineups, state_store, etr_data_available)
+    _set_aside_unsolved(lineup_check, optimal_lineups, state_store, etr_data_available)
     if not topn_sent_with_etr:
         _handle_topn_structure_notification(
             topn_decision,
@@ -297,20 +297,18 @@ def _etr_check(lineup_check: LineupCheck | None, etr_table: ProjectionTable) -> 
     return partial(lineup_check.check_new_lineup, etr_table=etr_table) if lineup_check else None
 
 
-def _check_without_etr(
+def _set_aside_unsolved(
     lineup_check: LineupCheck | None,
     optimal_lineups: OptimalLineups,
     state_store: NotificationStateStore,
     etr_data_available: bool,
 ) -> None:
-    """With no new ETR lineup this run, the Lineup check works from the saved one.
+    """ETR projections that gave no lineup: the saved one is not their answer, so it goes unchecked.
 
-    Unless there were ETR projections to solve: then the saved lineup is not their answer, and goes unchecked.
+    With no ETR data at all, the caller checks the saved lineup once no other run can be changing it.
     """
-    if not lineup_check or ETR.key in optimal_lineups:
-        return
-    act = lineup_check.set_aside_saved if etr_data_available else lineup_check.check_saved
-    act(state_store)
+    if lineup_check and etr_data_available and ETR.key not in optimal_lineups:
+        lineup_check.set_aside_saved(state_store)
 
 
 def _process_metrics(

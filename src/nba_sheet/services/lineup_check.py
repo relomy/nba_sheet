@@ -1,6 +1,7 @@
 """The Lineup check: one message per slate, shortly before its first game, on the ETR lineup.
 
-A run with a new ETR lineup hands it to ``check_new_lineup``; any other run calls ``check_saved``.
+A run with a new ETR lineup hands it to ``check_new_lineup``. A run with nothing new or no ETR data
+calls ``check_saved``, and one whose ETR data gave no lineup calls ``set_aside_saved``.
 Neither contacts ETR. What the check needs from one run to the next is in the ETR notification state.
 Nothing that goes wrong in here reaches the caller: the check is an extra message, and the run goes on.
 The messages and the timing are described in ``docs/lineup-check.md``.
@@ -168,7 +169,10 @@ class LineupCheck:
         return False
 
     def check_saved(self, state_store: NotificationStateStore) -> None:
-        """Send the check from the saved lineup, for a run that computed no ETR lineup."""
+        """Send the check from the saved lineup, for a run with nothing new or no ETR data.
+
+        The caller holds the run lock alone, so no other run is about to change that lineup.
+        """
         with _logging_failures():
             state = state_store.load()
             metric_state = state.get(ETR.key)

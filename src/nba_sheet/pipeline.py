@@ -282,7 +282,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             last_updated_file,
         )
         raise
-    deps.run_lock.release()
+    _end_shared_hold(deps, lineup_check, etr_data_available)
 
     deps.write_final_outputs(
         services.sheet,
@@ -334,10 +334,18 @@ def _lineup_check(deps: PipelineDeps, config: RunConfig, services: Services, che
 
 
 def _check_saved_lineup(deps: PipelineDeps, lineup_check: LineupCheck) -> None:
-    """A run with nothing new owes the Lineup check, but not while another run may be changing the lineup."""
+    """A run with no ETR data owes the Lineup check, but not while another run may be changing the lineup."""
     if deps.run_lock.take_alone():  # gives up the shared hold first
         lineup_check.check_saved(deps.notification_state_store)  # loads the state now, and never raises
     deps.run_lock.release()
+
+
+def _end_shared_hold(deps: PipelineDeps, lineup_check: LineupCheck, etr_data_available: bool) -> None:
+    """After the notifications. With no ETR data the run solved no ETR lineup, so it checks the saved one."""
+    if etr_data_available:
+        deps.run_lock.release()
+    else:
+        _check_saved_lineup(deps, lineup_check)  # not under the shared hold: another run may be solving
 
 
 def _request_upload(deps: PipelineDeps) -> None:

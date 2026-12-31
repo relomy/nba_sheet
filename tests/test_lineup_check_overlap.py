@@ -10,6 +10,7 @@ from nba_sheet import config as app_config
 from nba_sheet.cli import main as cli_main
 from nba_sheet.pipeline import run_pipeline
 from nba_sheet.services.etr_outcome import LastEtrCheck
+from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
 from nba_sheet.services.run_lock import RunLock
 from tests.lineup_check_helpers import TIPOFFS, Slate, at
 from tests.lineup_notification_helpers import FixedClock, InMemoryNotificationStateStore, RecordingSender
@@ -60,6 +61,40 @@ def test_a_run_with_nothing_new_stays_quiet_while_another_run_is_solving(lock_pa
 
     assert "notify" in factory.rec.names()
     assert len(_checks(factory)) == 1
+
+
+def _solved_nothing(*, etr_data: bool) -> dict:
+    """A run whose solve gave no ETR lineup, with or without ETR data, through the real notifications run."""
+    return {
+        "fetch_etr_data": lambda *_args, **_kwargs: ({}, {}, etr_data, None),
+        "optimize_lineups": lambda *_args: ({}, None),
+        "handle_notifications_and_changes": handle_notifications_and_changes,
+    }
+
+
+def test_a_run_with_no_etr_data_stays_quiet_while_another_run_is_solving(lock_path):
+    factory, store = _factory(), _saved_state()
+    before = store.load()
+
+    def solve_while_the_next_run_starts(*_args):
+        _run(factory, RunLock(lock_path), store, new_data=True, **_solved_nothing(etr_data=False))
+        assert _checks(factory) == []
+        assert store.load() == before
+        return {}, None
+
+    _run(factory, RunLock(lock_path), store, new_data=True, optimize_lineups=solve_while_the_next_run_starts)
+    _run(factory, RunLock(lock_path), store, new_data=True, **_solved_nothing(etr_data=False))
+
+    assert len(_checks(factory)) == 1
+
+
+def test_new_etr_data_with_no_lineup_never_vouches_for_the_saved_one(lock_path):
+    factory, store = _factory(), _saved_state()
+
+    _run(factory, RunLock(lock_path), store, new_data=True, **_solved_nothing(etr_data=True))
+    _run(factory, RunLock(lock_path), store, new_data=False)
+
+    assert _checks(factory) == []
 
 
 def test_a_run_holds_the_lock_from_before_its_etr_check_until_its_notifications_are_done(lock_path):

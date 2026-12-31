@@ -91,6 +91,25 @@ def test_a_failing_check_is_logged_and_the_nfl_step_still_runs(caplog):
     assert len(nfl_runs) == 1
 
 
+def test_a_failing_check_of_the_saved_lineup_does_not_end_a_run_with_no_etr_data(caplog):
+    factory = _factory()
+
+    def broken(_now):
+        raise RuntimeError("boom")
+
+    deps = factory.deps(
+        fetch_etr_data=lambda *_args, **_kwargs: ({}, {}, False, None),
+        notification_state_store=_saved_state(),
+        clock=FixedClock(at(18, 50)),
+        day_tipoffs=broken,
+    )
+    with caplog.at_level(logging.ERROR):
+        run_pipeline(deps, force_update=False, last_updated_file="x.json")
+
+    assert "LINEUP_CHECK_FAILED" in caplog.text
+    assert "write_last" in factory.rec.names()
+
+
 def test_a_run_with_new_data_hands_the_check_to_the_notifications_run():
     factory = _factory()
 
