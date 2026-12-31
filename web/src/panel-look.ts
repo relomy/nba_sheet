@@ -1,0 +1,80 @@
+import geist from "@fontsource-variable/geist/files/geist-latin-wght-normal.woff2?url";
+import geistExt from "@fontsource-variable/geist/files/geist-latin-ext-wght-normal.woff2?url";
+import type { CardLook } from "./card-pen";
+import type { ShareCard } from "./share-card";
+
+/* The dark theme's tokens from base.css. A canvas can't read them, and the image is dark whichever theme is on. */
+const TEXT = "oklch(.97 .008 260)";
+const MUTED = "oklch(.77 .03 260)";
+const BORDER = "oklch(.29 .03 264)";
+const GUARD = "oklch(.8 .1 220)";
+const FORWARD = "oklch(.82 .13 80)";
+const CENTRE = "oklch(.76 .14 350)";
+const POSITIONS: Record<string, string> = {
+  PG: GUARD, SG: GUARD, SF: FORWARD, PF: FORWARD, C: CENTRE,
+  QB: "oklch(.76 .12 250)", RB: "oklch(.78 .14 60)", WR: "oklch(.76 .14 350)", TE: "oklch(.83 .15 130)", DST: "oklch(.76 .11 300)", K: "oklch(.8 .03 260)",
+};
+
+const LEFT = 18;
+const RIGHT = 522;
+const NAME = 78;
+const ROW = 64;
+const [SMALL, BODY] = [{ size: 17, line: 20, color: MUTED }, { size: 18, line: 25, color: MUTED }];
+const NUMBER = { size: 19.5, line: 24, color: TEXT, align: "right" } as const;
+const NAME_STYLE = { size: 20.5, line: 26, weight: 580, spacing: -.012, color: TEXT };
+const LIST = { size: 18, line: 27, color: MUTED };
+
+/** The lineup panel itself, tidied: the image the Share button makes. */
+export const panelLook: CardLook<ShareCard> = {
+  background: "oklch(.165 .022 264)",
+  fonts: [
+    // Its own copy of the page's font, because a canvas has no other way to ask for tabular figures.
+    { family: "Card Geist", url: geist, features: '"tnum"' },
+    { family: "Card Geist Ext", url: geistExt, ext: true },
+  ],
+  draw(pen, card) {
+    const owned = card.rows.some(({ ownership }) => ownership !== undefined);
+    // Without ownership the salary moves into its column, and the names get the room.
+    const [own, salary] = owned ? [452, 378] : [0, 452];
+
+    const total = pen.text(card.total, LEFT, 22, { size: 58, line: 46, weight: 640, spacing: -.04, color: TEXT });
+    pen.text("projected", LEFT + total + 9, 48.5, { size: 19, line: 20, color: MUTED });
+    if (card.builtIn) pen.text(`${card.builtIn.difference} ${card.builtIn.difference === "level" ? "with" : "vs"} built-in`, RIGHT, 46.25, { ...BODY, align: "right" });
+    pen.text(`${card.salary} used`, LEFT, 94, BODY);
+    if (card.owned) pen.text(`${card.owned} total owned`, RIGHT, 94, { ...BODY, align: "right" });
+
+    pen.text("Slot", LEFT, 146, SMALL);
+    pen.text("Player", NAME, 146, SMALL);
+    pen.text("Salary", salary, 136, { ...SMALL, align: "right" });
+    pen.text("/$1K", salary, 156, { ...SMALL, align: "right" });
+    if (owned) pen.text("Own", own, 146, { ...SMALL, align: "right" });
+    pen.text("Proj", RIGHT, 146, { ...SMALL, align: "right" });
+
+    let y = 179;
+    for (const row of card.rows) {
+      const color = POSITIONS[row.position] ?? MUTED;
+      pen.outline(LEFT, y + 16.5, 52, 31, { radius: 9, line: 1.5, color, alpha: .7 });
+      pen.text(row.slot, LEFT + 26, y + 16.5, { size: 17, line: 31, weight: 660, align: "center", color });
+      if (row.locked) pen.lock(NAME, y + 12.5, 17, TEXT);
+      const name = NAME + (row.locked ? 23 : 0);
+      const fitted = pen.fit([row.name, row.short], salary - 70 - name, NAME_STYLE);
+      pen.text(fitted.text, name, y + 8, fitted.style);
+      let x = NAME;
+      for (const piece of row.sub) x += pen.text(piece, x, y + 34, { size: 17.5, line: 22, color: MUTED }) + 7.5;
+      pen.text(row.salary, salary, y + 9, NUMBER);
+      pen.text(row.value, salary, y + 33, { size: 17.5, line: 22, color: MUTED, align: "right" });
+      if (owned) pen.text(row.ownership ?? "–", own, y + 20, NUMBER);
+      pen.text(row.projection, RIGHT, y + 20, { size: 28, line: 24, weight: 620, spacing: -.035, color: TEXT, align: "right" });
+      y += ROW;
+      pen.fill(NAME, y - 1.5, RIGHT - NAME, 1.5, BORDER);
+    }
+
+    const lists = [["Locked", card.locked], ["Ignored", card.ignored]] as const;
+    if (lists.some(([, names]) => names.length)) y += 16;
+    for (const [label, names] of lists) {
+      if (names.length) pen.text(label, LEFT, y, { ...LIST, weight: 580, color: TEXT });
+      for (const line of pen.wrap(names, RIGHT - LEFT - 80, LIST)) { pen.text(line, LEFT + 80, y, LIST); y += LIST.line; }
+    }
+    return y + 20;
+  },
+};

@@ -75,6 +75,14 @@ every change against the widths and screenshots in
 - Keep legends in Slate details rather than under the tables.
 - Touch targets are at least 44 px, or 40 px where space is tight.
 
+## Shared images
+
+- Share makes a picture of the lineup on screen in the dashboard's own dark look, whichever theme is on: styled
+  cards were tried and found too much. Its design is in `web/src/panel-look.ts`.
+- Locked and Ignored are the user's own choices, not the panel's Out line, and only appear on Mine.
+- A phone opens its share sheet, a desktop copies the image, and a download is the fallback. Closing the sheet
+  says nothing.
+
 ## Messages and motion
 
 - One card at the bottom holds changes, newer data and optimizer errors. The

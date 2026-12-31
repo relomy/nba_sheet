@@ -24,6 +24,12 @@ export function csvText(picks: LineupPick[]): string {
 export const totalPoints = (picks: LineupPick[]) => picks.reduce((sum, { player }) => sum + player.projection, 0);
 export const totalSalary = (picks: LineupPick[]) => picks.reduce((sum, { player }) => sum + player.salary, 0);
 
+/** How far Mine is from Built-in. Compared as displayed, so the difference always agrees with the two totals. */
+export function difference(mine: LineupPick[], builtIn: LineupPick[]): string {
+  const tenths = Math.round(totalPoints(mine) * 10) - Math.round(totalPoints(builtIn) * 10);
+  return tenths ? `${tenths > 0 ? "+" : "−"}${(Math.abs(tenths) / 10).toFixed(1)}` : "level";
+}
+
 /** The lineup with each player's current projection, lock and exclusion. */
 export const withCurrent = (picks: LineupPick[], byId: ReadonlyMap<string, Player>): LineupPick[] =>
   picks.map(({ slot, player }) => ({ slot, player: byId.get(player.id) ?? player }));

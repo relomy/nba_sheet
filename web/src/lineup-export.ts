@@ -18,8 +18,11 @@ export async function copyLineup(picks: LineupPick[], mine: boolean): Promise<Co
   }
 }
 
-export function downloadLineup(picks: LineupPick[], filename: string) {
-  const url = URL.createObjectURL(new Blob([csvText(picks)], { type: "text/csv;charset=utf-8" }));
+export const downloadLineup = (picks: LineupPick[], filename: string) =>
+  download(new Blob([csvText(picks)], { type: "text/csv;charset=utf-8" }), filename);
+
+export function download(file: Blob, filename: string) {
+  const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url; link.download = filename; link.click();
   URL.revokeObjectURL(url);

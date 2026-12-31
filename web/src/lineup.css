@@ -14,10 +14,12 @@
 /* An unseen total keeps "not built yet" on the same line as a tab that has one. */
 .duo-total:has(.duo-none):before{content:"0";width:0;visibility:hidden;font-size:25px;line-height:1}
 
-/* Salary, Copy and CSV */
+/* Salary, Share, Copy and CSV */
 .meta{display:flex;align-items:center;height:40px;margin:0 14px;padding:0 6px 0 14px;border-radius:0 13px 0 0;background:var(--surface);color:var(--muted-text);font-size:13px}
 .viewing-mine .meta{border-radius:13px 0 0 0}
 .meta-salary{margin-right:auto}
+/* A larger target than the figure. */
+.meta-salary b{margin:0 -8px 0 -14px;padding:12px 8px 12px 14px;touch-action:manipulation}
 .meta b{color:var(--text);font-weight:600}
 .meta button{position:relative;z-index:1;height:42px;min-width:40px;padding:0 9px;border:0;background:none;color:var(--text);font-weight:600}
 .meta .meta-copy{display:grid;place-items:center}

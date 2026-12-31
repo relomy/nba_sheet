@@ -216,6 +216,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     salaryCap={snapshot.slate.salaryCap} top={snapshot.topLineups} editor={editorOf("lineup", actions)}
     onCopy={copy}
     onExport={(picks: LineupPick[]) => downloadLineup(picks, viewing === "mine" ? "my-lineup.csv" : "recommended-lineup.csv")}
+    onShared={setCopied}
     copied={copied}
     chart={wide ? null : chart()}
     onChoosePlayers={wide ? null : () => showTab("players")}
