@@ -1,0 +1,14 @@
+/* The receipt, over the page. */
+.receipt{width:min(400px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);margin:auto;padding:0;border:0;border-radius:20px;background:var(--surface);color:var(--text)}
+.receipt::backdrop{background:#0008}
+.receipt-body{display:flex;flex-direction:column;max-height:calc(100dvh - 24px);padding:12px}
+/* The receipt's own shape while it prints, so nothing moves when it arrives. */
+.receipt-paper{flex:1 1 auto;min-height:0;overflow-y:auto;aspect-ratio:540/785;border-radius:10px}
+.receipt-paper:has(img){aspect-ratio:auto}
+.receipt-paper img{display:block;width:100%;height:auto}
+.receipt-paper p{display:grid;height:100%;margin:0;place-items:center;color:var(--muted-text)}
+.receipt-said{margin:0;color:var(--muted-text);font-size:13px}
+.receipt-said:not(:empty){padding-top:10px}
+.receipt-actions{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:12px}
+.receipt-actions button{display:grid;height:44px;border:0;border-radius:12px;background:var(--surface-raised);font-weight:620;place-items:center}
+.receipt-actions .meta-copy{background:var(--text);color:var(--page)}

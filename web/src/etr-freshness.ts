@@ -93,6 +93,14 @@ export function nbaFreshness({ name, updatedAt }: { name: string; updatedAt: str
   return name === "ETR" ? { kind: "etr", time: updatedAt, check } : { kind: "other", time: updatedAt };
 }
 
+/** When the data on screen is from, for a shared image, which outlives any "2h ago". Nothing when the time can't be read. */
+export function projectionsText({ kind, time }: Freshness): string | undefined {
+  const at = Date.parse(time);
+  if (Number.isNaN(at)) return;
+  // Some browsers put a narrow space before PM, which the image's font may not have.
+  return `Projections ${kind === "fetched" ? "fetched" : "updated"} ${monthDay.format(at)}, ${clock.format(at).replace("\u202f", " ")} ET`;
+}
+
 /** A file of NFL data as the line reads it. `fileTime`: see `Freshness`. */
 export function nflFreshness({ time, timeKind }: NflStamp, check?: EtrCheck, fileTime?: string): Freshness {
   return { kind: timeKind === "etr_updated_at" ? "etr" : "fetched", time, fileTime, check, sparse: true };

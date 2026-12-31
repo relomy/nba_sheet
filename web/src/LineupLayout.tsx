@@ -1,9 +1,11 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { money, type LineupPick } from "./model";
-import { totalPoints, totalSalary } from "./nba";
+import { difference, totalPoints, totalSalary } from "./nba";
 import { ThemeFoot } from "./AppHeader";
 import type { CopyResult } from "./lineup-export";
-import { shortName } from "./table-parts";
+import { Receipt, useFiveTaps } from "./Receipt";
+import { shareCard, shortOf, type ShareCard, type ShareSport } from "./share-card";
+import { ShareButton } from "./ShareButton";
 import type { LineupSession } from "./useLineupSession";
 import { SkeletonLineup, SkeletonTotal, useSlow } from "./LineupSkeleton";
 import "./lineup.css";
@@ -11,7 +13,7 @@ import "./lineup.css";
 export type Viewing = "builtin" | "mine";
 
 export type LineupLayoutProps = {
-  session: Pick<LineupSession, "builtIn" | "mine" | "solving" | "hasChanges">;
+  session: Pick<LineupSession, "players" | "builtIn" | "mine" | "solving" | "hasChanges">;
   viewing: Viewing;
   onViewing: (viewing: Viewing) => void;
   /** Offered on the Out line when the change bar is not there to offer it. */
@@ -22,7 +24,13 @@ export type LineupLayoutProps = {
   /** Resolves to whether the lineup reached the clipboard. */
   onCopy: (picks: LineupPick[]) => Promise<boolean>;
   onExport: (picks: LineupPick[]) => void;
-  /** How the last copy went. */
+  /** What a shared image says about this sport's players. */
+  sport: ShareSport;
+  /** What it says about the age of the projections on screen. */
+  projections?: string;
+  /** Told how sharing the image went, which then arrives as `copied`. */
+  onShared: (said: CopyResult) => void;
+  /** How the last copy or share went. */
   copied: CopyResult;
   /** Null where the players are already on screen. */
   onChoosePlayers: (() => void) | null;
@@ -36,12 +44,6 @@ export type LineupLayoutProps = {
 };
 
 const COUNTS: Record<number, string> = { 6: "Six", 8: "Eight", 9: "Nine" };
-
-/** Compared as displayed, so the difference always agrees with the two totals. */
-function difference(mine: LineupPick[], builtIn: LineupPick[]): string {
-  const tenths = Math.round(totalPoints(mine) * 10) - Math.round(totalPoints(builtIn) * 10);
-  return tenths ? `${tenths > 0 ? "+" : "−"}${(Math.abs(tenths) / 10).toFixed(1)}` : "level";
-}
 
 /**
  * Who the chart and the player rows mark as in the lineup. Where Mine is on screen but not yet built, no one is;
@@ -73,7 +75,9 @@ function Tabs({ builtIn, mine, building, none, viewing, onViewing }: {
   </div>;
 }
 
-function Panel({ picks, salaryCap, onCopy, onExport }: { picks: LineupPick[] } & Pick<LineupLayoutProps, "salaryCap" | "onCopy" | "onExport">) {
+function Panel({ picks, card, salaryCap, onCopy, onExport, onShared, onReceipt }: { picks: LineupPick[]; card: ShareCard; onReceipt: () => void }
+  & Pick<LineupLayoutProps, "salaryCap" | "onCopy" | "onExport" | "onShared">) {
+  const onTaps = useFiveTaps(onReceipt);
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -84,7 +88,8 @@ function Panel({ picks, salaryCap, onCopy, onExport }: { picks: LineupPick[] } &
     timer.current = setTimeout(() => setCopied(false), 1300);
   };
   return <>
-    <span className="meta-salary"><b>{money(totalSalary(picks))}</b><span className="sr-only"> salary used</span> · {money(salaryCap - totalSalary(picks))} left</span>
+    <span className="meta-salary"><b {...onTaps}>{money(totalSalary(picks))}</b><span className="sr-only"> salary used</span> · {money(salaryCap - totalSalary(picks))} left</span>
+    <ShareButton card={card} onSaid={onShared} />
     {/* Both words are laid out, so the button never changes width. */}
     <button type="button" className="meta-copy" onClick={() => void copy()}>
       <span style={{ visibility: copied ? "hidden" : undefined }}>Copy</span><span style={{ visibility: copied ? undefined : "hidden" }}>Copied</span>
@@ -98,6 +103,9 @@ export function LineupLayout(props: LineupLayoutProps) {
   const { session, viewing, salaryCap, details, onReset, copied } = props;
   const { builtIn, mine, solving, hasChanges } = session;
   const picks = viewing === "mine" ? mine : builtIn.length ? builtIn : null;
+  const card = picks && shareCard({ sport: props.sport, session, viewing, picks, salaryCap, projections: props.projections });
+  /** The receipt on screen, which keeps the lineup it was opened for. */
+  const [receipt, setReceipt] = useState<ShareCard | null>(null);
   const unbuilt = viewing === "mine" && !mine;
   /** Mine is being solved for the first time, so its place shows what is coming, once the wait is worth it. */
   const building = solving && !mine;
@@ -108,8 +116,9 @@ export function LineupLayout(props: LineupLayoutProps) {
   return <div className={`lineup-page viewing-${viewing}`}>
     <Tabs builtIn={builtIn} mine={mine} building={buildSlow} viewing={viewing} onViewing={props.onViewing}
       none={props.failed ? <span className="duo-none">not built</span> : slow && <SkeletonTotal />} />
-    {(picks || unbuilt || builtInDue) && <div className="meta">{picks
-      ? <Panel key={viewing} picks={picks} salaryCap={salaryCap} onCopy={props.onCopy} onExport={props.onExport} />
+    {(picks || unbuilt || builtInDue) && <div className="meta">{picks && card
+      ? <Panel key={viewing} picks={picks} card={card} salaryCap={salaryCap} onCopy={props.onCopy} onExport={props.onExport}
+        onShared={props.onShared} onReceipt={() => setReceipt(card)} />
       : builtInDue
         ? <span className="meta-salary" role="status">{slow ? "Building the best lineup…" : ""}</span>
         : <span className="meta-salary">{buildSlow ? "Building your lineup…" : building ? "" : `${COUNTS[props.slots.length]} slots to fill`}</span>}</div>}
@@ -122,6 +131,7 @@ export function LineupLayout(props: LineupLayoutProps) {
     </div> : builtInDue ? slow && <SkeletonLineup slots={props.slots} /> : props.noBuiltIn}
     {picks && viewing === "mine" && <OutLine builtIn={builtIn} picks={picks} onReset={onReset} />}
     <div className="line-foot">{details}<ThemeFoot /></div>
+    {receipt && <Receipt card={receipt} onClose={() => setReceipt(null)} />}
   </div>;
 }
 
@@ -134,7 +144,7 @@ function OutLine({ builtIn, picks, onReset }: { builtIn: LineupPick[]; picks: Li
   return <div className="outr">
     {onReset && <button type="button" onClick={onReset}>Reset</button>}
     <p>{out.length ? <><b>Out:</b> {out.map(({ player }, index) => {
-      const short = player.positions[0] !== "DST" && shortName(player.name);
+      const short = shortOf(player);
       return <span key={player.id}>{index > 0 && ", "}{short ? <><span aria-hidden="true">{short.initial}. {short.rest}</span><span className="sr-only">{player.name}</span></> : player.name}</span>;
     })}</> : builtIn.length > 0 && `Same players as Built-in${captain(picks) === captain(builtIn) ? "" : ", different captain"}`}</p>
   </div>;

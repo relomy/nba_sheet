@@ -2,19 +2,25 @@ import { SLOTS, type LineupPick, type Player } from "./model";
 import { isEdited, optionalColumns, spansDays, valueOf } from "./nba";
 import { TipoffTime, TopChip } from "./NbaPlayer";
 import { PlayerPanel, type RowEditor } from "./PlayerPanel";
+import type { ShareSport } from "./share-card";
 import type { TopLineups } from "./snapshot";
 import { LineupLayout, type LineupLayoutProps } from "./LineupLayout";
 import { LineupTable } from "./LineupTable";
 import type { LineupSession } from "./useLineupSession";
 
-type Props = Omit<LineupLayoutProps, "session" | "roster" | "slots"> & {
+type Props = Omit<LineupLayoutProps, "session" | "roster" | "slots" | "sport"> & {
   session: LineupLayoutProps["session"] & Pick<LineupSession, "source">;
   top?: TopLineups;
   editor: RowEditor;
 };
 
+const NBA: ShareSport = {
+  name: "NBA",
+  row: ({ player: { positions, team, ownership } }) => ({ sub: positions.length > 1 ? [positions.join("/"), team] : [team], ownership }),
+};
+
 export function NbaLineup(props: Props) {
-  return <LineupLayout {...props} slots={SLOTS} roster={(picks) => <Roster {...props} picks={picks} />} />;
+  return <LineupLayout {...props} sport={NBA} slots={SLOTS} roster={(picks) => <Roster {...props} picks={picks} />} />;
 }
 
 /** What an NBA row shows beyond its player, the same on both lists. Columns are decided from the whole pool. */

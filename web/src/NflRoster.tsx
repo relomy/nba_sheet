@@ -5,6 +5,8 @@ import type { NflSlate } from "./nfl-lineup";
 import { kickoffStyle, Matchup } from "./NflCell";
 import { isEdited } from "./nba";
 import { OWNERS } from "./nfl-columns";
+import type { ShareSport } from "./share-card";
+import { matchup } from "./nfl-view-model";
 import { LineupTable } from "./LineupTable";
 import type { LineupSession } from "./useLineupSession";
 
@@ -38,6 +40,21 @@ export function nflRowParts(slate: NflSlate) {
       own: <>{ownership(row[ownKey])}{secondOwnKey && <small>{ownership(row[secondOwnKey])}</small>}</>,
       range: finite(row.floor) && finite(row.ceiling) && scale > 0 ? { floor: row.floor, ceiling: row.ceiling, scale } : undefined,
     }),
+  };
+}
+
+/** What an NFL lineup's shared image adds: the matchup, and ETR's first ownership figure where the slate has one. */
+export function nflShare(slate: NflSlate): ShareSport {
+  const rowOf = new Map(slate.players.map((player, index) => [player.id, slate.rows[index]]));
+  const key = nflRowParts(slate).ownHead === null ? null : OWNERS[slate.source][0][0];
+  return {
+    name: "NFL",
+    row: ({ slot, player: { id, positions: [position] } }) => {
+      const row = rowOf.get(id)!;
+      const own = key === null ? undefined : row[key];
+      // A slot any position can fill doesn't say which one did.
+      return { sub: [...(position && position !== slot ? [position] : []), matchup(row)], ownership: finite(own) ? own : undefined };
+    },
   };
 }
 

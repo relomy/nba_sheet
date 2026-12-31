@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { SLOTS, type LineupPick } from "./model";
-import { nbaFreshness, oldDataWarning } from "./etr-freshness";
+import { nbaFreshness, oldDataWarning, projectionsText } from "./etr-freshness";
 import type { EtrCheck } from "./etr-status";
 import { FreshnessLine } from "./Freshness";
 import { startText } from "./nba";
@@ -216,6 +216,7 @@ export function NbaView({ snapshot, published, onRetry, onImport, onClear, onSho
     salaryCap={snapshot.slate.salaryCap} top={snapshot.topLineups} editor={editorOf("lineup", actions)}
     onCopy={copy}
     onExport={(picks: LineupPick[]) => downloadLineup(picks, viewing === "mine" ? "my-lineup.csv" : "recommended-lineup.csv")}
+    onShared={setCopied} projections={fresh && projectionsText(fresh)}
     copied={copied}
     chart={wide ? null : chart()}
     onChoosePlayers={wide ? null : () => showTab("players")}

@@ -6,6 +6,7 @@ import mini from "../fixtures/synthetic-nfl-mini.json";
 import main from "../fixtures/synthetic-nfl-small-main.json";
 import showdown from "../fixtures/synthetic-nfl-small-showdown.json";
 import { changeBar, click, projection, resetPage, startApp, tab, type } from "./nba-test-helpers";
+import type { ShareCard } from "./share-card";
 import { chooseSlate } from "./slate-menu-test-helpers";
 
 const snapshot = { ...golden, source: { ...golden.source, updatedAt: "2026-12-29T21:12:00Z" } };
@@ -61,6 +62,44 @@ const see = async (next: DocumentVisibilityState) => {
 const openDetails = () => act(async () => { line().click(); });
 const [first] = snapshot.players;
 const edit = async () => { await tab("Players"); await click(`Edit ${first!.name}`); await type(projection(first!.name), "70"); };
+
+describe("a shared image", () => {
+  const drawn: (string | undefined)[] = [];
+  const share = vi.fn(async (_: { files: File[] }) => {});
+  beforeEach(() => {
+    drawn.length = 0;
+    share.mockClear();
+    vi.doMock("./card-image", () => ({ cardImage: async (_: string, { projections }: ShareCard) => { drawn.push(projections); return new File([projections ?? ""], "x.png"); } }));
+    vi.stubGlobal("matchMedia", (query: string) => ({ matches: query === "(pointer: coarse)", addEventListener: () => {}, removeEventListener: () => {} }));
+    vi.stubGlobal("navigator", { ...navigator, canShare: () => true, share });
+  });
+  afterEach(() => { vi.doUnmock("./card-image"); });
+  const drawing = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 300)); });
+  const NEW = "Projections updated Dec 29, 6:00 PM ET";
+
+  it("is drawn again when the same numbers are republished, but not for newer ones not loaded", async () => {
+    await start();
+    await drawing();
+    routes["/api/etr-status"] = checkSaw(LATER);
+    routes["/api/snapshot"] = { ...snapshot, source: { ...snapshot.source, updatedAt: LATER } };
+    await tick(60_000);
+    await tick(60_000);
+    await drawing();
+    expect(drawn).toEqual(["Projections updated Dec 29, 4:12 PM ET", NEW]);
+
+    const newest = "2026-12-29T23:09:00Z";
+    routes["/api/etr-status"] = checkSaw(newest);
+    routes["/api/snapshot"] = { ...changed, source: { ...changed.source, updatedAt: newest } };
+    await tick(60_000);
+    await tick(60_000);
+    await drawing();
+    expect(state()).toBe("ready");
+    await click("Share");
+
+    expect(await share.mock.calls[0]![0].files[0]!.text()).toBe(NEW);
+    expect(drawn).toHaveLength(2);
+  });
+});
 
 describe("an ETR update on its way", () => {
   it("waits, then is ready, and loads from Slate details after the notice is dismissed", async () => {
