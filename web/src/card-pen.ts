@@ -1,12 +1,16 @@
 /** Only the canvas calls the shared images need, so a test can pass a recording fake. */
 export type CardContext = Pick<CanvasRenderingContext2D,
-  | "beginPath" | "closePath" | "fill" | "fillRect" | "fillStyle" | "fillText" | "font" | "globalAlpha" | "letterSpacing" | "lineJoin"
+  | "beginPath" | "closePath" | "createLinearGradient" | "createRadialGradient" | "fill" | "fillRect" | "fillStyle" | "fillText" | "font" | "globalAlpha" | "letterSpacing" | "lineJoin"
   | "lineTo" | "lineWidth" | "measureText" | "moveTo" | "restore" | "roundRect" | "save" | "scale" | "setLineDash" | "stroke" | "strokeStyle"
   | "arc" | "textAlign" | "textBaseline" | "translate">;
 
+/** Colours along a gradient, each at its place from 0 to 1. To fade out, end on the same colour with no opacity. */
+export type Fade = [at: number, color: string][];
+
 export type TextStyle = {
   size: number;
-  color: string;
+  /** A fade runs down the letters, from the top of the font's box to its foot. */
+  color: string | Fade;
   weight?: number;
   /** The line's height; the text sits in it as it would in CSS. */
   line?: number;
@@ -23,6 +27,9 @@ const SMALLEST = .85;
 /** CSS-like text, boxes and lines on a canvas, in one font family. */
 export function cardPen(context: CardContext, family: string) {
   const within = (draw: () => void) => { context.save(); draw(); context.restore(); };
+  const along = (gradient: CanvasGradient, fade: Fade) => { for (const [at, color] of fade) gradient.addColorStop(at, color); return gradient; };
+  const paint = (color: string | Fade, ...line: Parameters<CardContext["createLinearGradient"]>) =>
+    typeof color === "string" ? color : along(context.createLinearGradient(...line), color);
   const use = ({ size, weight = 400, spacing = 0 }: Omit<TextStyle, "color">) => {
     context.font = `${weight} ${size}px ${family}`;
     context.letterSpacing = `${spacing * size}px`;
@@ -68,15 +75,25 @@ export function cardPen(context: CardContext, family: string) {
         use(style);
         context.textAlign = "left";
         context.textBaseline = "alphabetic";
-        context.fillStyle = style.color;
+        context.fillStyle = paint(style.color, 0, -ascent, 0, descent);
         context.translate(align === "left" ? x : align === "right" ? x - wide : x - wide / 2, baseline);
         context.scale(1, tall);
         context.fillText(text, 0, 0);
       });
       return wide;
     },
-    fill(x: number, y: number, w: number, h: number, color: string) {
-      within(() => { context.fillStyle = color; context.fillRect(x, y, w, h); });
+    /** A box. A fade runs from its left to its right. */
+    fill(x: number, y: number, w: number, h: number, color: string | Fade) {
+      within(() => { context.fillStyle = paint(color, x, 0, x + w, 0); context.fillRect(x, y, w, h); });
+    },
+    /** An ellipse of light that fades from its centre to its edge. */
+    glow(x: number, y: number, rx: number, ry: number, fade: Fade) {
+      within(() => {
+        context.translate(x, y);
+        context.scale(rx, ry);
+        context.fillStyle = along(context.createRadialGradient(0, 0, 0, 0, 0, 1), fade);
+        context.fillRect(-1, -1, 2, 2);
+      });
     },
     /** A rounded outline, `w` by `h` from edge to edge. */
     outline(x: number, y: number, w: number, h: number, { radius, line, color, alpha }: { radius: number; line: number; color: string; alpha: number }) {

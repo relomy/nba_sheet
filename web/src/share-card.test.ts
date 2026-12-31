@@ -52,6 +52,14 @@ describe("what a shared image says", () => {
     expect(said.rows.map(({ ownership }) => ownership)).toContain(undefined);
   });
 
+  it("measures each projection against the lineup's highest, and copes with none", () => {
+    const { rows } = card({ picks: lineup({ "Tyrese Maxey": { projection: 40 }, "Paul Reed": { projection: 0 }, "Jamal Shead": { projection: Number.NaN } }) });
+    const of = (name: string) => { const row = rows.find((row) => row.name === name)!; return [row.projection, row.share]; };
+    expect([of("Tyrese Maxey"), of("Zion Williamson"), of("Paul Reed"), of("Jamal Shead")]).toEqual([["40.0", 1], ["30.0", .75], ["0.0", 0], ["–", 0]]);
+    const none = card({ picks: lineup(Object.fromEntries(NAMES.map((name) => [name, { projection: 0 }]))) });
+    expect(none.rows.map(({ share }) => share)).toEqual(NAMES.map(() => 0));
+  });
+
   it("finds the best value", () => {
     const said = card({ picks: lineup({ "Alexandre Sarr": { salary: 4000 } }) });
     expect(said.rows[said.best].name).toBe("Alexandre Sarr");
@@ -65,6 +73,7 @@ function drawn(look: LookName, said: ShareCard) {
   const context = new Proxy({ font: "" } as Record<string, unknown>, {
     get: (target, key: string) => key in target ? target[key]
       : key === "measureText" ? (text: string) => ({ width: text.length * parseFloat(String(target.font).split(" ")[1]) / 2, fontBoundingBoxAscent: 10, fontBoundingBoxDescent: 3 })
+      : key.endsWith("Gradient") ? () => ({ addColorStop: () => {} })
       : key === "translate" ? (x: number) => { origin = x; }
       : key === "fillText" ? (text: string) => { texts.push({ text, x: origin, width: text.length * parseFloat(String(target.font).split(" ")[1]) / 2 }); }
       : () => {},

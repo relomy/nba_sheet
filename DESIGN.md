@@ -78,7 +78,8 @@ every change against the widths and screenshots in
 ## Shared images
 
 - Share makes a picture of the lineup on screen in the dashboard's own dark look, whichever theme is on: styled
-  cards were tried and found too much. Its design is in `web/src/panel-look.ts`.
+  cards were tried and found too much. Its only decoration is a glow behind the total and a bar behind each row, as
+  long as its projection. `web/src/panel-look.ts` has one strength for each; 0 turns it off.
 - Locked and Ignored are the user's own choices, not the panel's Out line, and only appear on Mine.
 - A phone opens its share sheet, a desktop copies the image, and a download is the fallback. Closing the sheet
   says nothing.

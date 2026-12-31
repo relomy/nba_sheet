@@ -24,6 +24,8 @@ export type ShareRow = {
   value: string;
   ownership?: string;
   projection: string;
+  /** Its projection as a share of the lineup's highest, from 0 to 1. */
+  share: number;
   locked: boolean;
 };
 
@@ -71,18 +73,20 @@ export function shareCard({ sport, session: { players, builtIn }, viewing, picks
   const nameOf = namesIn(players);
   const inLineup = picks.map(({ player }) => player);
   const ids = new Set(inLineup.map(({ id }) => id));
+  const top = Math.max(0, ...inLineup.map(({ projection }) => projection).filter(Number.isFinite));
+  const figure = (value: number | undefined, digits: number) => (value !== undefined && Number.isFinite(value) ? value.toFixed(digits) : "–");
   const rows = picks.map((pick): ShareRow & { owned?: number } => {
     const { slot, player } = pick;
     const { sub, ownership } = sport.row(pick);
     const short = player.positions[0] !== "DST" && shortName(player.name);
     return {
       slot, position: player.positions[0] ?? "", name: player.name, short: short ? `${short.initial}. ${short.rest}` : player.name,
-      sub, team: player.team, salary: shortMoney(player.salary), value: valueOf(player)?.toFixed(2) ?? "–",
+      sub, team: player.team, salary: shortMoney(player.salary), value: figure(valueOf(player), 2),
       ownership: ownership === undefined ? undefined : `${ownership.toFixed(1)}%`, owned: ownership,
-      projection: player.projection.toFixed(1), locked: isLocked(player),
+      projection: figure(player.projection, 1), share: top > 0 && player.projection > 0 ? player.projection / top : 0, locked: isLocked(player),
     };
   });
-  const values = inLineup.map((player) => valueOf(player) ?? 0);
+  const values = inLineup.map((player) => valueOf(player) || 0);
   return {
     sport: sport.name, cap: `$${salaryCap / 1000}K`,
     total: totalPoints(picks).toFixed(1), salary: money(totalSalary(picks)),
