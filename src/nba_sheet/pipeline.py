@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 from collections.abc import Callable
+from dataclasses import replace
 from datetime import datetime
 from typing import NamedTuple, Protocol
 
@@ -17,6 +18,7 @@ from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.metrics import ETR
 from nba_sheet.services.notification_settings import NotificationSettings
 from nba_sheet.services.pipeline_types import PipelineSetup, RunConfig, Services, UpdateCheck
+from nba_sheet.services.run_lock import RunLock
 from nba_sheet.services.run_results import RunResults
 from nba_sheet.services.topn_structure_notification_state import TopNNotificationStateStore
 from nba_sheet.services.types import (
@@ -30,6 +32,8 @@ from nba_sheet.services.types import (
     TeamMatchups,
     TeamTipoffs,
 )
+
+_NO_RUN_LOCK = RunLock()
 
 
 def _empty_projection_table() -> ProjectionTable:
@@ -146,6 +150,7 @@ class PipelineDeps(NamedTuple):
     request_upload: Callable[[], None] = _skip_upload_request  # starts the uploader in the background, never waits
     save_projection_copy: Callable[[RunResults, RunConfig], None] = _skip_projection_copy
     day_tipoffs: DayTipoffs = no_day_tipoffs  # for the Lineup check: today's tip-off per team, never from ETR
+    run_lock: RunLock = _NO_RUN_LOCK  # keeps the check off the saved lineup while a run may change it
 
 
 def _etr_timestamp_to_save(
@@ -167,6 +172,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     setup = deps.setup_services_and_config(force_update)
     config, services = setup.config, setup.services
     now = deps.clock()  # the run's start: every step below that needs the time takes this one value
+    running = deps.run_lock.share()  # before the ETR check, until the notifications are done
     should_run, check = deps.check_update_conditions(config, services, now)
     lineup_check = _lineup_check(deps, config, services, check)
     if not should_run:
@@ -265,7 +271,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             flabs_dict=flabs_all_dict,
             combined_all_dict=combined_all_dict,
             etr_topn_analysis=etr_topn_analysis,
-            lineup_check=lineup_check,
+            lineup_check=replace(lineup_check, may_send=running),
         )
     except Exception:
         logger.exception(
@@ -276,6 +282,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             last_updated_file,
         )
         raise
+    deps.run_lock.release()
 
     deps.write_final_outputs(
         services.sheet,
@@ -327,11 +334,10 @@ def _lineup_check(deps: PipelineDeps, config: RunConfig, services: Services, che
 
 
 def _check_saved_lineup(deps: PipelineDeps, lineup_check: LineupCheck) -> None:
-    """Best-effort: a run with nothing new still owes the Lineup check, and must go on if that fails."""
-    try:
-        lineup_check.check_saved(deps.notification_state_store)
-    except Exception:
-        logging.getLogger(__name__).exception("LINEUP_CHECK_FAILED")
+    """A run with nothing new owes the Lineup check, but not while another run may be changing the lineup."""
+    if deps.run_lock.take_alone():  # gives up the shared hold first
+        lineup_check.check_saved(deps.notification_state_store)  # loads the state now, and never raises
+    deps.run_lock.release()
 
 
 def _request_upload(deps: PipelineDeps) -> None:

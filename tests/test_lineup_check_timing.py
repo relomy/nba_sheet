@@ -95,6 +95,8 @@ def test_a_failed_swaps_check_is_retried_with_the_same_swaps_and_then_moves_the_
 
     slate.full_run(TWO_SWAPS)
     assert slate.names_in("last_notified_lineup") == list(LINEUP)
+    # Only the snapshot is kept for the retry: the baseline is the last posted lineup, already saved.
+    assert list(slate.etr_state()["lineup_check"]["unsent_projections"]["Ivy Ilex"]) == ["points", "minutes"]
     slate.clock.now = at(18, 51)
     slate.saved_run()
 

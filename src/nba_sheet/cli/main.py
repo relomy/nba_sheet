@@ -32,6 +32,7 @@ from nba_sheet.services.projections_pipeline import (
     write_etr_sheet,
     write_flabs_sheet,
 )
+from nba_sheet.services.run_lock import RunLock
 from nba_sheet.services.run_results import RunResults, save_run_results
 from nba_sheet.services.run_setup import check_update_conditions, setup_services_and_config
 from nba_sheet.services.slate_window import production_day_tipoffs
@@ -100,6 +101,7 @@ def main(force_update: bool = False) -> None:
         request_upload=request_upload,
         save_projection_copy=_save_projection_copy,
         day_tipoffs=production_day_tipoffs,
+        run_lock=RunLock(app_config.optimized_lineups_path().with_suffix(".run.lock")),
     )
 
     run_pipeline(

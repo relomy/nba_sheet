@@ -5,6 +5,8 @@ from datetime import UTC, date, datetime
 import pytest
 
 from nba_sheet import config as app_config
+from nba_sheet.services import slate_window
+from nba_sheet.services.implementations.schedule import nba_schedule_service
 from nba_sheet.services.slate_window import ScheduleUnavailable, resolve_day_tipoffs
 
 NOW = datetime(2026, 12, 13, 2, 0, tzinfo=UTC)  # 9 PM Eastern on the 12th
@@ -54,3 +56,13 @@ def test_a_schedule_that_cannot_be_read_is_not_a_day_with_no_games():
 
     with pytest.raises(ScheduleUnavailable):
         resolve_day_tipoffs(NOW, lambda _day: {}, down)
+
+
+@pytest.mark.parametrize("cached", [True, False], ids=["cached", "from the schedule service"])
+def test_the_slate_window_and_the_days_tipoffs_read_the_same_sources(monkeypatch, cached):
+    tips = {"AAA": NOW}
+    monkeypatch.setattr(nba_schedule_service, "read_cached_tipoffs", lambda *_args, **_kwargs: tips if cached else {})
+    monkeypatch.setattr(nba_schedule_service, "get_team_tipoffs_strict", lambda *_args, **_kwargs: tips)
+
+    assert slate_window.production_day_tipoffs(NOW) == tips
+    assert slate_window.production_slate_window(NOW) == slate_window.SlateWindow(first_tip=NOW, last_tip=NOW)

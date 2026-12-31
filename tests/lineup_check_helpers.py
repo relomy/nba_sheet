@@ -58,12 +58,18 @@ class Slate:
         self.bot = RecordingSender()
         self.clock = FixedClock(at(16, 10))
         self.tipoffs: Mapping[str, datetime] | None = TIPOFFS  # None: the schedule is unavailable
+        self.schedule_reads = 0
+        self.schedule_error: Exception | None = None  # raised instead of reading the schedule
         self.etr_check: LastEtrCheck | None = LastEtrCheck(missed=False, succeeded_at=at(18, 44))
         self.projections_at: datetime | None = at(18, 42)
         self.stale_alerted: list[str] = []
         self.settings: dict[str, Any] = {}
+        self.may_send = True  # False: the run could not take the run lock
 
     def _day_tipoffs(self, _now: datetime) -> Mapping[str, datetime]:
+        self.schedule_reads += 1
+        if self.schedule_error is not None:
+            raise self.schedule_error
         if self.tipoffs is None:
             raise ScheduleUnavailable("no schedule")
         return self.tipoffs
@@ -78,11 +84,18 @@ class Slate:
             etr_check=self.etr_check,
             projections_at=self.projections_at,
             stale_alerted=lambda slate: slate in self.stale_alerted,
+            may_send=self.may_send,
         )
 
     def full_run(self, names: tuple[str, ...] = LINEUP) -> None:
         """A run that computes a new ETR lineup of ``names``."""
-        optimal: OptimalLineups = {ETR.key: opto(ETR.key, [_entry(n, s) for n, s in zip(names, SLOTS, strict=True)])}
+        self._run({ETR.key: opto(ETR.key, [_entry(n, s) for n, s in zip(names, SLOTS, strict=True)])})
+
+    def run_without_etr_lineup(self, optimal: OptimalLineups, *, etr_data_available: bool = True) -> None:
+        """A run with new data whose solve gave no ETR lineup."""
+        self._run(optimal, etr_data_available=etr_data_available)
+
+    def _run(self, optimal: OptimalLineups, *, etr_data_available: bool = True) -> None:
         settings = self.check().settings
         run_pipeline(
             optimal,
@@ -93,6 +106,7 @@ class Slate:
             state_store=self.store,
             now=self.clock.now,
             etr_dict=_table(),
+            etr_data_available=etr_data_available,
             lineup_check=self.check(),
         )
 

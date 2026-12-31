@@ -194,11 +194,6 @@ class PlayerDeltas:
     minutes_now: float | None = None
 
 
-class UnsentSwaps(TypedDict):
-    baseline: LineupResult
-    projections: ProjectionSnapshot
-
-
 class LineupCheckState(TypedDict):
     """What the Lineup check keeps from run to run (``services.lineup_check``); times are ISO text."""
 
@@ -206,7 +201,8 @@ class LineupCheckState(TypedDict):
     players_changed_at: str | None  # None: not since this was first saved
     teams: list[str]  # the lineup's slate
     projections_at: str | None  # ETR's update time; None if unknown
-    unsent_swaps: UnsentSwaps | None  # a check reporting Swaps that failed to send
+    # This run's snapshot, kept when a check sent in place of the alert failed; None otherwise.
+    unsent_projections: ProjectionSnapshot | None
     sent_slate: str | None  # the slate that has had its check, by Eastern date
 
 

@@ -118,23 +118,21 @@ def resolve_slate_window(now: datetime, read_cache: TipoffSource, fetch_schedule
     return SlateWindow(first_tip=min(tipoffs.values()), last_tip=max(tipoffs.values()))
 
 
-def production_slate_window(now: datetime) -> SlateWindow | None:
-    """The slate window from the schedule cache, falling back to the NBA schedule service."""
+def _production_sources(now: datetime) -> tuple[TipoffSource, TipoffSource]:
+    """The schedule cache and, behind it, the NBA schedule service."""
     from nba_sheet.services.implementations.schedule import nba_schedule_service as schedule
 
-    return resolve_slate_window(
-        now,
+    return (
         lambda day: schedule.read_cached_tipoffs(day, logger, require_complete=True),
         lambda day: schedule.get_team_tipoffs_strict(day, logger=logger, now=now),
     )
+
+
+def production_slate_window(now: datetime) -> SlateWindow | None:
+    """The slate window from the schedule cache, falling back to the NBA schedule service."""
+    return resolve_slate_window(now, *_production_sources(now))
 
 
 def production_day_tipoffs(now: datetime) -> Mapping[str, datetime]:
     """Today's tip-off per team, from the schedule cache, falling back to the NBA schedule service."""
-    from nba_sheet.services.implementations.schedule import nba_schedule_service as schedule
-
-    return resolve_day_tipoffs(
-        now,
-        lambda day: schedule.read_cached_tipoffs(day, logger, require_complete=True),
-        lambda day: schedule.get_team_tipoffs_strict(day, logger=logger, now=now),
-    )
+    return resolve_day_tipoffs(now, *_production_sources(now))

@@ -32,20 +32,13 @@ def _optional_str(value: Any) -> str | None:
 def _normalize_lineup_check(raw: Any) -> LineupCheckState | None:
     if not isinstance(raw, dict) or not isinstance(raw.get("recorded_at"), str):
         return None
-    teams, unsent = raw.get("teams"), raw.get("unsent_swaps")
-    if not isinstance(unsent, dict) or not isinstance(unsent.get("baseline"), dict):
-        unsent = None
+    teams = raw.get("teams")
     return {
         "recorded_at": raw["recorded_at"],
         "players_changed_at": _optional_str(raw.get("players_changed_at")),
         "teams": [team for team in teams if isinstance(team, str)] if isinstance(teams, list) else [],
         "projections_at": _optional_str(raw.get("projections_at")),
-        "unsent_swaps": {
-            "baseline": unsent["baseline"],
-            "projections": _normalize_projection_snapshot(unsent.get("projections")) or {},
-        }
-        if unsent
-        else None,
+        "unsent_projections": _normalize_projection_snapshot(raw.get("unsent_projections")),
         "sent_slate": _optional_str(raw.get("sent_slate")),
     }
 

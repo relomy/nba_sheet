@@ -15,8 +15,24 @@ mentions, and only covers the ETR Metric. (`services/lineup_check.py`,
 - Runs with nothing new send it from the saved lineup, so it needs no new data.
 - Nothing is sent after that game starts, on a day with no games, when the schedule cannot be
   read, or without an ETR lineup computed today.
+- A run that had ETR projections but got no ETR lineup from them (an infeasible solve) sends
+  nothing, and leaves the saved lineup unchecked until a later run computes one.
 - A failed send is retried by the next run while the game has not started, then dropped.
 - It makes no ETR requests and changes no cooldown rule.
+- An error in the check is logged as `LINEUP_CHECK_FAILED` and changes nothing else in the run.
+
+## Overlapping runs
+
+Runs can overlap, so a lock file beside the state (`optimized_lineups.run.lock`) keeps the saved
+lineup unchecked while another run may be changing it. (`services/run_lock.py`)
+
+- Every run shares the lock from before its ETR check until its notifications are done.
+- A run with nothing new then takes it alone, without waiting, and only then loads the state.
+  While another run holds it, it sends and saves nothing; a later run checks.
+- A run with new data is never skipped. It waits up to 60 seconds for a check that has the lock,
+  then goes on and sends no check itself.
+- The OS drops the lock when a process ends, however it ends. If it cannot be taken at all, the
+  error is logged as `LINEUP_RUN_LOCK_FAILED` and only the check is skipped.
 
 ## Messages
 
@@ -41,11 +57,19 @@ The players changed in this run:
 > *Projections updated 6:42 PM*
 
 This one replaces the run's ETR lineup alert, and the alert's baseline moves on as if it had
-been sent. If it fails to send, the alert stays undelivered: the check is retried before the
-game, and the alert itself is re-sent by a later run with new data.
+been sent. The swaps are counted from the last lineup the channel saw. If it fails to send, the
+alert stays undelivered: the check is retried before the game, and the alert itself is re-sent
+by a later run with new data. If the lineup is back to the posted one by then, the check sends
+"no changes" instead, and that settles the alert.
 
-The day's first lineup is the exception: nobody has an earlier one from today, so the alert
-announces it and the next run sends the check.
+A run with new data leaves some changes to the alert and sends no check; the next run checks:
+
+- the day's first lineup, since nobody has an earlier one from today;
+- a change when no lineup has ever been posted;
+- an alert still owed from an earlier run, which re-sends.
+
+A run with nothing new does not re-send alerts, so it checks the saved lineup even while one is
+owed.
 
 The projections are too old to vouch for:
 
@@ -53,9 +77,9 @@ The projections are too old to vouch for:
 > First game 7:00 PM ET · last updated 5:05 PM
 > Check for late news before you lock your lineup.
 
-This replaces either of the others when the latest ETR check failed or a cooldown held it
-back, and no check has succeeded for 60 minutes. The age of the projections themselves does
-not count: ETR may simply have published nothing newer. It is not sent when the
+This replaces either of the others when no ETR check has succeeded for 60 minutes, or the
+checks' status is unknown. The age of the projections themselves does not count: ETR may simply
+have published nothing newer. It is not sent when the
 "ETR is stale going into lock" alert (`docs/etr-diagnostics.md#discord-alerts`) already went
 out for the slate.
 
@@ -76,6 +100,6 @@ or ETR turned off in `notify_lineups` turns it off too.
 ## State
 
 The ETR entry of `optimized_lineups.json` holds a `lineup_check` object: when the lineup was
-computed, when its players last changed, the slate's teams, ETR's update time, a swaps message
-that failed to send, and the slate already checked. State without it loads as before.
+computed, when its players last changed, the slate's teams, ETR's update time, the projection
+snapshot of a swaps message that failed to send, and the slate already checked. State without it loads as before.
 (`services/types.py:LineupCheckState`)

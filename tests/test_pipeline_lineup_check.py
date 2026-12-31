@@ -2,7 +2,6 @@
 
 import logging
 from datetime import UTC
-from typing import cast
 
 import pytest
 
@@ -10,10 +9,10 @@ from nba_sheet import config as app_config
 from nba_sheet.cli import main as cli_main
 from nba_sheet.pipeline import run_pipeline
 from nba_sheet.services.etr_outcome import LastEtrCheck
+from nba_sheet.services.lineup_handler import normalize_metric_state
 from nba_sheet.services.metrics import ETR
 from nba_sheet.services.notification_settings import NotificationSettings
 from nba_sheet.services.slate_window import production_day_tipoffs
-from nba_sheet.services.types import NotificationStateByMetric
 from tests.clock_lock import FIXED_NOW
 from tests.etr_helpers import EtrRun
 from tests.lineup_check_helpers import LINEUP, TIPOFFS, at
@@ -31,11 +30,11 @@ def _saved_state() -> InMemoryNotificationStateStore:
         "players_changed_at": at(16, 10).isoformat(),
         "teams": ["AAA", "BBB"],
         "projections_at": at(18, 42).isoformat(),
-        "unsent_swaps": None,
+        "unsent_projections": None,
         "sent_slate": None,
     }
-    state = {ETR.key: {"current_lineup": lineup, "lineup_check": check}}
-    return InMemoryNotificationStateStore(cast(NotificationStateByMetric, state))
+    state = normalize_metric_state({"current_lineup": lineup, "lineup_check": check})
+    return InMemoryNotificationStateStore({ETR.key: state})
 
 
 def _run_with_nothing_new(factory: DepsFactory, **overrides) -> None:

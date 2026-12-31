@@ -85,11 +85,20 @@ def test_a_missed_check_adds_the_warning_line(slate, names, expected):
     assert slate.bot.messages == [expected + WARNING]
 
 
-@pytest.mark.parametrize("succeeded_at", [at(17, 5), None], ids=["over an hour ago", "never"])
-def test_projections_too_old_to_vouch_for(slate, succeeded_at):
+@pytest.mark.parametrize(
+    "etr_check",
+    [
+        LastEtrCheck(missed=True, succeeded_at=at(17, 5)),
+        LastEtrCheck(missed=True, succeeded_at=None),
+        LastEtrCheck(missed=False, succeeded_at=at(17, 50)),
+        None,
+    ],
+    ids=["missed, over an hour ago", "never succeeded", "not missed, an hour ago", "status unknown"],
+)
+def test_projections_too_old_to_vouch_for(slate, etr_check):
     slate.projections_at = at(17, 5)
     slate.morning_then(at(18, 50))
-    slate.etr_check = LastEtrCheck(missed=True, succeeded_at=succeeded_at)
+    slate.etr_check = etr_check
 
     slate.saved_run()
 

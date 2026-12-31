@@ -59,6 +59,7 @@ etr_browser_profile/
 /cookies_*.lock
 /etr_*.lock
 /snapshot_upload.*.lock
+/optimized_lineups.run.lock
 
 # Temporary files of the atomic writes, left when a process is killed mid-write
 *.tmp
