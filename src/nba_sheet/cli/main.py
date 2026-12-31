@@ -23,6 +23,8 @@ from nba_sheet.services.final_outputs import write_final_outputs
 from nba_sheet.services.lineup_handler import JsonFileNotificationStateStore
 from nba_sheet.services.lineup_pipeline import optimize_lineups
 from nba_sheet.services.notifications_pipeline import handle_notifications_and_changes
+from nba_sheet.services.pipeline_types import RunConfig
+from nba_sheet.services.projection_history import save_projection_copy
 from nba_sheet.services.projections_pipeline import (
     create_combined_projections,
     process_flabs_projections,
@@ -30,7 +32,7 @@ from nba_sheet.services.projections_pipeline import (
     write_etr_sheet,
     write_flabs_sheet,
 )
-from nba_sheet.services.run_results import save_run_results
+from nba_sheet.services.run_results import RunResults, save_run_results
 from nba_sheet.services.run_setup import check_update_conditions, setup_services_and_config
 from nba_sheet.services.topn_structure_notification_state import JsonFileTopNNotificationStateStore
 from nba_sheet.services.upload_request import request_upload
@@ -55,6 +57,17 @@ def parse_arguments(argv: list[str] | None = None) -> argparse.Namespace:
         help="Force an update even if ETR last updated is the same.",
     )
     return parser.parse_args(argv)
+
+
+def _save_projection_copy(results: RunResults, config: RunConfig) -> None:
+    path = save_projection_copy(
+        app_config.projection_history_dir_path(),
+        results,
+        required_players=config.required_players,
+        ignored_players=config.ignored_players,
+    )
+    if path is not None:
+        logging.getLogger(__name__).info("PROJECTION_COPY_SAVED file=%s", path.name)
 
 
 def main(force_update: bool = False) -> None:
@@ -84,6 +97,7 @@ def main(force_update: bool = False) -> None:
         write_nfl_projections=publish_nfl_projections,
         report_nfl_status=report_nfl_status,
         request_upload=request_upload,
+        save_projection_copy=_save_projection_copy,
     )
 
     run_pipeline(

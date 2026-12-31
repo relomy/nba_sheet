@@ -228,6 +228,11 @@ def run_results_path() -> Path:
     return _path_from_env("NBA_SHEET_RUN_RESULTS_FILE", repo_file("run_results.json"))
 
 
+def projection_history_dir_path() -> Path:
+    """Where the pipeline keeps a copy of each ETR NBA projection update (docs/outputs.md#projection-history)."""
+    return _path_from_env("NBA_SHEET_PROJECTION_HISTORY_DIR", repo_file("projection_history"))
+
+
 def nfl_saved_path(source: str) -> Path:
     """Where the NFL publisher saves one source's parsed rows (``Main``, ``Mini`` or ``Showdown``)."""
     return _path_from_env(f"NBA_SHEET_NFL_{source.upper()}_SAVED_FILE", repo_file(f"nfl_{source.lower()}_saved.json"))

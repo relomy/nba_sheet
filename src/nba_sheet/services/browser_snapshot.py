@@ -46,7 +46,7 @@ class BrowserSnapshotInputs:
     topn_analysis: EtrTopNAnalysis | None = None
 
 
-def _utc_iso(value: datetime) -> str:
+def utc_iso(value: datetime) -> str:
     if value.tzinfo is None or value.utcoffset() is None:
         raise ValueError(f"Snapshot timestamps must be timezone-aware: {value!r}")
     return value.astimezone(UTC).isoformat(timespec="seconds").replace("+00:00", "Z")
@@ -105,13 +105,13 @@ def _pool_player(name: str, record: ProjectionRecord) -> tuple[dict[str, Any], b
 
 def _pool(etr_table: ProjectionTable) -> tuple[list[dict[str, Any]], IdScheme]:
     """The salaried players and the snapshot's ID scheme; skips on a duplicate ID."""
-    pooled = _salaried_pool_players(etr_table)
+    pooled = salaried_pool_players(etr_table)
     _require_unique_ids(pooled)
     id_scheme: IdScheme = "source" if any(is_source_id for _player, is_source_id in pooled) else "derived"
     return [player for player, _is_source_id in pooled], id_scheme
 
 
-def _salaried_pool_players(etr_table: ProjectionTable) -> list[tuple[dict[str, Any], bool]]:
+def salaried_pool_players(etr_table: ProjectionTable) -> list[tuple[dict[str, Any], bool]]:
     pooled = [_pool_player(str(record.get("Name") or key), record) for key, record in etr_table.items()]
     return [(player, is_source_id) for player, is_source_id in pooled if player["salary"] > 0]
 
@@ -165,15 +165,15 @@ def _top_lineups(analysis: EtrTopNAnalysis | None, ids_by_name: dict[str, str]) 
     return {"topLineups": {"count": count, "appearances": appearances}}
 
 
-def _add_tipoffs(players: list[dict[str, Any]], team_tipoffs: TeamTipoffs) -> None:
+def add_tipoffs(players: list[dict[str, Any]], team_tipoffs: TeamTipoffs) -> None:
     """Gives each player whose team has a known tip-off that time as UTC; the rest carry none."""
     for player in players:
         tip = team_tipoffs.get(player["team"].upper())
         if tip is not None:
-            player["tipoff"] = _utc_iso(tip)
+            player["tipoff"] = utc_iso(tip)
 
 
-def _slate_start(players: list[dict[str, Any]], team_tipoffs: TeamTipoffs) -> datetime | None:
+def slate_start_of(players: list[dict[str, Any]], team_tipoffs: TeamTipoffs) -> datetime | None:
     tips = [team_tipoffs[team] for team in {p["team"].upper() for p in players} if team in team_tipoffs]
     return min(tips, default=None)
 
@@ -208,8 +208,8 @@ def _build(inputs: BrowserSnapshotInputs, salary_cap: int) -> BrowserSnapshot:
     players, id_scheme = _pool(inputs.etr_table)
     if len(players) < ROSTER_SIZE:
         raise _Skip(f"pool_too_small players={len(players)}")
-    _add_tipoffs(players, inputs.team_tipoffs)
-    slate_start = _slate_start(players, inputs.team_tipoffs)
+    add_tipoffs(players, inputs.team_tipoffs)
+    slate_start = slate_start_of(players, inputs.team_tipoffs)
     if slate_start is None:
         raise _Skip("no_tipoffs")
     slate_day = slate_start.astimezone(EASTERN).date().isoformat()
@@ -224,13 +224,13 @@ def _build(inputs: BrowserSnapshotInputs, salary_cap: int) -> BrowserSnapshot:
         "idScheme": id_scheme,
         "slate": {
             "name": SLATE_NAME,
-            "date": _utc_iso(slate_start),
+            "date": utc_iso(slate_start),
             "site": "DraftKings",
             "contestType": "Classic",
             "salaryCap": salary_cap,
         },
-        "source": {"name": SOURCE_NAME, "updatedAt": _utc_iso(etr_updated_at)},
-        "capturedAt": _utc_iso(inputs.now),
+        "source": {"name": SOURCE_NAME, "updatedAt": utc_iso(etr_updated_at)},
+        "capturedAt": utc_iso(inputs.now),
         "metric": ETR.key,
         "players": players,
         "recommendation": recommendation,

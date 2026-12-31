@@ -86,6 +86,10 @@ def _skip_upload_request() -> None:
     return None
 
 
+def _skip_projection_copy(_results: RunResults, _config: RunConfig) -> None:
+    return None
+
+
 def _skip_nfl_status(_services: Services) -> None:
     return None
 
@@ -138,6 +142,7 @@ class PipelineDeps(NamedTuple):
     write_nfl_projections: Callable[[Services, datetime], None] = _skip_nfl_projections
     report_nfl_status: Callable[[Services], None] = _skip_nfl_status  # never raises, never contacts ETR
     request_upload: Callable[[], None] = _skip_upload_request  # starts the uploader in the background, never waits
+    save_projection_copy: Callable[[RunResults, RunConfig], None] = _skip_projection_copy
 
 
 def _etr_timestamp_to_save(
@@ -287,19 +292,18 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         config.ignored_players_signature,
     )
 
-    _save_run_results(
-        deps,
-        RunResults(
-            etr_table=data_dict,
-            etr_opto=optimal_lineups.get(ETR.key),
-            topn_analysis=etr_topn_analysis,
-            etr_updated_at=last_updated_on_etr,
-            etr_updated_at_is_fallback=check.etr_updated_at_is_fallback,
-            team_tipoffs=team_tipoffs,
-            captured_at=now,
-        ),
+    results = RunResults(
+        etr_table=data_dict,
+        etr_opto=optimal_lineups.get(ETR.key),
+        topn_analysis=etr_topn_analysis,
+        etr_updated_at=last_updated_on_etr,
+        etr_updated_at_is_fallback=check.etr_updated_at_is_fallback,
+        team_tipoffs=team_tipoffs,
+        captured_at=now,
     )
+    _save_run_results(deps, results)
     _request_upload(deps)
+    _save_projection_copy(deps, results, config, check)
     _write_nfl_projections(deps, services, now)
     _request_upload(deps)
 
@@ -326,3 +330,18 @@ def _save_run_results(deps: PipelineDeps, results: RunResults) -> None:
         deps.save_run_results(results)
     except Exception:
         logging.getLogger(__name__).exception("RUN_RESULTS_SAVE_FAILED")
+
+
+def _save_projection_copy(deps: PipelineDeps, results: RunResults, config: RunConfig, check: UpdateCheck) -> None:
+    """Best-effort: the history is for later analysis, and a failure here changes nothing else.
+
+    Only a run that took its table from its own ETR fetch saves one (the same rule as ``fetch_etr_data``): a
+    cached table can be newer than the update time it runs with, and was not fetched now.
+    """
+    fetched_now = check.etr_changed or config.force_update or config.constraints_changed
+    if not (fetched_now and results.etr_table):
+        return
+    try:
+        deps.save_projection_copy(results, config)
+    except Exception:
+        logging.getLogger(__name__).exception("PROJECTION_COPY_SAVE_FAILED")
