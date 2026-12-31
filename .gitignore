@@ -12,6 +12,8 @@ sources/
 ~*.xlsx
 *.xlsx
 logs/
+# ETR's paid projections, kept by the pipeline: never commit
+/projection_history/
 
 .remote-sync.json
 

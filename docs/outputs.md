@@ -33,3 +33,29 @@
 - Ignored players are read from `I4:I12`, written starting at `I14`, and cleared starting at `I15` for 10 rows. (`services/sheet_config.py:SheetRanges.IGNORED_READ_RANGE`, `services/sheet_config.py:SheetRanges.IGNORED_WRITE_START`, `services/sheet_config.py:SheetRanges.IGNORED_CLEAR_START`, `services/sheet_config.py:SheetRanges.PLAYER_LIST_ROWS`, `services/dfs_sheet_service.py:DfsSheetService.get_ignored_players`, `services/dfs_sheet_service.py:DfsSheetService.write_ignored_players`)
 - Required players are read from `J4:J12`, written starting at `J14`, and cleared starting at `J15` for 10 rows. (`services/sheet_config.py:SheetRanges.REQUIRED_READ_RANGE`, `services/sheet_config.py:SheetRanges.REQUIRED_WRITE_START`, `services/sheet_config.py:SheetRanges.REQUIRED_CLEAR_START`, `services/sheet_config.py:SheetRanges.PLAYER_LIST_ROWS`, `services/dfs_sheet_service.py:DfsSheetService.get_required_players`, `services/dfs_sheet_service.py:DfsSheetService.write_required_players`)
 - The last-updated timestamp is written to cell `A1`. (`services/sheet_config.py:SheetRanges.LAST_UPDATED_CELL`, `services/dfs_sheet_service.py:DfsSheetService.add_last_updated_timestamp`)
+
+## Projection history
+
+`projection_history/` keeps one gzipped JSON file per distinct ETR NBA projection update, with the ETR Opto built
+from it, so late projection changes can be compared with results later. Nothing deletes these files or reads them
+back. This is ETR's paid data and the repo is public: the folder is git-ignored and nothing uploads it. Override it
+with `NBA_SHEET_PROJECTION_HISTORY_DIR`. (`services/projection_history.py`, `pipeline.py:_save_projection_copy`)
+
+Files are named `<ETR update time, UTC>_<content hash>.json.gz`, for example `20261204T190500Z_0a1b2c3d4e5f.json.gz`.
+The time reads `unknown` when ETR's page gave none. To read one: `gzip -dc <file> | python3 -m json.tool`.
+
+| Field | Meaning |
+| --- | --- |
+| `version` | Format version, 1. |
+| `slate` | `name` (`NBA Main`), `date` (US Eastern day of the first game) and `firstTipoff`; the last two are null when no game start was known. |
+| `etrUpdatedAt` | ETR's update time, or null when its page gave none. |
+| `fetchedAt` | When we fetched it: the start of the pipeline run, just before it contacts ETR. |
+| `players` | Every player with a salary: `id`, `name`, `team`, `positions`, `salary`, `projection`, `minutes`, `ownership` (left out when ETR gave none) and `tipoff` (left out when unknown), with the meanings in `docs/browser-snapshot.md#pipeline-mapping`. |
+| `lineup` | The ETR Opto after late swap: `picks` (`slot`, `playerId`, `name`), total `points` and `salary`. Null when no lineup was possible. |
+| `requiredPlayers`, `ignoredPlayers` | The Sheet's constraints the lineup was built under. |
+
+Times are UTC. A copy is saved after the run's notifications, saved results and upload request, by runs that took
+their table from their own ETR fetch, including after the first game starts. The same ETR time with the same
+players is not saved again, so a later run that only changed the constraints or FLabs adds no copy, and the file
+keeps the first lineup. A failed save is logged as `PROJECTION_COPY_SAVE_FAILED` and stops nothing. A process killed
+mid-write can leave a `.tmp` file, which is safe to delete.

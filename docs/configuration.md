@@ -79,6 +79,10 @@ The DFS Sheet holds only the current slate: each run overwrites it in place, and
 (absolute, or relative to the repo root). It defaults to `run_results.json` in the repo root, which `.gitignore`
 leaves untracked. (`config.py:run_results_path`)
 
+`NBA_SHEET_PROJECTION_HISTORY_DIR` overrides the folder where the pipeline keeps a copy of each ETR NBA projection
+update (default `projection_history/` in the repo root, git-ignored). Keep it out of git and out of anything
+published. (`docs/outputs.md#projection-history`; `config.py:projection_history_dir_path`)
+
 `NBA_SHEET_BROWSER_SNAPSHOT_FILE` overrides where the uploader writes the browser snapshot it builds from those
 results (absolute, or relative to the repo root). It defaults to `browser_snapshot.json` in the repo root, which
 `.gitignore` leaves untracked, and the uploader uploads the same file. (`config.py:browser_snapshot_path`)
