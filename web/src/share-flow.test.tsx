@@ -1,5 +1,6 @@
 import { act, cleanup, fireEvent, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import example from "../fixtures/synthetic-example-snapshot.json";
 import { click, resetPage, SolvingWorker, startApp } from "./nba-test-helpers";
 import type { ShareCard } from "./share-card";
 
@@ -129,6 +130,44 @@ describe("sharing the lineup as an image", () => {
     expect(mine.builtIn!.total).toBe("254.3");
     expect(mine.ignored).toEqual(["Reaves"]);
     expect(mine.rows.map(({ name }) => name)).not.toContain("Austin Reaves");
+  });
+});
+
+describe("tip-off times on the shared image", () => {
+  /** The lineup's card, with some players' tip-offs changed: absent for none. */
+  async function shared(tips: Record<string, string | undefined> = {}) {
+    const snapshot = structuredClone(example) as typeof example & { players: { name: string; tipoff?: string }[] };
+    for (const player of snapshot.players) if (player.name in tips) player.tipoff = tips[player.name];
+    onDesktop(async () => {});
+    await startApp(snapshot);
+    await click("Share");
+    return cards[0].card;
+  }
+  const lineOf = (card: ShareCard, name: string) => card.rows.find((row) => row.name === name)!.sub.join(" ");
+
+  it("puts each player's ET tip-off after the team, in roster order, and says ET once", async () => {
+    const card = await shared();
+    expect(lineOf(card, "Austin Reaves")).toBe("SG/PG LAL 8:00p");
+    expect(card.rows.map(({ slot }) => slot)).toEqual(["PG", "SG", "SF", "PF", "C", "G", "F", "UTIL"]);
+    expect(card.easternTimes).toBe(true);
+    expect(card.rows.flatMap(({ sub }) => sub).join(" ")).not.toContain("ET");
+  });
+
+  it("shows nothing for an unknown time", async () => {
+    const card = await shared({ "Austin Reaves": undefined });
+    expect(lineOf(card, "Austin Reaves")).toBe("SG/PG LAL");
+  });
+
+  it("names the day when anyone in the pool plays on another one", async () => {
+    // Jalen Brunson isn't in the lineup.
+    const card = await shared({ "Jalen Brunson": "2000-01-02T00:30:00Z" });
+    expect(card.rows.map(({ name }) => name)).not.toContain("Jalen Brunson");
+    expect(lineOf(card, "Austin Reaves")).toBe("SG/PG LAL Fri 8:00p");
+  });
+
+  it("says nothing of ET when no time is known", async () => {
+    const card = await shared(Object.fromEntries(example.players.map(({ name }) => [name, undefined])));
+    expect(card.easternTimes).toBe(false);
   });
 });
 

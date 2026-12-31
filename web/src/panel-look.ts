@@ -59,7 +59,8 @@ export const panelLook: CardLook<ShareCard> = {
     if (card.owned) pen.text(`${card.owned} total owned`, RIGHT, 94, { ...BODY, align: "right" });
 
     pen.text("Slot", LEFT, 146, SMALL);
-    pen.text("Player", NAME, 146, SMALL);
+    const heading = pen.text("Player", NAME, 146, SMALL);
+    if (card.easternTimes) pen.text("· times ET", NAME + heading + 6, 146, { ...SMALL, color: MUTED });
     pen.text("Salary", salary, 136, { ...SMALL, align: "right" });
     pen.text("/$1K", salary, 156, { ...SMALL, align: "right" });
     if (owned) pen.text("Own", own, 146, { ...SMALL, align: "right" });

@@ -1,5 +1,5 @@
 import { SLOTS, type LineupPick, type Player } from "./model";
-import { isEdited, optionalColumns, spansDays, valueOf } from "./nba";
+import { isEdited, optionalColumns, spansDays, tipoffText, valueOf } from "./nba";
 import { TipoffTime, TopChip } from "./NbaPlayer";
 import { PlayerPanel, type RowEditor } from "./PlayerPanel";
 import type { ShareSport } from "./share-card";
@@ -14,13 +14,19 @@ type Props = Omit<LineupLayoutProps, "session" | "roster" | "slots" | "sport"> &
   editor: RowEditor;
 };
 
-const NBA: ShareSport = {
-  name: "NBA",
-  row: ({ player: { positions, team, ownership } }) => ({ sub: positions.length > 1 ? [positions.join("/"), team] : [team], ownership }),
-};
+/** What an NBA lineup's shared image adds. Whether a time names its day is decided from the whole pool. */
+function nbaShare(pool: ReadonlyMap<string, Player>): ShareSport {
+  const days = spansDays([...pool.values()]);
+  return {
+    name: "NBA",
+    row: ({ player: { positions, team, tipoff, ownership } }) => ({
+      sub: positions.length > 1 ? [positions.join("/"), team] : [team], time: tipoffText(tipoff, { days, short: true }), ownership,
+    }),
+  };
+}
 
 export function NbaLineup(props: Props) {
-  return <LineupLayout {...props} sport={NBA} slots={SLOTS} roster={(picks) => <Roster {...props} picks={picks} />} />;
+  return <LineupLayout {...props} sport={nbaShare(props.session.source)} slots={SLOTS} roster={(picks) => <Roster {...props} picks={picks} />} />;
 }
 
 /** What an NBA row shows beyond its player, the same on both lists. Columns are decided from the whole pool. */

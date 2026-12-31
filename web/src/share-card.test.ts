@@ -94,6 +94,21 @@ it("dates the lineup image's projections below everything else, but not the rece
   }
 });
 
+it("says once, on the lineup image only, that its times are ET", () => {
+  const said = { ...card(), easternTimes: true };
+  expect(drawn("lineup", said).words.filter((word) => word.includes("ET"))).toEqual(["· times ET"]);
+  expect(drawn("lineup", card()).words.join(" ")).not.toContain("ET");
+  expect(drawn("receipt", said).words).toEqual(drawn("receipt", card()).words);
+});
+
+it("fits the longest second line before the value on its right", () => {
+  const said = card();
+  const sub = ["PG/SG", "WAS", "Wed 12:30p"];
+  const { texts } = drawn("lineup", { ...said, rows: said.rows.map((row) => ({ ...row, sub })) });
+  const [last, value] = ["Wed 12:30p", "6.00"].map((word) => texts.find(({ text }) => text === word)!);
+  expect(last.x + last.width).toBeLessThan(value.x);
+});
+
 /** Draws on a canvas whose letters are all half an em wide, and says where the text went. */
 function drawn(look: LookName, said: ShareCard) {
   const texts: { text: string; x: number; width: number }[] = [];

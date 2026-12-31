@@ -8,7 +8,8 @@ import type { LineupSession } from "./useLineupSession";
 export type ShareSport = {
   name: "NBA" | "NFL";
   /** The second line, piece by piece, and the ownership, for a player in a slot. */
-  row: (pick: LineupPick) => { sub: string[]; ownership?: number };
+  /** `time` ends the second line: when the player's game starts, in ET. */
+  row: (pick: LineupPick) => { sub: string[]; time?: string; ownership?: number };
 };
 
 export type ShareRow = {
@@ -42,6 +43,8 @@ export type ShareCard = {
   /** Mine only, and only when both totals are known: Built-in's total, and Mine's difference from it ("−2.1", or "level"). */
   builtIn?: { total: string; difference: string };
   rows: ShareRow[];
+  /** A row ends in a time, which the image says once is ET. */
+  easternTimes: boolean;
   /** The row with the most points per $1K. */
   best: number;
   /** Mine only, because the user's choices don't shape Built-in: whom they locked and whom they excluded. */
@@ -89,13 +92,13 @@ export function shareCard({ sport, session, viewing, picks: shown, salaryCap, pr
   const inLineup = picks.map(({ player }) => player);
   const ids = new Set(inLineup.map(({ id }) => id));
   const top = Math.max(0, ...inLineup.map(({ projection }) => projection).filter(Number.isFinite));
-  const rows = picks.map((pick): ShareRow & { owned?: number } => {
+  const rows = picks.map((pick): ShareRow & { owned?: number; timed: boolean } => {
     const { slot, player } = pick;
-    const { sub, ownership } = sport.row(pick);
+    const { sub, time, ownership } = sport.row(pick);
     const short = shortOf(player);
     return {
       slot, position: player.positions[0] ?? "", name: player.name, short: short ? `${short.initial}. ${short.rest}` : player.name,
-      sub, team: player.team, salary: shortMoney(player.salary), value: figure(valueOf(player), 2),
+      sub: time ? [...sub, time] : sub, timed: Boolean(time), team: player.team, salary: shortMoney(player.salary), value: figure(valueOf(player), 2),
       ownership: ownership === undefined ? undefined : `${ownership.toFixed(1)}%`, owned: ownership,
       projection: figure(player.projection, 1), share: top > 0 && player.projection > 0 ? player.projection / top : 0, locked: isLocked(player),
     };
@@ -106,7 +109,8 @@ export function shareCard({ sport, session, viewing, picks: shown, salaryCap, pr
     total: figure(total, 1), salary: money(totalSalary(picks)),
     owned: rows.every(({ owned }) => owned !== undefined) ? `${Math.round(rows.reduce((sum, { owned }) => sum + owned!, 0))}%` : undefined,
     builtIn: mine && builtIn.length && Number.isFinite(total - builtInTotal) ? { total: figure(builtInTotal, 1), difference: difference(picks, builtIn) } : undefined,
-    rows: rows.map(({ owned: _owned, ...row }) => row),
+    rows: rows.map(({ owned: _owned, timed: _timed, ...row }) => row),
+    easternTimes: rows.some(({ timed }) => timed),
     best: values.indexOf(Math.max(...values)),
     // Those in the lineup first, in its order.
     locked: [...inLineup, ...players.filter(({ id }) => !ids.has(id))].filter(isLocked).map(nameOf),
