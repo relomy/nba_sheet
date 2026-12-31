@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { cardImage, type LookName } from "./card-image";
 import type { CopyResult } from "./lineup-export";
 import type { ShareCard } from "./share-card";
-import { copyImage, hasShareSheet, NO_IMAGE, openShareSheet } from "./share-image";
+import { copyImage, hasShareSheet, NO_IMAGE, openShareSheet, type ShareResult } from "./share-image";
 
 /** Edits come in bursts, so a card is only drawn ahead once it has stopped changing. */
 const SETTLED_MS = 250;
@@ -52,9 +52,18 @@ export function ShareImageButton({ made, sheet, onSaid }: { made: CardImage; she
     if (sheet && !file) { onSaid(NO_IMAGE); made.retry(); return; }
     if (busy.current) return;
     busy.current = true;
-    // Nothing may come between the tap and the sheet.
-    const { done, ...said } = await (sheet && file ? openShareSheet(file) : copyImage(made.image()));
-    busy.current = false;
+    let result: ShareResult;
+    try {
+      // Nothing may come between the tap and the sheet.
+      result = await (sheet && file ? openShareSheet(file) : copyImage(made.image()));
+    } catch (error) {
+      // Even the download can fail.
+      console.error(error);
+      result = NO_IMAGE;
+    } finally {
+      busy.current = false;
+    }
+    const { done, ...said } = result;
     onSaid(said);
     setDone(done);
     clearTimeout(timer.current);

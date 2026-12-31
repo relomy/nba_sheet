@@ -72,6 +72,22 @@ describe("sharing the lineup as an image", () => {
     expect(screen.getByText("Sharing didn't work, so it was downloaded instead.")).toBeDefined();
   });
 
+  it("can be tapped again when even the download fails", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const share = vi.fn(async () => {}).mockRejectedValueOnce(new DOMException("no", "NotAllowedError"));
+    onTouch(share);
+    vi.mocked(URL.createObjectURL).mockImplementationOnce(() => { throw new Error("no space"); });
+    await startApp();
+    await settle();
+    await click("Share");
+    expect(screen.getByText(/The image couldn't be made/)).toBeDefined();
+
+    await click("Share");
+
+    expect(share).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("button", { name: "Shared" })).toBeDefined();
+  });
+
   it("copies the image on a desktop, and draws nothing until asked", async () => {
     const write = vi.fn(async (_: unknown[]) => {});
     onDesktop(write);
