@@ -5,6 +5,7 @@ from datetime import datetime
 from typing import TYPE_CHECKING, Any, TypedDict
 
 from nba_sheet.services.etr_cooldown import CooldownDecision
+from nba_sheet.services.etr_outcome import LastEtrCheck
 from nba_sheet.services.notification_settings import NotificationSettings
 
 if TYPE_CHECKING:
@@ -68,6 +69,7 @@ class UpdateCheck:
     etr_changed: bool
     etr_projections: ProviderFetchResult | None
     metadata: dict[str, Any]
+    etr_check: LastEtrCheck | None = None
 
 
 class ConstraintState(TypedDict):

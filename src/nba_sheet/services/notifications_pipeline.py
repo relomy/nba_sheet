@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Callable
 from datetime import datetime
+from functools import partial
 
 from dfs_common.discord import WebhookSender
 
 from nba_sheet.services import topn_structure_notification_state as topn_notification_state
+from nba_sheet.services.lineup_check import LineupCheck
 from nba_sheet.services.lineup_handler import NotificationStateStore, normalize_metric_state
 from nba_sheet.services.lineup_notification_run import LineupNotificationRun, TopNUpdate
 from nba_sheet.services.metrics import AVERAGED, ETR, FL, METRICS, default_notify_lineups
@@ -87,13 +90,21 @@ def _process_metric(
     metric_state: MetricNotificationState,
     projection_snapshot: ProjectionSnapshot,
     topn: TopNUpdate | None,
+    check: Callable[..., bool] | None,
 ) -> bool | None:
-    """Returns whether ``topn``, sent in the same message, was delivered; ``None`` if it wasn't sent."""
+    """Returns whether ``topn``, sent in the same message, was delivered; ``None`` if it wasn't sent.
+
+    ``check`` is the Lineup check's ``check_new_lineup``, for ETR only.
+    """
     # The rendered message and the send decision each compare the new Opto with their own baseline Opto.
-    change = lineup_change(metric, compare_optos(metric, rendered_baseline_lineup(metric_state), new_lineup))
+    previous, baseline = metric_state["current_lineup"], rendered_baseline_lineup(metric_state)
+    change = lineup_change(metric, compare_optos(metric, baseline, new_lineup))
     since_notified = compare_optos(metric, notified_baseline_lineup(metric_state), new_lineup)
     decision, delta_total = decide_metric(run, metric, metric_state, since_notified)
     record_run(metric_state, new_lineup, decision)
+    if check and check(metric_state, previous=previous, baseline=baseline, projections=projection_snapshot):
+        run.logger.info("The Lineup check takes the place of this run's %s lineup notification.", metric)
+        return None
 
     send, notification_prefix = resolve_send(run, metric, decision, delta_total)
     if not send:
@@ -203,6 +214,7 @@ def handle_notifications_and_changes(
     flabs_dict: ProjectionTable,
     combined_all_dict: ProjectionTable,
     etr_topn_analysis: EtrTopNAnalysis | None = None,
+    lineup_check: LineupCheck | None = None,
 ) -> None:
     """Decide, render, send and persist each Metric's lineup notification for this run.
 
@@ -222,10 +234,14 @@ def handle_notifications_and_changes(
     opens ``settings.dashboard_url`` (no button when it is empty), falling back to its stage 1 text;
     without it, only the text is sent.
     When ETR's notification and a Top-N card both send, they go as one message, ETR's card first.
+
+    ``lineup_check`` gets ETR's new lineup before its notification sends, which it replaces when the
+    check reports Swaps. With no ETR lineup this run it works from the saved one.
     """
     logger = logging.getLogger(__name__)
     if not optimal_lineups:
         logger.warning("No optimal lineups generated; skipping lineup processing.")
+        _check_without_etr(lineup_check, optimal_lineups, state_store)
         return
 
     state = state_store.load()
@@ -262,7 +278,10 @@ def handle_notifications_and_changes(
         send_notifications=settings.send_notifications,
         discord_components_v2=settings.discord_components_v2,
     )
-    topn_sent_with_etr = _process_metrics(run, state, state_store, topn_state_store, snapshots, topn, topn_decision)
+    topn_sent_with_etr = _process_metrics(
+        run, state, state_store, topn_state_store, snapshots, topn, topn_decision, _etr_check(lineup_check, etr_dict)
+    )
+    _check_without_etr(lineup_check, optimal_lineups, state_store)
     if not topn_sent_with_etr:
         _handle_topn_structure_notification(
             topn_decision,
@@ -274,6 +293,18 @@ def handle_notifications_and_changes(
         )
 
 
+def _etr_check(lineup_check: LineupCheck | None, etr_table: ProjectionTable) -> Callable[..., bool] | None:
+    return partial(lineup_check.check_new_lineup, etr_table=etr_table) if lineup_check else None
+
+
+def _check_without_etr(
+    lineup_check: LineupCheck | None, optimal_lineups: OptimalLineups, state_store: NotificationStateStore
+) -> None:
+    """With no new ETR lineup this run, the Lineup check works from the saved one."""
+    if lineup_check and ETR.key not in optimal_lineups:
+        lineup_check.check_saved(state_store)
+
+
 def _process_metrics(
     run: LineupNotificationRun,
     state: NotificationStateByMetric,
@@ -282,13 +313,16 @@ def _process_metrics(
     snapshots: dict[str, ProjectionSnapshot],
     topn: TopNUpdate | None,
     topn_decision: TopNStructureNotificationDecision | None,
+    check: Callable[..., bool] | None,
 ) -> bool:
     """Process and save each Metric in turn; returns whether ETR's message carried ``topn``."""
     topn_sent_with_etr = False
     for metric, new_lineup in run.optimal_lineups.items():
         metric_state = state[metric] = normalize_metric_state(state.get(metric))
-        carried = topn if metric == ETR.key else None
-        topn_delivered = _process_metric(run, metric, new_lineup, metric_state, snapshots.get(metric, {}), carried)
+        carried, metric_check = (topn, check) if metric == ETR.key else (None, None)
+        topn_delivered = _process_metric(
+            run, metric, new_lineup, metric_state, snapshots.get(metric, {}), carried, metric_check
+        )
         state_store.save(state)
         if topn_delivered is not None:
             topn_sent_with_etr = True

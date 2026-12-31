@@ -112,7 +112,7 @@ def _header(pieces: LineupPieces) -> dict:
     return _text(lines)
 
 
-def _dashboard_button(dashboard_url: str) -> list[dict]:
+def dashboard_button(dashboard_url: str) -> list[dict]:
     """The dashboard button, or none without a dashboard URL."""
     if not dashboard_url:
         return []
@@ -145,8 +145,8 @@ def build_lineup_card(pieces: LineupPieces, *, dashboard_url: str) -> dict:
     return {
         "type": _CONTAINER,
         "accent_color": _accent(pieces),
-        "components": [_header(pieces), *_body(pieces), *_dashboard_button(dashboard_url)],
+        "components": [_header(pieces), *_body(pieces), *dashboard_button(dashboard_url)],
     }
 
 
-__all__ = ["GREEN", "GREY", "RED", "LineupPieces", "build_lineup_card"]
+__all__ = ["GREEN", "GREY", "RED", "LineupPieces", "build_lineup_card", "dashboard_button"]

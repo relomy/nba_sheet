@@ -18,7 +18,16 @@ from typing import TYPE_CHECKING, Any, Literal
 from nba_sheet.clock import Now
 from nba_sheet.services.etr_cooldown import AFTER_LAST_TIP, NBA_SCHEDULE, EtrCooldown
 from nba_sheet.services.etr_nfl_windows import EASTERN, is_nfl_season, open_windows, window_starts
-from nba_sheet.services.etr_outcome import Delivered, EtrOutcome, EtrUpdate, Failed, LockHeld, NotPublished
+from nba_sheet.services.etr_outcome import (
+    Delivered,
+    EtrOutcome,
+    EtrUpdate,
+    Failed,
+    LastEtrCheck,
+    LockHeld,
+    NotAttempted,
+    NotPublished,
+)
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.implementations.etr.browser_login import acquire_lock
 
@@ -113,6 +122,11 @@ def _nba_report(cooldown: EtrCooldown, update: EtrUpdate) -> _Report:
     return _Report(checks, at, _nba_result(update.outcome), update.updated_at if given else None)
 
 
+def _last_check(entry: dict[str, Any], outcome: EtrOutcome) -> LastEtrCheck:
+    held = entry["checks"] == "paused" and isinstance(outcome, NotAttempted)
+    return LastEtrCheck(held or entry["lastResult"] == "failed", _parse_time(entry["checkedAt"]))
+
+
 def _next_window(source: str, now: datetime, state: NflState, hold: datetime | None) -> datetime | None:
     """The earliest time from ``now`` at which an unchecked window of this source is open and not held."""
     eastern = now.astimezone(EASTERN)
@@ -142,10 +156,12 @@ class EtrStatus:
         # A callable, not a value: a report is made after a fetch that can take minutes.
         self._clock = clock
 
-    def report_nba(self, cooldown: EtrCooldown, update: EtrUpdate) -> None:
-        """Report NBA after a check or a skip."""
+    def report_nba(self, cooldown: EtrCooldown, update: EtrUpdate) -> LastEtrCheck | None:
+        """Report NBA after a check or a skip; returns the latest check, or None if reporting failed."""
         with _never_raises():
-            self._write({"nba": _nba_report(cooldown, update)}, self._clock())
+            sources = self._write({"nba": _nba_report(cooldown, update)}, self._clock())
+            return _last_check(sources["nba"], update.outcome)
+        return None
 
     def report_nfl(self, cooldown: EtrCooldown, state: NflState, checked: list[NflCheck]) -> None:
         """Report every NFL source, with this run's attempt if it made one."""
@@ -169,17 +185,22 @@ class EtrStatus:
             logger.warning("ETR status at %s is unreadable (%s); starting again.", self._path, exc)
         return {}
 
-    def _write(self, reports: dict[str, _Report], now: datetime) -> None:
+    def _merged(self, reports: dict[str, _Report], now: datetime) -> dict[str, Any]:
+        sources = self._read_sources()
+        return sources | {name: _entry(sources.get(name, {}), report, now) for name, report in reports.items()}
+
+    def _write(self, reports: dict[str, _Report], now: datetime) -> dict[str, Any]:
+        """Write the reports into the file; returns the entries they make, written or not."""
         self._path.parent.mkdir(parents=True, exist_ok=True)
         # Overlapping cron runs must not lose each other's entries.
         lock = acquire_lock(str(self._path.with_suffix(".lock")), wait_seconds=LOCK_WAIT_SECONDS)
         if lock is None:
             logger.error("ETR_STATUS_WRITE_SKIPPED reason=lock_held path=%s", self._path)
-            return
+            return self._merged(reports, now)
         with lock:
-            sources = self._read_sources()
-            sources |= {name: _entry(sources.get(name, {}), report, now) for name, report in reports.items()}
+            sources = self._merged(reports, now)
             atomic_write_text(self._path, json.dumps({"version": STATUS_VERSION, "sources": sources}) + "\n")
+        return sources
 
 
 @contextmanager

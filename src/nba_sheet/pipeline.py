@@ -12,6 +12,7 @@ from nba_sheet.services.dfs_sheet_service import DfsSheetService
 from nba_sheet.services.final_outputs import FinalOutputsWriter
 from nba_sheet.services.implementations.etr_service import EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
+from nba_sheet.services.lineup_check import DayTipoffs, LineupCheck, no_day_tipoffs
 from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.metrics import ETR
 from nba_sheet.services.notification_settings import NotificationSettings
@@ -57,6 +58,7 @@ class HandleNotificationsAndChanges(Protocol):
         flabs_dict: ProjectionTable,
         combined_all_dict: ProjectionTable,
         etr_topn_analysis: EtrTopNAnalysis | None = None,
+        lineup_check: LineupCheck | None = None,
     ) -> None: ...
 
 
@@ -143,6 +145,7 @@ class PipelineDeps(NamedTuple):
     report_nfl_status: Callable[[Services], None] = _skip_nfl_status  # never raises, never contacts ETR
     request_upload: Callable[[], None] = _skip_upload_request  # starts the uploader in the background, never waits
     save_projection_copy: Callable[[RunResults, RunConfig], None] = _skip_projection_copy
+    day_tipoffs: DayTipoffs = no_day_tipoffs  # for the Lineup check: today's tip-off per team, never from ETR
 
 
 def _etr_timestamp_to_save(
@@ -165,7 +168,9 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     config, services = setup.config, setup.services
     now = deps.clock()  # the run's start: every step below that needs the time takes this one value
     should_run, check = deps.check_update_conditions(config, services, now)
+    lineup_check = _lineup_check(deps, config, services, check)
     if not should_run:
+        _check_saved_lineup(deps, lineup_check)
         _write_nfl_projections(deps, services, now)
         _request_upload(deps)
         return
@@ -260,6 +265,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
             flabs_dict=flabs_all_dict,
             combined_all_dict=combined_all_dict,
             etr_topn_analysis=etr_topn_analysis,
+            lineup_check=lineup_check,
         )
     except Exception:
         logger.exception(
@@ -306,6 +312,26 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     _save_projection_copy(deps, results, config, check)
     _write_nfl_projections(deps, services, now)
     _request_upload(deps)
+
+
+def _lineup_check(deps: PipelineDeps, config: RunConfig, services: Services, check: UpdateCheck) -> LineupCheck:
+    return LineupCheck(
+        settings=config.notification_settings,
+        bot=services.bot,
+        clock=deps.clock,
+        day_tipoffs=deps.day_tipoffs,
+        etr_check=check.etr_check,
+        projections_at=None if check.etr_updated_at_is_fallback else check.last_updated_on_etr,
+        stale_alerted=lambda slate: services.etr_cooldown.alert_view().state.stale_alerted_slate == slate,
+    )
+
+
+def _check_saved_lineup(deps: PipelineDeps, lineup_check: LineupCheck) -> None:
+    """Best-effort: a run with nothing new still owes the Lineup check, and must go on if that fails."""
+    try:
+        lineup_check.check_saved(deps.notification_state_store)
+    except Exception:
+        logging.getLogger(__name__).exception("LINEUP_CHECK_FAILED")
 
 
 def _request_upload(deps: PipelineDeps) -> None:

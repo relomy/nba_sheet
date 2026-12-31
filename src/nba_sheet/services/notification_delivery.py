@@ -90,12 +90,19 @@ def send_notification(
         metric_state["undelivered_debug_note"] = notification_prefix
         return topn_delivered
 
-    metric_state["last_notified_lineup"] = new_lineup
+    move_baseline(metric_state, new_lineup, projection_snapshot)
+    return topn_delivered
+
+
+def move_baseline(
+    metric_state: MetricNotificationState, lineup: LineupResult, projection_snapshot: ProjectionSnapshot
+) -> None:
+    """The channel has seen ``lineup``: it is what the Metric's next notification compares with."""
+    metric_state["last_notified_lineup"] = lineup
     metric_state["last_notified_projections"] = projection_snapshot
     metric_state["pending_bootstrap_notification"] = False
     metric_state["undelivered"] = False
     metric_state["undelivered_debug_note"] = None
-    return topn_delivered
 
 
 def _deliver_with_topn(

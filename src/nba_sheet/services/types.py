@@ -194,6 +194,22 @@ class PlayerDeltas:
     minutes_now: float | None = None
 
 
+class UnsentSwaps(TypedDict):
+    baseline: LineupResult
+    projections: ProjectionSnapshot
+
+
+class LineupCheckState(TypedDict):
+    """What the Lineup check keeps from run to run (``services.lineup_check``); times are ISO text."""
+
+    recorded_at: str  # when the ETR lineup was last computed
+    players_changed_at: str | None  # None: not since this was first saved
+    teams: list[str]  # the lineup's slate
+    projections_at: str | None  # ETR's update time; None if unknown
+    unsent_swaps: UnsentSwaps | None  # a check reporting Swaps that failed to send
+    sent_slate: str | None  # the slate that has had its check, by Eastern date
+
+
 class MetricNotificationState(TypedDict):
     current_lineup: LineupResult
     last_notified_lineup: LineupResult | None
@@ -204,6 +220,8 @@ class MetricNotificationState(TypedDict):
     undelivered: bool
     # The DEBUG note of that undelivered notification, so its re-send is a DEBUG send too; else None.
     undelivered_debug_note: str | None
+    # ETR only.
+    lineup_check: NotRequired[LineupCheckState]
 
 
 type NotificationStateByMetric = dict[str, MetricNotificationState]

@@ -235,6 +235,10 @@ or invalid value means "not alerted". A failed send is logged and never affects
 the run or ETR timing. It leaves the marker unset, so the next run inside the
 window tries again.
 
+The Lineup check (`docs/lineup-check.md`) reads `stale_alerted_slate`: once the
+stale alert has gone out for a slate, it sends no "projections may be out of date"
+message for it.
+
 ## NFL Main output
 
 Create a worksheet named `ETR NFL Projections` in the spreadsheet used by the

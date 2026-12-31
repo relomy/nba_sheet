@@ -5,6 +5,7 @@ from typing import Any, Protocol
 
 from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.types import (
+    LineupCheckState,
     MetricNotificationState,
     NotificationStateByMetric,
     ProjectionSnapshot,
@@ -28,6 +29,33 @@ def _optional_str(value: Any) -> str | None:
     return value if isinstance(value, str) else None
 
 
+def _normalize_lineup_check(raw: Any) -> LineupCheckState | None:
+    if not isinstance(raw, dict) or not isinstance(raw.get("recorded_at"), str):
+        return None
+    teams, unsent = raw.get("teams"), raw.get("unsent_swaps")
+    if not isinstance(unsent, dict) or not isinstance(unsent.get("baseline"), dict):
+        unsent = None
+    return {
+        "recorded_at": raw["recorded_at"],
+        "players_changed_at": _optional_str(raw.get("players_changed_at")),
+        "teams": [team for team in teams if isinstance(team, str)] if isinstance(teams, list) else [],
+        "projections_at": _optional_str(raw.get("projections_at")),
+        "unsent_swaps": {
+            "baseline": unsent["baseline"],
+            "projections": _normalize_projection_snapshot(unsent.get("projections")) or {},
+        }
+        if unsent
+        else None,
+        "sent_slate": _optional_str(raw.get("sent_slate")),
+    }
+
+
+def _restore_lineup_check(state: MetricNotificationState, raw: Any) -> None:
+    """Only ETR has a Lineup check record, so an absent or unusable one adds no key."""
+    if lineup_check := _normalize_lineup_check(raw):
+        state["lineup_check"] = lineup_check
+
+
 def normalize_metric_state(raw_metric_state: Any) -> MetricNotificationState:
     """A Metric's notification state in canonical shape.
 
@@ -42,7 +70,7 @@ def normalize_metric_state(raw_metric_state: Any) -> MetricNotificationState:
 
     current_lineup = raw_metric_state.get("current_lineup")
     last_notified = raw_metric_state.get("last_notified_lineup")
-    return {
+    state: MetricNotificationState = {
         "current_lineup": current_lineup if isinstance(current_lineup, dict) else {},
         "last_notified_lineup": last_notified if isinstance(last_notified, dict) else None,
         "last_notified_projections": _normalize_projection_snapshot(raw_metric_state.get("last_notified_projections")),
@@ -50,6 +78,8 @@ def normalize_metric_state(raw_metric_state: Any) -> MetricNotificationState:
         "undelivered": bool(raw_metric_state.get("undelivered", False)),
         "undelivered_debug_note": _optional_str(raw_metric_state.get("undelivered_debug_note")),
     }
+    _restore_lineup_check(state, raw_metric_state.get("lineup_check"))
+    return state
 
 
 class NotificationStateStore(Protocol):

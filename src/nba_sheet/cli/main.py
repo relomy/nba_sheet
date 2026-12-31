@@ -34,6 +34,7 @@ from nba_sheet.services.projections_pipeline import (
 )
 from nba_sheet.services.run_results import RunResults, save_run_results
 from nba_sheet.services.run_setup import check_update_conditions, setup_services_and_config
+from nba_sheet.services.slate_window import production_day_tipoffs
 from nba_sheet.services.topn_structure_notification_state import JsonFileTopNNotificationStateStore
 from nba_sheet.services.upload_request import request_upload
 
@@ -98,6 +99,7 @@ def main(force_update: bool = False) -> None:
         report_nfl_status=report_nfl_status,
         request_upload=request_upload,
         save_projection_copy=_save_projection_copy,
+        day_tipoffs=production_day_tipoffs,
     )
 
     run_pipeline(
