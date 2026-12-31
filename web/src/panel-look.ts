@@ -91,6 +91,11 @@ export const panelLook: CardLook<ShareCard> = {
       if (names.length) pen.text(label, LEFT, y, { ...LIST, weight: 580, color: TEXT });
       for (const line of pen.wrap(names, RIGHT - LEFT - 80, LIST)) { pen.text(line, LEFT + 80, y, LIST); y += LIST.line; }
     }
+    if (card.projections) {
+      y += lists.some(([, names]) => names.length) ? 6 : 16;
+      pen.text(card.projections, LEFT, y, { size: 16, line: 24, color: MUTED });
+      y += 24;
+    }
     return y + 20;
   },
 };

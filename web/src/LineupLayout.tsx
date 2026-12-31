@@ -3,9 +3,8 @@ import { money, type LineupPick } from "./model";
 import { difference, totalPoints, totalSalary } from "./nba";
 import { ThemeFoot } from "./AppHeader";
 import type { CopyResult } from "./lineup-export";
-import { shortName } from "./table-parts";
 import { Receipt, useFiveTaps } from "./Receipt";
-import { shareCard, type ShareCard, type ShareSport } from "./share-card";
+import { shareCard, shortOf, type ShareCard, type ShareSport } from "./share-card";
 import { ShareButton } from "./ShareButton";
 import type { LineupSession } from "./useLineupSession";
 import { SkeletonLineup, SkeletonTotal, useSlow } from "./LineupSkeleton";
@@ -27,6 +26,8 @@ export type LineupLayoutProps = {
   onExport: (picks: LineupPick[]) => void;
   /** What a shared image says about this sport's players. */
   sport: ShareSport;
+  /** What it says about the age of the projections on screen. */
+  projections?: string;
   /** Told how sharing the image went, which then arrives as `copied`. */
   onShared: (said: CopyResult) => void;
   /** How the last copy or share went. */
@@ -76,7 +77,7 @@ function Tabs({ builtIn, mine, building, none, viewing, onViewing }: {
 
 function Panel({ picks, card, salaryCap, onCopy, onExport, onShared, onReceipt }: { picks: LineupPick[]; card: ShareCard; onReceipt: () => void }
   & Pick<LineupLayoutProps, "salaryCap" | "onCopy" | "onExport" | "onShared">) {
-  const onTap = useFiveTaps(onReceipt);
+  const onTaps = useFiveTaps(onReceipt);
   const [copied, setCopied] = useState(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
@@ -87,7 +88,7 @@ function Panel({ picks, card, salaryCap, onCopy, onExport, onShared, onReceipt }
     timer.current = setTimeout(() => setCopied(false), 1300);
   };
   return <>
-    <span className="meta-salary"><b onPointerUp={onTap}>{money(totalSalary(picks))}</b><span className="sr-only"> salary used</span> · {money(salaryCap - totalSalary(picks))} left</span>
+    <span className="meta-salary"><b {...onTaps}>{money(totalSalary(picks))}</b><span className="sr-only"> salary used</span> · {money(salaryCap - totalSalary(picks))} left</span>
     <ShareButton card={card} onSaid={onShared} />
     {/* Both words are laid out, so the button never changes width. */}
     <button type="button" className="meta-copy" onClick={() => void copy()}>
@@ -102,7 +103,7 @@ export function LineupLayout(props: LineupLayoutProps) {
   const { session, viewing, salaryCap, details, onReset, copied } = props;
   const { builtIn, mine, solving, hasChanges } = session;
   const picks = viewing === "mine" ? mine : builtIn.length ? builtIn : null;
-  const card = picks && shareCard({ sport: props.sport, session, viewing, picks, salaryCap });
+  const card = picks && shareCard({ sport: props.sport, session, viewing, picks, salaryCap, projections: props.projections });
   /** The receipt on screen, which keeps the lineup it was opened for. */
   const [receipt, setReceipt] = useState<ShareCard | null>(null);
   const unbuilt = viewing === "mine" && !mine;
@@ -143,7 +144,7 @@ function OutLine({ builtIn, picks, onReset }: { builtIn: LineupPick[]; picks: Li
   return <div className="outr">
     {onReset && <button type="button" onClick={onReset}>Reset</button>}
     <p>{out.length ? <><b>Out:</b> {out.map(({ player }, index) => {
-      const short = player.positions[0] !== "DST" && shortName(player.name);
+      const short = shortOf(player);
       return <span key={player.id}>{index > 0 && ", "}{short ? <><span aria-hidden="true">{short.initial}. {short.rest}</span><span className="sr-only">{player.name}</span></> : player.name}</span>;
     })}</> : builtIn.length > 0 && `Same players as Built-in${captain(picks) === captain(builtIn) ? "" : ", different captain"}`}</p>
   </div>;

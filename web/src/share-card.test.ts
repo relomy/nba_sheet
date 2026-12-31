@@ -60,10 +60,38 @@ describe("what a shared image says", () => {
     expect(none.rows.map(({ share }) => share)).toEqual(NAMES.map(() => 0));
   });
 
+  it.each([Number.NaN, Infinity, -Infinity])("shows a dash, not a partial total or a comparison, for a projection of %s", (projection) => {
+    const broken = lineup({ "Paul Reed": { projection } });
+    const mine = card({ picks: broken });
+    expect([mine.total, mine.builtIn]).toEqual(["–", undefined]);
+    expect(mine.rows.map(({ projection, value, share }) => [projection, value, share])).toEqual(NAMES.map((name) => (name === "Paul Reed" ? ["–", "–", 0] : ["30.0", "6.00", 1])));
+    const against = card({ builtIn: broken });
+    expect([against.total, against.builtIn]).toEqual(["240.0", undefined]);
+  });
+
+  it("never shortens a defense's name", () => {
+    const { ignored, rows } = card({
+      picks: lineup({ "Jamal Shead": { name: "KC DST", positions: ["DST"] } }),
+      others: [player("BUF DST", { positions: ["DST"], excluded: true }), player("Bam Adebayo", { excluded: true })],
+    });
+    expect(ignored).toEqual(["BUF DST", "Adebayo"]);
+    expect(rows[0].short).toBe("KC DST");
+  });
+
   it("finds the best value", () => {
     const said = card({ picks: lineup({ "Alexandre Sarr": { salary: 4000 } }) });
     expect(said.rows[said.best].name).toBe("Alexandre Sarr");
   });
+});
+
+it("dates the lineup image's projections below everything else, but not the receipt's", () => {
+  const projections = "Projections updated Dec 30, 6:41 PM ET";
+  for (const said of [card(), { ...card(), locked: ["Shead"] }]) {
+    const dated = drawn("lineup", { ...said, projections });
+    expect(dated.words.at(-1)).toBe(projections);
+    expect(dated.height).toBeGreaterThan(drawn("lineup", said).height);
+    expect(drawn("receipt", { ...said, projections }).words).toEqual(drawn("receipt", said).words);
+  }
 });
 
 /** Draws on a canvas whose letters are all half an em wide, and says where the text went. */

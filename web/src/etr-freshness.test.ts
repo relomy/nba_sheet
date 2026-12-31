@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import fixture from "../fixtures/synthetic-etr-status.json";
-import { hasNewer, nflFreshness, oldDataWarning, readFreshness, type Freshness } from "./etr-freshness";
+import { hasNewer, nflFreshness, oldDataWarning, projectionsText, readFreshness, type Freshness } from "./etr-freshness";
 import { parseEtrStatus, type EtrCheck } from "./etr-status";
 
 const NOW = Date.parse("2026-12-29T23:08:00Z");
@@ -225,5 +225,24 @@ describe("the old data warning", () => {
     expect(oldDataWarning("2026-12-29T00:00:00Z", NOW)).toBeNull();
     expect(oldDataWarning("2026-12-28T00:00:00Z", NOW)?.tone).toBe("bad");
     expect(oldDataWarning("2026-12-30T00:00:00Z", NOW)?.tone).toBe("warn");
+  });
+});
+
+describe("the time on a shared image", () => {
+  it.each(["Asia/Tokyo", "America/Los_Angeles"])("is ET for someone in %s", (zone) => {
+    const before = process.env.TZ;
+    process.env.TZ = zone;
+    try {
+      expect(new Date("2026-12-30T23:41:00Z").getHours()).not.toBe(18);
+      expect(projectionsText({ kind: "etr", time: "2026-12-30T23:41:00Z" })).toBe("Projections updated Dec 30, 6:41 PM ET");
+      expect(projectionsText({ kind: "other", time: "2026-07-01T03:05:00Z" })).toBe("Projections updated Jun 30, 11:05 PM ET");
+    } finally {
+      if (before === undefined) delete process.env.TZ; else process.env.TZ = before;
+    }
+  });
+
+  it("says fetched where the source has no update time, and nothing without a time", () => {
+    expect(projectionsText(nflFreshness({ time: "2026-12-30T23:41:00Z", timeKind: "fetched_at" }))).toBe("Projections fetched Dec 30, 6:41 PM ET");
+    for (const time of ["", "soon"]) expect(projectionsText({ kind: "etr", time })).toBeUndefined();
   });
 });

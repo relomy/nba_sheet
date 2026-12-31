@@ -34,11 +34,12 @@ export type ShareCard = {
   sport: ShareSport["name"];
   /** The salary cap in thousands: "$50K". */
   cap: string;
+  /** A dash when a projection is missing, rather than a total of the rest. */
   total: string;
   salary: string;
   /** Absent unless every player has an ownership. */
   owned?: string;
-  /** Mine only: Built-in's total, and Mine's difference from it ("−2.1", or "level"). */
+  /** Mine only, and only when both totals are known: Built-in's total, and Mine's difference from it ("−2.1", or "level"). */
   builtIn?: { total: string; difference: string };
   rows: ShareRow[];
   /** The row with the most points per $1K. */
@@ -46,27 +47,41 @@ export type ShareCard = {
   /** Mine only, because the user's choices don't shape Built-in: whom they locked and whom they excluded. */
   locked: string[];
   ignored: string[];
+  /** When the projections behind it were made: "Projections updated Dec 30, 6:41 PM ET". */
+  projections?: string;
 };
+
+/** A name in two parts, or null for one that doesn't shorten. A defense's is its team's. */
+export const shortOf = ({ name, positions }: Player) => (positions[0] === "DST" ? null : shortName(name));
 
 /** Names as short as they can be and still say who is meant: "Poeltl", "P. Reed", then "Jalen Williams". */
 function namesIn(players: Player[]) {
-  const forms = (name: string) => {
-    const short = shortName(name);
+  const forms = (player: Player) => {
+    const short = shortOf(player);
     return short ? [short.rest, `${short.initial}. ${short.rest}`] : [];
   };
   const uses = new Map<string, number>();
-  for (const { name } of players) for (const form of forms(name)) uses.set(form, (uses.get(form) ?? 0) + 1);
-  return ({ name }: Player) => forms(name).find((form) => uses.get(form) === 1) ?? name;
+  for (const player of players) for (const form of forms(player)) uses.set(form, (uses.get(form) ?? 0) + 1);
+  return (player: Player) => forms(player).find((form) => uses.get(form) === 1) ?? player.name;
 }
 
+/** Every projection that isn't a number as NaN, which carries into any total it is part of. `figure` then shows a dash. */
+const sound = (picks: LineupPick[]) => picks.map((pick) =>
+  (Number.isFinite(pick.player.projection) ? pick : { ...pick, player: { ...pick.player, projection: Number.NaN } }));
+const figure = (value: number | undefined, digits: number) => (value !== undefined && Number.isFinite(value) ? value.toFixed(digits) : "–");
+
 /** The lineup on screen as a shared image shows it. */
-export function shareCard({ sport, session: { players, builtIn }, viewing, picks, salaryCap }: {
+export function shareCard({ sport, session, viewing, picks: shown, salaryCap, projections }: {
   sport: ShareSport;
   session: Pick<LineupSession, "players" | "builtIn">;
   viewing: Viewing;
   picks: LineupPick[];
   salaryCap: number;
+  projections?: string;
 }): ShareCard {
+  const { players } = session;
+  const [picks, builtIn] = [sound(shown), sound(session.builtIn)];
+  const [total, builtInTotal] = [totalPoints(picks), totalPoints(builtIn)];
   const mine = viewing === "mine";
   const byId = new Map(players.map((player) => [player.id, player]));
   const isLocked = ({ id }: Player) => { const held = byId.get(id); return mine && Boolean(held?.locked || held?.captain); };
@@ -74,11 +89,10 @@ export function shareCard({ sport, session: { players, builtIn }, viewing, picks
   const inLineup = picks.map(({ player }) => player);
   const ids = new Set(inLineup.map(({ id }) => id));
   const top = Math.max(0, ...inLineup.map(({ projection }) => projection).filter(Number.isFinite));
-  const figure = (value: number | undefined, digits: number) => (value !== undefined && Number.isFinite(value) ? value.toFixed(digits) : "–");
   const rows = picks.map((pick): ShareRow & { owned?: number } => {
     const { slot, player } = pick;
     const { sub, ownership } = sport.row(pick);
-    const short = player.positions[0] !== "DST" && shortName(player.name);
+    const short = shortOf(player);
     return {
       slot, position: player.positions[0] ?? "", name: player.name, short: short ? `${short.initial}. ${short.rest}` : player.name,
       sub, team: player.team, salary: shortMoney(player.salary), value: figure(valueOf(player), 2),
@@ -89,13 +103,14 @@ export function shareCard({ sport, session: { players, builtIn }, viewing, picks
   const values = inLineup.map((player) => valueOf(player) || 0);
   return {
     sport: sport.name, cap: `$${salaryCap / 1000}K`,
-    total: totalPoints(picks).toFixed(1), salary: money(totalSalary(picks)),
+    total: figure(total, 1), salary: money(totalSalary(picks)),
     owned: rows.every(({ owned }) => owned !== undefined) ? `${Math.round(rows.reduce((sum, { owned }) => sum + owned!, 0))}%` : undefined,
-    builtIn: mine && builtIn.length ? { total: totalPoints(builtIn).toFixed(1), difference: difference(picks, builtIn) } : undefined,
+    builtIn: mine && builtIn.length && Number.isFinite(total - builtInTotal) ? { total: figure(builtInTotal, 1), difference: difference(picks, builtIn) } : undefined,
     rows: rows.map(({ owned: _owned, ...row }) => row),
     best: values.indexOf(Math.max(...values)),
     // Those in the lineup first, in its order.
     locked: [...inLineup, ...players.filter(({ id }) => !ids.has(id))].filter(isLocked).map(nameOf),
     ignored: mine ? players.filter(({ excluded }) => excluded).map(nameOf) : [],
+    projections,
   };
 }

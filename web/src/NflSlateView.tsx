@@ -10,7 +10,7 @@ import { ThemeFoot } from "./AppHeader";
 import { copyLineup, downloadLineup, NO_COPY } from "./lineup-export";
 import { NflRoster, nflShare } from "./NflRoster";
 import { NflSlateDetails } from "./NflSlateDetails";
-import type { Freshness } from "./etr-freshness";
+import { projectionsText, type Freshness } from "./etr-freshness";
 import { NflTable, NO_FILTERS, type NflFilters } from "./NflTable";
 import type { Tab } from "./OpenOn";
 import { Sides } from "./Sides";
@@ -184,6 +184,8 @@ export function NflSlateView({ slate, visible, active, wide, tab, onTab, fresh, 
       }}
       onExport={(picks) => downloadLineup(picks, exportName(viewing === "mine"))}
       sport={sport}
+      // The example's times are made up.
+      projections={example ? undefined : projectionsText(fresh)}
       onShared={setCopied}
       copied={copied}
       chart={wide ? null : chart()}

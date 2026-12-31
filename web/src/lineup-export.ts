@@ -21,9 +21,12 @@ export async function copyLineup(picks: LineupPick[], mine: boolean): Promise<Co
 export const downloadLineup = (picks: LineupPick[], filename: string) =>
   download(new Blob([csvText(picks)], { type: "text/csv;charset=utf-8" }), filename);
 
+/** Some browsers are still reading the file after the click returns. */
+const KEEP_MS = 40_000;
+
 export function download(file: Blob, filename: string) {
   const url = URL.createObjectURL(file);
   const link = document.createElement("a");
   link.href = url; link.download = filename; link.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), KEEP_MS);
 }

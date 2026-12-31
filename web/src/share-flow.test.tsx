@@ -6,12 +6,15 @@ import type { ShareCard } from "./share-card";
 /** The cards drawn, in order: jsdom has no canvas. */
 const cards: { look: string; card: ShareCard }[] = [];
 let downloads: string[] = [];
+/** How drawing one ends; a test can hold it back or make it fail. */
+let finish: (file: File) => Promise<File>;
 
 beforeEach(() => {
   resetPage();
   cards.length = 0;
   downloads = [];
-  vi.doMock("./card-image", () => ({ cardImage: async (look: string, card: ShareCard) => { cards.push({ look, card }); return new File(["x"], `${look}.png`, { type: "image/png" }); } }));
+  finish = async (file) => file;
+  vi.doMock("./card-image", () => ({ cardImage: async (look: string, card: ShareCard) => { cards.push({ look, card }); return finish(new File([card.total], `${look}.png`, { type: "image/png" })); } }));
   URL.createObjectURL = vi.fn(() => "blob:x");
   URL.revokeObjectURL = vi.fn();
   vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (this: HTMLAnchorElement) { downloads.push(this.download); });
@@ -51,6 +54,7 @@ describe("sharing the lineup as an image", () => {
   it("says nothing when the share sheet is closed", async () => {
     onTouch(async () => { throw new DOMException("closed", "AbortError"); });
     await startApp();
+    await settle();
     await click("Share");
 
     expect(downloads).toEqual([]);
@@ -61,6 +65,7 @@ describe("sharing the lineup as an image", () => {
   it("downloads the image when the phone refuses to share", async () => {
     onTouch(async () => { throw new DOMException("no", "NotAllowedError"); });
     await startApp();
+    await settle();
     await click("Share");
 
     expect(downloads).toEqual(["lineup.png"]);
@@ -111,13 +116,91 @@ describe("sharing the lineup as an image", () => {
   });
 });
 
+describe("a phone's image that isn't ready", () => {
+  const PREPARING = "Share, preparing the image";
+  /** Holds every image back until its turn: `held[0]()` lets the first one finish. */
+  function hold() {
+    const held: (() => Promise<void>)[] = [];
+    finish = (file) => new Promise((resolve) => { held.push(() => act(async () => resolve(file))); });
+    return held;
+  }
+
+  it("says to wait, then opens the sheet in the tap itself", async () => {
+    const share = vi.fn(async (_: { files: File[] }) => {});
+    onTouch(share);
+    const held = hold();
+    await startApp();
+    await settle();
+    const button = screen.getByRole("button", { name: PREPARING });
+    expect(button.getAttribute("aria-disabled")).toBe("true");
+    await click(PREPARING);
+    expect(within(button).getByText("Wait…").style.visibility).toBe("");
+    expect([share.mock.calls.length, downloads]).toEqual([0, []]);
+
+    await held[0]();
+    expect(share).not.toHaveBeenCalled();
+    const ready = screen.getByRole("button", { name: "Share" });
+    expect(ready.getAttribute("aria-disabled")).toBeNull();
+    // Nothing is awaited: a sheet asked for any later than the tap is refused.
+    act(() => {
+      ready.click();
+      expect(share).toHaveBeenCalledTimes(1);
+    });
+    await settle();
+    expect(downloads).toEqual([]);
+  });
+
+  it("never shares an older lineup's image that finishes last", async () => {
+    const share = vi.fn(async (_: { files: File[] }) => {});
+    onTouch(share);
+    const held = hold();
+    await startApp();
+    await settle();
+    await click("Edit Austin Reaves");
+    await click("Exclude");
+    await click("Optimize");
+    SolvingWorker.last!.finish();
+    await settle();
+    expect(held).toHaveLength(2);
+
+    await held[1]();
+    await held[0]();
+    await click("Share");
+
+    const mine = cards[1].card.total;
+    expect(mine).not.toBe(cards[0].card.total);
+    expect(await share.mock.calls[0][0].files[0].text()).toBe(mine);
+  });
+
+  it("isn't left stuck when an image can't be made", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const share = vi.fn(async () => {});
+    onTouch(share);
+    finish = async () => { throw new Error("no canvas"); };
+    await startApp();
+    await settle();
+
+    finish = async (file) => file;
+    await click("Share");
+    expect(screen.getByText(/The image couldn't be made/)).toBeDefined();
+    await settle();
+    await click("Share");
+
+    expect(share).toHaveBeenCalledTimes(1);
+  });
+});
+
 describe("the receipt", () => {
-  const tap = (times: number, gap = 100) => act(async () => {
+  const tap = (times: number, { gap = 100, hold = 50, moved = 0, pressed = true } = {}) => act(async () => {
     const salary = screen.getByText("$50,000");
     for (let count = 0; count < times; count++) {
-      const event = new MouseEvent("pointerup", { bubbles: true, button: 0 });
-      Object.defineProperties(event, { isPrimary: { value: true }, timeStamp: { value: (clock += gap) } });
-      fireEvent(salary, event);
+      const send = (type: string, clientX: number, after: number) => {
+        const event = new MouseEvent(type, { bubbles: true, button: 0, clientX });
+        Object.defineProperties(event, { isPrimary: { value: true }, timeStamp: { value: (clock += after) } });
+        fireEvent(salary, event);
+      };
+      if (pressed) send("pointerdown", 0, gap - hold);
+      send("pointerup", moved, hold);
     }
   });
   let clock = 0;
@@ -140,9 +223,11 @@ describe("the receipt", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 
-  it("ignores slow taps", async () => {
+  it.each([
+    ["slow taps", { gap: 900 }], ["long presses", { gap: 480, hold: 450 }], ["drags", { moved: 30 }], ["releases of a press made elsewhere", { pressed: false }],
+  ])("ignores %s", async (_, how) => {
     await startApp();
-    await tap(8, 900);
+    await tap(8, how);
     expect(screen.queryByRole("dialog")).toBeNull();
   });
 });
