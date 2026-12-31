@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { cardImage } from "./card-image";
 import type { ShareCard } from "./share-card";
 
-const card: ShareCard = { sport: "NBA", cap: "$50K", total: "0.0", salary: "$0", rows: [], best: -1, locked: [], ignored: [] };
+const card: ShareCard = { sport: "NBA", cap: "$50K", total: "0.0", salary: "$0", rows: [], easternTimes: false, best: -1, locked: [], ignored: [] };
 let canvas: HTMLCanvasElement;
 let blob: Blob | null;
 /** The canvas's size as it is saved. */
