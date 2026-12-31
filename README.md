@@ -80,6 +80,7 @@ Common lineup/notification controls:
 - `discord_components_v2`
 - `dashboard_url`
 - `lineup_notification_delta_threshold`
+- `lineup_check_notification_enabled`
 - `top_lineups_count`
 - `must_have_min_appearances`
 - `min_lineup_diff`
@@ -102,6 +103,7 @@ Common lineup/notification controls:
 
 - [Configuration](docs/configuration.md)
 - [Outputs and Caches](docs/outputs.md)
+- [Lineup check](docs/lineup-check.md)
 - [Changelog](CHANGELOG.md)
 
 ## Contributing

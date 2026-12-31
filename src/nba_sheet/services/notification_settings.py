@@ -34,6 +34,7 @@ class NotificationSettings:
     lineup_notification_delta_threshold: float = 0.0
     discord_components_v2: bool = True
     dashboard_url: str = ""
+    lineup_check_notification_enabled: bool = True
     topn: TopNNotificationSettings = field(default_factory=TopNNotificationSettings)
 
 

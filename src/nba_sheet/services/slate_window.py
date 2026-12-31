@@ -89,28 +89,50 @@ def clamp_resume(window: SlateWindow | None, now: datetime, until: datetime) -> 
     return until
 
 
+def resolve_day_tipoffs(
+    now: datetime, read_cache: TipoffSource, fetch_schedule: TipoffSource
+) -> Mapping[str, datetime]:
+    """Each team's tip-off on the Eastern day of `now`: the schedule cache, then the schedule service, never ETR.
+
+    No games gives an empty mapping. A schedule failure raises ScheduleUnavailable.
+    """
+    slate_date = now.astimezone(_EASTERN).date()
+    try:
+        return read_cache(slate_date) or fetch_schedule(slate_date)
+    except Exception as exc:
+        raise ScheduleUnavailable(str(exc)) from exc
+
+
 def resolve_slate_window(now: datetime, read_cache: TipoffSource, fetch_schedule: TipoffSource) -> SlateWindow | None:
     """First and last tip of the Eastern day of `now`: the schedule cache, then the schedule service, never ETR.
 
     No games gives None (the daytime rule). A schedule failure is logged at WARNING and raises ScheduleUnavailable.
     """
-    slate_date = now.astimezone(_EASTERN).date()
     try:
-        tipoffs = read_cache(slate_date) or fetch_schedule(slate_date)
-    except Exception as exc:
+        tipoffs = resolve_day_tipoffs(now, read_cache, fetch_schedule)
+    except ScheduleUnavailable as exc:
         logger.warning("Slate window unavailable (%s); ETR timing falls back to the daytime interval.", exc)
-        raise ScheduleUnavailable(str(exc)) from exc
+        raise
     if not tipoffs:
         return None
     return SlateWindow(first_tip=min(tipoffs.values()), last_tip=max(tipoffs.values()))
 
 
-def production_slate_window(now: datetime) -> SlateWindow | None:
-    """The slate window from the schedule cache, falling back to the NBA schedule service."""
+def _production_sources(now: datetime) -> tuple[TipoffSource, TipoffSource]:
+    """The schedule cache and, behind it, the NBA schedule service."""
     from nba_sheet.services.implementations.schedule import nba_schedule_service as schedule
 
-    return resolve_slate_window(
-        now,
+    return (
         lambda day: schedule.read_cached_tipoffs(day, logger, require_complete=True),
         lambda day: schedule.get_team_tipoffs_strict(day, logger=logger, now=now),
     )
+
+
+def production_slate_window(now: datetime) -> SlateWindow | None:
+    """The slate window from the schedule cache, falling back to the NBA schedule service."""
+    return resolve_slate_window(now, *_production_sources(now))
+
+
+def production_day_tipoffs(now: datetime) -> Mapping[str, datetime]:
+    """Today's tip-off per team, from the schedule cache, falling back to the NBA schedule service."""
+    return resolve_day_tipoffs(now, *_production_sources(now))

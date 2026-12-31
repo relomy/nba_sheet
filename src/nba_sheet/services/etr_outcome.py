@@ -52,11 +52,20 @@ EtrOutcome = Delivered | NotPublished | Failed | LockHeld | NotAttempted
 
 
 @dataclass(frozen=True)
+class LastEtrCheck:
+    """The latest ETR check, as the ETR status records it: whether a newer set could be looked for."""
+
+    missed: bool  # the latest check failed, or a cooldown held this run's back
+    succeeded_at: datetime | None  # the last successful check
+
+
+@dataclass(frozen=True)
 class EtrUpdate:
     changed: bool
     updated_at: datetime | None
     updated_at_is_fallback: bool
     outcome: EtrOutcome
+    last_check: LastEtrCheck | None = None
 
     @property
     def projections(self) -> ProviderFetchResult | None:

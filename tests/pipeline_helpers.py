@@ -7,6 +7,7 @@ from dfs_common.discord import WebhookSender
 
 from nba_sheet.pipeline import HandleNotificationsAndChanges, PipelineDeps
 from nba_sheet.services.final_outputs import FinalOutputsWriter
+from nba_sheet.services.lineup_check import LineupCheck
 from nba_sheet.services.lineup_handler import NotificationStateStore
 from nba_sheet.services.notification_settings import NotificationSettings
 from nba_sheet.services.pipeline_types import PipelineSetup
@@ -236,6 +237,7 @@ class DepsFactory:
             flabs_dict: ProjectionTable | None = None,
             combined_all_dict: ProjectionTable,
             etr_topn_analysis: EtrTopNAnalysis | None = None,
+            lineup_check: LineupCheck | None = None,
         ) -> None:
             self.rec.record(
                 "notify",
@@ -257,6 +259,7 @@ class DepsFactory:
                 flabs_dict=flabs_dict,
                 combined_all_dict=combined_all_dict,
                 etr_topn_analysis=etr_topn_analysis,
+                lineup_check=lineup_check,
             )
 
         def final_out(

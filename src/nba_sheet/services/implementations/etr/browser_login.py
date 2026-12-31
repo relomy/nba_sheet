@@ -120,8 +120,8 @@ class BrowserResponse:
     text: str
 
 
-def acquire_lock(path: str, *, wait_seconds: float = 0) -> IO[Any] | None:
-    """Take an exclusive lock. Returns None if still held after the wait budget.
+def acquire_lock(path: str, *, wait_seconds: float = 0, operation: int = fcntl.LOCK_EX) -> IO[Any] | None:
+    """Take a lock, exclusive unless ``operation`` says shared. Returns None if still held after the wait budget.
 
     The caller must close the returned file to release the lock.
     """
@@ -130,7 +130,7 @@ def acquire_lock(path: str, *, wait_seconds: float = 0) -> IO[Any] | None:
         deadline = monotonic() + wait_seconds
         while True:
             try:
-                fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                fcntl.flock(handle, operation | fcntl.LOCK_NB)
                 break
             except BlockingIOError:
                 remaining = deadline - monotonic()

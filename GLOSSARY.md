@@ -73,3 +73,7 @@ A field in `etr_cooldown.json` that records an ETR Discord alert already sent (`
 **Lineup notification run**:
 One pass, within a pipeline run, over every Metric's new Opto: decide whether its lineup notification sends, send it (with any Top-N update), and record the Metric's notification state.
 _Avoid_: notification pipeline, run (unqualified)
+
+**Lineup check**:
+The one message per slate, sent in the 15 min before its first game, that says whether the ETR Opto is still current (`docs/lineup-check.md`).
+_Avoid_: final lineup, confirmation

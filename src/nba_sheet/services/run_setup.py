@@ -288,8 +288,8 @@ def fetch_etr_update(
 
     def skip(why: CooldownDecision) -> EtrUpdate:
         update = _skip_etr_update(services, why, last_updated_etr, logger)
-        services.etr_status.report_nba(services.etr_cooldown, _reported(why, update))
-        return update
+        checked = services.etr_status.report_nba(services.etr_cooldown, _reported(why, update))
+        return replace(update, last_check=checked)
 
     decision = services.etr_decision
     if not decision.allowed:
@@ -311,9 +311,9 @@ def fetch_etr_update(
             record_outcome(services.etr_cooldown, etr_update.outcome, logger)
     if hold is not None:
         return skip(hold)
-    services.etr_status.report_nba(services.etr_cooldown, etr_update)
+    checked = services.etr_status.report_nba(services.etr_cooldown, etr_update)
     send_etr_alerts(services.etr_cooldown, services.bot, logger)
-    return etr_update
+    return replace(etr_update, last_check=checked)
 
 
 def _skip_etr_update(
@@ -374,6 +374,7 @@ def check_update_conditions(
         etr_changed=etr_changed,
         etr_projections=etr_update.projections,
         metadata=metadata,
+        etr_check=etr_update.last_check,
     )
 
     if config.force_update:
