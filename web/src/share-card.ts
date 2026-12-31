@@ -7,8 +7,10 @@ import type { LineupSession } from "./useLineupSession";
 /** What a sport's players show on a shared image, beyond what every sport's do. */
 export type ShareSport = {
   name: "NBA" | "NFL";
-  /** The second line, piece by piece, and the ownership, for a player in a slot. */
-  /** `time` ends the second line: when the player's game starts, in ET. */
+  /**
+   * The second line, piece by piece, and the ownership, for a player in a slot. `time` ends that line: when the
+   * player's game starts, in ET.
+   */
   row: (pick: LineupPick) => { sub: string[]; time?: string; ownership?: number };
 };
 
