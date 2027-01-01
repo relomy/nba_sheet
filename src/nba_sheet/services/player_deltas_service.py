@@ -3,6 +3,7 @@ import os
 from typing import cast
 
 from nba_sheet import config as app_config
+from nba_sheet.services.file_handler import atomic_write_text
 from nba_sheet.services.types import PlayerDeltas, ProjectionSnapshot, ProjectionTable
 from nba_sheet.utils import to_float
 
@@ -11,9 +12,11 @@ ETR_PLAYER_DATA_FILE = str(app_config.etr_player_data_path())
 
 
 def save_etr_player_data(data_dict: ProjectionTable) -> None:
-    """Save the full ETR player dictionary to a JSON file."""
-    with open(ETR_PLAYER_DATA_FILE, "w", encoding="utf-8") as file:
-        json.dump(data_dict, file, indent=4)
+    """Save the full ETR player dictionary to a JSON file.
+
+    Swapped in whole from a temp file of this process's own: overlapping runs read and write it.
+    """
+    atomic_write_text(ETR_PLAYER_DATA_FILE, json.dumps(data_dict, indent=4), tmp_suffix=f".{os.getpid()}.tmp")
 
 
 def load_etr_player_data() -> ProjectionTable:

@@ -9,6 +9,7 @@ from datetime import UTC, datetime, timedelta
 from functools import partial
 from types import SimpleNamespace
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from curl_cffi import requests as curl_requests
 
@@ -23,6 +24,7 @@ from tests.etr_helpers import PROJECTION_HTML, FakeEtrControl
 from tests.lineup_notification_helpers import FixedClock
 from tests.pipeline_helpers import DepsFactory
 
+_EASTERN = ZoneInfo("America/New_York")
 START = datetime(2026, 12, 12, 23, 0, tzinfo=UTC)  # 6 PM Eastern
 # Games late enough that the tests run before the Slate window, where ETR is contacted every 15 minutes.
 SLATE = SlateWindow(first_tip=START + timedelta(hours=4), last_tip=START + timedelta(hours=5))
@@ -31,6 +33,12 @@ PAGE = f'<div class="nba-dfs-projections" data-updated-at="2026-12-12T21:00:00+0
 
 def minutes(count: int) -> datetime:
     return START + timedelta(minutes=count)
+
+
+def slate_for(now: datetime) -> SlateWindow:
+    """``SLATE``, moved to ``now``'s Eastern date."""
+    days = timedelta(days=(now.astimezone(_EASTERN).date() - START.astimezone(_EASTERN).date()).days)
+    return SlateWindow(first_tip=SLATE.first_tip + days, last_tip=SLATE.last_tip + days)
 
 
 def _no_network(*_args: Any, **_kwargs: Any) -> None:
@@ -78,7 +86,7 @@ class Pi:
         # login_etr binds the real class as a default argument, so it needs the fake passed in too.
         monkeypatch.setattr(run_setup, "login_etr", partial(run_setup.login_etr, service_factory=service))
         monkeypatch.setattr(curl_requests.Session, "request", _no_network)
-        monkeypatch.setattr(run_setup, "production_slate_window", lambda _now: SLATE)
+        monkeypatch.setattr(run_setup, "production_slate_window", slate_for)
         flabs = SimpleNamespace(login=lambda: None, is_logged_in=True, session=None)
         monkeypatch.setattr(run_setup, "FlabsService", lambda *_a, **_k: flabs)
         monkeypatch.setattr(run_setup, "FlabsProvider", lambda *_a: SimpleNamespace(check_update=self._flabs_update))
@@ -106,7 +114,16 @@ class Pi:
     def start_cooldown(self, when: datetime) -> None:
         EtrCooldown(app_config.etr_cooldown_path(), lambda: when).record_failure("error")
 
-    def run(self, when: datetime, **overrides: Any) -> None:
+    def age_cache(self, when: datetime) -> None:
+        """Date the cached ETR table, as if a run had written it at ``when``."""
+        os.utime(self._cache, (when.timestamp(), when.timestamp()))
+
+    def break_cache(self, when: datetime) -> None:
+        """Leave half a file, as a process that died while writing would."""
+        self._cache.write_text('{"Player A": {', encoding="utf-8")
+        self.age_cache(when)
+
+    def run(self, when: datetime, *, force_update: bool = False, **overrides: Any) -> None:
         self.factory.rec.calls.clear()
         self.factory.flabs_updated = self.flabs_at
         written = self._cache.stat().st_mtime_ns if self._cache.exists() else None
@@ -122,8 +139,8 @@ class Pi:
         }
         with fixed_clock(when):
             deps = self.factory.deps(**{**fakes, **overrides})
-            run_pipeline(deps, force_update=False, last_updated_file=str(self.last_updated))
+            run_pipeline(deps, force_update=force_update, last_updated_file=str(self.last_updated))
         self.runs = self.factory.rec.names()
         # The cache rule reads the file's age, so a cache this run wrote is dated by the run.
         if self._cache.exists() and self._cache.stat().st_mtime_ns != written:
-            os.utime(self._cache, (when.timestamp(), when.timestamp()))
+            self.age_cache(when)

@@ -37,7 +37,8 @@ lineup unchecked while another run may be changing it. (`services/run_lock.py`)
   then goes on and sends no check of a lineup it solves.
 - Two runs with new data are not serialized. Each knows the Sheet as it was when it started, so
   one that started before a locked or ignored player change can still send a check, or save its
-  lineup over a newer one. In the second case the change is pending again and is solved again.
+  lineup over a newer one. In the second case the change is usually pending again and is solved
+  again; not if the older run saves while the newer one is still writing its final outputs.
 - The OS drops the lock when a process ends, however it ends. If it cannot be taken at all, the
   error is logged as `LINEUP_RUN_LOCK_FAILED` and only the check is skipped.
 

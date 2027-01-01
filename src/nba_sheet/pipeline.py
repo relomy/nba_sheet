@@ -398,7 +398,7 @@ def _save_run_results(deps: PipelineDeps, results: RunResults) -> None:
 
 
 def _fetched_its_table(config: RunConfig, check: UpdateCheck) -> bool:
-    rerun = config.force_update or config.constraints_changed
+    rerun = config.force_update or config.etr_lineup_owed
     return check.etr_changed or (rerun and check.etr_projections is not None)
 
 

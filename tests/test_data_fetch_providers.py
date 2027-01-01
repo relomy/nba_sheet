@@ -1,7 +1,10 @@
+import os
 from datetime import UTC, datetime
 from typing import Any, cast
 
-from nba_sheet.services import data_fetch
+import pytest
+
+from nba_sheet.services import data_fetch, player_deltas_service, projections_pipeline
 from nba_sheet.services.providers.models import ProviderFetchResult
 from nba_sheet.services.types import ProjectionTable
 from tests.clock_lock import FIXED_NOW
@@ -145,7 +148,7 @@ def test_fetch_etr_data_uses_fresh_cache_when_transports_fail(monkeypatch) -> No
     )
 
     assert main["Player A"]["DK Points"] == 32.0
-    assert (all_slates, available, updated_at) == ({}, True, previous)
+    assert (all_slates, available, updated_at) == (main, True, previous)  # the cache stands in for the full table
 
 
 _OLD_SHAPE_CACHE = {"Player A": {"DK Points": "32", "DK Own": 0.0}}
@@ -182,3 +185,37 @@ def test_fetch_etr_data_uses_a_cache_written_before_ownership_was_marked_with_ow
     )
 
     assert (main["Player A"]["DK Points"], main["Player A"]["DK Own Missing"], available) == (32.0, True, True)
+
+
+def test_a_solve_from_the_cache_matches_fantasylabs_names_as_a_fetched_run_does(tmp_path, monkeypatch) -> None:
+    monkeypatch.setattr(data_fetch, "_cache_age_seconds", lambda _path, _now: 30)
+    cached = {"Alder Birch": {"Team": "AAA", "DK Position": "PG", "DK Salary": "8000", "DK Points": 40.0}}
+    cached["Alder Birch"]["DK Own Missing"] = True
+    monkeypatch.setattr(data_fetch, "load_etr_player_data", lambda: cached)
+    monkeypatch.setattr(projections_pipeline, "ALIAS_FILE", str(tmp_path / "alias.json"))
+    monkeypatch.setattr(projections_pipeline, "UNMATCHED_FILE", str(tmp_path / "unmatched.json"))
+
+    table, all_rows, available, _updated = data_fetch.fetch_etr_data(
+        update_check(), cast(Any, _EtrServiceFake()), force_update=False, constraints_changed=True, now=FIXED_NOW
+    )
+    flabs: ProjectionTable = {"Alder Birch Jr.": {"Team": "AAA", "DK Points": 41.0, "Minutes": 34.0}}
+    scored, _full = projections_pipeline.process_flabs_projections(flabs, table, all_rows, available, {}, {})
+
+    assert list(scored) == ["Alder Birch"]
+
+
+def test_an_interrupted_cache_write_leaves_the_old_table(tmp_path, monkeypatch) -> None:
+    path = tmp_path / "etr_player_data.json"
+    monkeypatch.setattr(player_deltas_service, "ETR_PLAYER_DATA_FILE", str(path))
+    old: ProjectionTable = {"Player A": {"DK Points": 32.0}}
+    player_deltas_service.save_etr_player_data(old)
+
+    def interrupted(*_args: object) -> None:
+        raise OSError("interrupted")
+
+    monkeypatch.setattr(os, "replace", interrupted)
+    with pytest.raises(OSError, match="interrupted"):
+        player_deltas_service.save_etr_player_data({"Player B": {"DK Points": 20.0}})
+
+    assert player_deltas_service.load_etr_player_data() == old
+    assert list(tmp_path.iterdir()) == [path]

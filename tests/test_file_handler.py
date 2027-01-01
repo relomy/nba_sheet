@@ -100,8 +100,8 @@ def test_a_file_saved_before_etr_constraints_were_kept_counts_what_was_seen_as_s
     ("solved", "etr_solved", "etr_unsolved"),
     [
         (True, "New\n", None),
-        (False, "Old\n", "New\n"),
-        (None, "Old\n", "Tried\n"),
+        (False, None, "New\n"),
+        (None, None, "Tried\n"),
     ],
 )
 def test_etr_constraints_move_on_only_with_an_etr_lineup(tmp_path, solved, etr_solved, etr_unsolved) -> None:
@@ -115,6 +115,15 @@ def test_etr_constraints_move_on_only_with_an_etr_lineup(tmp_path, solved, etr_s
     assert result["required_players_signature"] == "New"
     assert result["etr_constraints_signature"] == etr_solved
     assert result["etr_unsolved_signature"] == etr_unsolved
+
+
+def test_a_solve_with_no_lineup_for_the_players_already_solved_leaves_nothing_pending(tmp_path) -> None:
+    path = str(tmp_path / "last_updated.json")
+    write_last_updated(path, None, None, "Old", "", etr_lineup_solved=True)
+
+    write_last_updated(path, None, None, "Old", "", etr_lineup_solved=False)
+
+    assert read_last_updated(path)["etr_constraints_signature"] == "Old\n"
 
 
 def test_write_last_updated_uses_injected_writer() -> None:

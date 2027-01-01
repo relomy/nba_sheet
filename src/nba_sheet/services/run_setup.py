@@ -11,7 +11,7 @@ from dfs_common.discord import WebhookSender
 
 from nba_sheet import clock
 from nba_sheet import config as app_config
-from nba_sheet.services.data_fetch import has_etr_data
+from nba_sheet.services.data_fetch import can_solve_pending_change, slate_date
 from nba_sheet.services.etr_alerts import send_etr_alerts
 from nba_sheet.services.etr_cooldown import (
     ACCOUNT_BLOCKED,
@@ -353,17 +353,24 @@ def _check_etr_update(
     return etr_update, last_updated_on_etr, is_fallback
 
 
-def _has_work(config: RunConfig, check: UpdateCheck, logger: logging.Logger, now: datetime) -> bool:
+def _has_work(config: RunConfig, check: UpdateCheck, now: datetime) -> bool:
     """Whether anything is new, or a locked or ignored player change can now get its ETR lineup."""
     if config.constraints_changed or check.etr_changed or check.flabs_changed:
         return True
     if not config.etr_constraints_pending:
         return False
     # A change the solver found no lineup for waits for something new.
-    if not config.etr_constraints_unsolved and has_etr_data(check, now):
-        return True
-    logger.warning("A locked or ignored player change is still waiting for an ETR lineup.")
-    return False
+    return not config.etr_constraints_unsolved and can_solve_pending_change(check, now)
+
+
+def _nothing_to_do_message(config: RunConfig) -> str:
+    if config.etr_constraints_pending:
+        return "No new updates from ETR or FLabs. A locked or ignored player change is still waiting for an ETR lineup."
+    return "No new updates detected from ETR or FLabs and no ignored/required player changes detected."
+
+
+def _etr_slate_open(decision: CooldownDecision, updated_at: datetime, now: datetime) -> bool:
+    return decision.category != AFTER_LAST_TIP and slate_date(updated_at) == slate_date(now)
 
 
 def check_update_conditions(
@@ -396,14 +403,13 @@ def check_update_conditions(
         etr_projections=etr_update.projections,
         metadata=metadata,
         etr_check=etr_update.last_check,
+        etr_slate_open=_etr_slate_open(services.etr_decision, last_updated_on_etr, now),
     )
 
     if config.force_update:
         logger.info("Force update triggered. Processing update regardless of timestamps.")
         return True, check
-    if not _has_work(config, check, logger, now):
-        logger.info(
-            "No new updates detected from ETR or FLabs and no ignored/required player changes detected. Exiting."
-        )
+    if not _has_work(config, check, now):
+        logger.info("%s Exiting.", _nothing_to_do_message(config))
         return False, check
     return True, check

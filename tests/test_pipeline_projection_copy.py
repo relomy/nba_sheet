@@ -63,6 +63,12 @@ def test_a_rerun_with_nothing_fetched_saves_no_copy(reason: str):
     assert "copy" not in _run(factory, **_checked(factory, etr_changed=False, **{reason: True}))
 
 
+def test_a_run_for_a_pending_change_that_fetched_its_table_offers_a_copy():
+    factory = DepsFactory()
+
+    assert "copy" in _run(factory, **_checked(factory, etr_changed=False, fetched=True, etr_constraints_pending=True))
+
+
 def test_a_run_on_the_cached_table_saves_no_copy():
     factory = DepsFactory()
 

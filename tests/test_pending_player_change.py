@@ -1,5 +1,6 @@
 """A change to locked or ignored players stays pending until an ETR lineup is solved with it."""
 
+import logging
 from typing import Any
 
 import pytest
@@ -7,6 +8,8 @@ import pytest
 from tests.pending_change_helpers import Pi, minutes
 
 CHANGED = ["Player A"]
+BOTH = ["Player A", "Player B"]
+NEXT_AFTERNOON = 19 * 60  # minutes after START: 1 PM Eastern the next day, when ETR may be contacted again
 
 
 @pytest.fixture
@@ -130,3 +133,136 @@ def test_two_runs_that_pick_up_one_change_settle_it(pi):
     pi.run(minutes(10))
 
     assert _no_etr_solve_since(pi, 3)
+
+
+def test_a_change_after_the_last_game_starts_waits_for_the_next_days_projections(pi):
+    pi.sheet.ignored = []
+    pi.publish(minutes(290))
+    pi.run(minutes(295))  # the last game starts at minute 300, and this leaves a fresh cache
+    pi.sheet.ignored = list(CHANGED)
+
+    pi.run(minutes(302))
+
+    assert pi.solves == [[], []]
+
+    pi.run(minutes(308))
+
+    assert _no_etr_solve_since(pi, 2)
+
+    pi.publish(minutes(NEXT_AFTERNOON))
+    pi.run(minutes(NEXT_AFTERNOON + 5))
+
+    assert pi.solves == [[], [], CHANGED]
+
+
+def test_a_change_waiting_overnight_is_not_solved_from_yesterdays_table(pi):
+    pi.start_cooldown(minutes(65))
+    pi.run(minutes(70))
+
+    pi.run(minutes(NEXT_AFTERNOON))  # ETR still serves the same table
+
+    assert pi.etr.gets == 2
+    assert _no_etr_solve_since(pi, 1)
+
+    pi.publish(minutes(NEXT_AFTERNOON + 10))
+    pi.run(minutes(NEXT_AFTERNOON + 20))
+
+    assert pi.solves == [[], CHANGED]
+
+
+def test_a_change_is_not_solved_from_a_cache_that_holds_yesterdays_table(pi):
+    pi.sheet.ignored = []
+    pi.flabs_at = minutes(NEXT_AFTERNOON - 5)
+    pi.run(minutes(NEXT_AFTERNOON))  # a FantasyLabs update caches the table ETR still serves
+    pi.sheet.ignored = list(CHANGED)
+
+    pi.run(minutes(NEXT_AFTERNOON + 5))
+
+    assert pi.solves == [[], []]
+
+    pi.publish(minutes(NEXT_AFTERNOON + 10))
+    pi.run(minutes(NEXT_AFTERNOON + 20))
+
+    assert pi.solves == [[], [], CHANGED]
+
+
+def test_an_unreadable_cache_counts_as_no_cache(pi):
+    pi.break_cache(minutes(4))
+
+    pi.run(minutes(5))
+
+    assert pi.solves == [[]]
+
+    pi.run(minutes(20))
+
+    assert pi.solves == [[], CHANGED]
+
+
+def test_a_reverted_change_that_had_no_lineup_is_solved_again(pi):
+    pi.solvable = False
+    pi.run(minutes(5))
+    pi.solvable = True
+    pi.start_cooldown(minutes(66))
+    pi.sheet.ignored = []
+    pi.run(minutes(67))  # the cache is too old by now
+
+    pi.run(minutes(130))
+
+    assert pi.solves == [[], CHANGED, []]
+
+
+def test_a_change_reverted_before_it_was_solved_leaves_nothing_pending(pi):
+    pi.start_cooldown(minutes(65))
+    pi.run(minutes(70))
+    pi.sheet.ignored = []
+    pi.run(minutes(75))
+
+    pi.run(minutes(130))
+
+    assert _no_etr_solve_since(pi, 1)
+
+
+def test_a_second_change_while_one_is_pending_is_solved_once_with_both(pi):
+    pi.start_cooldown(minutes(65))
+    pi.run(minutes(70))
+    pi.sheet.ignored = list(BOTH)
+    pi.run(minutes(75))
+
+    pi.run(minutes(130))
+
+    assert pi.solves == [[], BOTH]
+
+
+def test_a_forced_run_solves_a_change_that_had_no_lineup(pi):
+    pi.solvable = False
+    pi.run(minutes(5))
+    pi.solvable = True
+
+    pi.run(minutes(7), force_update=True)
+
+    assert pi.solves == [[], CHANGED, CHANGED]
+
+
+def test_a_run_that_skips_a_pending_change_says_so_once(pi, caplog):
+    pi.start_cooldown(minutes(65))
+    pi.run(minutes(70))
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+
+    pi.run(minutes(75))
+
+    assert caplog.text.count("still waiting for an ETR lineup") == 1
+    assert "no ignored/required player changes" not in caplog.text
+
+
+def test_a_pending_change_solved_from_the_cache_logs_the_cache_once(pi, caplog):
+    pi.start_cooldown(minutes(65))
+    pi.run(minutes(70))
+    pi.age_cache(minutes(74))  # as if an overlapping run had just written it
+    caplog.set_level(logging.INFO)
+    caplog.clear()
+
+    pi.run(minutes(75))
+
+    assert pi.solves == [[], CHANGED]
+    assert caplog.text.count("Using cached ETR projections") == 1

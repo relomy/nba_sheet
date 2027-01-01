@@ -77,6 +77,8 @@ class UpdateCheck:
     etr_projections: ProviderFetchResult | None
     metadata: dict[str, Any]
     etr_check: LastEtrCheck | None = None
+    etr_slate_open: bool = True
+    """ETR's table is today's and the last game has not started, so a player change may be solved from it."""
 
 
 class ConstraintState(TypedDict):
