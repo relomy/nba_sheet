@@ -81,7 +81,7 @@ def _run(
         optimize_lineups=lambda *_args: (optimal_lineups, None),
         handle_notifications_and_changes=handle_notifications_and_changes,
         write_final_outputs=cast(FinalOutputsWriter, lambda *_args, **_kwargs: None),
-        write_last_updated=lambda *_args: None,
+        write_last_updated=lambda *_args, **_kwargs: None,
         save_run_results=lambda *_args: None,
         notification_state_store=store,
         topn_notification_state_store=InMemoryTopNNotificationStateStore(),

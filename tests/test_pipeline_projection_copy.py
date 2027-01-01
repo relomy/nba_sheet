@@ -6,6 +6,7 @@ import pytest
 
 from nba_sheet.pipeline import run_pipeline
 from nba_sheet.services.pipeline_types import PipelineSetup
+from nba_sheet.services.providers.models import ProviderFetchResult
 from tests.pipeline_helpers import DepsFactory
 from tests.typed_fixtures import run_config, services, update_check
 
@@ -22,14 +23,15 @@ def _run(factory: DepsFactory, **overrides: Any) -> list[str]:
     return rec.names()
 
 
-def _checked(factory: DepsFactory, *, etr_changed: bool, **config: Any) -> dict[str, Any]:
+def _checked(factory: DepsFactory, *, etr_changed: bool, fetched: bool = False, **config: Any) -> dict[str, Any]:
     setup = PipelineSetup(
         config=run_config(notification_settings=factory.settings, **config),
         services=services(sheet=factory.sheet, bot=factory.bot, flabs_service=object()),
     )
+    table = ProviderFetchResult(records={}) if fetched else None
     return {
         "setup_services_and_config": lambda _force: setup,
-        "check_update_conditions": lambda *_a: (True, update_check(etr_changed=etr_changed)),
+        "check_update_conditions": lambda *_a: (True, update_check(etr_changed=etr_changed, etr_projections=table)),
     }
 
 
@@ -51,7 +53,20 @@ def test_the_copy_comes_after_the_upload_request_with_the_runs_own_table_and_lin
 def test_a_rerun_that_uses_its_own_fetch_offers_a_copy(reason: str):
     factory = DepsFactory()
 
-    assert "copy" in _run(factory, **_checked(factory, etr_changed=False, **{reason: True}))
+    assert "copy" in _run(factory, **_checked(factory, etr_changed=False, fetched=True, **{reason: True}))
+
+
+@pytest.mark.parametrize("reason", ["force_update", "constraints_changed"])
+def test_a_rerun_with_nothing_fetched_saves_no_copy(reason: str):
+    factory = DepsFactory()
+
+    assert "copy" not in _run(factory, **_checked(factory, etr_changed=False, **{reason: True}))
+
+
+def test_a_run_for_a_pending_change_that_fetched_its_table_offers_a_copy():
+    factory = DepsFactory()
+
+    assert "copy" in _run(factory, **_checked(factory, etr_changed=False, fetched=True, etr_constraints_pending=True))
 
 
 def test_a_run_on_the_cached_table_saves_no_copy():

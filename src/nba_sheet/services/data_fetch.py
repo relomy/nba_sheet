@@ -30,6 +30,7 @@ from nba_sheet.services.types import (
 ETR_CACHE_FILE = str(app_config.etr_player_data_path())
 ETR_CACHE_MAX_AGE_SECONDS = 3600
 FLABS_CSV_CACHE = str(app_config.flabs_csv_cache_path())
+_EASTERN = ZoneInfo("America/New_York")
 
 
 def _cache_age_seconds(path: str, now: datetime) -> float | None:
@@ -47,8 +48,13 @@ def _etr_tables(check: UpdateCheck, logger: logging.Logger) -> tuple[ProjectionT
     return normalize_projection_table(fetched.records), normalize_projection_table(fetched.records_all)
 
 
+def slate_date(at: datetime) -> date:
+    """The slate's date: an ETR table is for the games of the Eastern day it was updated."""
+    return at.astimezone(_EASTERN).date()
+
+
 def _fresh_cached_etr(now: datetime, logger: logging.Logger, *, can_reparse: bool) -> ProjectionTable:
-    """The cached ETR table when it is recent enough to use, else empty.
+    """The cached ETR table when it is recent enough to use and can be read, else empty.
 
     A cache written before ownership was marked cannot tell a missing value from a real 0. With a fresh parse
     to fall back on it is skipped; without one it is used with every ownership marked missing.
@@ -56,22 +62,57 @@ def _fresh_cached_etr(now: datetime, logger: logging.Logger, *, can_reparse: boo
     cache_age = _cache_age_seconds(ETR_CACHE_FILE, now)
     if cache_age is None or cache_age > ETR_CACHE_MAX_AGE_SECONDS:
         return {}
-    cached = load_etr_player_data()
+    try:
+        cached = load_etr_player_data()
+    except (OSError, ValueError):
+        logger.warning("Cached ETR projections could not be read; ignoring them.", exc_info=True)
+        return {}
     if not all("DK Own Missing" in record for record in cached.values()):
         if can_reparse:
             return {}
         for record in cached.values():
             record["DK Own Missing"] = True
-    table = normalize_projection_table(cached)
+    return normalize_projection_table(cached)
+
+
+def _cached_etr_to_use(now: datetime, logger: logging.Logger, *, can_reparse: bool) -> ProjectionTable:
+    table = _fresh_cached_etr(now, logger, can_reparse=can_reparse)
     if table:
-        logger.info("Using cached ETR projections (age %.0fs).", cache_age)
+        logger.info("Using cached ETR projections (age %.0fs).", _cache_age_seconds(ETR_CACHE_FILE, now))
     return table
+
+
+def _rerun_table(
+    check: UpdateCheck, fetched: ProjectionTable, now: datetime, logger: logging.Logger, *, constraints_changed: bool
+) -> tuple[ProjectionTable, bool]:
+    """The table for a run that has to solve again, and whether there is one."""
+    if fetched:
+        save_etr_player_data(fetched)
+        return fetched, True
+    from_cache = constraints_changed and check.etr_slate_open
+    cached = _cached_etr_to_use(now, logger, can_reparse=False) if from_cache else {}
+    if not cached:
+        logger.info("ETR projections not available yet; continuing without ETR updates.")
+    return cached, bool(cached)
+
+
+def can_solve_pending_change(check: UpdateCheck, now: datetime) -> bool:
+    """Whether a run with nothing new can still solve a locked or ignored player change."""
+    if not check.etr_slate_open:
+        return False
+    return check.etr_projections is not None or bool(
+        _fresh_cached_etr(now, logging.getLogger(__name__), can_reparse=False)
+    )
 
 
 def fetch_etr_data(
     check: UpdateCheck, etr_service: EtrService, *, force_update: bool, constraints_changed: bool, now: datetime
 ) -> EtrFetchResult:
-    """Fetch or load cached ETR data."""
+    """Fetch or load cached ETR data.
+
+    ``constraints_changed`` means the ETR lineup still has to be solved with the locked and ignored players, so
+    with nothing fetched a fresh cache is solved from, while ``check.etr_slate_open``.
+    """
     logger = logging.getLogger(__name__)
     etr_changed = check.etr_changed
     last_updated_on_etr = check.last_updated_on_etr
@@ -79,13 +120,11 @@ def fetch_etr_data(
     etr_data_available = False
 
     if etr_changed or force_update or constraints_changed:
-        if not data_dict:
-            logger.info("ETR projections not available yet; continuing without ETR updates.")
-        else:
-            etr_data_available = True
-            save_etr_player_data(data_dict)
+        data_dict, etr_data_available = _rerun_table(
+            check, data_dict, now, logger, constraints_changed=constraints_changed
+        )
     else:
-        cached = _fresh_cached_etr(now, logger, can_reparse=bool(data_dict))
+        cached = _cached_etr_to_use(now, logger, can_reparse=bool(data_dict))
         if cached:
             data_dict, etr_data_available = cached, True
         if not etr_data_available:
@@ -96,7 +135,8 @@ def fetch_etr_data(
             else:
                 logger.info("ETR projections not available yet; continuing without ETR updates.")
 
-    return data_dict, data_dict_all, etr_data_available, last_updated_on_etr
+    # A cached table comes without ETR's full one, and FantasyLabs names are matched against the full one.
+    return data_dict, data_dict_all or data_dict, etr_data_available, last_updated_on_etr
 
 
 def fetch_flabs_data(
@@ -137,11 +177,10 @@ def fetch_flabs_data(
 def get_schedule_data(last_updated_on_etr: datetime, now: datetime) -> ScheduleResult:
     """Get team tipoffs and matchups."""
     logger = logging.getLogger(__name__)
-    eastern = ZoneInfo("America/New_York")
-    slate_date: date = last_updated_on_etr.astimezone(eastern).date()
+    day = slate_date(last_updated_on_etr)
 
-    team_tipoffs: TeamTipoffs = get_team_tipoffs(slate_date, logger=logger, now=now)
-    team_matchups: TeamMatchups = get_team_matchups(slate_date, logger=logger, now=now)
+    team_tipoffs: TeamTipoffs = get_team_tipoffs(day, logger=logger, now=now)
+    team_matchups: TeamMatchups = get_team_matchups(day, logger=logger, now=now)
     return team_tipoffs, team_matchups
 
 

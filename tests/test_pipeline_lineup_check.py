@@ -1,6 +1,7 @@
 """The pipeline runs the Lineup check on runs with and without something new (docs/lineup-check.md)."""
 
 import logging
+from dataclasses import replace
 from datetime import UTC
 
 import pytest
@@ -8,6 +9,7 @@ import pytest
 from nba_sheet import config as app_config
 from nba_sheet.cli import main as cli_main
 from nba_sheet.pipeline import run_pipeline
+from nba_sheet.services.etr_cooldown import EtrCooldown
 from nba_sheet.services.etr_outcome import LastEtrCheck
 from nba_sheet.services.lineup_handler import normalize_metric_state
 from nba_sheet.services.metrics import ETR
@@ -108,6 +110,66 @@ def test_a_failing_check_of_the_saved_lineup_does_not_end_a_run_with_no_etr_data
 
     assert "LINEUP_CHECK_FAILED" in caplog.text
     assert "write_last" in factory.rec.names()
+
+
+def _with_a_pending_change(factory: DepsFactory):
+    """The setup of a run whose locked or ignored players have no ETR lineup yet."""
+    setup = factory.deps().setup_services_and_config
+
+    def pending(force_update):
+        data = setup(force_update)
+        cooldown = EtrCooldown(app_config.etr_cooldown_path(), lambda: at(18, 50))  # no alert sent
+        return replace(
+            data,
+            config=replace(data.config, etr_constraints_pending=True),
+            services=replace(data.services, etr_cooldown=cooldown),
+        )
+
+    return pending
+
+
+def test_a_run_with_nothing_new_does_not_vouch_for_a_lineup_with_a_change_pending():
+    factory = _factory()
+
+    _run_with_nothing_new(factory, setup_services_and_config=_with_a_pending_change(factory))
+
+    assert factory.bot.messages == []
+
+
+def test_a_run_with_no_etr_data_does_not_vouch_for_a_lineup_with_a_change_pending():
+    factory = _factory()
+    deps = factory.deps(
+        setup_services_and_config=_with_a_pending_change(factory),
+        check_update_conditions=lambda *_args: (True, update_check(etr_check=LastEtrCheck(False, at(18, 34)))),
+        fetch_etr_data=lambda *_args, **_kwargs: ({}, {}, False, None),
+        notification_state_store=_saved_state(),
+        clock=FixedClock(at(18, 50)),
+        day_tipoffs=lambda _now: TIPOFFS,
+    )
+
+    run_pipeline(deps, force_update=False, last_updated_file="x.json")
+
+    assert factory.bot.messages == []
+
+
+def test_a_pending_change_still_gets_the_out_of_date_warning():
+    factory = _factory()
+
+    def check(*_args):
+        return False, update_check(etr_check=LastEtrCheck(missed=True, succeeded_at=at(17, 5)))
+
+    deps = factory.deps(
+        setup_services_and_config=_with_a_pending_change(factory),
+        check_update_conditions=check,
+        notification_state_store=_saved_state(),
+        clock=FixedClock(at(18, 50)),
+        day_tipoffs=lambda _now: TIPOFFS,
+    )
+
+    run_pipeline(deps, force_update=False, last_updated_file="x.json")
+
+    (message,) = factory.bot.messages
+    assert message.startswith("**⚠️ Lineup check: projections may be out of date**")
 
 
 def test_a_run_with_new_data_hands_the_check_to_the_notifications_run():

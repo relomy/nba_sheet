@@ -40,6 +40,8 @@ def test_read_last_updated_invalid_json(tmp_path) -> None:
         "flabs_last_updated": None,
         "required_players_signature": None,
         "ignored_players_signature": None,
+        "etr_constraints_signature": "\n",
+        "etr_unsolved_signature": None,
     }
 
 
@@ -53,6 +55,8 @@ def test_read_last_updated_missing_file_via_injected_reader() -> None:
         "flabs_last_updated": None,
         "required_players_signature": None,
         "ignored_players_signature": None,
+        "etr_constraints_signature": "\n",
+        "etr_unsolved_signature": None,
     }
 
 
@@ -74,6 +78,52 @@ def test_write_last_updated_round_trip(tmp_path) -> None:
     assert result["required_players_signature"] == "req:v1"
     assert result["ignored_players_signature"] == "ign:v1"
     assert not (tmp_path / "last_updated.json.tmp").exists()
+
+
+def test_a_file_saved_before_etr_constraints_were_kept_counts_what_was_seen_as_solved(tmp_path) -> None:
+    path = tmp_path / "last_updated.json"
+    old = {
+        "etr_last_updated": "2026-01-02T07:30:00+00:00",
+        "flabs_last_updated": None,
+        "required_players_signature": "Req",
+        "ignored_players_signature": "Skip",
+    }
+    path.write_text(json.dumps(old), encoding="utf-8")
+
+    result = read_last_updated(str(path))
+
+    assert result["etr_constraints_signature"] == "Req\nSkip"
+    assert result["etr_unsolved_signature"] is None
+
+
+@pytest.mark.parametrize(
+    ("solved", "etr_solved", "etr_unsolved"),
+    [
+        (True, "New\n", None),
+        (False, None, "New\n"),
+        (None, None, "Tried\n"),
+    ],
+)
+def test_etr_constraints_move_on_only_with_an_etr_lineup(tmp_path, solved, etr_solved, etr_unsolved) -> None:
+    path = str(tmp_path / "last_updated.json")
+    write_last_updated(path, None, None, "Old", "", etr_lineup_solved=True)
+    write_last_updated(path, None, None, "Tried", "", etr_lineup_solved=False)
+
+    write_last_updated(path, None, None, "New", "", etr_lineup_solved=solved)
+
+    result = read_last_updated(path)
+    assert result["required_players_signature"] == "New"
+    assert result["etr_constraints_signature"] == etr_solved
+    assert result["etr_unsolved_signature"] == etr_unsolved
+
+
+def test_a_solve_with_no_lineup_for_the_players_already_solved_leaves_nothing_pending(tmp_path) -> None:
+    path = str(tmp_path / "last_updated.json")
+    write_last_updated(path, None, None, "Old", "", etr_lineup_solved=True)
+
+    write_last_updated(path, None, None, "Old", "", etr_lineup_solved=False)
+
+    assert read_last_updated(path)["etr_constraints_signature"] == "Old\n"
 
 
 def test_write_last_updated_uses_injected_writer() -> None:

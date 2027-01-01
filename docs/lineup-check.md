@@ -18,6 +18,8 @@ mentions, and only covers the ETR Metric. (`services/lineup_check.py`,
   read, or without an ETR lineup computed today.
 - A run that had ETR projections but got no ETR lineup from them (an infeasible solve) sends
   nothing, and leaves the saved lineup unchecked until a later run computes one.
+- While a change to locked or ignored players is pending (`docs/outputs.md`), the saved lineup is
+  not vouched for: neither ✅ nor 🔄 is sent from it. ⚠️ still is.
 - A failed send is retried by the next run while the game has not started, then dropped.
 - It makes no ETR requests and changes no cooldown rule.
 - An error in the check is logged as `LINEUP_CHECK_FAILED` and changes nothing else in the run.
@@ -33,6 +35,10 @@ lineup unchecked while another run may be changing it. (`services/run_lock.py`)
   no check; a later run checks.
 - A run with new data is never skipped. It waits up to 60 seconds for a check that has the lock,
   then goes on and sends no check of a lineup it solves.
+- Two runs with new data are not serialized. Each knows the Sheet as it was when it started, so
+  one that started before a locked or ignored player change can still send a check, or save its
+  lineup over a newer one. In the second case the change is usually pending again and is solved
+  again; not if the older run saves while the newer one is still writing its final outputs.
 - The OS drops the lock when a process ends, however it ends. If it cannot be taken at all, the
   error is logged as `LINEUP_RUN_LOCK_FAILED` and only the check is skipped.
 
