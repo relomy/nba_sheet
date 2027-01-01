@@ -84,6 +84,20 @@ class FetchFlabsData(Protocol):
     ) -> FlabsFetchResult: ...
 
 
+class WriteLastUpdated(Protocol):
+    def __call__(
+        self,
+        file_path: str,
+        etr_last_updated: datetime | None,
+        flabs_last_updated: datetime | None,
+        required_players_signature: str | None,
+        ignored_players_signature: str | None,
+        /,
+        *,
+        etr_lineup_solved: bool | None,
+    ) -> None: ...
+
+
 def _skip_nfl_projections(_services: Services, _now: datetime) -> None:
     return None
 
@@ -140,7 +154,7 @@ class PipelineDeps(NamedTuple):
     ]
     handle_notifications_and_changes: HandleNotificationsAndChanges
     write_final_outputs: FinalOutputsWriter
-    write_last_updated: Callable[[str, datetime | None, datetime | None, str | None, str | None], None]
+    write_last_updated: WriteLastUpdated
     save_run_results: Callable[[RunResults], None]
     notification_state_store: NotificationStateStore
     topn_notification_state_store: TopNNotificationStateStore
@@ -166,6 +180,21 @@ def _etr_timestamp_to_save(
     return fetched if etr_data_available and not updated_at_is_fallback else previous
 
 
+def _etr_lineup_solved(optimal_lineups: OptimalLineups, etr_data_available: bool) -> bool | None:
+    """Whether the ETR solve found a lineup; ``None`` for a run with no ETR data, which solved none."""
+    return ETR.key in optimal_lineups if etr_data_available else None
+
+
+def _write_etr_sheet(
+    deps: PipelineDeps, setup: PipelineSetup, check: UpdateCheck, data_dict: ProjectionTable, force_update: bool
+) -> None:
+    """A table from the cache is on the sheet already."""
+    if check.etr_changed or check.etr_projections is not None:
+        deps.write_etr_sheet(
+            setup.services.sheet, data_dict, check.etr_changed, force_update, setup.config.constraints_changed
+        )
+
+
 def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str) -> None:
     """Run the lineup pipeline once using the provided dependency callables."""
     logger = logging.getLogger(__name__)
@@ -188,7 +217,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         check,
         services.etr_service,
         force_update=config.force_update,
-        constraints_changed=config.constraints_changed,
+        constraints_changed=config.etr_lineup_owed,
         now=now,
     )
     flabs_dict, flabs_created_dt = deps.fetch_flabs_data(
@@ -201,13 +230,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
     team_tipoffs, team_matchups = deps.get_schedule_data(check.last_updated_on_etr, now)
     deps.enrich_with_schedule(data_dict, flabs_dict, team_tipoffs, team_matchups)
 
-    deps.write_etr_sheet(
-        services.sheet,
-        data_dict,
-        check.etr_changed,
-        force_update,
-        config.constraints_changed,
-    )
+    _write_etr_sheet(deps, setup, check, data_dict, force_update)
 
     flabs_all_dict = _empty_projection_table()
     flabs_available = bool(flabs_dict)
@@ -303,6 +326,7 @@ def run_pipeline(deps: PipelineDeps, force_update: bool, last_updated_file: str)
         flabs_created_dt,
         config.required_players_signature,
         config.ignored_players_signature,
+        etr_lineup_solved=_etr_lineup_solved(optimal_lineups, etr_data_available),
     )
 
     results = RunResults(
@@ -330,6 +354,7 @@ def _lineup_check(deps: PipelineDeps, config: RunConfig, services: Services, che
         etr_check=check.etr_check,
         projections_at=None if check.etr_updated_at_is_fallback else check.last_updated_on_etr,
         stale_alerted=lambda slate: services.etr_cooldown.alert_view().state.stale_alerted_slate == slate,
+        change_pending=config.etr_constraints_pending,
     )
 
 
@@ -372,14 +397,18 @@ def _save_run_results(deps: PipelineDeps, results: RunResults) -> None:
         logging.getLogger(__name__).exception("RUN_RESULTS_SAVE_FAILED")
 
 
+def _fetched_its_table(config: RunConfig, check: UpdateCheck) -> bool:
+    rerun = config.force_update or config.constraints_changed
+    return check.etr_changed or (rerun and check.etr_projections is not None)
+
+
 def _save_projection_copy(deps: PipelineDeps, results: RunResults, config: RunConfig, check: UpdateCheck) -> None:
     """Best-effort: the history is for later analysis, and a failure here changes nothing else.
 
     Only a run that took its table from its own ETR fetch saves one (the same rule as ``fetch_etr_data``): a
     cached table can be newer than the update time it runs with, and was not fetched now.
     """
-    fetched_now = check.etr_changed or config.force_update or config.constraints_changed
-    if not (fetched_now and results.etr_table):
+    if not (_fetched_its_table(config, check) and results.etr_table):
         return
     try:
         deps.save_projection_copy(results, config)

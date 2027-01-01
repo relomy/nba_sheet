@@ -122,7 +122,8 @@ class LineupCheck:
     ``etr_check`` is the latest ETR check (``None`` if unknown), ``projections_at`` ETR's update time
     for this run's projections (``None`` if unknown), and ``stale_alerted`` says whether the ETR alerts
     already told the channel that a slate is stale going into lock. With ``may_send`` False the run
-    records its lineup and sends nothing.
+    records its lineup and sends nothing. ``change_pending`` says the saved lineup was not solved with the
+    current locked and ignored players, so it is not vouched for.
     """
 
     settings: NotificationSettings
@@ -133,6 +134,7 @@ class LineupCheck:
     projections_at: datetime | None
     stale_alerted: Callable[[str], bool]
     may_send: bool = True
+    change_pending: bool = False
 
     def check_new_lineup(
         self,
@@ -245,8 +247,7 @@ class LineupCheck:
         if due is None:
             return False
         slate, record = due
-        if self._out_of_date(now):
-            self._send_out_of_date(metric_state, slate)
+        if self._not_vouched_for(metric_state, slate, now, saved=projections is None):
             return False
         unsent = record["unsent_projections"] if metric_state["undelivered"] else None
         if not changed and unsent is None:
@@ -254,6 +255,18 @@ class LineupCheck:
             return False
         self._send_for_alert(metric_state, slate, now, projections if projections is not None else unsent or {})
         return True
+
+    def _not_vouched_for(
+        self, metric_state: MetricNotificationState, slate: SlateWindow, now: datetime, *, saved: bool
+    ) -> bool:
+        """Whether the lineup cannot be vouched for. With ETR's checks out of date, that sends the warning."""
+        if self._out_of_date(now):
+            self._send_out_of_date(metric_state, slate)
+            return True
+        if saved and self.change_pending:
+            logger.info("Lineup check not sent: a locked or ignored player change is not in the saved lineup yet.")
+            return True
+        return False
 
     def _send_for_alert(
         self,

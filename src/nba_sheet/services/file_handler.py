@@ -23,10 +23,20 @@ def load_from_file(filename: str) -> str:
         return infile.read()
 
 
+def constraints_signature(required_players_signature: str | None, ignored_players_signature: str | None) -> str:
+    """One value for the locked and ignored players together."""
+    return f"{required_players_signature or ''}\n{ignored_players_signature or ''}"
+
+
 def read_last_updated(
     file_path: str, read_text: Callable[[str], str] | None = None
 ) -> dict[str, datetime | None | str]:
-    """Read the last updated timestamps from a JSON file."""
+    """Read the last updated timestamps and player constraints from a JSON file.
+
+    The ``*_players_signature`` values are the constraints a run last saw. ``etr_constraints_signature`` is the
+    constraints of the last ETR lineup solved, and ``etr_unsolved_signature`` those an ETR solve last found no
+    lineup for. A file without the first counts what was seen as solved.
+    """
     try:
         if read_text:
             raw = read_text(file_path)
@@ -40,12 +50,17 @@ def read_last_updated(
                 "flabs_last_updated": None,
                 "required_players_signature": None,
                 "ignored_players_signature": None,
+                "etr_constraints_signature": constraints_signature(None, None),
+                "etr_unsolved_signature": None,
             }
+        seen = constraints_signature(data.get("required_players_signature"), data.get("ignored_players_signature"))
         return {
             "etr_last_updated": _parse_dt(data.get("etr_last_updated")),
             "flabs_last_updated": _parse_dt(data.get("flabs_last_updated")),
             "required_players_signature": data.get("required_players_signature"),
             "ignored_players_signature": data.get("ignored_players_signature"),
+            "etr_constraints_signature": data.get("etr_constraints_signature", seen),
+            "etr_unsolved_signature": data.get("etr_unsolved_signature"),
         }
     except (FileNotFoundError, json.JSONDecodeError, KeyError, ValueError, TypeError):
         return {
@@ -53,6 +68,8 @@ def read_last_updated(
             "flabs_last_updated": None,
             "required_players_signature": None,
             "ignored_players_signature": None,
+            "etr_constraints_signature": constraints_signature(None, None),
+            "etr_unsolved_signature": None,
         }
 
 
@@ -63,14 +80,30 @@ def write_last_updated(
     required_players_signature: str | None = None,
     ignored_players_signature: str | None = None,
     write_text: Callable[[str, str], None] | None = None,
+    *,
+    etr_lineup_solved: bool | None = None,
 ) -> None:
-    """Write the last updated timestamps to a JSON file."""
+    """Write the last updated timestamps and player constraints to a JSON file.
+
+    ``etr_lineup_solved`` says whether this run's ETR solve with these constraints found a lineup. With
+    ``None`` the run solved none, and what the file says about ETR's constraints is kept. It is read here,
+    not at the run's start: another run may have solved the change since then.
+    """
+    signature = constraints_signature(required_players_signature, ignored_players_signature)
+    if etr_lineup_solved:
+        solved, unsolved = signature, None
+    else:
+        previous = read_last_updated(file_path)
+        solved = previous["etr_constraints_signature"]
+        unsolved = previous["etr_unsolved_signature"] if etr_lineup_solved is None else signature
     payload = json.dumps(
         {
             "etr_last_updated": _format_dt(etr_last_updated),
             "flabs_last_updated": _format_dt(flabs_last_updated),
             "required_players_signature": required_players_signature,
             "ignored_players_signature": ignored_players_signature,
+            "etr_constraints_signature": solved,
+            "etr_unsolved_signature": unsolved,
         }
     )
     if write_text:

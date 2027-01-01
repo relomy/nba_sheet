@@ -68,10 +68,34 @@ def _fresh_cached_etr(now: datetime, logger: logging.Logger, *, can_reparse: boo
     return table
 
 
+def _rerun_table(
+    fetched: ProjectionTable, now: datetime, logger: logging.Logger, *, constraints_changed: bool
+) -> tuple[ProjectionTable, bool]:
+    """The table for a run that has to solve again, and whether there is one."""
+    if fetched:
+        save_etr_player_data(fetched)
+        return fetched, True
+    cached = _fresh_cached_etr(now, logger, can_reparse=False) if constraints_changed else {}
+    if not cached:
+        logger.info("ETR projections not available yet; continuing without ETR updates.")
+    return cached, bool(cached)
+
+
+def has_etr_data(check: UpdateCheck, now: datetime) -> bool:
+    """Whether ``fetch_etr_data`` can give a run with changed constraints any ETR projections."""
+    return check.etr_projections is not None or bool(
+        _fresh_cached_etr(now, logging.getLogger(__name__), can_reparse=False)
+    )
+
+
 def fetch_etr_data(
     check: UpdateCheck, etr_service: EtrService, *, force_update: bool, constraints_changed: bool, now: datetime
 ) -> EtrFetchResult:
-    """Fetch or load cached ETR data."""
+    """Fetch or load cached ETR data.
+
+    ``constraints_changed`` means the ETR lineup still has to be solved with the locked and ignored players, so
+    with nothing fetched a fresh cache is solved from.
+    """
     logger = logging.getLogger(__name__)
     etr_changed = check.etr_changed
     last_updated_on_etr = check.last_updated_on_etr
@@ -79,11 +103,7 @@ def fetch_etr_data(
     etr_data_available = False
 
     if etr_changed or force_update or constraints_changed:
-        if not data_dict:
-            logger.info("ETR projections not available yet; continuing without ETR updates.")
-        else:
-            etr_data_available = True
-            save_etr_player_data(data_dict)
+        data_dict, etr_data_available = _rerun_table(data_dict, now, logger, constraints_changed=constraints_changed)
     else:
         cached = _fresh_cached_etr(now, logger, can_reparse=bool(data_dict))
         if cached:

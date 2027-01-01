@@ -36,6 +36,13 @@ class RunConfig:
     ignored_players_signature: str
     constraints_changed: bool
     force_update: bool
+    etr_constraints_pending: bool = False  # no ETR lineup has been solved with these constraints yet
+    etr_constraints_unsolved: bool = False  # the last ETR solve with them found no lineup
+
+    @property
+    def etr_lineup_owed(self) -> bool:
+        """Whether the locked and ignored players changed, or still wait for their ETR lineup."""
+        return self.constraints_changed or self.etr_constraints_pending
 
 
 @dataclass(frozen=True)

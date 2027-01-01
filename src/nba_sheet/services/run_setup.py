@@ -11,6 +11,7 @@ from dfs_common.discord import WebhookSender
 
 from nba_sheet import clock
 from nba_sheet import config as app_config
+from nba_sheet.services.data_fetch import has_etr_data
 from nba_sheet.services.etr_alerts import send_etr_alerts
 from nba_sheet.services.etr_cooldown import (
     ACCOUNT_BLOCKED,
@@ -24,7 +25,7 @@ from nba_sheet.services.etr_cooldown import (
 )
 from nba_sheet.services.etr_outcome import EtrUpdate, Failed, NotAttempted, record_outcome, warn_unrecorded
 from nba_sheet.services.etr_status import EtrStatus
-from nba_sheet.services.file_handler import read_last_updated
+from nba_sheet.services.file_handler import constraints_signature, read_last_updated
 from nba_sheet.services.implementations.etr_service import ETR_HTTP_ERRORS, EtrService
 from nba_sheet.services.implementations.flabs_service import FlabsService
 from nba_sheet.services.pipeline_types import ConstraintState, PipelineSetup, RunConfig, Services, UpdateCheck
@@ -112,6 +113,11 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
             ", ".join(constraint_conflicts),
         )
 
+    signature = constraints_signature(
+        constraint_state["required_players_signature"], constraint_state["ignored_players_signature"]
+    )
+    solved_signature = last_updated.get("etr_constraints_signature", constraints_signature(None, None))
+
     flabs_service: FlabsService | None = None
     flabs_disabled = not fetch_flabs_data
     logger = logging.getLogger(__name__)
@@ -144,6 +150,8 @@ def setup_services_and_config(force_update: bool) -> PipelineSetup:
         ignored_players_signature=constraint_state["ignored_players_signature"],
         constraints_changed=constraint_state["constraints_changed"],
         force_update=force_update,
+        etr_constraints_pending=signature != solved_signature,
+        etr_constraints_unsolved=signature == last_updated.get("etr_unsolved_signature"),
     )
     services = Services(
         sheet=sheet,
@@ -345,6 +353,19 @@ def _check_etr_update(
     return etr_update, last_updated_on_etr, is_fallback
 
 
+def _has_work(config: RunConfig, check: UpdateCheck, logger: logging.Logger, now: datetime) -> bool:
+    """Whether anything is new, or a locked or ignored player change can now get its ETR lineup."""
+    if config.constraints_changed or check.etr_changed or check.flabs_changed:
+        return True
+    if not config.etr_constraints_pending:
+        return False
+    # A change the solver found no lineup for waits for something new.
+    if not config.etr_constraints_unsolved and has_etr_data(check, now):
+        return True
+    logger.warning("A locked or ignored player change is still waiting for an ETR lineup.")
+    return False
+
+
 def check_update_conditions(
     config: RunConfig,
     services: Services,
@@ -380,7 +401,7 @@ def check_update_conditions(
     if config.force_update:
         logger.info("Force update triggered. Processing update regardless of timestamps.")
         return True, check
-    if not config.constraints_changed and not etr_changed and not flabs_changed:
+    if not _has_work(config, check, logger, now):
         logger.info(
             "No new updates detected from ETR or FLabs and no ignored/required player changes detected. Exiting."
         )

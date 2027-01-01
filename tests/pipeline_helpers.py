@@ -285,6 +285,8 @@ class DepsFactory:
             flabs_last_updated,
             required_players_signature,
             ignored_players_signature,
+            *,
+            etr_lineup_solved,
         ):
             self.rec.record(
                 "write_last",
