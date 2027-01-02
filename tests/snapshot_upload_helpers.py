@@ -3,10 +3,15 @@
 from __future__ import annotations
 
 import fcntl
+import signal
+import threading
 from pathlib import Path
 from typing import IO
 
+import pytest
+
 from nba_sheet import config
+from nba_sheet.services import upload_lock
 
 SETTINGS = {
     "R2_BUCKET": "test-bucket",
@@ -14,6 +19,8 @@ SETTINGS = {
     "R2_ACCESS_KEY_ID": "test-key-id",
     "R2_SECRET_ACCESS_KEY": "test-secret",
 }
+HUNG_TEST_SECONDS = 60
+"""Only ends a test that has hung: no test may pass or fail on how long a step took."""
 
 
 class FakeClient:
@@ -41,10 +48,46 @@ def hold_lock(name: str) -> IO[bytes]:
 
 
 def lock_is_held(name: str) -> bool:
-    """Whether another open file holds the uploader's lock file."""
+    """Whether another open file holds the uploader's lock file.
+
+    It looks by taking the lock for an instant, so call it only when no upload can be trying to take that lock.
+    """
     with _lock_path(name).open("ab") as handle:
         try:
             fcntl.flock(handle, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return True
     return False
+
+
+def signal_running_wait(monkeypatch: pytest.MonkeyPatch, order: list[str]) -> threading.Event:
+    """An event set when the next upload calls for the running lock; ``order`` records when it gets it.
+
+    Call this once the first upload holds the running lock. The upload that sets the event already holds the waiting
+    lock, and cannot get the running lock until the first one releases it.
+    """
+    reached = threading.Event()
+    acquire = upload_lock._acquire
+
+    def signalling_acquire(name: str) -> IO[bytes]:
+        reached.set()
+        handle = acquire(name)
+        order.append("second is running")
+        return handle
+
+    monkeypatch.setattr(upload_lock, "_acquire", signalling_acquire)
+    return reached
+
+
+def wait_for_second_upload(reached: threading.Event) -> None:
+    """Return once the second upload holds the waiting lock and is about to ask for the running lock."""
+    assert reached.wait(HUNG_TEST_SECONDS)
+    assert lock_is_held("snapshot_upload.waiting.lock")  # safe: that upload has finished taking it
+
+
+def expire_time_limit_now() -> None:
+    """Bring the running time limit's alarm forward, so that it fires in the step about to start.
+
+    Whether it fires before that step blocks or while it is blocked, the step ends the same way.
+    """
+    signal.setitimer(signal.ITIMER_REAL, 0.01)
