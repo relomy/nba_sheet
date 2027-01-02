@@ -111,6 +111,16 @@ def main(force_update: bool = False) -> None:
     )
 
 
+def _mark_success() -> None:
+    """Best-effort: a marker that cannot be written changes neither the run nor its exit code."""
+    try:
+        path = app_config.last_success_path()
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.touch()
+    except OSError:
+        logging.getLogger(__name__).exception("SUCCESS_MARKER_WRITE_FAILED")
+
+
 def run_cli(argv: list[str] | None = None) -> None:
     load_dotenv()
     configure_logging()
@@ -120,6 +130,8 @@ def run_cli(argv: list[str] | None = None) -> None:
         main(force_update=args.force_update)
     except Exception:
         logger.exception("Unhandled error in main.")
+    else:
+        _mark_success()
 
 
 if __name__ == "__main__":

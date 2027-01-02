@@ -68,6 +68,12 @@ def _isolate_nfl_files(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
         monkeypatch.setenv(f"NBA_SHEET_NFL_{source}_FILE", str(tmp_path / f"nfl_{source}.json"))
 
 
+@pytest.fixture(autouse=True)
+def _isolate_success_marker(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Keep tests from writing the checkout's success marker, which a health check reads."""
+    monkeypatch.setenv("NBA_SHEET_LAST_SUCCESS_FILE", str(tmp_path / "main.last-success"))
+
+
 @pytest.fixture
 def frozen_now() -> Iterator[datetime]:
     """Run the test with the clock fixed at ``clock_lock.FIXED_NOW``, which it yields."""
