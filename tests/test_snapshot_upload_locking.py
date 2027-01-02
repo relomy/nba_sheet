@@ -11,19 +11,18 @@ from nba_sheet.cli import snapshot_upload
 from nba_sheet.services import upload_lock
 from tests.snapshot_upload_helpers import (
     HUNG_TEST_SECONDS,
+    RUNNING,
+    WAITING,
     FakeClient,
     expire_time_limit_now,
     hold_lock,
     lock_is_held,
     no_schedule,
-    signal_running_wait,
     wait_for_second_upload,
+    watch_running_lock_request,
 )
 
 pytestmark = pytest.mark.usefixtures("hermetic_entry_point")
-
-RUNNING = "snapshot_upload.running.lock"
-WAITING = "snapshot_upload.waiting.lock"
 
 
 def _run(client, *argv):
@@ -38,7 +37,7 @@ def test_a_second_upload_waits_for_the_first_then_uploads_the_newest_files(monke
 
     def first_upload():
         with upload_lock.hold_slot():
-            second_is_waiting = signal_running_wait(monkeypatch, order)
+            second_is_waiting = watch_running_lock_request(monkeypatch, order)
             first_is_running.set()
             wait_for_second_upload(second_is_waiting)
             config.etr_status_path().write_bytes(b"new")  # saved while the second upload waits
@@ -50,7 +49,7 @@ def test_a_second_upload_waits_for_the_first_then_uploads_the_newest_files(monke
     client = FakeClient()
 
     _run(client, "--requested")
-    thread.join()
+    thread.join(HUNG_TEST_SECONDS)
 
     assert order == ["first is done", "second is running"]
     assert [put["Body"] for put in client.puts] == [b"new"]
@@ -79,8 +78,7 @@ class _HangingClient:
 
     def put_object(self, **kwargs):
         self.attempted.append(kwargs["Key"])
-        self.remaining = signal.getitimer(signal.ITIMER_REAL)[0]
-        expire_time_limit_now()
+        expire_time_limit_now(100)
         threading.Event().wait(HUNG_TEST_SECONDS)
 
 
@@ -97,7 +95,6 @@ def test_reaching_the_time_limit_ends_the_upload_and_frees_the_locks(monkeypatch
         )
 
     assert client.attempted == ["browser_snapshot.json"]  # the limit ends the run, not just the file in hand
-    assert client.remaining <= 100  # the limit given to the run, not the default
     assert "UPLOAD_TIMEOUT trigger=scheduled limit=100s" in caplog.messages
     assert not lock_is_held(WAITING) and not lock_is_held(RUNNING)
 

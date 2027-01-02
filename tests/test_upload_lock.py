@@ -9,16 +9,15 @@ from nba_sheet.services import upload_lock
 from nba_sheet.services.upload_lock import UploadCoalesced, UploadTimedOut, hold_slot, time_limit, upload_slot
 from tests.snapshot_upload_helpers import (
     HUNG_TEST_SECONDS,
+    RUNNING,
+    WAITING,
     expire_time_limit_now,
     lock_is_held,
-    signal_running_wait,
     wait_for_second_upload,
+    watch_running_lock_request,
 )
 
 pytestmark = pytest.mark.usefixtures("hermetic_entry_point")
-
-RUNNING = "snapshot_upload.running.lock"
-WAITING = "snapshot_upload.waiting.lock"
 
 
 def test_a_second_slot_waits_for_the_first_and_frees_its_waiting_place_once_it_runs(monkeypatch):
@@ -30,7 +29,7 @@ def test_a_second_slot_waits_for_the_first_and_frees_its_waiting_place_once_it_r
 
     thread = threading.Thread(target=second)
     with hold_slot():
-        second_is_waiting = signal_running_wait(monkeypatch, order)
+        second_is_waiting = watch_running_lock_request(monkeypatch, order)
         thread.start()
         wait_for_second_upload(second_is_waiting)
         order.append("first is done")
@@ -49,7 +48,7 @@ def test_a_further_request_is_turned_away_while_one_waits(monkeypatch):
 
     thread = threading.Thread(target=second)
     with hold_slot():
-        second_is_waiting = signal_running_wait(monkeypatch, [])
+        second_is_waiting = watch_running_lock_request(monkeypatch, [])
         thread.start()
         wait_for_second_upload(second_is_waiting)
         with pytest.raises(UploadCoalesced), hold_slot():
@@ -64,7 +63,7 @@ def test_the_time_limit_ends_a_wait_and_frees_the_waiting_place(monkeypatch):
         acquire = upload_lock._acquire
 
         def acquire_as_the_limit_expires(name):
-            expire_time_limit_now()
+            expire_time_limit_now(100)
             return acquire(name)
 
         monkeypatch.setattr(upload_lock, "_acquire", acquire_as_the_limit_expires)
@@ -79,7 +78,7 @@ def test_the_time_limit_interrupts_a_blocked_call_and_restores_the_signal_handle
     before = signal.getsignal(signal.SIGALRM)
 
     with pytest.raises(UploadTimedOut), time_limit(100):
-        expire_time_limit_now()
+        expire_time_limit_now(100)
         threading.Event().wait(HUNG_TEST_SECONDS)
 
     assert signal.getsignal(signal.SIGALRM) is before

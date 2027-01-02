@@ -6,6 +6,7 @@ import fcntl
 import signal
 import threading
 from pathlib import Path
+from types import FrameType
 from typing import IO
 
 import pytest
@@ -19,6 +20,8 @@ SETTINGS = {
     "R2_ACCESS_KEY_ID": "test-key-id",
     "R2_SECRET_ACCESS_KEY": "test-secret",
 }
+RUNNING = "snapshot_upload.running.lock"
+WAITING = "snapshot_upload.waiting.lock"
 HUNG_TEST_SECONDS = 60
 """Only ends a test that has hung: no test may pass or fail on how long a step took."""
 
@@ -60,7 +63,7 @@ def lock_is_held(name: str) -> bool:
     return False
 
 
-def signal_running_wait(monkeypatch: pytest.MonkeyPatch, order: list[str]) -> threading.Event:
+def watch_running_lock_request(monkeypatch: pytest.MonkeyPatch, order: list[str]) -> threading.Event:
     """An event set when the next upload calls for the running lock; ``order`` records when it gets it.
 
     Call this once the first upload holds the running lock. The upload that sets the event already holds the waiting
@@ -82,12 +85,26 @@ def signal_running_wait(monkeypatch: pytest.MonkeyPatch, order: list[str]) -> th
 def wait_for_second_upload(reached: threading.Event) -> None:
     """Return once the second upload holds the waiting lock and is about to ask for the running lock."""
     assert reached.wait(HUNG_TEST_SECONDS)
-    assert lock_is_held("snapshot_upload.waiting.lock")  # safe: that upload has finished taking it
+    assert lock_is_held(WAITING)  # safe: that upload has finished taking it
 
 
-def expire_time_limit_now() -> None:
-    """Bring the running time limit's alarm forward, so that it fires in the step about to start.
+def expire_time_limit_now(limit_seconds: int) -> None:
+    """Bring the alarm of the running ``limit_seconds`` time limit forward, into the step about to start.
 
-    Whether it fires before that step blocks or while it is blocked, the step ends the same way.
+    The alarm repeats until its handler runs: a signal that lands just before a call blocks is not acted on, and only a
+    later one interrupts that call. The limit's own handler is run once.
     """
-    signal.setitimer(signal.ITIMER_REAL, 0.01)
+    assert 0 < signal.getitimer(signal.ITIMER_REAL)[0] <= limit_seconds  # the code under test armed it
+    expire = signal.getsignal(signal.SIGALRM)
+    assert callable(expire)
+    expired = False
+
+    def expire_once(signum: int, frame: FrameType | None) -> None:
+        nonlocal expired
+        if not expired:
+            expired = True
+            signal.setitimer(signal.ITIMER_REAL, 0)
+            expire(signum, frame)
+
+    signal.signal(signal.SIGALRM, expire_once)
+    signal.setitimer(signal.ITIMER_REAL, 0.01, 0.01)
