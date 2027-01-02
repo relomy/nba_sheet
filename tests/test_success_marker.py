@@ -15,10 +15,14 @@ from tests.pipeline_helpers import DepsFactory
 OLD = 1_000_000.0
 
 
-@pytest.fixture
-def marker(monkeypatch: pytest.MonkeyPatch) -> Path:
+@pytest.fixture(autouse=True)
+def _quiet_entry_point(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setattr(cli_main, "load_dotenv", lambda: None)
     monkeypatch.setattr(cli_main, "configure_logging", lambda: None)
+
+
+@pytest.fixture
+def marker() -> Path:
     return app_config.last_success_path()
 
 
@@ -50,7 +54,7 @@ def test_a_successful_run_creates_the_marker(marker: Path, monkeypatch: pytest.M
 
     _run_with(monkeypatch)
 
-    assert marker.exists()
+    assert marker.read_bytes() == b""
 
 
 def test_a_run_with_nothing_to_do_updates_the_marker(marker: Path, monkeypatch: pytest.MonkeyPatch):
@@ -76,8 +80,6 @@ def test_a_run_whose_error_is_caught_leaves_the_marker(marker: Path, monkeypatch
 def test_a_marker_that_cannot_be_written_is_logged_and_changes_nothing(
     tmp_path: Path, monkeypatch: pytest.MonkeyPatch, caplog
 ):
-    monkeypatch.setattr(cli_main, "load_dotenv", lambda: None)
-    monkeypatch.setattr(cli_main, "configure_logging", lambda: None)
     blocker = tmp_path / "not_a_folder"
     blocker.write_text("")
     monkeypatch.setenv("NBA_SHEET_LAST_SUCCESS_FILE", str(blocker / "main.last-success"))

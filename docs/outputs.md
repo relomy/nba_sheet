@@ -44,16 +44,18 @@ must not match it. `NBA_SHEET_LOG_DIR` does not move it; `NBA_SHEET_LAST_SUCCESS
 (`config.py:last_success_path`, `cli/main.py:run_cli`)
 
 A run that ends on an error leaves the file as it was: anything logged as `Unhandled error in main.`, such as a
-config, Sheets or optimizer exception or a failure to save notification state, and a run that is killed. A marker that
+config, Sheets or optimizer exception or a failure to save notification state outside the Lineup check, and a run that
+is killed. A marker that
 cannot be written is logged as `SUCCESS_MARKER_WRITE_FAILED` and changes nothing else.
 
 It proves the run got to the end, not that every part of it worked. Errors the run handles and carries on from do not
-block it:
+block it, for example:
 
 - an ETR or FantasyLabs sign-in or fetch failure, including one that repeats every run (ETR alerts report ETR's);
 - ETR cooldown state that cannot be saved, which also skips the ETR fetch;
-- a solve that finds no lineup;
-- a notification that fails to send (`NOTIFICATION_FAILURE`; the next run re-sends it), or a failed Lineup check;
+- a solve that finds no lineup, or a late-swap rebalance that fails (the lineup is kept as it was);
+- a Discord send that fails (`NOTIFICATION_FAILURE notification=...`; the next run that solves again re-sends it);
+- a failed Lineup check, including its own save of notification state, or a run lock it cannot take;
 - a failure of the NFL step, the ETR status file, the saved run results, the projection history copy or the upload
   request.
 
