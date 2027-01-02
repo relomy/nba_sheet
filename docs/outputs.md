@@ -35,6 +35,30 @@
 - Required players are read from `J4:J12`, written starting at `J14`, and cleared starting at `J15` for 10 rows. (`services/sheet_config.py:SheetRanges.REQUIRED_READ_RANGE`, `services/sheet_config.py:SheetRanges.REQUIRED_WRITE_START`, `services/sheet_config.py:SheetRanges.REQUIRED_CLEAR_START`, `services/sheet_config.py:SheetRanges.PLAYER_LIST_ROWS`, `services/dfs_sheet_service.py:DfsSheetService.get_required_players`, `services/dfs_sheet_service.py:DfsSheetService.write_required_players`)
 - The last-updated timestamp is written to cell `A1`. (`services/sheet_config.py:SheetRanges.LAST_UPDATED_CELL`, `services/dfs_sheet_service.py:DfsSheetService.add_last_updated_timestamp`)
 
+## Success marker
+
+`logs/main.last-success`, under the checkout, is an empty file. Its modification time is when the lineup run (`main.py`)
+last finished without an error; a health check reads nothing else. A run with nothing to do, or that skipped the ETR
+fetch on purpose (a cooldown, for example), counts. git ignores it with the rest of `logs/`, so a log rotation rule
+must not match it. `NBA_SHEET_LOG_DIR` does not move it; `NBA_SHEET_LAST_SUCCESS_FILE` overrides the path.
+(`config.py:last_success_path`, `cli/main.py:run_cli`)
+
+A run that ends on an error leaves the file as it was: anything logged as `Unhandled error in main.`, such as a
+config, Sheets or optimizer exception or a failure to save notification state, and a run that is killed. A marker that
+cannot be written is logged as `SUCCESS_MARKER_WRITE_FAILED` and changes nothing else.
+
+It proves the run got to the end, not that every part of it worked. Errors the run handles and carries on from do not
+block it:
+
+- an ETR or FantasyLabs sign-in or fetch failure, including one that repeats every run (ETR alerts report ETR's);
+- ETR cooldown state that cannot be saved, which also skips the ETR fetch;
+- a solve that finds no lineup;
+- a notification that fails to send (`NOTIFICATION_FAILURE`; the next run re-sends it), or a failed Lineup check;
+- a failure of the NFL step, the ETR status file, the saved run results, the projection history copy or the upload
+  request.
+
+So it says nothing about whether ETR data is fresh or the dashboard is current.
+
 ## Projection history
 
 `projection_history/` keeps one gzipped JSON file per distinct ETR NBA projection update, with the ETR Opto built

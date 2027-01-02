@@ -268,6 +268,11 @@ def logs_dir_path() -> Path:
     return _path_from_env("NBA_SHEET_LOG_DIR", repo_file("logs"))
 
 
+def last_success_path() -> Path:
+    """The marker the lineup run touches when it finishes without an error (docs/outputs.md#success-marker)."""
+    return _path_from_env("NBA_SHEET_LAST_SUCCESS_FILE", repo_file("logs", "main.last-success"))
+
+
 def service_account_path() -> Path:
     return _path_from_env("NBA_SHEET_SERVICE_ACCOUNT_FILE", repo_file("client_secret.json"))
 
